@@ -25,10 +25,10 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const out: string[] = [];
   if (f.damaged) out.push('damaged');
   if (f.goaded) out.push('goaded');
+  if (f.faceDown !== undefined) out.push(f.faceDown ? 'face-down' : 'face-up');
   if (f.designation === 'suspected') out.push('suspected');
   const either = eitherWord(f);
   if (either !== null) out.push(either);
-  if (f.trait?.faceDown) out.push('face-down');
   if (f.trait?.kicked) out.push('kicked');
   if (f.designation) out.push(f.designation);
   if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
@@ -65,6 +65,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
+  if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
+  if (f.damagedBySource) out.push('dealt damage by ~ this turn');
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
   if (f.powerIs) out.push('with ' + (f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);

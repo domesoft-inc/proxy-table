@@ -129,6 +129,8 @@ export interface Memo {
   /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
   turnsThem?: ObjId[];
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
+  /** The hand as it was before a draw that is to be revealed (effects/dungeons.ts). */
+  handBefore?: ObjId[];
   looked?: { id: ObjId; prev: Seat[] | 'all' }[];
 }
 
@@ -273,6 +275,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
+    case 'encoded': return findObject(run.state, ref.id)?.zone === 'exile' ? [ref.id] : [];
     case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
@@ -824,6 +827,7 @@ export const chosenOf = (answers: Answer[] | null, k: number): ObjId[] => {
 /** A few words for a prompt about a group of instructions. */
 export function describe(e: EffectIR): string {
   const words: Record<string, string> = {
+    timeTravel: 'time travel', gainSuspend: 'give it suspend', haunt: 'exile it haunting a creature', cipher: 'exile it encoded on a creature', turnFace: 'turn it face up or face down', peek: 'look at a face-down permanent',
     setLife: 'set the life total', draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life', keepOnly: 'choose what each player keeps and sacrifice the rest', lifeToCreatures: "make each life total the number of that player's creatures",
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',

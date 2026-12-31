@@ -1,5 +1,6 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
+import { countCondition, ofItself } from './countsMore.js';
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
@@ -120,7 +121,7 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** "~ has first strike as long as it has a +1/+1 counter on it": in a static ability "it" is the card. */
 const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => itselfFacts),
+  lazy(() => ofItself), lazy(() => itselfFacts),
   map(seq(word('it'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
   map(alt(lit("it's tapped"), lit('it is tapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: true } })),
@@ -270,7 +271,7 @@ const hasGreatest: P<ConditionIR> = map(
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
-  lazy(() => turnFactCondition),
+  lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
   aboutOthers,
   lifeVersus,
@@ -348,6 +349,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), number, lit('or more life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
+  map(seq(lit('your life total is less than'), number), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or less')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   // "if that player has one or fewer cards in hand": the player the ability is about.
   map(seq(lit('that player has'), atLeast, alt(lit('cards in hand'), lit('cards in their hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] })),
@@ -396,6 +398,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "As long as you control exactly one creature".
   map(seq(lit('you control exactly'), number, filterPhrase), ([, n, f]) => (f.plural === (n !== 1) && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n: ['=', n] as [Comparison, number] } : null)),
   // "There are three or more cards exiled with ~" (CR 607.2a).
+  // "A card exiled with it has flying".
+  map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),

@@ -32,7 +32,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -422,11 +422,13 @@ export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Sea
 }
 
 /** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */
-export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
-  getObject(state, moved.obj).face = face;
+export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId | null {
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat, ...(face === 'back' ? { face } : {}) }));
   const player = state.players[seat];
+  // It was played all the same, whatever is settled first (enterInstead.ts); zones.ts says so once it is where it goes.
+  if (moved.k === 'deferred') { if (player) player.landsPlayed += 1; return null; }
+  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
+  if (moved.to === 'battlefield') getObject(state, moved.obj).face = face;
   if (player) player.landsPlayed += 1;
   emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
   return moved.obj;
@@ -482,7 +484,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen' + (JSON.stringify(ability).includes('"unchosenEver":true') ? '.' : ' this turn.');
   if (ability.cost.tap || ability.cost.untap) {
     // CR 302.6, 602.5a.
-    if (d.types.includes('creature') && isSummoningSick(state, obj) && !d.keywords.includes('haste')) {
+    if (sickForTap(state, obj, d, lib)) {
       return d.name + ' has summoning sickness: it came under your control this turn.';
     }
     if (ability.cost.tap && obj.status.tapped) return d.name + ' is already tapped.';
@@ -723,7 +725,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const by = info === null ? null : landPermission(state, lib, seat, from, faceChars(state, lib, from, face, info).d);
   const land = putPlayedLand(state, lib, seat, id, face);
   // "Once during each of your turns, you may play a land from your graveyard. If you do, it gains ..." (castWays.ts).
-  if (by) { usePermission(state, by); if (by.gains) gainsFrom(state, getObject(state, land), by.gains); }
+  if (by) { usePermission(state, by); if (by.gains && land !== null) gainsFrom(state, getObject(state, land), by.gains); }
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };
@@ -946,8 +948,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
+          // "If you would put counters", "if counters would be put": a cost puts them too, but it is no effect (CR 606.4, 614.1a).
+          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat, true), plus);
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
@@ -958,7 +960,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
-        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
+          emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+          // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
+          if (st.ability.during?.join() === 'upkeep' && source.revealedTo !== 'all') { source.shownFor = 'upkeep'; source.revealedTo = 'all'; }
+        }
         emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;
@@ -1861,7 +1867,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -1900,6 +1906,10 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
 // ---------------------------------------------------------------------------------------------
 // Why not (the players' checklist)
 // ---------------------------------------------------------------------------------------------
+
+/** "X can't be 0" (CR 107.3a): what it costs with the least X there may be, to know whether it can be paid at all. */
+const withLeastX = (cost: CostIR, least: number | undefined): CostIR => (least === undefined || !cost.mana ? cost
+  : { ...cost, mana: cost.mana.map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: least } : s)) });
 
 /**
  * Every reason the card cannot be played now, not just the first one found: whose priority and

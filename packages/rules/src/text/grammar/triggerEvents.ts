@@ -21,7 +21,7 @@ import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
-import { becomesMonarchEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
+import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
@@ -107,6 +107,7 @@ const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   }),
 );
 
+const IN_EXILE: ObjectFilter = { nameIsSelf: true, zone: 'exile' };
 /** "+1/+1 counter", "time counters", or counters of any kind. */
 const counterWords: P<{ counter?: string }> = alt(
   map(seq(counterKind, word('counter', 'counters')), ([kind]) => ({ counter: kind })),
@@ -127,6 +128,10 @@ const counterEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(word('the'), anyOrdinal, counterKind, lit('counter is put on ~')), ([, n, kind]) => (n > 1 ? { ev: 'countersPut' as const, oneOrMore: true as const, counter: kind, reaches: n, filter: { nameIsSelf: true as const } } : null)),
   map(seq(whoseWord, word('put', 'puts'), many, counterWords, word('on'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'countersPut' as const, whose: w, ...group(n), ...k, filter: f })),
   map(seq(many, counterWords, alt(lit('is put on'), lit('are put on')), onePermanent), ([n, k, , f]) => ({ ev: 'countersPut' as const, ...group(n), ...k, filter: f })),
+  // "Whenever a time counter is removed from this card while it's exiled" (CR 702.62): it triggers there (compile.ts gives it its zone).
+  map(seq(whoseWord, word('remove', 'removes'), many, counterWords, lit("from ~ while it's exiled")), ([w, , n, k]) => ({ ev: 'counterRemoved' as const, whose: w, ...group(n), ...k, filter: IN_EXILE })),
+  map(seq(many, counterWords, alt(lit('is removed from'), lit('are removed from')), lit("~ while it's exiled")), ([n, k]) => ({ ev: 'counterRemoved' as const, ...group(n), ...k, filter: IN_EXILE })),
+  map(lit("the last time counter is removed from ~ while it's exiled"), () => ({ ev: 'counterRemoved' as const, counter: 'time', last: true as const, filter: IN_EXILE })),
   map(seq(whoseWord, word('remove', 'removes'), many, counterWords, word('from'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'counterRemoved' as const, whose: w, ...group(n), ...k, filter: f })),
   map(seq(many, counterWords, alt(lit('is removed from'), lit('are removed from')), onePermanent), ([n, k, , f]) => ({ ev: 'counterRemoved' as const, ...group(n), ...k, filter: f })),
 );
@@ -341,7 +346,7 @@ const oneEvent: P<TriggerIR> = (t, i, c) => {
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base))(t, i, c);
   if (!r) return null;

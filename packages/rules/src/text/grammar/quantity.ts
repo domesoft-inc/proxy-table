@@ -1,5 +1,6 @@
 // Quantities: "two", "X", "a", "that many", "for each creature you control", "equal to ~'s power"
 // (CR 107.1, 107.3, 608.2h).
+import { countAmount, countEach } from './countsMore.js';
 import { thatRef, thatRefs } from './referents.js';
 import type { ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
@@ -95,6 +96,7 @@ const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
+  lazy(() => countAmount),   // countsMore.ts
   amountThisWay, lazy(() => votesAmount),
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
@@ -221,8 +223,11 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   lazy(() => forEachVote),
+  // "for each differently named dungeon you've completed" (CR 309.7).
+  map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),

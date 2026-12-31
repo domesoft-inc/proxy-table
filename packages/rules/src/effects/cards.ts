@@ -671,7 +671,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : moveAll(run, chosen, step.to, 'effect', step.to === 'library' ? { pos: 'top' } : step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');

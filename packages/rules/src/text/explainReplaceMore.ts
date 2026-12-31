@@ -1,0 +1,48 @@
+// The replacement effects of grammar/replacementMore.ts in words.
+import type { CauseEv, EffectIR, ObjectFilter, ReplacementIR } from '../ir.js';
+import type { ReplaceWords } from './explainReplace.js';
+import { damageTo, sourceText } from './explainReplace.js';
+
+const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const num = (n: number): string => NUMBERS[n] ?? String(n);
+const counters = (c: { kind: string; n: number }): string => ' with ' + (c.n === 1 ? 'a' : num(c.n)) + ' ' + c.kind + ' counter' + (c.n === 1 ? '' : 's') + ' on it';
+const HAPPENED: Record<CauseEv, string> = { enters: 'entering', leaves: 'leaving the battlefield', attacks: 'attacking', dies: 'dying', cast: 'being cast', combatDamage: 'dealing combat damage to a player', youGainLife: 'gaining life' };
+
+/** In words, or null when it is one of the older forms (explainReplace.ts). */
+export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: EffectIR) => string): string | null {
+  const a = r.apply;
+  const m = r.match;
+  const thing = (f: ObjectFilter | 'self'): string => {
+    if (f === 'self') return '~';
+    if (Object.keys(f).length === 0) return 'a permanent';
+    if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return thing(i === (f.anyOf ?? []).length - 1 || !controller ? x : rest); }).join(' or ');
+    const { other, damagedBySource, ...rest } = f;
+    return (other ? 'another ' + w.a(rest).replace(/^an? /, '') : w.a(rest)) + (damagedBySource ? ' dealt damage by ~ this turn' : '');
+  };
+  if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && typeof a.by === 'number' && (m.counter === undefined || m.by !== undefined || a.by < 0)) {
+    const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many ' + (a.by < 0 ? 'minus ' : 'plus ') + num(Math.abs(a.by));
+    const kinds = m.counter === undefined ? 'of each of those kinds of counters' : m.counter + ' counters';
+    const what = (m.counter === undefined ? '' : m.counter + ' ') + 'counters';
+    if (m.effect) return 'If an effect would put one or more ' + what + ' on ' + thing(m.what) + ', it puts twice that many of those counters on that permanent instead';
+    return m.by === 'you' ? 'If you would put one or more ' + what + ' on ' + thing(m.what) + ', put ' + n + ' ' + kinds + ' on it instead' : 'If one or more ' + what + ' would be put on ' + thing(m.what) + ', ' + n + ' ' + kinds + ' are put on it instead';
+  }
+  if (r.event === 'token' && a.k === 'change' && a.times === 3) return 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, three times that many of those tokens are created instead';
+  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife')) {
+    const who = m.cause.ev === 'youGainLife' ? 'you gaining life' : thing(m.cause.what) + ' ' + (m.cause.orEv ? HAPPENED[m.cause.ev] + ' or ' + HAPPENED[m.cause.orEv] : HAPPENED[m.cause.ev]);
+    return 'If ' + who + ' causes a triggered ability of ' + thing(m.source) + ' to trigger, that ability triggers an additional time';
+  }
+  if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === 'any' && m.what !== undefined) return 'If ' + thing(m.what) + ' card would be put into a graveyard from anywhere, exile it instead';
+  if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {
+    const goes = a.to === 'exile' ? 'exile it' + (a.counters ? counters(a.counters) : '') : a.to === 'hand' ? "return it to its owner's hand" : 'put it on ' + (a.pos === 'bottom' ? 'the bottom of' : 'top of') + " its owner's library";
+    return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then) : '');
+  }
+  if (r.event === 'life' && a.k === 'change' && (a.times === 0 || m.player === 'eachPlayer')) return a.times === 0 ? 'If a player would gain life, that player gains no life instead' : null;
+  if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + num(a.by) + ' instead';
+  if (r.event === 'damage' && a.k === 'change' && m.chosenSide) return 'If ' + (m.source === undefined ? 'a source' : sourceText(m.source, w)) + ' would deal damage' + damageTo(r, w) + ', it deals double that damage instead';
+  if (r.event === 'enter' && a.k === 'moveInstead' && m.what !== undefined) return 'If ' + thing(m.what) + ' would enter and it wasn\'t cast, exile it instead';
+  if (a.k === 'payToEnter') {
+    const what = a.act === 'discard' ? w.a(a.filter) + ' card' : a.n === 1 ? w.a(a.filter) : num(a.n) + ' ' + w.many(a.filter);
+    return 'If ~ would enter, ' + (a.may ? 'you may ' : '') + a.act + ' ' + what + " instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard";
+  }
+  return null;
+}

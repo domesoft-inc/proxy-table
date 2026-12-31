@@ -226,7 +226,7 @@ export function fuzzyKeyword(text: string): string | null {
 
 /** "Gloomstep", "Night Watch", "Rally 2", "Toll {2}": a line that looks like one keyword with a parameter. */
 const KEYWORD_SHAPE = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})(?:\s+(\d+|X|(?:\{[^}]+\})+))?\.?$/;
-const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
+const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain|gains|lose|loses|get|gets|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|scry|surveil|mill|investigate|travel|proliferate|explore|connive|earthbend|airbend|waterbend|amass|populate|transform|choose|flip|equipped|enchanted)\b/i;
 
 /**
  * CR 702 keywords the IR has no KeywordId for yet (see gaps.ts). A list naming one of them is
@@ -238,9 +238,9 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'banding', 'flanking', 'evolve', 'extort',
   'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
-  'enlist', 'haunt', 'modular', 'mutate',
-  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
-  'tribute', 'undaunted', 'bargain', 'boast', 'craft',
+  'enlist', 'modular', 'mutate',
+  'outlast', 'poisonous', 'reconfigure', 'scavenge',
+  'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
@@ -513,7 +513,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, ...(s.next?.what ? { next: { ...s.next, what: ref(s.next.what) } } : {}), to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'process': return { ...s, body: steps(s.body) };
@@ -820,7 +820,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
-  if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
+  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   const told = settleInTurn(aimed);
   if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
@@ -864,6 +865,14 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (that.unclear !== null || hasUnread(draft, effectful) || (loose && conf !== 'understood')) return byHand(numbered, span, [...(extraWhy !== undefined && extraWhy !== '' ? [extraWhy] : []), ...notRead], loose);
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
+}
+
+/** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
+function turnedAsItHappens(ir: AbilityIR): boolean {
+  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond));
+  if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'entersWithCounters') return false;
+  const { apply, ...rest } = ir.rep;
+  return !JSON.stringify(rest).includes('"turned":') && turnedIsPrinted({ c: 'compare', a: apply.n, cmp: '>=', b: 0 });
 }
 
 /** Whether what a condition asks of the turn's log is printed on the objects themselves: types, colours and the like (CR 613.1; statics.ts). */
@@ -1147,7 +1156,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   }
   // "Reveal ~ from your hand" (CR 113.6): there too.
   const shows = pieces.parts.some((p) => p.k === 'reveal' && p.what.t === 'self');
-  if (shows) { if (mana) return null; body.zone = 'hand'; }
+  if (shows) { if (mana) return null; body.zone = 'hand'; body.shown = true; }
   if (forecast) return shows && !eff.oncePerTurn && !eff.during && eff.perTurn === undefined && !eff.onlyOnce && !eff.who && !eff.cond ? { ...body, limit: 'oncePerTurn', during: ['upkeep'], cond: { c: 'yourTurn' } } : null;
   if (pieces.parts.some((p) => p.k === 'toLibrary' && p.what.t === 'self' && p.from === 'graveyard')) body.zone = 'graveyard';
   // "Remove one or more ...", "exile one or more ...": the X announced is not 0 (CR 107.3a).
@@ -1287,6 +1296,12 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
+  // "When ~ enters or the creature it haunts dies" (CR 702.55): from the battlefield, and from exile.
+  const haunts = /^when ~ enters or the creature it haunts dies(,.*)$/is.exec(text);
+  if (haunts) {
+    const [a, b] = ['When ~ enters', 'When the creature ~ haunts dies'].map((head) => readAbility(head + (haunts[1] as string), modes, f, c));
+    return a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered' ? { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true } : null;
+  }
   // "Deals combat damage to a player or battle, ... that many ...": the amount is of the one event or the other (CR 510.2).
   const orBattle = /^(whenever [^,.]+? deals? combat damage to a )player or battle(,.*\bthat (?:many|much)\b.*)$/is.exec(text);
   const two = orBattle ? [text, orBattle[1] as string, 'player', 'battle', orBattle[2] as string] : /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (is turned face up|attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
@@ -1413,7 +1428,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
-    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
+    const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps }, ...(when.ev === 'becomesPlotted' || when.subject === 'haunted' || (when.ev === 'counterRemoved' && when.filter?.zone === 'exile') ? { zone: 'exile' as const } : {}) };   // CR 702.170c: the card is in exile
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow
     // may still be part of the event ("attacks you or a planeswalker you control"): the ability is
@@ -1597,6 +1612,8 @@ function readStatic(toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
  *    the second about the same permanent when it names none.
  */
 function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
+  // "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead": for as long as that holds.
+  if (/^if [^,.]+, damage that would reduce your life total /i.test(text)) return readStatic(lex(text.replace(/^if /i, 'As long as ')), c);
   for (let u = 1; u < toks.length; u++) {
     const cond = unless(toks, u, c);
     if (!cond || !end(toks, cond.i, c)) continue;
@@ -1639,6 +1656,7 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
   if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [has, a.cond] } : has };
   // Not an "if" of the trigger, which would be asked again as it resolves (CR 603.4): once triggered it no longer needs the Class (CR 113.7a).
   if (a.kind === 'triggered') return a.conf === 'understood' ? { kind: 'static', cond: has, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+  if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.match.what !== 'self' && a.rep.event !== 'enter') return { ...a, rep: { ...a.rep, unless: a.rep.unless ? { c: 'any', conds: [{ c: 'not', cond: has }, a.rep.unless] } : { c: 'not', cond: has } } };
   return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
 }
 
@@ -1651,6 +1669,13 @@ const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
 const SIZE_BOX = /^(\d+)\/(\d+)$/;
 /** "Max speed — ..." (CR 702.178a): had only while the player has max speed. */
 const MAX_SPEED_LINE = /^max speed\s*[\u2014\u2013-]\s*(.+)$/is;
+/** A Case (CR 720.3, 702.169): "To solve — [condition]" and "Solved — [ability]". */
+const TO_SOLVE = /^to solve\s*[\u2014\u2013-]\s*(.+?)\.?$/is;
+const SOLVED_LINE = /^solved\s*[\u2014\u2013-]\s*(.+)$/is;
+const isSolved: ConditionIR = { c: 'is', what: { t: 'self' }, filter: { designation: 'solved' } };
+const toSolve = (cond: string): string => 'At the beginning of your end step, if ' + cond.charAt(0).toLowerCase() + cond.slice(1) + ', ~ becomes solved.';
+/** CR 720.3a: only a Case that is not solved yet. */
+const notYetSolved = (a: AbilityIR): AbilityIR => (a.kind === 'triggered' && a.ifCond ? { ...a, ifCond: { c: 'all', conds: [a.ifCond, { c: 'not', cond: isSolved }] } } : unread(a.kind === 'unread' ? a.text : a.span.text, a.span, 'the condition to solve it was not read'));
 const atMaxSpeed: ConditionIR = { c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 };
 const levelled = (from: number, to: number | null): ConditionIR => {
   const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
@@ -1811,6 +1836,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
   // CR 702.124m: a rule of deck construction, like "Choose a Background".
   if (/^doctor's companion\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'doctorsCompanion', conf: 'understood', span }];
+  // How many of it a deck may hold (CR 903.5b, 100.2a): commander.ts reads the rule.
+  const copies = /^a deck can have (any number of|up to (?:two|three|four|five|six|seven|eight|nine|ten)) cards named ~\.?$/i.exec(piece.text);
+  if (copies) return [{ kind: 'deckRule', rule: 'anyNumber', ...(/^any/i.test(copies[1] as string) ? {} : { arg: (copies[1] as string).toLowerCase() }), conf: 'understood', span }];
   // A permanent that may lead a deck though it is no legendary creature (CR 903.3a): commander.ts reads the rule.
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
@@ -2249,6 +2277,15 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
     const fast = f.isSpell ? null : MAX_SPEED_LINE.exec(printedPiece.text);
     const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : fast ? { ...printedPiece, text: fast[1] as string } : printedPiece;
+    const solve = f.isSpell ? null : TO_SOLVE.exec(printedPiece.text);
+    const solved = f.isSpell || solve ? null : SOLVED_LINE.exec(printedPiece.text);
+    if (solve || solved) {
+      const held: Piece = { ...printedPiece, text: solve ? toSolve(solve[1] as string) : solved?.[1] as string };
+      const read = compilePiece(held, f).map((x) => ({ ...x, span: spanOf(printedPiece) }));
+      abilities.push(...read.map((x) => (solve ? notYetSolved(x) : stationed(x, isSolved))));
+      open = null;
+      continue;
+    }
     if (fast) {
       try {
         abilities.push(...compilePiece(p, f).map((x) => stationed({ ...x, span: spanOf(printedPiece) }, atMaxSpeed)));

@@ -7,18 +7,20 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { encodedAbilities } from './effects/cipher.js';
 import { applyBestow, isBestowed } from './bestow.js';
 import type { CharacteristicsModule } from './contracts.js';
 import type { AbilityIR, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
-import { givenToSpell } from './spellKeywords.js';
-import { applyChosen } from './chosen.js';
+import { givenAbilities, giftsIn } from './spellKeywords.js';
+import { applyChosen, chosenFor } from './chosen.js';
+import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { colorsOfCost, frontValue, halfCosts, manaValueOf, printedValues } from './library.js';
-import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
 
@@ -75,59 +77,81 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   if (obj.zone === 'stack' && obj.stack?.kind === 'spell' && obj.stack.x) d.manaValue += obj.stack.x * d.manaCost.filter((s) => s.kind === 'x').length;
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
+  if (obj.encoded && obj.zone === 'battlefield') d.abilities = [...d.abilities, ...encodedAbilities(state, obj).map((ir) => ({ ir, origin: { k: 'rule' as const, rule: 'cipher' } }))];
   if (isBestowed(obj)) applyBestow(d);   // CR 702.103b
   // An ability on the stack is named after its source as it was (CR 113.7a).
   if (obj.kind === 'ability' && obj.stack?.sourceLki) d.name = obj.stack.sourceLki.name;
   return d;
 }
 
-const saysEveryType = (abilities: readonly AbilityIR[]): boolean =>
-  abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'modify' in m && m.modify.k === 'everyCreatureType' && m.modify.elsewhere === true));
+type Wide = Extract<ContinuousEffect['modify'], { k: 'everyCreatureType' | 'addTypes' | 'setTypes' }>;
+/** What a permanent says of its controller's cards elsewhere as well ("the same is true for creature spells you control and creature cards you own ..."). */
+const wideOf = (abilities: readonly AbilityIR[]): Wide[] =>
+  abilities.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('modify' in m && (m.modify.k === 'everyCreatureType' || m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && m.modify.elsewhere ? [m.modify] : []));
 
 /** Remembered per printed abilities list: library data is frozen and shared, so most lookups hit (as statics.ts does). */
 const SAYS = new WeakMap<readonly AbilityIR[], boolean>();
-function printedSaysEveryType(abilities: readonly AbilityIR[]): boolean {
+function printedWide(abilities: readonly AbilityIR[]): boolean {
   let says = SAYS.get(abilities);
   if (says === undefined) {
-    says = saysEveryType(abilities);
+    says = wideOf(abilities).length > 0;
     if (Object.isFrozen(abilities)) SAYS.set(abilities, says);
   }
   return says;
 }
 
-/** The players a permanent of theirs says it for: "the same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
-function everyTypeSeats(state: GameState, lib: CardLibrary): Seat[] {
-  const seats: Seat[] = [];
+interface SaidWide { seat: Seat; modify: Wide; types: readonly string[] }
+/** What the permanents say of cards elsewhere, in the order they came: whose cards, and the type chosen for the one that says it. */
+function saidWide(state: GameState, lib: CardLibrary): SaidWide[] {
+  const out: SaidWide[] = [];
   for (const o of objectsIn(state, 'battlefield')) {
     // Printed first: hardly any game has such a permanent, and then no layers are worked out here.
-    if (!printedSaysEveryType(printedValues(state, lib, o)?.abilities ?? [])) continue;
+    if (!printedWide(printedValues(state, lib, o)?.abilities ?? [])) continue;
     const source = chars(state, lib, o.id);
-    if (!seats.includes(source.controller) && saysEveryType(source.abilities.map((x) => x.ir))) seats.push(source.controller);
+    for (const modify of wideOf(source.abilities.map((x) => x.ir))) out.push({ seat: source.controller, modify, types: chosenFor(state, o.id).types ?? [] });
   }
-  return seats;
+  return out;
 }
 
 /** What the cards off the battlefield ask of it, read once for however many cards ask (allChars). */
 interface Elsewhere {
-  /** The players whose creature cards and spells are every creature type. */
-  everyType(): readonly Seat[];
+  /** What permanents say of their controller's cards and spells there. */
+  said(): readonly SaidWide[];
   /** A number counted on the battlefield for a card's own size (CR 604.3). */
   size(q: Quantity, you: Seat, self: ObjId): number | null;
 }
 
 function elsewhere(state: GameState, lib: CardLibrary): Elsewhere {
-  let seats: Seat[] | null = null;
+  let said: SaidWide[] | null = null;
   let size: ReturnType<typeof quantitiesAsEntering> | null = null;
   return {
-    everyType: () => (seats ??= everyTypeSeats(state, lib)),
+    said: () => (said ??= saidWide(state, lib)),
     size: (q, you, self) => (size ??= quantitiesAsEntering(state, lib))(q, you, self),
   };
 }
 
-function everyTypeElsewhere(state: GameState, id: ObjId, d: Derived, from: Elsewhere): void {
+const NOT_PERMANENT: readonly string[] = ['instant', 'sorcery'];
+function widelySaid(state: GameState, id: ObjId, d: Derived, from: Elsewhere): void {
   const obj = getObject(state, id);
-  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
-  if (from.everyType().includes(obj.zone === 'stack' ? obj.controller : obj.owner)) d.everyCreatureType = true;
+  if (obj.zone === 'battlefield' || d.types.length === 0) return;
+  const seat = obj.zone === 'stack' ? obj.controller : obj.owner;
+  // (Asked of the card as it was before any of this: an artifact by one of them is no creature by the next.)
+  const kinds = { creature: d.types.includes('creature'), nonlandPermanent: !d.types.includes('land') && !d.types.some((t) => NOT_PERMANENT.includes(t)) };
+  if (!kinds.creature && !kinds.nonlandPermanent) return;
+  for (const { seat: whose, modify: m, types } of from.said()) {
+    if (whose !== seat || !kinds[m.elsewhere === 'nonlandPermanent' ? 'nonlandPermanent' : 'creature']) continue;
+    if (m.k === 'everyCreatureType') { d.everyCreatureType = true; continue; }
+    if (m.chosen && types.length === 0) continue;
+    if (m.k === 'addTypes') {
+      d.types = [...new Set([...d.types, ...m.types])];
+      d.subtypes = [...new Set([...d.subtypes, ...m.subtypes, ...(m.chosen ? types : [])])];
+    } else {
+      // "Are the chosen type": its other creature types go (CR 205.1a), changeling's with them.
+      const gone = new Set(creatureTypesOf(d));
+      d.subtypes = [...d.subtypes.filter((s) => !gone.has(s.toLowerCase())), ...types];
+      if (d.keywords.includes('changeling')) d.everyCreatureType = false;
+    }
+  }
 }
 
 /** A power or toughness the card's own text defines is defined in every zone, not only on the battlefield (CR 604.3). */
@@ -153,10 +177,10 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x));   // CR 701.58
-  givenToSpell(state, lib, d, (x) => chars(state, lib, x));
+  givenAbilities(state, lib, d, (x) => chars(state, lib, x), giftsIn(state, lib));
   expandKeywords(d);
   const from = elsewhere(state, lib);
-  everyTypeElsewhere(state, id, d, from);
+  widelySaid(state, id, d, from);
   definedSizeElsewhere(state, id, d, from);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
@@ -187,6 +211,7 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   applyLayers(state, lib, base);
   // What the battlefield says of cards elsewhere is read once for all of them, and only when one asks.
   const from = elsewhere(state, lib);
-  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenToSpell(state, lib, d, (x) => chars(state, lib, x)); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
+  const gifts = giftsIn(state, lib);
+  for (const d of out) { cloakAbilities(state, lib, d, (s, x) => chars(s, lib, x)); givenAbilities(state, lib, d, (x) => chars(state, lib, x), gifts); expandKeywords(d); widelySaid(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
   return out;
 };

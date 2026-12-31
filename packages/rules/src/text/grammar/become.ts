@@ -53,7 +53,7 @@ const colorList: P<Color[]> = (t, i, c) => {
 };
 
 /** A card type a permanent can be, singular or plural. */
-const typeWord: P<CardType> = tok((tk) => {
+export const typeWord: P<CardType> = tok((tk) => {
   if (tk.k !== 'word') return null;
   const w = singular(tk.w).w as CardType;
   return CARD_TYPES.includes(w) && w !== 'instant' && w !== 'sorcery' ? w : null;

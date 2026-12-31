@@ -356,7 +356,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
         // CR 205.1a: "becomes a Frog" replaces the creature types; the subtypes of its other card types stay.
         d.subtypes = unique(m.landTypes ? [...d.subtypes.filter((s) => !LAND_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.creatureTypes ? [...d.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.subtypes);
         // CR 305.7: a land set to a basic land type loses the abilities of its rules text.
-        if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) d.abilities = [];
+        if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) { d.abilities = []; d.keywords = []; }
       }
       abilitiesAtLayer4.add(d.id);
       break;

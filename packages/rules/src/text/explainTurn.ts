@@ -51,6 +51,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
       const noun = c.of === 'nontoken' ? 'nontoken permanent' : c.of ?? 'permanent';
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
+    case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
+    case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into graveyards from anywhere this turn';
     case 'descended': return 'a permanent card was put into your graveyard this turn';
     case 'leftBattlefield': return 'a permanent you controlled left the battlefield this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';

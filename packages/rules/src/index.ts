@@ -75,6 +75,7 @@ export { copyProblem, copySpellOnStack } from './copies.js';
  * (CR 114). monarch.ts, blessing.ts, emblems.ts.
  */
 export { monarchOf } from './monarch.js';
+export type { DungeonName } from './dungeons.js';
 export { hasBlessing } from './blessing.js';
 export { emblemsOf, emblemText } from './emblems.js';
 

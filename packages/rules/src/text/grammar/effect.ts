@@ -1,6 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
+import { lifeBecomes } from './lifeBecomes.js';
 import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, ResultOf, StepIR, TriggerIR, TargetReq } from '../../ir.js';
 import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
@@ -31,6 +32,7 @@ import { searchMore, searchMoreAcross } from './searchMore.js';
 import { searchTheirs } from './searchTheirs.js';
 import { andUncounterable, whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
+import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
@@ -44,6 +46,7 @@ import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
+import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
@@ -745,6 +748,8 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('create ~'), punct(','), lit('a legendary 10/10 construct artifact creature token with flying'), punct(','), lit('vigilance'), punct(','), lit('trample'), punct(','), lit('lifelink'), punct(','), lit("and haste that's all colors"), breakWord, lit('when that token leaves the battlefield'), punct(','), lit("return all cards exiled with ~ except ~ to the battlefield tapped under their owners' control")),
     (): Steps => [{ op: 'token', n: 1, spec: { name: '~', colors: ['W', 'U', 'B', 'R', 'G'], supertypes: ['legendary'], types: ['artifact', 'creature'], subtypes: ['Construct'], power: 10, toughness: 10,
       abilities: (['flying', 'vigilance', 'trample', 'lifelink', 'haste'] as const).map((kw) => keywordAbility(kw)) } }, { op: 'returnPaidWith' }]),
+  // Cipher, as sameWords.ts writes it out (CR 702.99a).
+  map(lit('you may exile ~ encoded on a creature you control'), (): Steps => [{ op: 'cipher' }]),
   // "Copy the exiled card. If you do, you may cast the copy": one choice, made as the copy is cast.
   map(seq(opt(lit('you may')), lit('copy the exiled card'), breakWord, lit('if you do'), punct(','), lit('you may cast the copy without paying its mana cost')), (): Steps => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, copy: true }]),
   // Look deep, show up to two, and where they go depends on the bargain (CR 702.166).
@@ -884,7 +889,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), inSomeOrder(lazy(() => digMore)), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), inSomeOrder(lazy(() => digMore)), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -999,7 +1004,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   }),
   manaStep, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
-  life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  halfOfTheirs, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
@@ -1064,6 +1069,9 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "exile target creature with three time counters on it. If it doesn't have suspend, it gains suspend" (suspend.ts).
   ...suspendClauses,
   lazy(() => nextTurnBan),
+  lazy(() => nextSpellHas),
+  lazy(() => nextAffinity),
+  lazy(() => gainsInYard),
   lazy(() => playerSteps),
   // "Each opponent sacrifices a creature and you return ...": told to you, the same as said to nobody.
   map(seq(word('you'), ahead(word('return', 'add', 'put', 'create', 'exile', 'destroy', 'tap', 'untap')), lazy(() => clause)), ([, , steps]) => steps),

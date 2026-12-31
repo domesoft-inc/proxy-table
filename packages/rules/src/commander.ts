@@ -105,7 +105,7 @@ const allText = (def: CardDef): string => def.faces.map((f) => f.text).join('\n'
 const front = (def: CardDef): FaceDef => def.faces[0] as FaceDef;
 
 function hasDeckRule(def: CardDef, rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander'): boolean {
-  return allAbilities(def).some((a) => a.kind === 'deckRule' && a.rule === rule);
+  return allAbilities(def).some((a) => a.kind === 'deckRule' && a.rule === rule && (rule !== 'anyNumber' || a.arg === undefined));
 }
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];

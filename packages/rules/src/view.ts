@@ -9,6 +9,7 @@
 import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
+import { DUNGEONS, initiativeOf } from './dungeons.js';
 import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
@@ -18,12 +19,12 @@ import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { ActionHint, ObjectRulesView, ObjectView, PlayerView, ReadingView, StackItemView, TokenPrint, ViewModule } from './contracts.js';
-import { seenTopCards } from './castWays.js';
+import { seenFaceDown, seenTopCards } from './castWays.js';
 import { legalActions, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import { visibleTo } from './events.js';
 import type { Confidence } from './ir.js';
-import { minConfidence } from './ir.js';
+import { SEEN_MARKS, minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
 import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
@@ -35,6 +36,19 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
   const now = state.casting;
   if (!now || now.obj !== obj.id || obj.card === null || obj.stack?.complete) return false;
   return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
+}
+
+/** What the players see said of a permanent besides its characteristics, and of a card that haunts one (CR 702.55b). All of it is public. */
+function marked(state: GameState, lib: CardLibrary, obj: GameObject): { marks?: string[] } {
+  const name = (id: ObjId): string => { const o = findObject(state, id); return !o || o.status.faceDown ? 'a face-down creature' : charsOnBoard(state, lib, id).name; };
+  const haunted = obj.haunting !== undefined && findObject(state, obj.haunting)?.zone === 'battlefield' ? ['haunting ' + name(obj.haunting)] : [];
+  const encoded = obj.zone !== 'exile' ? [] : state.zones.battlefield.filter((id) => state.objects[id]?.encoded?.includes(obj.id)).map((id) => 'encoded on ' + name(id));
+  const marks = obj.zone === 'exile' ? [...haunted, ...encoded] : obj.zone !== 'battlefield' ? [] : [
+    ...SEEN_MARKS.filter((m) => obj.designations?.includes(m)),
+    ...(obj.encoded ?? []).filter((id) => findObject(state, id)?.zone === 'exile').map((id) => 'has ' + name(id) + ' encoded'),
+    ...state.zones.exile.filter((id) => state.objects[id]?.haunting === obj.id).map((id) => 'haunted by ' + name(id)),
+  ];
+  return marks.length > 0 ? { marks } : {};
 }
 
 /** A card in a hand whose own ability on the stack keeps it revealed (CR 702.49b): from when the ability is activated, not while the activation can still be taken back. */
@@ -107,7 +121,7 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
-  const top = seenTopCards(state, lib, viewer);
+  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
   for (const obj of Object.values(state.objects)) if (!canSee(state, obj, viewer) && !top.includes(obj.id)) hidden.add(obj.id);
   const out: GameEvent[] = [];
   for (const ev of events) {
@@ -196,10 +210,17 @@ function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][n
 /** Looking changes nothing, so the board is worked out once for the whole view (rules.withOneBoard). */
 export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => withOneBoard(state, lib, () => viewOf(state, lib, seat));
 
+function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): { name: string; room: string; text: string; next: { name: string; text: string }[] } {
+  const rooms = DUNGEONS[at.name];
+  const says = (i: number): { name: string; text: string } => ({ name: rooms[i]?.name ?? '', text: rooms[i]?.text ?? '' });
+  const { name: room, text } = says(at.room);
+  return { name: at.name, room, text, next: (rooms[at.room]?.to ?? []).map(says) };
+}
+
 const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
-  const top = seenTopCards(state, lib, viewer);
+  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
   const sees = (obj: GameObject): boolean => canSee(state, obj, viewer) || top.includes(obj.id);
   const myActions: ActionHint[] = viewer === null ? [] : clone(legalActions(state, lib, viewer));
   const usable = new Set<string>();
@@ -239,6 +260,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
+      ...marked(state, lib, obj),
     };
   };
 
@@ -362,6 +384,9 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     ...keptAlive(state, lib, p),
     // Designations and emblems are public (CR 726.1, 702.131c, 114.1).
     ...(monarchOf(state) === p.seat ? { monarch: true as const } : {}),
+    ...(initiativeOf(state) === p.seat ? { initiative: true as const } : {}),
+    ...(p.dungeon ? { dungeon: dungeonView(p.dungeon) } : {}),
+    ...(p.dungeons ? { dungeonsDone: [...p.dungeons] } : {}),
     ...(p.speed !== undefined ? { speed: p.speed } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),

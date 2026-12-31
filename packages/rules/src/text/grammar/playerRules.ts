@@ -6,6 +6,7 @@
 // game" / "loses the game" (CR 104.2b, 104.3e).
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
+import { tapsThisTurn } from './manaMade.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
@@ -57,6 +58,11 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  // "More than one noncreature spell": those the turn's log can count (playerRules.ts).
+  map(seq(lit('cast more than'), number, filterPhrase, lit('each turn')), ([, n, f]) => {
+    const s = f.f.zone === 'stack' && f.f.controller === undefined ? withoutZone(f.f) : null;
+    return s !== null && nthCountable(s) ? { what: 'cast' as const, limitPerTurn: n, filter: s } : null;
+  }),
   map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
   map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
@@ -94,6 +100,8 @@ const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[]
   map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
+const lifeFloor: P<Rule<'lifeCantChange'>> = map(seq(lit('damage that would reduce your life total to less than'), number, lit('reduces it to'), number, word('instead')), ([, n, , same]) =>
+  (n !== same ? null : { k: 'lifeCantChange' as const, who: 'you' as const, floor: n }));
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
   map(lit('you start over instead of losing the game'), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'startOver' as const })),
@@ -102,6 +110,10 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),
   map(lit('all damage is dealt as though its source had wither'), () => ({ k: 'damageAsWither' as const, who: 'eachPlayer' as const })),
   map(lit("damage can't be prevented"), () => ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const })),
+  map(lit("combat damage can't be prevented"), () => ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const, combat: true as const })),
+  map(seq(opt(word('combat')), lit('damage that would be dealt by'), alt<P<ObjectFilter | 'self'>[]>(map(lit('~'), () => 'self' as const), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'stack') ? f.f : null))), lit("can't be prevented")), ([combat, , source]) =>
+    ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const, ...(combat ? { combat: true as const } : {}), source })),
+  lifeFloor,
   // CR 106.4, 500.5; "a player", "players" are everybody.
   map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
     ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) })),
@@ -206,7 +218,9 @@ function countable(q: Quantity): boolean {
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
-  if ('happened' in q) return true;
+  if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commandersValue' in q) return true;
+  // "Where X is ~'s power": of the permanent that says so, as it is now.
+  if ('stat' in q) return q.of.t === 'self';
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
@@ -236,7 +250,7 @@ const casters: P<Group> = alt<P<Group>[]>(
 );
 const withoutZone = (f: ObjectFilter): ObjectFilter => { const s = { ...f }; delete s.zone; return sortFilter(s); };
 /** Spells a limit for the turn can count (playerRules.ts castThisTurn): by what they were as they were cast. */
-const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not'].includes(k))
+const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown'].includes(k))
   && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
@@ -262,6 +276,11 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "Spells you cast from your graveyard", "spells you cast from exile".
   map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const),
     map(alt(lit('from anywhere other than your hand'), lit('from anywhere other than their hand')), () => 'elsewhere' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: z === 'elsewhere' ? ['graveyard', 'exile', 'library', 'command'] : [z] } : null)),
+  // "Spells your opponents cast from graveyards or from exile": where a spell is cast from (CR 601.2a).
+  map(seq(castSpells, many(alt(map(lit('from graveyards'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const)), word('or'), 1)), ([s, from]) => (s.who === 'you' ? null : { ...s, from })),
+  map(seq(castSpells, lit('from anywhere other than their'), word('hand', 'hands')), ([s]) => (s.who === 'you' ? null : { ...s, from: ['graveyard' as const, 'exile' as const, 'library' as const, 'command' as const] })),
+  // "Spells you cast but don't own" (CR 108.3).
+  map(seq(castSpells, lit("but don't own")), ([s]) => (s.who === 'you' && s.spells.not === undefined && s.spells.owner === undefined ? { ...s, spells: sortFilter({ ...s.spells, not: { owner: 'you' as const } }) } : null)),
   // "Spells you cast that target a creature" (CR 601.2c).
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
@@ -307,8 +326,32 @@ export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost
   lit('this effect reduces only the amount of'), colorWord, lit('mana you pay')), ([, f, , , n, , , , mana, , , , c]) =>
   (n > 0 && mana.length > 0 && mana.every((s) => s.kind === 'color' && s.c === c) ? { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: mana, reduce: true, coloredOnly: true, forLife: n })] } : null));
 
+type CostRule = { rule: Rule<'costChange'> };
+/** "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn": counted for who casts it. */
+const eachBefore: P<PlayerRuleRead> = map(seq(lit('each spell a player casts costs'), manaRun, lit('more to cast for each other spell that player has cast this turn')), ([, delta]) =>
+  (delta.length === 0 ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'eachPlayer', delta, reduce: false, per: { happened: 'spell', who: 'thatPlayer' } })] }));
+const isCost = (m: StaticIR): m is CostRule => 'rule' in m && m.rule.k === 'costChange';
+/** "Each spell costs {3} more to cast except during its controller's turn." */
+const outOfTurn: P<PlayerRuleRead> = map(seq(lit('each spell costs'), manaRun, lit("more to cast except during its controller's turn")), ([, delta]) =>
+  (delta.length === 0 ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'eachPlayer', delta, reduce: false, notOwnTurn: true })] }));
+/** "During your turn, spells you cast cost {1} less to cast for each creature you control with power 4 or greater" (CR 611.3a). */
+const costInYourTurn: P<PlayerRuleRead> = map(seq(alt(map(lit('during your turn'), () => true), map(lit('during turns other than yours'), () => false)), punct(','), lazy(() => plainCost)), ([yours, , r]) =>
+  (r.cond !== undefined ? null : { ...r, cond: yours ? { c: 'yourTurn' as const } : { c: 'not' as const, cond: { c: 'yourTurn' as const } } }));
+/** "Spells you cast with mana value 5 or greater cost {1} less to cast and can't be countered" (CR 101.2). */
+const costAndSafe: P<PlayerRuleRead> = map(seq(lazy(() => plainCost), word('and'), CANT, lit('be countered')), ([r]) => {
+  const m = r.mods[0];
+  if (r.mods.length !== 1 || r.cond !== undefined || !m || !isCost(m)) return null;
+  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer } = m.rule;
+  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsChosenPlayer].some((x) => x !== undefined)) return null;
+  return { mods: [m, rule({ k: 'objectCant', affected: { filter: sortFilter({ ...of, zone: 'stack', controller: 'you' }) }, what: 'beCountered' })] };
+});
+/** "~ costs {X} less to cast this way, where X is ...": said after its flashback, of the spell cast by that (CR 702.34a). */
+const costThisWay: P<PlayerRuleRead> = map(seq(self, word('costs'), howMuch, lit('less to cast this way'), whereLetter), ([, , amount, , counted]) =>
+  (amount.x !== counted.letter || !countable(counted.q) ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, delta: amount.delta, reduce: true, per: counted.q, by: 'flashback' })] }));
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
+export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
+const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
   opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {
   const when = held?.k;
@@ -361,6 +404,9 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
+  // "Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead".
+  tapsThisTurn,
+  map(seq(lit('until end of turn'), punct(','), lifeFloor), ([, , rule]) => [ruleStep('you', rule, 'untilEOT')]),
   // "Damage can't be prevented this turn" (CR 615.12).
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."

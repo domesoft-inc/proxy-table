@@ -10,6 +10,7 @@
 // common token), and "X blocks X" then tells nobody anything. A permanent, a spell or an ability
 // is said with whose it is ("Ann's X", "an ability of Ann's X") when another seat has something
 // of that name where everyone can see it, and the sentence does not already say who acts.
+import { DUNGEONS } from './dungeons.js';
 import { chosenWords, hasChoice, readChosen } from './chosen.js';
 import { emblemText } from './emblems.js';
 import type { FixOp } from './actions.js';
@@ -281,9 +282,9 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
-    case 'evidence': return who(e.seat) + ' collects evidence.';
     case 'bent': return who(e.seat) + ' ' + e.kind + 'bends.';
     case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
+    case 'evidence': return who(e.seat) + ' collects evidence.';
     case 'proliferated': return who(e.seat) + ' proliferates.';
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
@@ -343,7 +344,10 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act === 'becomesRenowned' ? 'becomes renowned' : e.act) + '.';
     case 'did': return e.act === 'searches' ? who(e.seat) + ' searches their library.' : null;
     case 'miracle': return capital(obj(e.obj)) + ' is revealed for its miracle.';
+    case 'spellBuried': return null;
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
+    case 'venture': return who(e.seat) + ' ventures into ' + DUNGEONS[e.dungeon][e.room]?.name + ' (' + e.dungeon + ').';
+    case 'dungeonDone': return who(e.seat) + ' completes ' + e.dungeon + '.';
     case 'speed': return e.n === 0 ? who(e.seat) + ' has no speed.' : 'The speed of ' + who(e.seat) + ' is ' + e.n + (e.n >= 4 ? ' (max speed).' : '.');
     case 'dayNight': return e.is === null ? 'It is neither day nor night.' : 'It becomes ' + e.is + '.';
     case 'plotted': return capital(obj(e.obj)) + ' becomes plotted.';
@@ -351,6 +355,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.
     case 'designation':
+      if (e.as === 'initiative') return e.seat === null ? 'Nobody has the initiative any more.' : who(e.seat) + ' takes the initiative.';
       if (e.as === 'monarch') return e.seat === null ? 'There is no monarch any more.' : who(e.seat) + ' becomes the monarch.';
       return e.seat === null ? (e.from === undefined ? null : who(e.from) + " no longer has the city's blessing.") : who(e.seat) + " gets the city's blessing for the rest of the game.";
     case 'note': return e.text.replace(/\bSeat (\d+)\b/g, (seat: string, n: string) => names[Number(n) - 1] ?? seat);
@@ -374,6 +379,9 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'damage': return 'sets the damage on ' + obj(op.obj) + ' to ' + op.set;
     case 'choice': return hasChoice(readChosen(op.chosen)) ? 'sets what was chosen for ' + obj(op.obj) + ' to ' + chosenWords(readChosen(op.chosen), who) : 'clears what was chosen for ' + obj(op.obj);
     case 'pt': return (op.mode === 'add' ? 'gives ' + obj(op.obj) + ' ' + signed(op.power) + '/' + signed(op.toughness) : 'makes ' + obj(op.obj) + ' ' + op.power + '/' + op.toughness) + until(op.until);
+    case 'encode': return op.on === null ? 'says ' + obj(op.obj) + ' is encoded on nothing' : 'says ' + obj(op.obj) + ' is encoded on ' + obj(op.on);
+    case 'haunt': return op.on === null ? 'says ' + obj(op.obj) + ' haunts nothing' : 'says ' + obj(op.obj) + ' haunts ' + obj(op.on);
+    case 'mark': return op.on ? 'says ' + obj(op.obj) + ' is ' + op.as : 'says ' + obj(op.obj) + ' is not ' + op.as;
     case 'keyword': return (op.grant ? 'gives ' + obj(op.obj) + ' ' : 'takes ' + op.kw + ' from ' + obj(op.obj)) + (op.grant ? op.kw : '') + until(op.until);
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);
     case 'attach': return op.to === null ? 'unattaches ' + obj(op.obj) : 'attaches ' + obj(op.obj) + ' to ' + target(op.to);
@@ -396,6 +404,9 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'look': return 'looks at the top ' + count(op.n, 'card') + ' of ' + who(op.seat) + "'s library";
     case 'setStep': return 'moves the game to the ' + STEP_NAMES[op.step] + (op.active === null ? '' : ' of ' + who(op.active) + "'s turn");
     case 'setPriority': return op.seat === null ? 'takes priority from everyone' : 'gives ' + who(op.seat) + ' priority';
+    case 'initiative': return op.seat === null ? 'says nobody has the initiative' : 'gives ' + who(op.seat) + ' the initiative';
+    case 'dungeon': return op.name === null ? 'takes ' + who(op.seat) + ' out of their dungeon' : 'puts ' + who(op.seat) + ' in ' + op.name + ', ' + (DUNGEONS[op.name][op.room - 1]?.name ?? 'room ' + op.room);
+    case 'dungeonDone': return op.done ? 'says ' + who(op.seat) + ' has completed ' + op.name : 'says ' + who(op.seat) + ' has not completed ' + op.name;
     case 'speed': return 'sets the speed of ' + who(op.seat) + ' to ' + op.set;
     case 'dayNight': return op.is === null ? 'says it is neither day nor night' : 'makes it ' + op.is;
     case 'monarch': return op.seat === null ? 'says nobody is the monarch' : 'makes ' + who(op.seat) + ' the monarch';

@@ -1,0 +1,94 @@
+// Static abilities that speak of everybody or of a whole kind of thing: land drops and hand sizes of each player,
+// limits on what untaps, "nonbasic lands are Mountains", "the same is true for creature spells you control",
+// abilities used as though their creatures had haste (CR 302.6, 305.2, 305.7, 402.2, 502.3, 613.1d).
+import type { ObjectFilter, RuleModIR, StaticIR } from '../../ir.js';
+import type { CardType } from '../../state.js';
+import { asLongAs, whileFirst } from './condition.js';
+import { filterPhrase, sortFilter } from './filter.js';
+import type { P } from './kit.js';
+import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import type { StaticRead } from './static.js';
+import { affected } from './static.js';
+import { typeWord } from './become.js';
+import { besidesTypes } from './vocab.js';
+
+const rule = (r: RuleModIR): StaticIR => ({ rule: r });
+type Who = 'you' | 'eachOpponent' | 'eachPlayer';
+
+const owner: P<Who> = alt<P<Who>[]>(map(word('your'), () => 'you' as const), map(lit("each opponent's"), () => 'eachOpponent' as const), map(lit("each player's"), () => 'eachPlayer' as const));
+const handSize: P<StaticRead> = map(seq(owner, lit('maximum hand size is'), word('reduced', 'increased'), word('by'), number), ([who, , way, , n]) =>
+  ({ mods: [rule({ k: 'maxHandSize', who, n: 0, by: way === 'reduced' ? -n : n })] }));
+const noHandSize: P<StaticRead> = alt<P<StaticRead>[]>(
+  map(lit("you have no maximum hand size and don't lose the game for having 0 or less life"), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null }), rule({ k: 'playerCant', who: 'you', what: 'loseToLife' })] })),
+  map(alt(lit('players have no maximum hand size'), lit('each player has no maximum hand size')), () => ({ mods: [rule({ k: 'maxHandSize', who: 'eachPlayer', n: null })] })),
+);
+
+const eachLandDrop: P<StaticRead> = map(alt(map(lit('each player may play an additional land on each of their turns'), () => 1), map(seq(lit('each player may play'), number, lit('additional lands on each of their turns')), ([, n]) => n)), (n) =>
+  ({ mods: [rule({ k: 'extraLandDrops', who: 'eachPlayer', n })] }));
+
+/** What lies on the battlefield, described with nobody's name on it. */
+const anybodys = (f: ObjectFilter): ObjectFilter | null => {
+  const { zone, ...what } = f;
+  return (zone === undefined || zone === 'battlefield') && what.controller === undefined ? sortFilter(what) : null;
+};
+
+/** "Players can't untap more than one land during their untap steps" (CR 502.3). */
+const untapLimit: P<StaticRead> = map(seq(opt(whileFirst), lit("players can't untap more than"), number, filterPhrase, lit('during their untap (step|steps)')), ([cond, , n, f]) => {
+  const filter = anybodys(f.f);
+  return filter === null ? null : { mods: [rule({ k: 'untapLimit', filter, n })], ...(cond ? { cond } : {}) };
+});
+
+/** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6, 602.5a). */
+const asHasty: P<StaticRead> = map(seq(lit('you may activate abilities of'), filterPhrase, lit('as though those creatures had haste')), ([, f]) =>
+  (f.plural && f.f.controller === 'you' && (f.f.types ?? []).includes('creature') ? { mods: [rule({ k: 'activatesHasty', affected: { filter: f.f } })] } : null));
+
+/** "No more than two creatures can attack you each combat" (CR 508.1c). */
+const attackYouLimit: P<StaticRead> = map(seq(lit('no more than'), number, word('creature', 'creatures'), lit('can attack you each combat')), ([, n]) => ({ mods: [rule({ k: 'attackLimit', affected: { t: 'self' }, you: true, n })] }));
+const attackOnce: P<StaticRead> = map(lit("~ can't attack a player it has already attacked this turn"), () => ({ mods: [rule({ k: 'cantAttack', affected: { t: 'self' }, defender: 'attackedThisTurn' })] }));
+
+/** "Activated abilities of sources with the chosen name can't be activated unless they're mana abilities": wherever the source is (CR 602.5, 614.12). */
+const namedOff: P<StaticRead> = map(seq(lit("activated abilities of sources with the chosen name can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) =>
+  ({ mods: [rule({ k: 'playerCant', who: 'eachPlayer', what: 'activate', filter: { chosenName: true }, ...(mana ? { exceptMana: true as const } : {}) })] }));
+
+const BASIC: Readonly<Record<string, string>> = { plains: 'Plains', islands: 'Island', swamps: 'Swamp', mountains: 'Mountain', forests: 'Forest' };
+/** "Nonbasic lands are Mountains": with their land types go the abilities of their rules text (CR 305.7). */
+const landsAre: P<StaticRead> = map(seq(opt(whileFirst), filterPhrase, word('are'), word(...Object.keys(BASIC)), opt(asLongAs)), ([cond, f, , type, held]) => {
+  const what = anybodys(f.f);
+  if (what === null || !f.plural || (what.types ?? []).join() !== 'land' || (cond && held)) return null;
+  const when = cond ?? held;
+  return { mods: [{ layer: '4', affected: { filter: what }, modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [BASIC[type] as string], landTypes: true } }], ...(when ? { cond: when } : {}) };
+});
+
+const pluralType: P<CardType> = (t, i, c) => { const r = typeWord(t, i, c); const tk = t[i]; return r && tk?.k === 'word' && tk.w.endsWith('s') ? r : null; };
+const intoTypes = tok((tk) => (tk.k === 'word' && tk.w === 'are' ? true : null));
+type Kind = 'creature' | 'nonlandPermanent';
+const elsewhereToo: P<Kind> = alt<P<Kind>[]>(
+  map(lit("the same is true for creature spells you control and creature cards you own that aren't on the battlefield"), () => 'creature' as const),
+  map(lit("the same is true for permanent spells you control and nonland permanent cards you own that aren't on the battlefield"), () => 'nonlandPermanent' as const),
+);
+/** What each of a group's descriptions says, or null when one of them is something else than yours. */
+const kindOf = (f: ObjectFilter): Kind | null => {
+  if (f.anyOf && Object.keys(f).length === 1) { const ks = new Set(f.anyOf.map(kindOf)); return ks.size === 1 ? [...ks][0] as Kind | null : null; }
+  if (f.controller !== 'you') return null;
+  if ((f.types ?? []).join() === 'creature' || f.subtypes !== undefined) return 'creature';
+  return JSON.stringify(sortFilter({ ...f, zone: 'battlefield' })) === JSON.stringify(sortFilter({ controller: 'you', not: { types: ['land'] }, zone: 'battlefield' })) ? 'nonlandPermanent' : null;
+};
+/**
+ * "Creatures you control are the chosen type in addition to their other types. The same is true for creature
+ * spells you control and creature cards you own that aren't on the battlefield" (CR 205.1b, 613.1d, 614.12).
+ */
+const kindsEverywhere: P<StaticRead> = map(
+  seq(lazy(() => affected), intoTypes, alt<P<CardType | 'chosen'>[]>(map(lit('the chosen (type|creature)'), () => 'chosen' as const), pluralType), opt(word('type')),
+    opt(alt(besidesTypes, lit('in addition to their other creature types'))), opt(seq(punct('.'), elsewhereToo))),
+  ([who, , what, , also, wide]): StaticRead | null => {
+    if (!('filter' in who)) return null;
+    const kind = kindOf(who.filter);
+    if (kind === null || (wide && wide[1] !== kind) || (what !== 'chosen' && !also)) return null;
+    if (what === 'chosen' && kind !== 'creature') return null;
+    const elsewhere = wide ? { elsewhere: wide[1] } : {};
+    return { mods: [{ layer: '4', affected: who, modify: also
+      ? { k: 'addTypes', supertypes: [], types: what === 'chosen' ? [] : [what], subtypes: [], ...(what === 'chosen' ? { chosen: true as const } : {}), ...elsewhere }
+      : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true, chosen: true, ...elsewhere } }] };
+  });
+
+export const wideStatics: P<StaticRead>[] = [handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, attackOnce, namedOff, landsAre, kindsEverywhere];

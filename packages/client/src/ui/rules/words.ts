@@ -33,10 +33,13 @@ export const STEP_LABEL: Readonly<Record<Step, string>> = {
  * What a player's seat plate says of their designations and emblems (all public: CR 726.1,
  * 702.131c, 114.1): a short word each, and the whole of it for the tooltip.
  */
-export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] {
+export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'initiative' | 'dungeon' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] {
   if (!p) return [];
-  const out: { kind: 'monarch' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] = [];
+  const out: { kind: 'monarch' | 'initiative' | 'dungeon' | 'blessing' | 'speed' | 'emblem'; text: string; title: string }[] = [];
   if (p.monarch) out.push({ kind: 'monarch', text: '♛ monarch', title: 'The monarch: draws a card at their end step. A creature that deals combat damage to them makes its controller the monarch.' });
+  if (p.initiative) out.push({ kind: 'initiative', text: 'initiative', title: 'Has the initiative: ventures into Undercity as they take it and in each of their upkeeps. Creatures that deal combat damage to them take it for their controller.' });
+  if (p.dungeon) out.push({ kind: 'dungeon', text: p.dungeon.room, title: 'In a dungeon: ' + p.dungeon.name + '.\n' + p.dungeon.room + ': ' + p.dungeon.text + (p.dungeon.next.length > 0 ? '\nNext: ' + p.dungeon.next.map((r) => r.name + ' (' + r.text.replace(/\.$/, '') + ')').join(' or ') + '.' : '\nThe last room.') });
+  if (p.dungeonsDone) out.push({ kind: 'dungeon', text: p.dungeonsDone.length === 1 ? 'dungeon done' : p.dungeonsDone.length + ' dungeons done', title: 'Completed: ' + p.dungeonsDone.join(', ') + '.' });
   if (p.blessing) out.push({ kind: 'blessing', text: "city's blessing", title: "Has the city's blessing for the rest of the game." });
   if (p.speed) out.push({ kind: 'speed', text: p.speed >= 4 ? 'max speed' : 'speed ' + p.speed, title: 'Speed: goes up by 1 the first time an opponent loses life in each of their own turns, up to 4, which is max speed.' });
   const emblems = p.emblems ?? [];

@@ -189,10 +189,10 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (Array.isArray(v)) { for (const x of v) speaksOf(x, into); return into; }
   if (!isRec(v)) { if (v === 'chosenPlayer') into.add('player'); return into; }
-  if (v.chosenType === true || (v.k === 'addTypes' && v.chosen === true)) into.add('creatureType');
+  if (v.chosenType === true || ((v.k === 'addTypes' || v.k === 'setTypes') && v.chosen === true)) into.add('creatureType');
   if (v.chosenColor === true || v.choices === 'chosenColor') into.add('color');
   if (v.chosenName === true) into.add('cardName');
-  if (v.targetsChosenPlayer === true) into.add('player');
+  if (v.targetsChosenPlayer === true || v.chosenSide === true) into.add('player');
   for (const [k, x] of Object.entries(v)) if (k !== 'span') speaksOf(x, into);
   return into;
 }
@@ -212,10 +212,11 @@ function placed(a: AbilityIR): boolean {
       return a.mods.every((m) => {
         // Protection from the chosen colour is put in as the grant is made (statics.ts).
         if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
-        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
+        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self') || ((m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && 'filter' in m.affected)) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
         if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
+        if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         // Mana of the chosen colour gives more of it (mana.ts asks the source).
         if (m.rule.k === 'tapBonus') return !speaks({ ...m.rule, chosenColor: undefined });
@@ -228,7 +229,7 @@ function placed(a: AbilityIR): boolean {
     case 'activated': return !speaks(a.cost) && !speaks(a.cond);
     case 'spell': return true;
     // What enters, as the permanent that made the choice sees it (replace.ts).
-    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || (a.rep.event === 'enter' && !speaksOf(a.rep.match, new Set()).has('player')));
+    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
     default: return !speaks(a);
   }
 }

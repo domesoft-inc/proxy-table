@@ -11,6 +11,7 @@ import { spellTargetSlots, targetsFor } from './casting.js';
 import { chars } from './characteristics.js';
 import { partsProblem } from './costs.js';
 import { emit } from './events.js';
+import { holdsSecret } from './hidden.js';
 import type { CostIR, StepIR } from './ir.js';
 import { shiftTargets } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -43,10 +44,21 @@ function offer(state: GameState, lib: CardLibrary, spell: GameObject, id: ObjId)
 const offers = (state: GameState, lib: CardLibrary, spell: GameObject): { id: ObjId; adds: Spliced }[] =>
   (state.zones.hand[spell.controller] ?? []).flatMap((id) => { const adds = id === spell.id ? null : offer(state, lib, spell, id); return adds ? [{ id, adds }] : []; });
 
-/** The task that asks which cards are spliced onto the spell, or null when there can be none. */
+/**
+ * Whether a card of this player's deck, wherever it is, has splice onto spells like this one. A deck does not change
+ * during a game, so a question that hangs on it says nothing of the hand (CR 400.2, hidden.ts).
+ */
+function deckSplices(state: GameState, lib: CardLibrary, spell: GameObject): boolean {
+  const target = chars(state, lib, spell.id);
+  const seat = spell.controller;
+  return Object.values(lib.defs).some((def) => def.owner === seat && def.faces.some((f) => f.abilities.some((ir) =>
+    ir.kind === 'keyword' && ir.kw === 'splice' && ir.filter !== undefined && matchesFilter(ir.filter, target, { controller: seat, source: null }))));
+}
+
+/** The task that asks which cards are spliced onto the spell, or null when there can be none, whatever the hand holds. */
 export function spliceTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
-  const hand = state.zones.hand[findObject(state, spell)?.controller ?? -1] ?? [];
-  return hand.some((id) => chars(state, lib, id).keywords.includes('splice')) ? { k: 'custom', module: 'casting', name: 'splice', stage: 0, memo: { obj: spell } } : null;
+  const obj = findObject(state, spell);
+  return obj && (state.zones.hand[obj.controller] ?? []).length > 0 && deckSplices(state, lib, obj) ? { k: 'custom', module: 'casting', name: 'splice', stage: 0, memo: { obj: spell } } : null;
 }
 
 export function runSplice(state: GameState, lib: CardLibrary, t: Task): void {
@@ -57,12 +69,14 @@ export function runSplice(state: GameState, lib: CardLibrary, t: Task): void {
   }
   const able = offers(state, lib, obj);
   if (t.stage === 0) {
-    if (able.length === 0) return;
+    // Asked whatever fits, unless everyone knows the whole hand: no question would tell that no such card is in it.
+    if (able.length === 0 && !holdsSecret(state, obj.controller)) return;
+    const name = chars(state, lib, obj.id).name;
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: SPLICE_TITLE, private: true,
       body: {
         k: 'chooseObjects', from: able.map((a) => a.id), min: 0, max: able.length,
-        text: 'Choose the cards to splice onto ' + chars(state, lib, obj.id).name + ', in the order their text is added: ' + able.map((a) => a.adds.name + ' (' + costText(a.adds.cost) + ')').join(', ') + '. They are shown to everyone and stay in your hand.',
+        text: able.length === 0 ? 'No card in your hand can be spliced onto ' + name + ' now.' : 'Choose the cards to splice onto ' + name + ', in the order their text is added: ' + able.map((a) => a.adds.name + ' (' + costText(a.adds.cost) + ')').join(', ') + '. They are shown to everyone and stay in your hand.',
       },
       default: { k: 'chooseObjects', objs: [] },
     }), { ...t, stage: 1 });
