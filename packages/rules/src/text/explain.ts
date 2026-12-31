@@ -194,7 +194,7 @@ function refText(r: Ref): string {
   switch (r.t) {
     case 'self': return '~';
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
-    case 'target': return targetText(r.req);
+    case 'target': return targetText(r.req) + (r.alike ? ' and all other ' + filterText(r.alike, true) + ' with the same name as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
     case 'each': if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + ' controls';
       return r.of?.t === 'target' ? r.of.req.text + "'s graveyard" : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
@@ -950,6 +950,16 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const me = s.who === 'you';
       const alike = s.shareLandType ? ' that share a land type' : '';
       return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + ' if you want, then shuffle' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
+    }
+    case 'searchTheirs': {
+      const { chosenName, ...plain } = s.filter;
+      const kind = Object.keys(plain).length === 0 ? '' : filterText(plain).replace(/ ?card$/, '') + ' ';
+      const single = s.n === 1;
+      const what = kind + (single ? 'card' : 'cards') + (chosenName ? ' with that name' : '') + (s.sameName ? ' with the same name as ' + refText(s.sameName) : '');
+      const it = single ? 'it' : 'them';
+      const who = PLAYER_WORDS[s.who];
+      return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + what)
+        + (s.to === 'exile' ? ' and exile ' + it : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
     case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");

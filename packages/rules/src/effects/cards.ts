@@ -311,7 +311,7 @@ function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
   // The search asks once for each of those creatures, not once for each player.
-  const seats = step.who === 'controllerOfEach' ? controllersOfEach(run) : players(run, step.who);
+  const seats = step.who === 'controllerOfEach' ? controllersOfEach(run) : players(run, step.who, step.whoRef);
   // Read before the first search: what is found takes the place of what "each" spoke of.
   if (seats.length <= 1 && !step.shuffle) return searchBy(run, step, seats[0], answers);
   // "Each player searches their library": one after another in turn order (CR 101.4), what was found by all of them kept as "them".

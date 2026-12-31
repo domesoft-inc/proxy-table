@@ -15,7 +15,8 @@ import { isCreatureType } from './creatureTypes.js';
 import { chosenOf, chosenWords, typeWord, writeChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { emit } from './events.js';
-import type { ReplacementOutcome } from './ir.js';
+import type { ObjectFilter, ReplacementOutcome } from './ir.js';
+import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, ObjId, Seat, Task } from './state.js';
@@ -81,6 +82,20 @@ export function typesToOffer(state: GameState, lib: CardLibrary): { options: str
 export function rememberType(state: GameState, spell: ObjId, type: string): void {
   const obj = findObject(state, spell);
   if (obj) writeChosen(obj, { ...chosenOf(obj), types: [typeWord(type)] });
+}
+
+/** The card names a player is offered, those everyone can see that fit what is asked for (CR 201.4a), and one to fall back on: first of all a card of an opponent. */
+export function namesToOffer(state: GameState, lib: CardLibrary, seat: Seat, kind?: ObjectFilter): { options: string[]; fallback: string } {
+  const open = (['battlefield', 'graveyard', 'exile', 'command', 'stack'] as const).flatMap((zone) => allChars(state, lib, zone))
+    .filter((d) => d.kind === 'card' && !d.faceDown && d.name !== '' && (kind === undefined || matchBody(state, kind, d, seat, null)));
+  const options = [...new Set(open.map((d) => d.name))].sort((a, b) => a.localeCompare(b)).slice(0, 60);
+  return { options, fallback: open.find((d) => d.owner !== seat)?.name ?? options[0] ?? 'Nothing' };
+}
+
+/** "Choose a nonland card name. ..." of a resolving spell (CR 608.2d): remembered on the spell, for the rest of what it says. */
+export function rememberName(state: GameState, spell: ObjId, name: string): void {
+  const obj = findObject(state, spell);
+  if (obj) writeChosen(obj, { ...chosenOf(obj), name });
 }
 
 /** Creature types and card names everyone can see, to offer beside typing one: never anything from a hidden zone. */

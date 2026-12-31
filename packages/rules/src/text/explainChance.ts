@@ -1,6 +1,7 @@
 // Words for the instructions, amounts and conditions about dice, coins, random picks, chosen values
 // and divided amounts, as grammar/chance.ts and grammar/chanceWords.ts read them back. explain.ts
 // asks here first.
+import { nameKindText } from './grammar/searchTheirs.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
@@ -68,6 +69,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
+      if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);
       if (s.of === 'creatureType') return 'choose a creature type';
       if (s.of === 'number' && s.values === undefined) return 'choose a number from ' + (s.min ?? 0) + ' to ' + (s.max ?? s.min ?? 0);
       return 'choose ' + orList(s.of === 'number' ? (s.values ?? []).map(String) : s.options ?? []);

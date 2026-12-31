@@ -15,7 +15,7 @@ import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
 import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
-import { matchesObjectFilter } from '../layers.js';
+import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
 import { countersOf, mostOfOpponent, statFor } from '../filterMore.js';
 import type { CardLibrary } from '../library.js';
@@ -78,6 +78,8 @@ export interface Memo {
   listed?: true;
   sub: number;
   scr: Json;
+  /** What the card whose name this effect had chosen must be (StepIR chooseValue kind, CR 201.4a). */
+  nameKind?: ObjectFilter;
   /** The game as it was when the first instruction began (fingerprint), to tell a resolution that changed nothing; null: no instructions. */
   mark: number | null;
   asked: number | null;
@@ -202,11 +204,18 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
   return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
 }
 
+/** The other permanents of the description with the name of one of these; what has no name (face down, CR 708.2) shares none. */
+function sameNamed(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const names = new Set(ids.map((id) => chars(state, lib, id).name).filter((n) => n !== ''));
+  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
     case 'self': return run.self !== null ? [run.self] : [];
-    case 'target': return legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : []));
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...sameNamed(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       const b = run.st.bindings[ref.name];
@@ -781,7 +790,7 @@ export function describe(e: EffectIR): string {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life', keepOnly: 'choose what each player keeps and sacrifice the rest', lifeToCreatures: "make each life total the number of that player's creatures",
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', uncounterable: 'keep that spell from being countered', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', searchTheirs: "search another player's cards", uncounterable: 'keep that spell from being countered', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

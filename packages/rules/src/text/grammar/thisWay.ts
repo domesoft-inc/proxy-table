@@ -204,6 +204,7 @@ function leaves(s: StepIR): Kind[] {
     case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
+    case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
     case 'move': return s.to === 'hand' ? ['returned'] : [];
@@ -225,7 +226,7 @@ function leaves(s: StepIR): Kind[] {
 function singleObject(s: StepIR): boolean {
   const r: Ref | undefined = 'what' in s && s.what !== undefined && typeof s.what === 'object' ? s.what : s.op === 'damage' ? s.to : undefined;
   if (!r || (s.op === 'damage' && s.withNext)) return false;
-  return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1);
+  return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && !r.alike);
 }
 
 export interface SettleTools { conditionText: (c: ConditionIR) => string; effectText: (e: EffectIR) => string }

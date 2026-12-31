@@ -97,6 +97,8 @@ const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   return read !== null && read.i === at ? read : null;
 };
 
+/** Not both basic and a land: no land, or not basic. */
+export const NO_BASIC_LAND: readonly ObjectFilter[] = [{ not: { types: ['land'] } }, { not: { supertypes: ['basic'] } }];
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
@@ -117,6 +119,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
   map(alt(lit('with the chosen name'), lit('with that name')), (): Part => ({ chosenName: true })),
+  map(alt(lit('other than a basic land card'), lit('other than basic land cards')), (): Part => ({ anyOf: NO_BASIC_LAND.map((f) => ({ ...f })) })),
   // "with a +1/+1 counter on it or haste": either (anyOf).
   map(seq(word('with'), counterItem, word('or'), keywordName), ([, counters, , kw]): Part => ({ anyOf: [{ counters }, { keyword: kw as KeywordId }] })),
   map(seq(word('with'), keywordName, word('or'), counterItem), ([, kw, , counters]): Part => ({ anyOf: [{ keyword: kw as KeywordId }, { counters }] })),

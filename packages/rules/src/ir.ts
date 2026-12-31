@@ -801,7 +801,8 @@ export type StepIR =
    * instructions about it that follow.
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType'; min?: number; max?: number; values?: number[]; options?: string[];
+  /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName'; kind?: ObjectFilter; min?: number; max?: number; values?: number[]; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -827,7 +828,7 @@ export type StepIR =
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26
-  | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+  | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
       /** Each searcher shuffles as part of this step. */
@@ -850,6 +851,16 @@ export type StepIR =
       split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[];
       /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
       mayEnter?: { cond?: ConditionIR; tapped?: true } }
+  /**
+   * "Search target opponent's library for a creature card and put that card onto the battlefield under
+   * your control. Then that player shuffles" (CR 701.23): you look through another player's cards and
+   * choose; the shuffle is part of the step. upTo, anyNumber, all: how many; sameName: only cards with
+   * the name of that thing (CR 201.2).
+   */
+  | { op: 'searchTheirs'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity; upTo?: true; anyNumber?: true; all?: true;
+      zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
+      /** "... then draws a card for each card exiled from their hand this way": that player. */
+      draws?: true }
   | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
@@ -1149,7 +1160,8 @@ export const SAID_BEFORE = -3;
 /** Which object or player an instruction acts on. */
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
-  | { t: 'target'; i: number; req: TargetReq } // the i-th target requirement of the ability
+  /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
+  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
