@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { advance, mainOf } from './testing/advance.js';
 import { written, playTable } from './testing/play.js';
+import { basic } from './testing/scenario.js';
 
 const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
 
@@ -14,10 +16,14 @@ describe('casting what was exiled', () => {
   });
 
   it('lets the owner cast what was exiled', () => {
+    const captive = written('Captive', 'Creature — Bear', '{G}', '', { pt: '2/2' });
     const jailer = written('Jailer', 'Sorcery', '{W}', 'Exile target creature. For as long as that card remains exiled, its owner may cast it.');
-    const t = playTable({ hands: [[jailer], []], battlefield: [[], [bear]] });
-    t.cast(0, 'Jailer', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Bear') }]] } : undefined));
-    expect(t.sc.find('Bear').zone).toBe('exile');
-    expect(() => t.cast(0, 'Bear')).toThrow('That is not a card you can cast');
+    const t = playTable({ hands: [[jailer], []], battlefield: [[], [captive, basic('Forest')]], libraries: [[bear, bear], [bear, bear]] });
+    t.cast(0, 'Jailer', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Captive') }]] } : undefined));
+    expect(t.sc.find('Captive').zone).toBe('exile');
+    expect(() => t.cast(0, 'Captive')).toThrow('That is not a card you can cast');
+    advance(t, mainOf(1, 0));
+    t.cast(1, 'Captive');
+    expect([t.sc.find('Captive').zone, t.sc.find('Captive').controller]).toStrictEqual(['battlefield', 1]);
   });
 });
