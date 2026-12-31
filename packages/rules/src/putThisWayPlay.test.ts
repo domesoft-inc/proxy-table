@@ -19,6 +19,8 @@ describe('read, and near misses left by hand', () => {
     ["When this creature enters, return a land you control to its owner's hand. If another Desert was returned this way, surveil 1.", "When ~ enters, you choose a land you control. Return it to its owner's hand. If another Desert was returned to its owner's hand this way, surveil 1."],
     ['When this creature enters, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, you gain 1 life.', 'When ~ enters, exile the top two cards of your library, you may play them this turn. If a land card was exiled this way, you gain 1 life.'],
     ['When this creature enters, mill three cards. If at least one Zombie card is milled this way, you gain 2 life.', 'When ~ enters, mill three cards. If 1 or more Zombie cards were milled this way, you gain 2 life.'],
+    ["When this creature enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you didn't put a card onto the battlefield this way, you gain 1 life.",
+      "When ~ enters, look at the top card of your library. If one of them is a land, you may return one of them to the battlefield under your control tapped. If you didn't put a card onto the battlefield this way, you gain 1 life."],
     // Nothing was put onto the battlefield, or exiled, by what came before.
     ['When this creature enters, draw a card. If you put a Cave onto the battlefield this way, you gain 4 life.', 'by hand'],
     ['When this creature enters, draw a card. If you exiled a land card this way, you gain 4 life.', 'by hand'],
@@ -31,6 +33,13 @@ describe('at the table', () => {
     const t = playTable({ hands: [[guide(), land('Test Cave', 'Land — Cave'), land('Test Field')], []], libraries: [[idea(), idea()], []] });
     t.cast(0, 'Test Guide', both(say(put), pick(name)));
     expect([t.life(0), countNamed(t, name), byHand(t)]).toEqual([life, put ? 1 : 0, 0]);
+  });
+  // Not a land, declined, and put there.
+  it.each([['Test Idea', true, 41], ['Test Field', false, 41], ['Test Field', true, 40]])('%s on top, wanted: %s', (top, wanted, life) => {
+    const chief = readCard('Test Chief', 'Creature — Goblin', '{1}', "When this creature enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you didn't put a card onto the battlefield this way, you gain 1 life.", '1/1');
+    const t = playTable({ hands: [[chief], []], libraries: [[top === 'Test Field' ? land(top) : idea(), idea()], []] });
+    t.cast(0, 'Test Chief', say(wanted));
+    expect([t.life(0), countNamed(t, 'Test Field'), byHand(t)]).toEqual([life, 41 - life, 0]);
   });
   const smith = () => readCard('Test Smith', 'Creature — Artificer', '{1}', '{1}: You may put a creature or Vehicle card from your hand onto the battlefield. If you put an artifact onto the battlefield this way, put two +1/+1 counters on it.', '1/1');
   it.each([['Test Golem', true, 2], ['Test Bear', true, 0], ['Test Golem', false, 0]])('the counters go on the card put, %s: %s', (name, put, n) => {
