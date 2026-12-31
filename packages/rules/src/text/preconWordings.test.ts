@@ -69,7 +69,7 @@ describe('another cost, and flash on a condition', () => {
   });
   it('mana for one kind of spell and the abilities of its sources', () => {
     expect(sound('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of an Elf source.')).toMatchObject({ effect: { steps: [{ restriction: { k: 'spellsOrAbilities', filter: { subtypes: ['Elf'] } } }] } });
-    expect(one('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of a Goblin source.').conf).toBe('none');
+    expect(one('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of a Goblin source.')).toMatchObject({ conf: 'understood', effect: { steps: [{ restriction: { k: 'oneOf', of: [{ k: 'spells', filter: { subtypes: ['Elf'] } }, { k: 'abilities', filter: { subtypes: ['Goblin'] } }] } }] } });
   });
 });
 

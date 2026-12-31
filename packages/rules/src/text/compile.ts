@@ -1127,8 +1127,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
+  // Nothing counts how often a mana ability was ever activated.
+  if (eff.onlyOnce && mana) return null;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
-  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
+  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
   return { ...(eff.cond ? { ...limited, cond: eff.cond } : limited), ...more };
 }
 

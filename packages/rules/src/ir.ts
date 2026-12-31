@@ -180,6 +180,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
+      /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
+      onlyOnce?: true;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */
       cond?: ConditionIR;
       /** "Activate only during combat", "only during the declare blockers step" (CR 602.5b): the steps it can be activated in. */
@@ -586,6 +588,8 @@ export type StepIR =
   | { op: 'splitCopy' }
   /** The spell gains rebound (CR 702.88a). */
   | { op: 'grantRebound'; what: Ref }
+  /** "Target spell can't be countered", "that spell can't be countered": for as long as it is on the stack (CR 101.2, 701.6a). */
+  | { op: 'uncounterable'; what: Ref }
   /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
   | { op: 'colorShield'; what: Ref }
   /**
@@ -2223,7 +2227,12 @@ export interface ManaSpentIR {
 
 /** What mana may be spent on (CR 106.6); manual is shown to the player and not enforced. */
 export type SpendRestrictionIR =
-  | { k: 'spells'; filter?: ObjectFilter; /** "To cast a spell from your graveyard" (CR 601.2a). */ from?: 'graveyard'; /** "spells you don't own". */ notOwned?: true }
+  | { k: 'spells'; filter?: ObjectFilter; /** "To cast a spell from your graveyard" (CR 601.2a). */ from?: 'graveyard' | 'exile' | 'hand'; /** "spells you don't own". */ notOwned?: true;
+      /** "to cast kicked spells" (CR 702.33d). */ kicked?: true }
+  /** "only to cast kicked spells or to activate an ability": any one of these will do. */
+  | { k: 'oneOf'; of: SpendRestrictionIR[] }
+  /** "This mana can't be spent to cast spells from your hand": on anything but these. */
+  | { k: 'notSpells'; filter?: ObjectFilter; from?: 'hand' }
   /** "Only on costs that contain {X}": of a spell with {X} in its mana cost, or an ability with {X} in its activation cost. */
   | { k: 'xCosts' }
   | { k: 'abilities'; filter?: ObjectFilter }

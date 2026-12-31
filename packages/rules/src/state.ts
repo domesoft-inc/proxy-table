@@ -413,6 +413,8 @@ export interface StackData {
   kind: StackKind;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
+  /** An effect said that it can't be countered (CR 101.2). */
+  uncounterable?: true;
   /** Given rebound while on the stack (CR 702.88a). */
   rebound?: true;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */

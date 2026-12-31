@@ -139,6 +139,14 @@ export function grantRebound(run: Run, step: StepOf<'grantRebound'>): Out {
   return 'next';
 }
 
+export function uncounterable(run: Run, step: StepOf<'uncounterable'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const spell = findObject(run.state, id);
+    if (spell?.zone === 'stack' && spell.stack?.kind === 'spell') spell.stack.uncounterable = true;
+  }
+  return 'next';
+}
+
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   const { state, memo } = run;
   // CR 603.7: it triggers once, at the next such moment; with "this turn", every time until the turn ends (603.7b).

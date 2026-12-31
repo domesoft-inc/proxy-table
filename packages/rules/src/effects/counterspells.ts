@@ -27,7 +27,7 @@ import { began, noteCountered } from './results.js';
 
 /** CR 101.2: whether the spell says it can't be countered (a rule on the spell itself). */
 export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): boolean {
-  return chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
+  return findObject(state, id)?.stack?.uncounterable === true || chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
     || ruledUncounterable(state, lib, id);   // "spells can't be countered" of another object
 }
 

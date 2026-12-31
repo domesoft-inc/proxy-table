@@ -8,6 +8,7 @@ import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
 import { dealtByText, happenedMoreAmount, happenedMoreText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
 import type {
+  SpendRestrictionIR,
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR, TargetReq,
 } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
@@ -568,6 +569,22 @@ function manaGroup(c: ManaChoice): string {
   return c.map((m) => '{' + m + '}').join('');
 }
 
+/** The spells a spending restriction speaks of. */
+function spendSpells(r: Extract<SpendRestrictionIR, { k: 'spells' | 'notSpells' }>): string {
+  const from = r.from === undefined ? '' : r.from === 'exile' ? ' from exile' : ' from your ' + r.from;
+  if (r.k === 'spells' && r.filter?.commander && r.filter.owner === 'you') return 'your commander';
+  if (r.filter?.anyOf && Object.keys(r.filter).length === 1) return list(r.filter.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, true)), 'or');
+  return (r.k === 'spells' && r.kicked ? 'kicked ' : '') + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + from + (r.k === 'spells' && r.notOwned ? " you don't own" : '');
+}
+/** What the mana may be spent on, after "Spend this mana only to". */
+function spendText(r: SpendRestrictionIR): string {
+  if (r.k === 'oneOf') return list(r.of.map(spendText), 'or');
+  if (r.k === 'spells') return 'cast ' + spendSpells(r);
+  if (r.k === 'abilities') return 'activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
+  if (r.k === 'spellsOrAbilities') return 'cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
+  return '';
+}
+
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   if (s.toChosen) return 'a player of your choice adds {C}';
   let body: string;
@@ -590,15 +607,8 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let out = 'add ' + body;
   if (s.restriction) {
     const r = s.restriction;
-    if (r.k === 'xCosts') out += '. Spend this mana only on costs that contain {X}';
-    else if (r.k === 'spells' && r.from) out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + ' from your graveyard';
-    else if (r.k === 'spells' && r.filter?.commander && r.filter.owner === 'you') out += '. Spend this mana only to cast your commander';
-    else if (r.k === 'spells' && r.filter?.anyOf && Object.keys(r.filter).length === 1) out += '. Spend this mana only to cast ' + list(r.filter.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, true)), 'or');
-    else if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + (r.notOwned ? " you don't own" : '');
-    else if (r.k === 'abilities') out += '. Spend this mana only to activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
-    else if (r.k === 'spellsOrAbilities' && r.anyCost) out += ". This mana can't be spent to cast a spell other than " + filterText({ ...r.filter, zone: 'stack' }, true);
-    else if (r.k === 'spellsOrAbilities') out += '. Spend this mana only to cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
-    else if (r.k === 'manual') out += '. ' + r.text;
+    out += r.k === 'manual' ? '. ' + r.text : r.k === 'xCosts' ? '. Spend this mana only on costs that contain {X}' : r.k === 'notSpells' ? ". This mana can't be spent to cast " + spendSpells({ ...r, k: 'spells' })
+      : r.k === 'spellsOrAbilities' && r.anyCost ? ". This mana can't be spent to cast a spell other than " + filterText({ ...r.filter, zone: 'stack' }, true) : '. Spend this mana only to ' + spendText(r);
   }
   if (s.keep) out += ". You don't lose this mana until " + (s.keep === 'untilEndOfCombat' ? 'end of combat' : 'end of turn');
   if (s.whenSpent) {
@@ -1218,6 +1228,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
+    case 'uncounterable': return one(refText(s.what) + " can't be countered");
     case 'grantRebound': return one('it gains rebound');
     case 'splitCopy': return one("create a token that's a copy of it at the beginning of the next end step. The token enters with half that many +1/+1 counters on it, rounded down");
     case 'blightToll': return one('for each blight counter on ' + refText(s.on) + ', each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card');
@@ -2178,6 +2189,7 @@ function abilityText(a: AbilityIR): string {
       if (a.loyalty === undefined && a.limit === 'oncePerTurn') out += ' Activate only once each turn.';
       if (a.cond) out += ' Activate only ' + onlyIfText(a.cond) + '.';
       if (a.during) out += ' Activate only during ' + duringText(a.during) + '.';
+      if (a.onlyOnce) out += ' Activate only once.';
       if (a.perTurn !== undefined) out += ' Activate only ' + (a.perTurn === 2 ? 'twice' : (NUMBER_NAMES[a.perTurn] ?? a.perTurn) + ' times') + ' each turn.';
       if (a.who) out += a.who === 'anyPlayer' ? ' Any player may activate this ability.' : ' Only your opponents may activate this ability.';
       return out;

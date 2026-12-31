@@ -25,7 +25,7 @@ import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addChosenMana, addMana, restriction } from './mana.js';
-import { whenManaSpent } from './manaSpentOn.js';
+import { andUncounterable, whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
@@ -573,6 +573,7 @@ const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('a player')), lit('at random'), opt(lit("that ~ didn't attack during your last combat"))), ([, , who, last]) =>
     one({ op: 'choosePlayer', from: who === 'a player' ? 'any' : 'opponent', random: true, ...(last === undefined ? {} : { notAttacked: true as const }) })),
   // Of a spell just cast (CR 702.88a).
+  map(seq(objectRef, lit("can't be countered")), ([what]): Steps | null => ((what.t === 'it' && what.noun === 'spell') || (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'stack') ? [{ op: 'uncounterable', what }] : null)),
   map(lit('it gains rebound'), (): Steps => [{ op: 'grantRebound', what: { t: 'it' } }]),
   // "Put a +1/+1 counter on a creature you control": one of yours, chosen as this happens (CR 608.2d), no target.
   map(seq(lit('put'), count, tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? '+1/+1' : null)), word('counter', 'counters'), word('on'), word('a', 'an'), filterPhrase), ([, n, kind, , , , f]): Steps | null =>
@@ -1105,6 +1106,8 @@ export interface EffectRead {
   /** "Activate only during combat", "only twice each turn" (CR 602.5b; grammar/activateOnly.ts). */
   during?: ActivationRead['during'];
   perTurn?: number;
+  /** "Activate only once" (CR 602.5b). */
+  onlyOnce?: true;
   /** "Any player may activate this ability" (CR 602.2). */
   who?: 'anyPlayer' | 'anyOpponent';
 }
@@ -1930,8 +1933,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const plain = JSON.stringify(then);
       // Said of the spell itself, with no trigger: only counters it enters with and what it gains.
       if (spentOn.v.now) {
-        if (then.steps.length === 0 || !then.steps.every((x) => (x.op === 'enterWith' || (x.op === 'grant' && !x.oneOf && x.dur === 'untilEOT')) && x.what.t === 'it') || /"op":"manual"|"t":"target"/.test(plain)) { out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) }); return; }
-        out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: then, text: sliceText(text, toks, s, e) } };
+        if (then.steps.length === 0 || !then.steps.every((x) => (x.op === 'enterWith' || x.op === 'uncounterable' || (x.op === 'grant' && !x.oneOf && (x.dur === 'untilEOT' || x.dur === 'permanent'))) && x.what.t === 'it') || /"op":"manual"|"t":"target"/.test(plain)
+          // "If any of that mana is spent on ..., it enters with a counter": one counter, but every unit of the mana carries the words.
+          || (plain.includes('"op":"enterWith"') && at(t, s, lit('if any of'), c) !== null)) { out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) }); return; }
+        // "That spell" is the one the mana is spent on; no other spell is in sight.
+        const spells = { steps: then.steps.map((x) => (x.op === 'uncounterable' ? { ...x, what: { t: 'it' as const } } : x)) };
+        out.steps[out.steps.length - 1] = { ...last, whenSpent: { ...spentOn.v, effect: spells, text: sliceText(text, toks, s, e) } };
         return;
       }
       if (then.steps.length > 0 && !/"op":"manual"|"t":"target"|"targetPlayer"|"targetOpponent"|"t":"it"|"thatPlayer"|"OfIt"/.test(JSON.stringify(then)) && !ownWords(then).includes('"bound":"amount"')) {
@@ -1955,6 +1962,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const r = restriction(t, s, c);
     if (r && r.i === e && last && last.op === 'addMana' && !last.restriction) {
       out.steps[out.steps.length - 1] = { ...last, restriction: r.v };
+      return;
+    }
+    const sure = r && last && last.op === 'addMana' && !last.restriction && !last.whenSpent ? andUncounterable(t, r.i, c) : null;
+    if (r && sure && sure.i === e && last && last.op === 'addMana') {
+      out.steps[out.steps.length - 1] = { ...last, restriction: r.v, whenSpent: { now: true, effect: { steps: [{ op: 'uncounterable', what: { t: 'it' } }] }, text: sliceText(text, toks, s, e) } };
       return;
     }
     // "If you cast a creature spell this way, ...": of the cast the instruction before allowed (CR 608.2g).

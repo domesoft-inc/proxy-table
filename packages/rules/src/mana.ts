@@ -38,6 +38,7 @@ import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
+import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
@@ -375,6 +376,7 @@ function spendUnderstood(f: ObjectFilter): boolean {
  * such choice the field stays, and maySpend then lets the mana pay for nothing it describes.
  */
 export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
+  if (r.k === 'oneOf') return { ...r, of: r.of.map((x) => restrictionWith(x, c)) };
   if (r.k === 'manual' || r.k === 'xCosts' || r.filter === undefined) return r;
   const fill = (f: ObjectFilter): ObjectFilter => {
     const out: ObjectFilter = { ...f };
@@ -388,7 +390,7 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
 }
 
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean }
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
@@ -399,7 +401,7 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
     const ir = obj.stack.ability;
     return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x') };
   }
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null };
+  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj) };
 }
 
 /**
@@ -410,12 +412,14 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
 export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   const r = unit.restriction;
   if (r === null || r.k === 'manual') return true;
-  if (target === null) return r.k === 'spellsOrAbilities' && r.anyCost === true;
+  if (r.k === 'oneOf') return r.of.some((x) => maySpend({ ...unit, restriction: x }, target));
+  if (target === null) return r.k === 'notSpells' || (r.k === 'spellsOrAbilities' && r.anyCost === true);
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
   if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
+  if (r.k === 'notSpells') return target.kind !== 'spell' || (r.from !== undefined && target.from !== r.from) || (target.d !== null && r.filter !== undefined && spendUnderstood(r.filter) && !matchesFilter(r.filter, target.d));
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
   if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
