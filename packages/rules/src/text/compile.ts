@@ -781,13 +781,14 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
-  if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
+  const told = settleInTurn(aimed);
+  if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
   const alone = (...evs: string[]): boolean => aimed.kind === 'triggered' && !aimed.when.oneOrMore && !aimed.when.or && aimed.when.filter !== undefined && aimed.when.filter.nameIsSelf !== true && evs.includes(aimed.when.ev);
   if (JSON.stringify(aimed).includes('"c":"sameNamed"') && !alone('enters', 'dies', 'attacks')) return unread(span.text, span, 'which object is meant');
   if (/\bthat enchantment is an aura\b/i.test(span.text) && !(alone('enters') && aimed.kind === 'triggered' && aimed.when.filter?.types?.join() === 'enchantment')) return unread(span.text, span, 'which enchantment is meant');
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
-  const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
+  const more = settleDesignations(settleMore(settleThatPlayer(told), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).

@@ -13,7 +13,7 @@ import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
-import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
+import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
@@ -45,7 +45,7 @@ export type QStep = StepIR
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
-  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
+  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end'; retold?: true; act?: DoneByEach }
   /** "Each player may discard a card": those who said yes choose in private, then all the cards go at once (effects/cards.ts discardTogether). */
   | { op: '_discardTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil' }> }
   /** "Each opponent may sacrifice a creature": those who said yes choose in turn, then all of it is sacrificed at once (effects/zones.ts sacrificeTogether). */
@@ -111,6 +111,10 @@ export interface Memo {
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
+  /** The same of each kind of thing they did, for "who discarded a card this way" after another offer. */
+  doersOf?: Partial<Record<DoneByEach, Seat[]>>;
+  /** The eachDoes running is itself about who did: whom it speaks of stays as it was for the next. */
+  retold?: true;
   turnsFrom?: number;
   /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
   turnsThem?: ObjId[];

@@ -105,7 +105,7 @@ export function sacrificeTogether(run: Run, step: StepOf<'_sacrificeTogether'>, 
   if (out !== 'next') return out;
   const log = resultLog(run);
   const gone = log.objs.filter((o) => o.of === 'sacrificed' && o.at === log.ran.sacrificed).map((o) => o.lki.controller);
-  run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
+  if (!run.memo.retold) run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
   return 'next';
 }
 

@@ -848,7 +848,9 @@ export type StepIR =
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
-  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean; body: EffectIR }
+  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+      /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
+      act?: DoneByEach; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
@@ -1060,6 +1062,8 @@ export type TotalStat = 'power' | 'toughness' | 'manaValue';
  * What an instruction of the resolving effect really did to objects, for "this way" (CR 608.2c,
  * 609.3): never what it attempted. died: destroyed or sacrificed and put into a graveyard (CR 700.4).
  */
+/** What an eachDoes had players do that a later one names. */
+export type DoneByEach = 'discarded' | 'sacrificed';
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'

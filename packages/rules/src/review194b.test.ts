@@ -137,6 +137,27 @@ describe('F34: "return one of them" of cards put into your graveyard from anywhe
   });
 });
 
+describe('F35: "each player who doesn\'t ... each player who does ..."', () => {
+  it('both speak of who did what was offered (CR 608.2c)', () => {
+    const words = "Each player may discard a card. Each player who doesn't loses 2 life. Each player who does gains 2 life.";
+    const hands = [[ox('Ox')], [ox('Elk')]];
+    expect(lives(order(words, { hands }, only(0)))).toStrictEqual([42, 38]);
+    expect(lives(order(words, { hands }, only(0, 1)))).toStrictEqual([42, 42]);
+    expect(lives(order(words, { hands }, only()))).toStrictEqual([38, 38]);
+  });
+});
+
+describe('F80: "each player who discarded a card this way" after another offer', () => {
+  it('speaks of the discarding, not of what was offered last', () => {
+    const words = (what: string): string => 'Each player may discard a card. Each player may sacrifice a creature. Each player who ' + what + ' this way gains 5 life.';
+    const board = { hands: [[ox('Ox')], [ox('Elk')]], battlefield: [[ox('Yak')], [ox('Ram')]] };
+    // Seat 0 says yes to the first question and no to the second, seat 1 the other way round.
+    const choose: Chooser = (p, t) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: (p.seat === 0) === (t.asked.filter((x) => x.seat === p.seat && x.body.k === 'yesNo').length === 1) } : undefined);
+    expect(lives(order(words('discarded a card'), board, choose))).toStrictEqual([45, 40]);
+    expect(lives(order(words('sacrificed a creature'), board, choose))).toStrictEqual([40, 45]);
+  });
+});
+
 describe('F36: "attach target Equipment to a creature you control"', () => {
   it('offers only creatures it may be attached to (CR 702.16d)', () => {
     const blade = thing('Blade', 'Artifact — Equipment', 'Equipped creature gets +1/+1.\nEquip {1}');
@@ -147,6 +168,29 @@ describe('F36: "attach target Equipment to a creature you control"', () => {
     const both2 = order(words, { battlefield: [[monk, ox('Ox'), ox('Elk'), blade], []] }, pick('Test Elk'));
     expect(both2.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [both2.names(p.body.from)] : []))).toStrictEqual([['Test Ox', 'Test Elk']]);
     expect(at(both2)).toStrictEqual(['Test Elk']);
+  });
+});
+
+describe('F37: "if a creature died this way" after "discards a card or sacrifices a permanent"', () => {
+  const played = (after: string, sacrifice: boolean): number[] => {
+    const choose: Chooser = (p, t) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      const want = p.body.from.filter((id) => (t.sc.state.objects[id]?.zone === 'battlefield') === sacrifice);
+      return { k: 'chooseObjects', objs: want.slice(0, 1) };
+    };
+    return lives(order('Each player discards a card or sacrifices a permanent. ' + after, { hands: [[ox('Ox')], [ox('Elk')]], battlefield: [[ox('Yak')], [ox('Ram')]] }, choose));
+  };
+  it('a creature card discarded did not die (CR 700.4)', () => {
+    const died = 'If a creature died this way, you gain 5 life.';
+    expect([played(died, false), played(died, true)]).toStrictEqual([[40, 40], [45, 40]]);
+  });
+});
+
+describe('F38: "for each opponent who drew a card this way"', () => {
+  it('counts all of them, though they draw one after the other (CR 121.1)', () => {
+    const words = 'Each opponent may draw a card. Draw a card for each opponent who drew a card this way.';
+    const cards = (...yes: number[]): number => order(words, { players: 3 }, only(...yes)).hand(0).length;
+    expect([cards(1, 2), cards(2), cards()]).toStrictEqual([2, 1, 0]);
   });
 });
 
