@@ -58,7 +58,7 @@ export function dialog(ctx: Pick<EditorCtx, 'layer'>, title: string, body: HTMLE
 }
 
 /** What deleting a deck takes with it. */
-export const DELETED_FROM = isDesktopApp() ? 'from the app, along with its copy if you chose a folder for copies (a file you put there yourself stays)' : 'from this browser';
+export const DELETED_FROM = isDesktopApp() ? 'from the app, along with its file (one you put in the folder yourself stays)' : 'from this browser';
 
 /** Asks before something that cannot be undone. Resolves true when the player agrees. */
 export function confirmDialog(ctx: Pick<EditorCtx, 'layer'>, title: string, text: string, yes: string): Promise<boolean> {
@@ -297,6 +297,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
         { type: 'button', title: 'More for ' + title, 'aria-label': 'More for ' + title, onclick: () => menu(ctx, more, [
           { label: 'Duplicate', run: () => void duplicate() },
           { label: 'Export', run: () => void exportOne() },
+          ...(isDesktopApp() ? [{ label: 'Show file in folder', run: () => showFile(ctx, deck.id) }] : []),
           { label: 'Delete', separator: true, run: () => void remove() },
         ]) },
         '⋯',
@@ -379,7 +380,12 @@ export function openDeckDialog(ctx: DialogDeps): void {
     search,
     h('div.de-dialog-head', null, h('h3', null, 'My decks'), h('button.btn.mini', { type: 'button', title: 'Save every one of My decks as its own .cod file', onclick: () => void exportAll(ctx) }, 'Export all')),
     mine,
-    h('h3', null, 'Decks in your Cockatrice folder'),
+    h(
+      'div.de-dialog-head',
+      null,
+      h('h3', null, 'Decks in your Cockatrice folder'),
+      isDesktopApp() ? h('button.btn.mini', { type: 'button', title: 'Show these files on your computer', onclick: () => showing(ctx, (m) => m.showLibraryDecks()) }, 'Open folder') : null,
+    ),
     h('p.de-dim', null, 'Opening one makes a copy among My decks. The file in the folder is never changed.'),
     folder,
     h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Import .cod or .txt files…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
@@ -390,16 +396,27 @@ export function openDeckDialog(ctx: DialogDeps): void {
   void drawFolder();
 }
 
-/** Where copies of the decks are kept, if anywhere: the player's choice, and none until they make it. */
+/** Does something with the app's folder of decks, and says so when it cannot. */
+const showing = (ctx: DialogDeps, job: (m: typeof import('../../desktop/deckFolder.js')) => Promise<unknown>): void =>
+  void import('../../desktop/deckFolder.js').then(job).catch((error: unknown) => ctx.toast('The folder could not be opened: ' + reason(error)));
+
+/** Shows a deck's file, or the folder of them all, in the system's file window. */
+const showFile = (ctx: DialogDeps, id?: string): void => showing(ctx, async (m) => {
+  await ctx.state.saveNow();
+  await m.showDeckFile(ctx.state.store, id);
+});
+
+/** Where the decks' files are: the app's own folder until the player chooses another. */
 function copiesRow(ctx: DialogDeps): HTMLElement {
   const { store } = ctx.state;
   const words = h('span');
   const choose = h('button.btn.mini', { type: 'button' });
-  const none = h('button.btn.mini', { type: 'button', title: 'The copies already made stay where they are' }, 'Stop keeping copies');
+  const show = h('button.btn.mini', { type: 'button', title: 'Show the files on your computer', onclick: () => showFile(ctx) }, 'Open folder');
+  const none = h('button.btn.mini', { type: 'button', title: 'The files already in this one stay where they are' }, 'Use the app’s own folder');
   const draw = (): void => {
     const at = chosenDeckFolder();
-    setText(words, at === null ? 'No other copies are kept. You can pick a folder for them; decks already in it are added to My decks. ' : 'A .cod copy of each is kept in ' + at + ' ');
-    setText(choose, at === null ? 'Also keep copies in a folder…' : 'Change folder…');
+    setText(words, at === null ? 'Each is also kept as a .cod file in the app’s own folder. You can pick another folder; decks already in it are added to My decks. ' : 'Each is also kept as a .cod file in ' + at + ' ');
+    setText(choose, at === null ? 'Choose another folder…' : 'Change folder…');
     none.hidden = at === null;
   };
   const run = (job: (m: typeof import('../../desktop/deckFolder.js')) => Promise<unknown>) => (): void =>
@@ -407,7 +424,7 @@ function copiesRow(ctx: DialogDeps): HTMLElement {
   choose.addEventListener('click', run((m) => m.chooseDeckFolder(store)));
   none.addEventListener('click', run((m) => m.stopDeckCopies(store)));
   draw();
-  return h('p.de-dim', null, words, choose, ' ', none);
+  return h('p.de-dim', null, words, show, ' ', choose, ' ', none);
 }
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));

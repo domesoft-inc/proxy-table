@@ -1,12 +1,12 @@
-// The folder the player may choose for copies of their decks (deckCopies.ts); without one no copy is
-// made. Every saved deck is written there as a .cod file, and a .cod file put there by hand becomes one
+// The folder with a file for each of the player's decks: "decks" in the app's own data folder, or one the
+// player chose instead (deckCopies.ts). Every saved deck is written there as a .cod file, and a .cod file put there by hand becomes one
 // of My decks. Deleting a deck removes its file. A file the player put there is never written over or
 // removed, and a change made by hand to any file is read into its deck before the app writes to it again.
 import { codFileName, numberedCodName, parseCod, writeCod } from '@proxytable/shared';
 import type { KeyValueStore } from '../data/kvStore.js';
 import { createMyDecks, deckListToStored, freeName, deckReplaced, flushDecks, onDeckSaved, storedToDeckList, type StoredDeck } from '../data/myDecks.js';
 import { chosenDeckFolder, rememberDeckFolder } from './deckCopies.js';
-import { pathIn, pickFolder } from './library.js';
+import { libraryLocation, pathIn, pickFolder } from './library.js';
 
 /** File names inside the folder. */
 export interface DeckFolder {
@@ -246,14 +246,55 @@ let again = async (): Promise<void> => {};
 /** The folder used last, and when the last write there is over. */
 let left: { root: string; done: Promise<void> } | null = null;
 
-/** From now on decks and the folder the player chose are kept together; without one, nothing is. */
+/** The app's own folder for decks; null where there is none to be had. Never the card folder, which the card sync looks after. */
+async function ownDeckFolder(): Promise<string | null> {
+  try {
+    const { appLocalDataDir } = await import('@tauri-apps/api/path');
+    const own = pathIn(await appLocalDataDir(), 'decks');
+    await (await import('@tauri-apps/plugin-fs')).mkdir(own, { recursive: true });
+    return own;
+  } catch (error) {
+    console.warn('The app has no folder for decks', error);
+    return null;
+  }
+}
+
+/** Where the decks' files are: the player's choice, else the app's own folder. */
+const folderInUse = async (): Promise<string | null> => chosenDeckFolder() ?? (await ownDeckFolder());
+
+/** Opens the system's file window on the deck's file, or on the folder when no deck is named. */
+export async function showDeckFile(store: KeyValueStore, id?: string): Promise<void> {
+  const root = await folderInUse();
+  if (root === null) throw new Error('There is no folder with your decks on this computer.');
+  // A deck saved a moment ago may not have its file yet.
+  await again();
+  const folder = await folderAt(root);
+  const files = (await store.get<Record<string, Known>>(await recordOf(root))) ?? {};
+  const its = id === undefined ? undefined : Object.keys(files).find((file) => files[file]!.id === id);
+  if (id !== undefined && its === undefined) throw new Error('This deck has no file yet: add a card to it first.');
+  // Pointing at a file opens the folder itself; pointing at the folder opens the one it is in.
+  await reveal(root, its ?? (await folder.list())[0]);
+}
+
+/** The same for the decks that came with the card folder. */
+export async function showLibraryDecks(): Promise<void> {
+  const root = pathIn(await libraryLocation(), 'decks');
+  await reveal(root, (await (await folderAt(root)).list())[0]);
+}
+
+async function reveal(root: string, file: string | undefined): Promise<void> {
+  const { revealItemInDir } = await import('@tauri-apps/plugin-opener');
+  await revealItemInDir(file === undefined ? root : pathIn(root, file));
+}
+
+/** From now on decks and their files are kept together. */
 export async function keepDeckCopies(store: KeyValueStore): Promise<void> {
   stop();
   stop = () => {};
   again = async () => {};
   const mine = ++turn;
-  const root = chosenDeckFolder();
-  if (root === null) return;
+  const root = await folderInUse();
+  if (root === null || mine !== turn) return;
   // The same folder again: a write still under way would be taken for a file of the player's own.
   if (left?.root === root) await left.done;
   const both = deckFolder(await folderAt(root), store, await recordOf(root));
@@ -295,7 +336,7 @@ export async function chooseDeckFolder(store: KeyValueStore): Promise<boolean> {
   return true;
 }
 
-/** No more copies are made. Those already there stay. */
+/** Back to the app's own folder. The files in the other one stay. */
 export async function stopDeckCopies(store: KeyValueStore): Promise<void> {
   rememberDeckFolder(null);
   await keepDeckCopies(store);

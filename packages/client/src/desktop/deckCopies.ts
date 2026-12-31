@@ -1,5 +1,5 @@
-// Which folder the player chose for .cod copies of their decks. None unless they choose one: the app
-// writes to no folder of theirs unasked. deckFolder.ts does the copying.
+// Which folder the player chose for the .cod files of their decks. Until they choose one the files are in
+// the app's own data folder: it writes to no folder of theirs unasked. deckFolder.ts does the copying.
 import { strings, type Strings } from './library.js';
 
 const KEY = 'proxytable:deck-folder';

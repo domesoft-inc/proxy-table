@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFakeDom } from '../../testing/tableKit.js';
 import type { FakeElement } from '../../testing/fakeDom.js';
 
-const app = vi.hoisted(() => ({ folder: null as string | null, exported: [] as string[], refuse: false }));
+const app = vi.hoisted(() => ({ folder: null as string | null, exported: [] as string[], shown: [] as string[], refuse: false }));
 vi.mock('../../net/serverAddress.js', async (real) => ({ ...(await real<object>()), isDesktopApp: () => true }));
 vi.mock('../../desktop/deckCopies.js', () => ({ chosenDeckFolder: () => app.folder }));
 vi.mock('../../desktop/deckFolder.js', () => ({
@@ -12,6 +12,10 @@ vi.mock('../../desktop/deckFolder.js', () => ({
     app.folder = 'D:\\Decks';
   },
   stopDeckCopies: async () => void (app.folder = null),
+  showDeckFile: async (_store: unknown, id?: string) => void app.shown.push(id ?? 'folder'),
+  showLibraryDecks: async () => {
+    throw new Error('gone');
+  },
 }));
 vi.mock('../../desktop/exportDecks.js', () => ({ exportToFolder: async (files: { name: string }[]) => (app.exported.push(...files.map((f) => f.name)), app.folder) }));
 import { exportAll, exportFile, openDeckDialog } from './dialogs.js';
@@ -20,25 +24,43 @@ import { makeCtx } from './testKit.js';
 
 useFakeDom();
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
-const row = (layer: FakeElement): string => layer.elements().find((el) => el.tagName === 'p' && el.textContent.includes('cop') && el.classList.contains('de-dim'))!.textContent;
-beforeEach(() => Object.assign(app, { folder: null, exported: [], refuse: false }));
+const row = (layer: FakeElement): string => layer.elements().find((el) => el.tagName === 'p' && el.textContent.includes('.cod file') && el.classList.contains('de-dim'))!.textContent;
+beforeEach(() => Object.assign(app, { folder: null, exported: [], shown: [], refuse: false }));
 
 describe('in the desktop app', () => {
-  it('says where copies are kept, and lets the player choose, or stop', async () => {
+  it('opens the folder of decks, one deck’s file, and says when it cannot', async () => {
+    const { ctx, state, layer, toasts } = makeCtx();
+    await state.decks.save({ ...emptyDeck('Harbor', 1), id: 'harbor', entries: [{ zone: 'main', count: 1, name: 'Plains', set: '', num: '' }] });
+    openDeckDialog(ctx);
+    await settle();
+    const [mine, library] = layer.elements().filter((el) => el.tagName === 'button' && el.textContent === 'Open folder');
+    mine!.click();
+    await settle();
+    expect(app.shown).toEqual(['folder']);
+    layer.elements().find((el) => el.tagName === 'button' && el.title === 'More for Harbor')!.click();
+    layer.button('Show file in folder').click();
+    await settle();
+    expect(app.shown).toEqual(['folder', 'harbor']);
+    library!.click();
+    await settle();
+    expect(toasts).toEqual(['The folder could not be opened: gone']);
+  });
+
+  it('says where copies are kept, and lets the player choose, or go back to the app’s own', async () => {
     const { ctx, layer, toasts } = makeCtx();
     openDeckDialog(ctx);
-    expect(row(layer)).toContain('No other copies are kept');
+    expect(row(layer)).toContain('the app’s own folder');
     app.refuse = true;
-    layer.button('Also keep copies in a folder…').click();
+    layer.button('Choose another folder…').click();
     await settle();
     expect(toasts).toEqual(['That folder belongs to Cockatrice']);
     app.refuse = false;
-    layer.button('Also keep copies in a folder…').click();
+    layer.button('Choose another folder…').click();
     await settle();
     expect(row(layer)).toContain('D:\\Decks');
-    layer.button('Stop keeping copies').click();
+    layer.button('Use the app’s own folder').click();
     await settle();
-    expect(row(layer)).toContain('No other copies are kept');
+    expect(row(layer)).toContain('the app’s own folder');
   });
 
   it('says a file was saved only when it was', async () => {

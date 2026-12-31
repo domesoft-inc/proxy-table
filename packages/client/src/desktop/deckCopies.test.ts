@@ -2,16 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../data/kvStore.js';
 import { createMyDecks, emptyDeck } from '../data/myDecks.js';
 import { chosenDeckFolder } from './deckCopies.js';
-import { chooseDeckFolder, keepDeckCopies, stopDeckCopies } from './deckFolder.js';
+import { chooseDeckFolder, keepDeckCopies, showDeckFile, showLibraryDecks, stopDeckCopies } from './deckFolder.js';
 import { memoryDisk } from './disk.js';
 import { putAll } from './exportDecks.js';
 
-const shell = vi.hoisted(() => ({ files: new Map<string, string>(), calls: 0, pick: null as string | null, slow: false }));
+const shell = vi.hoisted(() => ({ files: new Map<string, string>(), calls: 0, pick: null as string | null, slow: false, own: null as string | null, shown: [] as string[] }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => shell.pick }));
-vi.mock('@tauri-apps/api/path', () => ({ documentDir: async () => 'C:\\Users\\Ann\\Documents' }));
+vi.mock('@tauri-apps/api/path', () => ({
+  documentDir: async () => 'C:\\Users\\Ann\\Documents',
+  appLocalDataDir: async () => shell.own ?? Promise.reject(new Error('no folder')),
+}));
+vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir: async (path: string) => void shell.shown.push(path) }));
 vi.mock('@tauri-apps/plugin-fs', () => {
   const use = <T>(value: T): Promise<T> => (shell.calls++, Promise.resolve(value));
   return {
+    mkdir: async () => {},
     readDir: (dir: string) => use([...shell.files.keys()].filter((f) => f.startsWith(dir + '\\')).map((f) => ({ name: f.slice(dir.length + 1), isDirectory: false }))),
     exists: (path: string) => use(shell.files.has(path)),
     readTextFile: (path: string) => use(shell.files.get(path)!),
@@ -36,13 +41,48 @@ describe('copies of decks', () => {
     vi.stubGlobal('removeEventListener', () => {});
     shell.files.clear();
     shell.calls = 0;
+    shell.own = null;
+    shell.shown = [];
   });
   afterEach(async () => {
     await stopDeckCopies(store);
     vi.unstubAllGlobals();
   });
 
-  it('touch no folder until the player chooses one', async () => {
+  it('are in the app’s own folder until the player chooses one, where they can be shown', async () => {
+    shell.own = 'C:\\App';
+    const mine = createMemoryStore();
+    const decks = createMyDecks(mine);
+    await keepDeckCopies(mine);
+    const harbor = { ...deck('Harbor'), id: 'harbor' };
+    await decks.save(deck('Anchor'));
+    await decks.save(harbor);
+    // Not waited for: showing a deck writes the file it still lacks.
+    await showDeckFile(mine, 'harbor');
+    expect([...shell.files.keys()].sort()).toEqual(['C:\\App\\decks\\Anchor.cod', 'C:\\App\\decks\\Harbor.cod']);
+    await showDeckFile(mine);
+    expect(shell.shown).toEqual(['C:\\App\\decks\\Harbor.cod', 'C:\\App\\decks\\Anchor.cod']);
+    await expect(showDeckFile(mine, 'nobody')).rejects.toThrow('no file yet');
+    // Another folder takes over, and leaving it comes back to the app's own.
+    shell.pick = 'D:\\Decks';
+    await chooseDeckFolder(mine);
+    await showDeckFile(mine, 'harbor');
+    expect(shell.shown.at(-1)).toBe('D:\\Decks\\Harbor.cod');
+    await stopDeckCopies(mine);
+    await showDeckFile(mine, 'harbor');
+    expect(shell.shown.at(-1)).toBe('C:\\App\\decks\\Harbor.cod');
+    expect((await decks.list()).length).toBe(2);
+  });
+
+  it('are shown in the card folder too, and an empty folder shows itself', async () => {
+    shell.own = 'C:\\App';
+    await showLibraryDecks();
+    shell.files.set('C:\\App\\library\\decks\\Gale.cod', 'x');
+    await showLibraryDecks();
+    expect(shell.shown).toEqual(['C:\\App\\library\\decks', 'C:\\App\\library\\decks\\Gale.cod']);
+  });
+
+  it('touch no folder of the player’s until they choose one', async () => {
     await keepDeckCopies(store);
     await createMyDecks(store).save(deck('Harbor'));
     await settled();
