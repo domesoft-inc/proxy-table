@@ -382,6 +382,8 @@ export interface GameObject {
   pile?: MergedPart[];
   /** With pile: when the part on top came, among the parts (MergedPart.nth). */
   nth?: number;
+  /** With pile: the copy effects that were on it before parts merged with it, by their ids, and the last part (MergedPart.nth) there was then. Later parts are on top of or under what the effect makes of it (CR 613.2, 731.2a). */
+  copiedAt?: Record<string, number>;
   /** How many times it has mutated (CR 702.140d). */
   mutated?: number;
   /** What it devoured as it entered, as each was then (CR 702.82b). */

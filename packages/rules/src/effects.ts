@@ -85,6 +85,7 @@ import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.j
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
+import { PILE_ORDER } from './pileOrder.js';
 import { vote } from './effects/vote.js';
 import { auraInYard } from './auraYard.js';
 import { cloak, peek, turnFace } from './cloak.js';
@@ -96,7 +97,7 @@ import { meld } from './meld.js';
 // ---------------------------------------------------------------------------------------------
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
-const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
+const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot', PILE_ORDER]);
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
 function ownObject(state: GameState, id: ObjId, st: StackData): ObjId | null {

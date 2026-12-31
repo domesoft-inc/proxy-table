@@ -6,6 +6,7 @@ import { ask, makePrompt } from './agenda.js';
 import type { WayOption } from './castWays.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { copiableValuesOf } from './copyValues.js';
 import { emit } from './events.js';
 import type { AbilityIR, CostIR, TargetReq } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -75,34 +76,17 @@ export function mergeSpell(state: GameState, lib: CardLibrary, obj: GameObject, 
 
 /** Puts these parts, the upper ones first, on top of a permanent or underneath it; what was counted of its abilities goes on being counted. */
 export function mergeWith(state: GameState, lib: CardLibrary, host: GameObject, parts: readonly Omit<MergedPart, 'nth'>[], over: boolean): void {
-  settleCopies(state, host, over);
-  const before = printedValues(state, lib, host)?.abilities ?? [];
+  noteCopies(state, host);
+  const listed = (): readonly AbilityIR[] => (copiableValuesOf(state, lib, host) ?? printedValues(state, lib, host))?.abilities ?? [];
+  const before = listed();
   for (const part of over ? [...parts].reverse() : parts) addPart(state, host, part, over);
-  keepPlaces(host, before, printedValues(state, lib, host)?.abilities ?? []);
+  keepPlaces(host, before, listed());
 }
 
-/**
- * A creature that an effect made a copy of something, and that merges now: merging is the later of the two
- * copiable effects (CR 731.2a, 613.2), so what it was a copy of is one of its parts. An effect that ends
- * is not taken apart like that: it is said, for the players to look after.
- */
-function settleCopies(state: GameState, host: GameObject, over: boolean): void {
-  const copies = state.effects.filter((e) => e.layer === '1' && e.modify.k === 'copy' && 'locked' in e.affected && e.affected.locked.includes(host.id)).sort((a, b) => a.timestamp - b.timestamp);
-  if (copies.length === 0) return;
-  const last = copies[copies.length - 1]!;
-  if (copies.every((e) => e.duration === 'permanent')) {
-    if (last.modify.k === 'copy') host.copyOf = clone(last.modify.values);
-  } else if (!over) {
-    emit(state, 'public', { k: 'note', text: 'It is a copy of something for a time: until that ends the engine does not give it the abilities of the card underneath. Correct it by hand if they matter.' });
-    return;
-  } else emit(state, 'public', { k: 'note', text: 'It was a copy of something for a time: the engine now takes the creature underneath for what its own card says. Correct it by hand if that matters.' });
-  leave(state, copies.map((e) => e.id), host.id);
-}
-
-function leave(state: GameState, effects: readonly string[], id: ObjId): void {
-  state.effects = state.effects.flatMap((e) => {
-    if (!effects.includes(e.id) || !('locked' in e.affected)) return [e];
-    const locked = e.affected.locked.filter((x) => x !== id);
-    return locked.length === 0 ? [] : [{ ...e, affected: { locked } }];
-  });
+/** The copy effects that are on it already: what merges from here on comes after them (CR 731.2a, 613.2; library.ts copiedValues). */
+function noteCopies(state: GameState, host: GameObject): void {
+  const last = Math.max(host.nth ?? 0, ...(host.pile ?? []).map((p) => p.nth));
+  const on = state.effects.filter((e) => e.layer === '1' && e.modify.k === 'copy' && 'locked' in e.affected && e.affected.locked.includes(host.id));
+  if (on.length > 0) host.copiedAt = Object.fromEntries(on.map((e) => [e.id, host.copiedAt?.[e.id] ?? last]));
+  else delete host.copiedAt;
 }

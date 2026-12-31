@@ -9,6 +9,7 @@
 import { TRIBUTE, runTribute } from './tribute.js';
 import { winsOnEmptyDraw } from './rules.js';
 import { comeApart } from './merged.js';
+import { PILE_ORDER, orderPile, runPileOrder } from './pileOrder.js';
 import { partAlone } from './library.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
@@ -481,11 +482,21 @@ function moveOne(
     const to = req.asked ?? result.to;
     const cause = req.cause === 'commander' ? 'effect' : req.cause;
     const also: ObjId[] = [];
+    const asked: ObjId[] = [];
     for (const id of [...obj.melded ?? [], ...under]) {
       if (findObject(state, id)?.zone !== 'exile') continue;
       const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller, ...(obj.pile ? { part: true as const } : {}) }), null, batch, null, queueAt, batchNo);
       if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
+      else if (part.k === 'deferred') asked.push(id);
     }
+    // CR 731.3c, 731.2d: a token on top is no more, but the cards under it are what the permanent became.
+    if (obj.pile && result.obj === null && also[0] !== undefined) {
+      result.obj = also.shift() as ObjId;
+      const left = [...state.events].reverse().find(({ e }) => e.k === 'zone' && e.old === obj.id);
+      if (left?.e.k === 'zone') left.e.new = result.obj;
+    }
+    // CR 731.3a: their owner says in which order they lie there; in a library that is about to be shuffled there is no order.
+    if (obj.pile && !shuffled && result.obj !== null) orderPile(state, obj.owner, to, [result.obj, ...also, ...asked]);
     if (also.length > 0) result.also = also;
     // CR 731.3c: what finds the card that was on top finds the others too.
     const first = result.obj === null ? undefined : findObject(state, result.obj);
@@ -920,6 +931,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === PILE_ORDER) return runPileOrder(state, lib, t as Task);
     if (name === TRIBUTE) return runTribute(state, lib, t as Task);
     if (name === MIRACLE) return runMiracle(state, lib, t as Task);
     if (name === SHUFFLE) { if (typeof t.memo.seat === 'number') shuffleLibrary(state, lib, t.memo.seat); return; }

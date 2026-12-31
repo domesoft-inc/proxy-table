@@ -26,3 +26,5 @@ export const STAY_TAPPED_TITLE = 'choosing what stays tapped';
 export const CIPHER_TITLE = 'encoding the card on a creature';
 /** "Players can't untap more than one land during their untap steps" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const UNTAP_FEW_TITLE = 'choosing what untaps';
+/** In which order the cards of a merged permanent lie in a graveyard or library (pileOrder.ts, CR 731.3a); the computer player leaves them as they lie. */
+export const PILE_ORDER_TITLE = 'arranging the cards of one permanent';

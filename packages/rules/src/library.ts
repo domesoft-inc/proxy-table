@@ -413,6 +413,23 @@ function mergedValues(obj: GameObject, top: CopiableValues, valuesOf: (part: Gam
   return { ...top, abilities: from.sort((a, b) => a.nth - b.nth).flatMap((x) => x.abilities) };
 }
 
+/**
+ * What a copy effect makes of a permanent when parts merged with it after the effect began (CR 613.2,
+ * 731.2a, 731.2c): the parts that were there are what the effect says; the later ones lie on top of that
+ * or under it. For any other permanent, and for a later copy effect, just the values copied.
+ */
+export function copiedValues(state: GameState, lib: CardLibrary, obj: GameObject, effect: string, copied: CopiableValues): CopiableValues {
+  const shown = ownDoors(lib, obj, copied);
+  const since = obj.copiedAt?.[effect];
+  if (since === undefined || !obj.pile) return shown;
+  const top = (obj.nth ?? 0) > since ? ownValues(state, lib, obj) : null;
+  const later = [...(top ? [{ nth: obj.nth ?? 0, abilities: top.abilities }] : []), ...obj.pile.flatMap((part) => {
+    const v = part.nth > since && !part.faceDown ? ownValues(state, lib, partAlone(obj, part)) : null;
+    return v ? [{ nth: part.nth, abilities: v.abilities.filter((a) => !sizesItself(a)) }] : [];
+  })].sort((a, b) => a.nth - b.nth);
+  return { ...(top ?? shown), abilities: [...(top ? shown.abilities.filter((a) => !sizesItself(a)) : shown.abilities), ...later.flatMap((x) => x.abilities)] };
+}
+
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */
 export function frontValue(state: GameState, lib: CardLibrary, obj: GameObject): number | null {
   if (obj.face !== 'back' || obj.card === null || obj.copyOf || obj.melded) return null;

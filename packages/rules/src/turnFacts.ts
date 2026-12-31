@@ -163,7 +163,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
-      if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
+      if ((b.from === 'battlefield' || b.part) && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
       return;
     }
     case 'created': {

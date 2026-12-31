@@ -319,7 +319,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       // A token without a definition of its own has no key: '' says so.
       def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
-      card: card?.commander ? card.key : known ? commanderKeys(state, obj)[0] ?? null : null,
+      card: card?.commander ? card.key : known ? commanderKeys(state, obj.pile ? { ...obj, pile: obj.pile.filter((part) => partView(obj, part, known) !== null) } : obj)[0] ?? null : null,
       ...(obj.pile ? { under: obj.pile.map((part) => partView(obj, part, known)) } : {}),
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,

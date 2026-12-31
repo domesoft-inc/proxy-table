@@ -19,7 +19,7 @@ import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, tapForM
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
-import { manaValueOf, ownDoors } from './library.js';
+import { copiedValues, manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
@@ -302,6 +302,15 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     const list = lists[LAYERS.indexOf(layer)];
     if (!list) continue;
     const from = e.origin === 'static' ? staticInfo(e) : null;
+    // CR 731.2a: what merged with a permanent after it became a copy is there besides: worked out for each such permanent.
+    const merged = e.modify.k === 'copy' && 'locked' in e.affected ? e.affected.locked.filter((id) => findObject(state, id)?.copiedAt?.[e.id] !== undefined) : [];
+    if (merged.length > 0 && e.modify.k === 'copy' && 'locked' in e.affected) {
+      const { values } = e.modify;
+      for (const id of merged) list.push({ e: { ...e, affected: { locked: [id] }, modify: { k: 'copy', values: copiedValues(state, lib, findObject(state, id)!, e.id, values) } }, reads: 0, writes: writesOf(e.modify), from });
+      const others = e.affected.locked.filter((id) => !merged.includes(id));
+      if (others.length > 0) list.push({ e: { ...e, affected: { locked: others } }, reads: 0, writes: writesOf(e.modify), from });
+      continue;
+    }
     // A copy of a Room has the doors it has unlocked itself (CR 709.5, 707.2).
     const target = e.modify.k === 'copy' && e.modify.values.room !== undefined && 'locked' in e.affected ? findObject(state, e.affected.locked[0]!) : undefined;
     const shown = target && e.modify.k === 'copy' ? { ...e, modify: { k: 'copy' as const, values: ownDoors(lib, target, e.modify.values) } } : e;
