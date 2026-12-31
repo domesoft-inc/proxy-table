@@ -117,6 +117,20 @@ describe('G39, G80: a smaller copy of a creature that died', () => {
   });
 });
 
+describe('G40: "When you do, if ..., put a counter on target creature. It gains trample."', () => {
+  const climb = thing('Climb', 'Enchantment', 'Whenever a land you control enters, put a quest counter on this enchantment. When you do, if it has two or more quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.');
+  const after = (quest: number): [number, boolean, boolean] => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[basic('Forest', 'Test Wood')], []], battlefield: [[placed(climb, quest > 0 ? { counters: { quest } } : {}), ox('Bear')], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Wood'), face: 'front' });
+    t.settle(aimAt(['Test Bear']));
+    const trample = (name: string): boolean => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords.includes('trample');
+    return [countersOf(t, 'Test Bear'), trample('Test Bear'), trample('Test Climb')];
+  };
+  it('is all under that condition (CR 603.4, 603.12)', () => {
+    expect([after(0), after(1)]).toStrictEqual([[0, false, false], [1, true, false]]);
+  });
+});
+
 describe('G41: "put a blight counter on it. Then for each blight counter on it, ..."', () => {
   const toll = 'ut a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card.';
   it('is about the target named before (CR 608.2c)', () => {

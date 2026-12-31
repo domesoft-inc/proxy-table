@@ -1475,6 +1475,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   const aimed = aims.length === 1 ? aims[0] : undefined;
   const c: ParseCtx = aimed && aimed.t === 'target' ? { ...c0, aimed: { ref: aimed, many: aimed.req.max > 1 } } : c0;
   let skipTo = from;
+  /** The "if" right after a "when you do": the condition of that whole ability. */
+  let asksFirst: StepIR | undefined;
   /** Where the steps of the sentence before begin, and of this one (for "... instead"). */
   let prevFrom = 0;
   let thisFrom = 0;
@@ -1685,13 +1687,26 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).
     const sinceThen = reflexive === null ? null : seq(effectIf, punct(','))(t, reflexive, c);
-    if (sinceThen !== null && sinceThen.i < e && continues((l) => reflexiveAfterCounters(l, { steps: [{ op: 'if', cond: sinceThen.v[0], then: body(sinceThen.i) }] }))) return;
+    if (sinceThen !== null && sinceThen.i < e) {
+      const whole: StepIR = { op: 'if', cond: sinceThen.v[0], then: body(sinceThen.i) };
+      if (continues((l) => reflexiveAfterCounters(l, { steps: [whole] }))) { asksFirst = whole; return; }
+    }
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? tallied({ ...l, whenYouDo: body(reflexive) }) : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) }
       // "At the beginning of the next end step, put it on the bottom of your library. When you do, ...": said of what is done then.
       : l.op === 'delayed' && l.when.ev === 'step' && l.body.steps.length === 1 ? ((inner) => (inner ? { ...l, body: { steps: [inner] } } : null))(reflexiveAfterCounters(l.body.steps[0] as StepIR, body(reflexive))) : reflexiveAfterCounters(l, body(reflexive))))) return;
     // "When you do, put a counter on target creature. It gains trample": "it" is that creature, so the sentence is the reflexive ability's too.
     const itAfter = at(t, s, word('it'), c);
-    if (itAfter !== null && last?.op === 'may' && last.whenYouDo && JSON.stringify(last.whenYouDo).includes('"t":"target"') && continues((l) => (l.op === 'may' && l.whenYouDo ? { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } } : null))) return;
+    if (itAfter !== null && last?.op === 'may' && last.whenYouDo && JSON.stringify(last.whenYouDo).includes('"t":"target"') && continues((l) => {
+      if (l.op !== 'may' || !l.whenYouDo) return null;
+      const [only, ...others] = l.whenYouDo.steps;
+      // Within the "if" that the whole of that ability hangs on (CR 603.4).
+      if (only?.op === 'if' && only === asksFirst && others.length === 0) {
+        const steps: StepIR[] = [{ ...only, then: { steps: [...only.then.steps, ...body(s).steps] } }];
+        asksFirst = steps[0];
+        return { ...l, whenYouDo: { ...l.whenYouDo, steps } };
+      }
+      return { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } };
+    })) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
