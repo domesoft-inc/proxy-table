@@ -2763,6 +2763,8 @@ export type RuleModIR =
   | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
+  /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
+  | { k: 'lifeForColor'; color: Color }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
   | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
