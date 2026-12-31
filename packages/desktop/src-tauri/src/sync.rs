@@ -667,7 +667,7 @@ impl Run {
     let mut guard = lock(&self.progress);
     let (progress, told) = &mut *guard;
     progress.done += 1;
-    progress.bytes_done += want.size;
+    progress.bytes_done = progress.bytes_done.saturating_add(want.size);
     progress.current.clone_from(&want.path);
     if progress.done == progress.total || told.is_none_or(|at| at.elapsed() >= TELL_EVERY) {
       *told = Some(Instant::now());
@@ -811,7 +811,7 @@ async fn run(path: PathBuf, manifest: Arc<Manifest>, may_remove: usize, net: Arc
     Ok((folder, plan, removed))
   })
   .await?;
-  let progress = Progress { total: plan.download.len(), bytes_total: plan.download.iter().map(|want| want.size).sum(), ..Progress::default() };
+  let progress = Progress { total: plan.download.len(), bytes_total: plan.download.iter().fold(0, |sum, want| sum.saturating_add(want.size)), ..Progress::default() };
   let total = progress.total;
   tell(progress.clone());
   let run = Arc::new(Run {

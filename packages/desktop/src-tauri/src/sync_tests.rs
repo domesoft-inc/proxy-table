@@ -409,6 +409,14 @@ fn a_file_too_large_is_not_asked_for() {
 }
 
 #[test]
+fn sizes_that_add_up_to_more_than_a_number_holds_are_only_refused() {
+  let (temp, server) = (Temp::new(), drive());
+  let huge = |name: &str, id: &str| serde_json::json!({ "name": name, "id": id, "md5": sum(WOLF), "size": u64::MAX });
+  let result = sync(&temp, &list_of(vec![huge("A.png", "id-wolf-000"), huge("B.png", "id-wolf-000")]), &server).unwrap();
+  assert_eq!((result.downloaded, result.failed.len()), (1, 2));
+}
+
+#[test]
 fn without_a_connection_the_rest_is_left_for_next_time() {
   let temp = Temp::new();
   // A port that was free a moment ago, with nobody behind it.
