@@ -22,7 +22,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -291,6 +291,12 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
  */
 export const playersMeant = (run: Run, ref: Ref): Seat[] => (ref.t === 'it' ? [] : playersOfRef(run, ref));
 
+/** The controller of each object spoken of, once for each object; of one that has left, who last controlled it (CR 608.2h). */
+export function controllersOfEach(run: Run): Seat[] {
+  const { state } = run;
+  return run.memo.them.flatMap((id) => { const o = findObject(state, id); const was = leftAs(state, id)?.controller ?? o?.controller; return was === undefined || !isPlaying(state, was) ? [] : [was]; });
+}
+
 /** The players a who names, in APNAP order; only players still in the game (CR 800.4a). */
 export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
   const { state } = run;
@@ -369,7 +375,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return b && 'player' in b ? alive([b.player]) : [];
     }
     case 'controllerOfEach':
-      return alive(run.memo.them.flatMap((id) => { const o = findObject(state, id); return o ? [leftAs(state, id)?.controller ?? o.controller] : []; }));
+      return [...new Set(alive(controllersOfEach(run)))];
     case 'controllerOfIt': case 'ownerOfIt': {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {
@@ -559,7 +565,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
-    return q.distinct ? new Set(found.map((d) => d.name)).size : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
+    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('half' in q) {
@@ -636,7 +642,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
-  if ('distinctNames' in q) return new Set(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name)).size;
+  if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
   if ('countersOn' in q) {

@@ -1,6 +1,6 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
-import { sharesOne } from '../answers.js';
+import { controllersOfEach } from './context.js';
 import { millCount } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
@@ -16,8 +16,10 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeSacrificed, drawCards, searchForbidden } from '../playerRules.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, playerOf, zoneList } from '../state.js';
+import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
+import { eliminatePlayers } from '../multiplayer.js';
+import { winsOnEmptyDraw } from '../rules.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
@@ -44,6 +46,13 @@ export function wheel(run: Run, step: StepOf<'wheel'>): Out {
   return 'next';
 }
 
+/** A draw from an empty library that an effect turns into winning the game: they win at once, not at the next check (CR 614.1a, 104.2b). */
+function winInstead(run: Run, seat: Seat): void {
+  const { state, lib } = run;
+  if (!isPlaying(state, seat) || !playerOf(state, seat).drewFromEmpty || !winsOnEmptyDraw(state, lib, seat) || cantWin(state, lib, seat)) return;
+  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const })));
+}
+
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
   const { state, lib } = run;
   let n = whole(quantity(run, step.n));
@@ -62,11 +71,15 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
     seats.forEach((seat, i) => {
       const a = answers[i];
       drawCards(state, lib, seat, a?.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
+      winInstead(run, seat);
     });
     return 'next';
   }
   began(run, 'drew');
-  for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+  for (const seat of players(run, step.who, step.whoRef)) {
+    drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+    winInstead(run, seat);
+  }
   return 'next';
 }
 
@@ -293,7 +306,8 @@ function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
 }
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
-  const seats = players(run, step.who);
+  // The search asks once for each of those creatures, not once for each player.
+  const seats = step.who === 'controllerOfEach' ? controllersOfEach(run) : players(run, step.who);
   // Read before the first search: what is found takes the place of what "each" spoke of.
   if (seats.length <= 1 && !step.shuffle) return searchBy(run, step, seats[0], answers);
   // "Each player searches their library": one after another in turn order (CR 101.4), what was found by all of them kept as "them".
@@ -306,8 +320,6 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
     Object.assign(run.memo.scr as object, { at, all, seats: turns });
     if (out !== 'next') return out;
     all.push(...run.memo.them);
-    const seat = turns[at];
-    if (step.shuffle && seat !== undefined) zones.shuffleLibrary(run.state, run.lib, seat);
     run.memo.scr = { at: at + 1, all, seats: turns };
     answers = null;
   }
@@ -413,7 +425,6 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     }
     const from = fits();
     scr.found = oneOfEach([...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id))).slice(0, n);
-    if (step.shareLandType && !sharesOne(scr.found.map((id) => chars(state, lib, id).subtypes))) scr.found = scr.found.slice(0, 1);
     answers = null;
   }
   const found = scr.found.filter((id) => findObject(state, id) !== undefined);
@@ -541,10 +552,11 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
 export function dropShuffle(run: Run, seat: Seat): void {
   const next = run.memo.q[1];
   // "Search ... If you do, ~ becomes a copy of that card until end of turn. Then shuffle.": that shuffle too.
-  const at = next && next.op === 'shuffle' ? 1 : next && next.op === 'becomeCopy' && run.memo.q[2]?.op === 'shuffle' ? 2 : -1;
+  const shuffle = (op: string | undefined): boolean => op === 'shuffle' || op === '_shuffleLibraries';
+  const at = shuffle(next?.op) ? 1 : next?.op === 'becomeCopy' && shuffle(run.memo.q[2]?.op) ? 2 : -1;
   const step = run.memo.q[at];
-  if (!step || step.op !== 'shuffle') return;
-  const all = players(run, step.who);
+  if (!step || (step.op !== 'shuffle' && step.op !== '_shuffleLibraries')) return;
+  const all = step.op === 'shuffle' ? players(run, step.who) : step.seats;
   if (!all.includes(seat)) return;
   const others = all.filter((s) => s !== seat);
   if (others.length === 0) run.memo.q.splice(at, 1);
@@ -559,7 +571,11 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (seat === undefined) return 'next';
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
-  if (top.length === 0) return 'next';
+  if (top.length === 0) {
+    // Nothing is looked at, so nothing is taken: what follows speaks of no card, and all of "for each card fewer" is short.
+    memo.them = [];
+    return step.shortProliferates && take > 0 ? Array.from({ length: take }, () => ({ op: 'proliferate' as const })) : 'next';
+  }
   const fitting = (): ObjId[] => (step.filter
     ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : top);

@@ -15,7 +15,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -205,7 +205,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   const held: ObjId[] = [];
   if (from === 'battlefield') {
     removeFromCombat(state, old.id);
-    for (const other of objectsIn(state, 'battlefield')) {
+    for (const other of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
       if (other.id === old.id || batch.has(other.id) || other.attachedTo === null) continue;
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         unattach(other);
@@ -562,7 +562,8 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
     state.objects[obj.id] = obj;
     const copier = entersAsCopy(state, lib, obj, controller);
-    obj.status.tapped = opts.tapped || (!copier && entering.tapped);
+    if (!copier && entering.strip && i === 0) stripCounters(state);
+    obj.status.tapped = copier ? opts.tapped : !entering.untapped && (opts.tapped || entering.tapped);
     if (!copier) obj.counters = { ...entering.counters };
     // CR 306.5b: a planeswalker token enters with its loyalty too.
     const kind = startingCounter(v.types);

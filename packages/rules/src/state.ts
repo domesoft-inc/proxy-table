@@ -116,6 +116,8 @@ export interface StatValue { n: number; star: boolean }
  * continuous effect. characteristics.chars() starts from these and applies the layers.
  */
 export interface CopiableValues {
+  /** Exceptions of the copy effects on a Room, applied again when its doors are chosen (CR 707.9). */
+  except?: Modification[];
   /** The card these are a Room's values of (CR 709.5): a copy unlocks its own doors. */
   room?: string;
   name: string;
@@ -454,6 +456,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
+  buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
   /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
@@ -895,6 +899,9 @@ export function mostOfAName(names: readonly string[]): number {
   for (const name of names) if (name !== '') by.set(name, (by.get(name) ?? 0) + 1);
   return Math.max(0, ...by.values());
 }
+
+/** How many different names there are among these; what has no name has no different one either (CR 201.2b). */
+export const differentNames = (names: readonly string[]): number => new Set(names.filter((n) => n !== '')).size;
 
 /** How much of something happened this turn, for a seat or for everyone. */
 function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {

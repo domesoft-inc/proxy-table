@@ -62,7 +62,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
         ...(st.x !== null ? { x: st.x } : {}),
         ...(st.castFrom !== null ? { from: st.castFrom } : {}),
         ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),
-        ...(st.kicked && st.kicked.length > 0 ? { kicked: true as const } : {}),
+        ...(st.kicked?.some((i) => i !== st.buybackAt) ? { kicked: true as const } : {}),
       };
     }
     case 'life': {

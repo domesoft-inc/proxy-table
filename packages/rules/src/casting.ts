@@ -827,6 +827,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           const max = Math.min(could, ...mostXs(state, lib, seat, obj));
+          // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
+          if (st.ability?.kind === 'activated' && (st.ability.xMin ?? 0) > max) { endCast(state, 'cancelled'); return; }
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
@@ -922,7 +924,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
           // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: [], used: 0 }).n;
+          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: Array<number>(16).fill(0), used: 0 }).n;
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }

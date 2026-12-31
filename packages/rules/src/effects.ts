@@ -101,6 +101,8 @@ function auraInYard(state: GameState, st: StackData): ObjId | null {
   const was = st.sourceLki;
   if (st.ability?.kind !== 'triggered' || !was || was.card === null || !was.subtypes.includes('Aura')) return null;
   if (![st.ability.when, ...(st.ability.when.or ?? [])].some((w) => w.subject === 'attached' && (w.ev === 'dies' || w.ev === 'leaves' || w.ev === 'putIntoGraveyard'))) return null;
+  // The very object it became: the same card put there again later is another one (CR 400.7).
+  for (const { e } of state.events) if (e.k === 'zone' && e.old === st.source && e.to === 'graveyard') return e.new !== null && findObject(state, e.new) ? e.new : null;
   return (readTurnLog(state)?.died ?? []).find((id) => { const o = findObject(state, id); return o?.zone === 'graveyard' && o.card === was.card; }) ?? null;
 }
 

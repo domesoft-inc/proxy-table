@@ -17,12 +17,12 @@ describe('one-off instructions', () => {
   it('puts the target under as many cards as the die shows', () => {
     const t = playTable({ hands: [[], []], battlefield: [[rift], [ox]], libraries: [[], Array.from({ length: 12 }, () => rock)] });
     const id = t.sc.id('Ox');
-    t.activate(0, 'Riftlet', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
-    t.settle();
+    const events = [...t.activate(0, 'Riftlet', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined)), ...t.settle()];
     const library = t.sc.state.zones.library[1]!;
     const at = library.indexOf(t.sc.find('Ox').id);
-    expect(at).toBeGreaterThanOrEqual(1);
-    expect(at).toBeLessThanOrEqual(10);
+    const rolls = events.flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []));
+    expect(rolls).toHaveLength(1);
+    expect(library.length - 1 - at).toBe(rolls[0]);   // the top of a library is its end
   });
 
   it('copies with one more counter', () => {

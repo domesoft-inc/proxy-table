@@ -21,7 +21,7 @@ import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, heldOn, isProtected, protectedByStatic } from './playerRules.js';
+import { cantLose, cantLoseToLife, cantWin, heldOn, isProtected, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
 import { hasRuleOfOwn, protectedFrom, ruleBoard, winsOnEmptyDraw } from './rules.js';
@@ -30,7 +30,7 @@ import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
   objectsIn, opponentsOf, playerOf, task,
 } from './state.js';
-import { collect, syncTurnLog } from './triggers.js';
+import { collect, compare, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
 
 /** The state-based actions this module performs, by rule number. */
@@ -90,6 +90,8 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     if (!host || host.id === d.id) return verdict(false);
     // An Aura whose enchant ability now speaks of the one permanent it put onto the battlefield.
     if (put !== undefined) return verdict(put === to.obj && !protectedFrom(state, host, d, true));
+    // "Enchant creature card in a graveyard": no permanent is one (CR 303.4c).
+    if (enchant?.filter?.zone === 'graveyard') return verdict(false);
     // Without enchant data (Stage 1 does not read text) anything that exists is accepted:
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);
@@ -124,6 +126,11 @@ function matchesSimple(f: ObjectFilter, d: Derived, aura: Derived): boolean {
   if (f.controller === 'you' && d.controller !== aura.controller) return false;
   if (f.controller === 'opponent' && d.controller === aura.controller) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
+  for (const k of ['power', 'toughness'] as const) {
+    const want = f[k];
+    const have = d[k];
+    if (want && (have === undefined || have === null || !compare(have, want[0], want[1]))) return false;
+  }
   if (f.not && matchesSimple(f.not, d, aura)) return false;
   return true;
 }
@@ -145,8 +152,8 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     const lose = (why: Leaving['why'], rule: SbaRule): void => { if (!cantLose(state, lib, p.seat)) found.losers.push({ seat: p.seat, why, rule }); };
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
     else if (p.drewFromEmpty && winsOnEmptyDraw(state, lib, p.seat)) {
-      // The others lose to the effect (CR 104.2a), unless a rule stops them.
-      for (const o of opponentsOf(state, p.seat)) if (!cantLose(state, lib, o)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
+      if (!cantWin(state, lib, p.seat)) for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');

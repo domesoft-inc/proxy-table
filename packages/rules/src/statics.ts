@@ -27,7 +27,7 @@ import { linkedCount, linkedIds } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra } from './kicker.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -138,8 +138,8 @@ export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat)
   return most;
 }
 
-export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
-  return devotionIn(everyoneOf(state, lib)(), you, color);
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId): number {
+  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color);
 }
 
 /** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */
@@ -168,7 +168,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('count' in q) {
     const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
-    return q.distinct ? new Set(found.map((p) => p.v.name)).size : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;
+    return q.distinct ? differentNames(found.map((p) => p.v.name)) : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
@@ -219,7 +219,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
-  if ('distinctNames' in q) return new Set(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name)).size;
+  if ('distinctNames' in q) return differentNames(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name));
   if ('cardTypesIn' in q && lib) {
     const types = new Set<string>();
     for (const o of objectsIn(state, 'graveyard')) {

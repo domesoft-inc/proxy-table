@@ -19,7 +19,9 @@ describe('a chosen color to guard with (CR 702.11e)', () => {
       t.put(1, name, (p) => { if (p.body.k !== 'targets') return undefined; legal = p.body.legal[0]!; return { k: 'targets', chosen: [[p.body.legal[0]!.at(-1)!]] }; });
       return legal;
     };
-    expect(legalFor('Zaplet')).not.toContainEqual({ obj: ox0 });
+    const zapped = legalFor('Zaplet');
+    expect(zapped).toContainEqual({ obj: t.sc.id('Mite') });
+    expect(zapped).not.toContainEqual({ obj: ox0 });
     expect(legalFor('Snip')).toContainEqual({ obj: ox0 });
   });
 });

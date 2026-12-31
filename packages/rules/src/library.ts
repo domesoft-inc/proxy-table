@@ -3,6 +3,7 @@
 // A CardLibrary is built once per game from the card data the players' clients send, and is
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
+import { withExceptions } from './exceptions.js';
 import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
@@ -342,9 +343,11 @@ export function faceValues(face: FaceDef): CopiableValues {
 }
 
 /** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
-function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
+export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
   if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
-  return { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+  const doors = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+  if (!kept.except) return doors;
+  return { ...(withExceptions(doors, kept.except) ?? doors), except: kept.except };
 }
 
 /**

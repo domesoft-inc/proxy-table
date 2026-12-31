@@ -11,12 +11,13 @@ describe('changing where a spell points, for life or mana (CR 115.7a)', () => {
     t.put(1, 'Zaplet', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 0 }]] } : undefined));
     const answer = (p: import('./prompts.js').Prompt): import('./prompts.js').Answer | undefined => {
       if (p.body.k === 'targets') return { k: 'targets', chosen: [[p.body.legal[0]!.find((x) => 'obj' in x) ?? { player: 1 }]] };
-      return undefined;
+      return p.body.k === 'modes' ? { k: 'modes', modes: [0] } : undefined;
     };
     t.d.act(1, { t: 'pass' });
+    const before = t.sc.state.players[0]!.pool.length;
     t.cast(0, 'Test Swerve', answer);
     t.settle(answer);
-    expect(t.sc.state.players.map((p) => p.life).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(77);
-    expect(t.sc.state.players[1]!.life).toBe(37);
+    expect(t.sc.state.players.map((p) => p.life)).toEqual([35, 37]);
+    expect(before - t.sc.state.players[0]!.pool.length).toBe(1);
   });
 });

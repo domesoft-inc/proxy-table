@@ -257,8 +257,10 @@ export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, 
 export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat): number {
   const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.by !== undefined && c.rep.match.what === undefined
     && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === 'you') === (by === c.controller));
-  // Doubling first, then halving: the order the affected player would take (CR 616.1).
-  const order = [...cands].sort((a, b) => ((b.rep.apply.k === 'change' ? b.rep.apply.times ?? 1 : 1) - (a.rep.apply.k === 'change' ? a.rep.apply.times ?? 1 : 1)));
+  // The order the affected player would take (CR 616.1): for poison and rad, halving first; else doubling first.
+  const times = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
+  const sign = kind === 'poison' || kind === 'rad' ? 1 : -1;
+  const order = [...cands].sort((a, b) => sign * (times(a) - times(b)));
   return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.floor(total * (c.rep.apply.times ?? 1)) : total), n);
 }
 
@@ -576,6 +578,19 @@ export function enteringLoyalty(printed: StatValue | null, x: number | null): nu
   return x === null ? 'ask' : Math.max(0, printed.n + x);
 }
 
+/** Every counter leaves every permanent, for what takes them as it enters. */
+export function stripCounters(state: GameState): void {
+  for (const id of state.zones.battlefield) {
+    const o = state.objects[id];
+    if (!o) continue;
+    for (const [kind, n] of Object.entries(o.counters)) {
+      if (n <= 0) continue;
+      delete o.counters[kind];
+      emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
+    }
+  }
+}
+
 /** The state with the object taken out of the zone it is in and on the battlefield under that player: only to look at. */
 function thereAlready(state: GameState, obj: GameObject, controller: Seat): GameState {
   const zones = clone(state.zones);
@@ -731,17 +746,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
     req = { ...req, counters: Object.fromEntries(Object.entries(req.counters).filter(([kind]) => !never(kind))) };
   }
   if (!changes.tapped && !changes.strip && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
-  if (changes.strip) {
-    for (const id of state.zones.battlefield) {
-      const o = state.objects[id];
-      if (!o) continue;
-      for (const [kind, n] of Object.entries(o.counters)) {
-        if (n <= 0) continue;
-        delete o.counters[kind];
-        emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
-      }
-    }
-  }
+  if (changes.strip) stripCounters(state);
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;
   return { req: { ...req, tapped: req.tapped || changes.tapped, counters }, later: changes.later, reveal: changes.reveal };

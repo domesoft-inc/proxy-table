@@ -67,13 +67,17 @@ function wordOptions(written: string): string[] | null {
 
 interface Head { how: 'as' | 'when'; choice: Choice }
 
-/** The line that asks for the choice, read from the piece's first line (the words as the card writes them: its own name may be among them). */
-function headOf(p: Piece): Head | null {
+/**
+ * The line that asks for the choice, read from the piece's first line (the words as the card writes them: its own
+ * name may be among them). labels: the words other lines stand under. Card types that each have a line of their own
+ * are anchor words like any others (CR 614.12b): what stands under a word not chosen does not apply.
+ */
+function headOf(p: Piece, labels: readonly string[]): Head | null {
   const m = HEAD.exec(p.text);
   if (!m) return null;
   const how = (m[1] as string).toLowerCase() as 'as' | 'when';
   const plain = how === 'as' ? plainChoice(m[2] as string) : null;
-  if (plain) return { how, choice: plain };
+  if (plain && !(plain.of === 'cardType' && (plain.options ?? []).every((o) => labels.some((x) => same(x, o))))) return { how, choice: plain };
   const raw = RAW_OPTIONS.exec((p.raw.split('\n')[0] ?? '').trim());
   const options = raw ? wordOptions(raw[1] as string) : null;
   return options ? { how, choice: { k: 'chooseAsEnters', of: 'word', options } } : null;
@@ -92,8 +96,9 @@ export function expandAnchors(pieces: readonly Piece[]): { pieces: Piece[]; offe
   const out: Piece[] = [];
   const offered: string[] = [];
   const headers: { options: string[]; from: number }[] = [];
+  const labels = pieces.flatMap((p) => (p.label === undefined ? [] : [p.label]));
   for (const p of pieces) {
-    const head = headOf(p);
+    const head = headOf(p, labels);
     const options = head && head.choice.of === 'word' ? head.choice.options ?? [] : null;
     if (!options) { out.push(p); continue; }
     if (p.modes.length === 0) { headers.push({ options, from: out.length }); out.push(p); continue; }
@@ -125,7 +130,7 @@ export function expandAnchors(pieces: readonly Piece[]): { pieces: Piece[]; offe
  */
 export function enterChoiceLine(p: Piece, span: Span, offered: readonly string[]): AbilityIR[] | null {
   if (p.modes.length > 0) return null;
-  const head = headOf(p);
+  const head = headOf(p, offered);
   if (!head) return null;
   const c = head.choice;
   if (c.of === 'word' && !(c.options ?? []).every((o) => offered.some((x) => same(x, o)))) return null;

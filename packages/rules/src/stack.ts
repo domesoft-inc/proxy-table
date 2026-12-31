@@ -354,7 +354,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
       return;
     }
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
-    const bought = wasKicked(obj) && chars(state, lib, obj.id).keywords.includes('buyback');
+    const bought = obj.stack?.buybackAt !== undefined;
     const to = again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;

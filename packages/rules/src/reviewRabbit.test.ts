@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { written, playTable, readings } from './testing/play.js';
 import { chars } from './characteristics.js';
+import { defaultAnswer } from './engine.js';
 import { mostForced } from './combat.js';
+import { waterbendReduce } from './convoke.js';
 
 const page = written('Page', 'Sorcery', '{G}', 'You gain 1 life.');
 const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
@@ -89,5 +91,85 @@ describe('a source that leaves (CR 608.2h)', () => {
     t.d.pass(1);
     t.cast(0, 'Zaplet', at({ obj: id }));
     expect(t.sc.state.players[1]!.life).toBe(36);
+  });
+});
+
+describe('winning instead of an empty draw (CR 614.1a, 104.2b)', () => {
+  it('wins at once, before the rest of the spell', () => {
+    const sage = written('Last Sage', 'Creature — Wizard', '{U}', 'If you would draw a card while your library has no cards in it, you win the game instead.', { pt: '1/1' });
+    const gulp = written('Gulp', 'Sorcery', '{U}', 'Draw a card. You lose 50 life.');
+    const t = playTable({ hands: [[gulp], []], battlefield: [[sage], []] });
+    t.cast(0, 'Gulp');
+    expect(t.sc.state.result?.winners).toEqual([0]);
+  });
+});
+
+describe('a protection color of your choice (CR 702.16a)', () => {
+  it('offers each color by name', () => {
+    const bless = written('Bless', 'Instant', '{W}', 'Target creature you control gains protection from the color of your choice until end of turn.');
+    const ox = written('Ox', 'Creature — Ox', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[bless], []], battlefield: [[ox], []] });
+    let options: readonly string[] = [];
+    t.cast(0, 'Bless', (p) => {
+      if (p.body.k === 'targets') return { k: 'targets', chosen: [[{ obj: t.sc.id('Ox') }]] };
+      if (p.body.k !== 'chooseType') return undefined;
+      options = p.body.options;
+      return { k: 'chooseType', type: 'protection from red' };
+    });
+    expect(options).toHaveLength(5);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Ox')).abilities.map((a) => a.ir)).toContainEqual(expect.objectContaining({ kw: 'protection', filter: { colors: ['R'] } }));
+  });
+});
+
+describe('a waterbend discount over two generic symbols (CR 601.2f)', () => {
+  it('takes from all of them', () => {
+    const { cost, used } = waterbendReduce({ mana: [{ kind: 'generic', n: 1 }, { kind: 'generic', n: 3 }], waterbend: [{ kind: 'generic', n: 3 }], parts: [] }, 3, 0);
+    expect([used, cost.mana]).toEqual([3, [{ kind: 'generic', n: 1 }]]);
+  });
+});
+
+describe('a source that changes color and then leaves (CR 608.2h, 702.16e)', () => {
+  it('is judged by protection as it last was', () => {
+    const poker = written('Poker', 'Creature — Goblin', '{R}', '{T}: Poker deals 1 damage to target creature.', { pt: '1/1' });
+    const moss = written('Moss', 'Creature — Ox', '{G}', 'Protection from green', { pt: '2/2' });
+    const paint = written('Paint', 'Instant', '{G}', 'Target creature becomes green until end of turn.');
+    const zap = written('Zaplet', 'Instant', '{R}', 'Destroy target creature.');
+    expect(readings(paint)).toEqual(['understood']);
+    const t = playTable({ hands: [[paint, zap], []], battlefield: [[poker], [moss]] });
+    const id = t.sc.id('Poker');
+    const at = (who: unknown) => (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[who as never]] } : undefined);
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    const asked = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: asked.id, answer: { k: 'targets', chosen: [[{ obj: t.sc.id('Moss') }]] } });
+    t.put(0, 'Paint', at({ obj: id }));
+    t.d.pass(0);
+    t.d.pass(1);
+    t.cast(0, 'Zaplet', at({ obj: id }));
+    expect(t.sc.find('Moss').damage).toBe(0);
+  });
+});
+
+describe('a source that changes type and then leaves (CR 608.2h, 702.16b)', () => {
+  it('cannot go on targeting a player protected from what it last was', () => {
+    const keep = written('Sour Keep', 'Land', '', "{T}: Target player loses 1 life.\n{1}: Until end of turn, this land becomes a 3/3 creature. It's still a land.");
+    const envoy = written('Envoy', 'Creature — Angel', '{W}', 'As this creature enters, choose a card type.\nYou and creatures you control have protection from the chosen card type.', { pt: '7/7' });
+    const zap = written('Zaplet', 'Instant', '{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[zap], [envoy]], battlefield: [[keep], []] });
+    t.sc.state.turn.active = 1;
+    t.sc.state.turn.priority = 1;
+    t.cast(1, 'Envoy', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => x.startsWith('Creature'))] } : p.body.k === 'chooseType' ? { k: 'chooseType', type: p.body.options.find((o) => o.toLowerCase() === 'creature') ?? '' } : undefined));
+    t.sc.state.turn.priority = 0;
+    const id = t.sc.id('Sour Keep');
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    const asked = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: asked.id, answer: { k: 'targets', chosen: [[{ player: 1 }]] } });
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    while (t.sc.state.casting) { const next = defaultAnswer(t.sc.state, t.sc.lib, 0)!; t.d.act(0, next); }
+    t.d.pass(0);
+    t.d.pass(1);
+    t.d.pass(1);
+    t.cast(0, 'Zaplet', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    expect(t.sc.find('Sour Keep').zone).toBe('graveyard');
+    expect(t.life(1)).toBe(40);
   });
 });

@@ -54,6 +54,8 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
     if (answer?.k === 'yesNo') st.kicked = answer.yes ? [0] : [];
     else if (answer?.k === 'modes') st.kicked = [...new Set(answer.modes)].filter((i) => i >= 0 && i < all.length).sort((a, b) => a - b);
     else st.kicked = [];
+    const back = chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost ? [a.ir.kw] : [])).indexOf('buyback');
+    if (st.kicked.includes(back)) st.buybackAt = back;
     return;
   }
   if (all.length === 0) return;
@@ -232,7 +234,7 @@ export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
 
 /** CR 702.33d: the spell on the stack was kicked. */
 export function wasKicked(obj: GameObject | undefined): boolean {
-  return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
+  return obj !== undefined && ((obj.stack?.kicked ?? []).some((i) => i !== obj.stack?.buybackAt) || (obj.designations ?? []).includes('kicked'));
 }
 
 /** CR 601.2b: an optional additional cost of the spell was paid. */

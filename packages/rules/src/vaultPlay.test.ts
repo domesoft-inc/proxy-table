@@ -18,9 +18,11 @@ describe('paying life to look further (CR 119.4)', () => {
       kept = p.body.from.map((id) => t.sc.state.objects[id]!.card!);
       return { k: 'chooseObjects', objs: p.body.from };
     };
+    const second = t.sc.state.zones.library[0]!.slice(-10, -5).map((id) => t.sc.state.objects[id]!.card).sort();
     t.cast(0, 'Deep Store', answer);
     t.settle(answer);
     const top = t.sc.state.zones.library[0]!.slice(-5).reverse().map((id) => t.sc.state.objects[id]!.card);
     expect([asks, t.sc.state.players[0]!.life, top]).toEqual([3, 39, kept]);
+    expect([...kept].sort()).toEqual(second);
   });
 });

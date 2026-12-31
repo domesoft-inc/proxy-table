@@ -134,6 +134,7 @@ function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): 
   for (const s of state.shields ?? []) {
     if (s.left !== undefined || !s.id || s.turn !== state.turn.number || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
     emit(state, 'public', { k: 'prevented', shield: s.id, to: { player: seat }, n });
+    return;   // prevented once, so by one effect
   }
 }
 
@@ -310,10 +311,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
     const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
-    const by = n < whole && !hit.reflected ? avenger(state, board, hit, target, combat) : null;
-    if (by) back.push({ reflected: true, src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
-    if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
-    // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
+    // What a shield that is used up stopped is its own; the rest is one other effect's (CR 615.7).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
     // CR 122.1c, 615.12: the counter goes also where the damage can't be prevented; hits dealt at once take one between them.
     if (target && byShields < whole && (findObject(state, target.id)?.counters.shield ?? 0) > 0 && (hit.unpreventable || prevention(state, board, hit, target, combat).counter)) guarded.add(target.id);
@@ -326,6 +324,11 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
     if (follows && 'tokens' in follows) tokensAtOnce(state, lib, follows.you, follows.tokens, rest);
     else if (follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
+    // What dealt it back, and "when damage is prevented this way", speak of the same rest: prevented once, so by one effect (CR 615.7).
+    // A source that has left is what it was (CR 608.2h).
+    const by = rest > 0 && !hit.reflected && !follows ? avenger(state, board, hit, target, combat) : null;
+    if (by) back.push({ reflected: true, src: by, n: rest, to: hit.src.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
+    else if (rest > 0 && !follows && 'player' in hit.to) tellShields(state, hit.to.player, rest, combat);
     // Damage that can't be prevented: each such effect applies all the same, prevents nothing, and puts "that many"
     // counters (CR 615.12, 615.12a); what is said "for each 1 damage prevented this way" is nothing then.
     if (hit.unpreventable && target) {

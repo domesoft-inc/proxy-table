@@ -27,7 +27,7 @@ import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const ids = objectsOf(run, step.what);
+  const ids = [...new Set(objectsOf(run, step.what))];   // one permanent chosen for two targets is untapped once
   // "Tap or untap target permanent": the controller says which as the effect resolves (CR 608.2d).
   if (step.op === 'tap' && step.orUntap && !answers && ids.length > 0) {
     return askFor(run, makePrompt(state, {
@@ -61,7 +61,7 @@ export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   for (const ref of step.each) {
     for (const id of objectsOf(run, ref)) {
       const o = getObject(state, id);
-      const untap = o.controller === run.you;
+      const untap = controllerOf(state, run.lib, o) === run.you;
       if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
       if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
       o.status.tapped = !untap;
@@ -238,7 +238,7 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
     for (const id of hosts) {
       const obj = getObject(state, id);
       const on = obj.attachedTo;
-      if (!on || !('obj' in on)) continue;
+      if (!on || !('obj' in on) || heldOn(state, lib, obj)) continue;
       obj.attachedTo = null;
       emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
     }
@@ -246,7 +246,7 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
   }
   for (const id of state.zones.battlefield) {
     const on = getObject(state, id).attachedTo;
-    if (on && 'obj' in on && hosts.has(on.obj) && chars(state, lib, id).subtypes.includes('Equipment')) {
+    if (on && 'obj' in on && hosts.has(on.obj) && chars(state, lib, id).subtypes.includes('Equipment') && !heldOn(state, lib, getObject(state, id))) {
       getObject(state, id).attachedTo = null;
       emit(state, 'public', { k: 'attach', obj: id, to: null, from: on.obj });
     }

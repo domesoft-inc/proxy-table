@@ -4,6 +4,7 @@
 // in full or not at all (CR 601.2h, 118.3): everything is checked first, so a refusal leaves the
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
+import { millCount } from './replace.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers, pushTask } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -682,7 +683,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);
     if (!info.ok) throw new Error('payCost: a checked tap became illegal: ' + info.reason);
-    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce));
+    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce), true);
     if (!out.ok) throw new Error('payCost: a checked tap was refused: ' + out.reason);
   }
   const pool = playerOf(state, seat).pool;
@@ -701,7 +702,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
-  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-parts.mill).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
+  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   for (const { part, objs } of parts.objects) {
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.

@@ -92,7 +92,7 @@ export function itOf(state: GameState, lib: CardLibrary, bindings: Readonly<Reco
   return undefined;
 }
 
-function compare(a: number, cmp: Comparison, b: number): boolean {
+export function compare(a: number, cmp: Comparison, b: number): boolean {
   switch (cmp) {
     case '<': return a < b;
     case '<=': return a <= b;
@@ -1036,7 +1036,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
   if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
   // "enchanted player", "the monarch" (CR 303.4m, 726.1): the player the event is about must be that one.
-  if (when.player && !eventPlayerIs(state, when.player, fact.player, ctx.source, ctx.lki)) return false;
+  if (when.player && !eventPlayerIs(state, when.player, fact.player, ctx.source, ctx.lki, lib)) return false;
   if (when.notOwned) {
     const owner = fact.subject ? state.objects[fact.subject.id]?.owner ?? fact.subject.owner : undefined;
     if (owner === undefined || owner === (when.ev === 'cast' ? fact.player : ctx.controller)) return false;
@@ -1292,7 +1292,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    if (causes && t.delayed === null && triggerStopped(state, lib, src, there(), causes)) return;
+    if (causes && triggerStopped(state, lib, src, there(), causes)) return;
     const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
@@ -1390,6 +1390,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // CR 702.56b, 702.157b: each instance of replicate and squad counts the payments made for it.
           const paid = onlyIfPaid(ir) && fact.paidEach ? paidForInstance(c.d.abilities, index, ir === SQUAD[0] ? 'squad' : 'replicate', fact.paidEach) : fact.paid;
           if (onlyIfPaid(ir) && !paid) return;
+          // A trigger that is stopped spends no "once each turn" (CR 603.2g).
+          if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).
@@ -1500,9 +1502,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const ctx: Ctx = { controller: dt.controller, source: dt.source, lib };
         // CR 603.7a: a delayed trigger does not see what happened before it was created.
         if (e.seq < dt.created) continue;
-        if (!isPlaying(state, ctx.controller) || !eventsOf(dt.when).some((w) => triggerMatches(state, w, fact, ctx, lib))) continue;
+        if (!isPlaying(state, ctx.controller)) continue;
+        const fits = eventsOf(dt.when).find((w) => triggerMatches(state, w, fact, ctx, lib));
+        if (!fits) continue;
         // "When it dies this turn, if you control your commander, ...": asked as it would trigger too, not only as it resolves (CR 603.4).
-        const meanwhile = eventsOf(dt.when).find((w) => triggerMatches(state, w, fact, ctx, lib))?.while;
+        const meanwhile = fits.while;
         if (meanwhile && condition(state, lib, meanwhile, { ...ctx, it: fact.subject }) === false) continue;
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
@@ -1512,7 +1516,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
           delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
-        });
+        }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);
       }
     }

@@ -2,6 +2,7 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
+import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, EffectIR, StepIR } from '../ir.js';
@@ -42,27 +43,27 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
   if (cost.waterbend) {
-    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures.
+    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures,
+    // and before either whatever could give mana instead.
     const able = waterbenders(state, lib, seat);
-    able.sort((a, b) => Number(chars(state, lib, a).types.includes('creature')) - Number(chars(state, lib, b).types.includes('creature')));
+    const keep = (id: ObjId): number => {
+      const d = chars(state, lib, id);
+      return (d.abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana) ? 2 : 0) + (d.types.includes('creature') ? 1 : 0);
+    };
+    able.sort((a, b) => keep(a) - keep(b));
     for (let k = 0; k <= able.length; k++) {
       const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
-      // The mana is planned with those already tapped: one permanent can't do both.
+      // Tapped while the rest is paid, since one permanent can't do both; a payment that fails
+      // pays nothing, so they are untapped again (CR 118.3).
       const taps = able.slice(0, k).flatMap((id) => findObject(state, id) ?? []);
       for (const o of taps) o.status.tapped = true;
-      // The whole of the rest is judged before anything stays tapped (CR 118.3): a creature that
-      // waterbends can't also be what another part of the cost taps.
-      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null
-        || less.parts.length > 0 && !costs.canPay(state, lib, seat, less, source);
-      for (const o of taps) o.status.tapped = false;
-      if (short) continue;
-      for (const id of able.slice(0, k)) {
-        const o = findObject(state, id);
-        if (!o) continue;
-        o.status.tapped = true;
-        emit(state, 'public', { k: 'tap', obj: id });
+      if (!payNow(run, seat, less, source, picked, amounts)) {
+        for (const o of taps) o.status.tapped = false;
+        continue;
       }
-      return payNow(run, seat, less, source);
+      for (const o of taps) emit(state, 'public', { k: 'tap', obj: o.id });
+      noteBend(state, seat, 'water');
+      return true;
     }
     return false;
   }
@@ -166,8 +167,8 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     return 'next';
   }
   removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : step.to ?? 'graveyard');
-  // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
-  if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
+  // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
+  noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
   memo.them = now && findObject(state, now)?.zone === 'exile' ? [now] : [];
   // It may be cast by this effect, whoever owns it (flow of castNow: what the effect itself put there).

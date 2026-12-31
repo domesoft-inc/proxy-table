@@ -10,9 +10,10 @@ describe('lands put down, and proliferate for each one short', () => {
   it('proliferates once when only one land is found', () => {
     const t = playTable({ hands: [[survey], []], battlefield: [[rock], []], libraries: [[field, fill(1), fill(2), fill(3), fill(4), fill(5)], []] });
     t.sc.find('Stone').counters.charge = 1;
-    t.cast(0, 'Survey', (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 && p.body.from.includes(t.sc.id('Field')) ? { k: 'chooseObjects', objs: [t.sc.id('Field')] }
+    const events = t.cast(0, 'Survey', (p) => p.body.k === 'chooseObjects' && p.body.from.includes(t.sc.id('Stone')) ? { k: 'chooseObjects', objs: [t.sc.id('Stone')] } : (p.body.k === 'chooseObjects' && p.body.max > 0 && p.body.from.includes(t.sc.id('Field')) ? { k: 'chooseObjects', objs: [t.sc.id('Field')] }
       : undefined));
     expect(t.sc.find('Field').status.tapped).toBe(true);
-    expect(t.asked.length).toBeGreaterThan(1);
+    expect(t.sc.find('Stone').counters.charge).toBe(2);
+    expect(events.filter((e) => e.e.k === 'proliferated')).toHaveLength(1);
   });
 });
