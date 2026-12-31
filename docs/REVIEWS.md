@@ -35,7 +35,8 @@ is for work that is already on `main`.
 Nothing else skips review. A one-line code fix, a settings file or a workflow is reviewed like any
 other change.
 
-When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread. If the finding
+When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread
+yourself: do not leave that to the person who merges. If the finding
 is real but put off, open an issue for it and link the issue in the reply. Never leave a thread
 unanswered, and never resolve one without a reply.
 
@@ -79,7 +80,11 @@ For each inline comment:
 4. Reply on the thread with what was done and the commit, or with the reason it was left:
    `gh api -X POST repos/domesoft-inc/proxy-table/pulls/<pr>/comments/<comment id>/replies -f body="..."`
 5. CodeRabbit reads the reply and resolves the thread when it agrees. It may answer with a follow-up;
-   treat that like a new finding. A thread that was declined or put off is resolved by hand.
+   treat that like a new finding.
+6. A thread that was declined or put off stays open, because CodeRabbit does not resolve what it
+   disagrees with. After replying, resolve it yourself. The thread's id comes from the list under
+   "Following a pull request" (add `id` beside `isResolved`):
+   `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"<thread id>"}){thread{isResolved}}}'`
 
 The summary comment at the top of a review can raise points that have no thread. Answer those in an
 ordinary comment when they need an answer.
@@ -90,7 +95,7 @@ A review, its fixes and the replies usually take two or three rounds. Check the 
 after each push. It is ready to merge when:
 
 - CodeRabbit has reviewed it, and any commit since then only fixes what that review found,
-- every review thread is resolved, and
+- every review thread is resolved (the rules of `main` on GitHub refuse the merge otherwise), and
 - the `test` check passes on the newest commit.
 
 To list the threads still open:
