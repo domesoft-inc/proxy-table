@@ -195,6 +195,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       exhaust?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
       onlyOnce?: true;
+      /** "Activate only as an instant", of a mana ability: only with priority, never while a cost is being paid (CR 605.3a). */
+      asInstant?: true;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */
       cond?: ConditionIR;
       /** "Activate only during combat", "only during the declare blockers step" (CR 602.5b): the steps it can be activated in. */

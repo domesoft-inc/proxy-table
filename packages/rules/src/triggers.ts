@@ -137,6 +137,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.name !== undefined && d.name !== f.name) return false;
   const combat = state.turn.combat;
   if (f.attacking !== undefined && ((combat?.attackers.some((a) => a.id === d.id) ?? false) || d.leftAttacking === true) !== f.attacking) return false;
+  if (f.blocked !== undefined && combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;   // CR 509.1h
   if (f.blocking !== undefined && (combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
   if (f.power && (d.power === null || !compare(d.power, f.power[0], f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(d.toughness, f.toughness[0], f.toughness[1]))) return false;

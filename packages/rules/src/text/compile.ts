@@ -1167,11 +1167,17 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
+  if (eff.inYard) {
+    if (body.zone !== undefined && body.zone !== 'graveyard') return null;
+    body.zone = 'graveyard';
+  }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
+  // Of any other ability the words would change nothing, so nobody writes them there.
+  if (eff.asInstant && !mana) return null;
   // Nothing counts how often a mana ability was ever activated.
   if (eff.onlyOnce && mana) return null;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
-  const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
+  const more = { ...(eff.asInstant ? { asInstant: true as const } : {}), ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.onlyOnce ? { onlyOnce: true as const } : {}), ...(eff.who ? { who: eff.who } : {}) };
   return { ...(eff.cond ? { ...limited, cond: eff.cond } : limited), ...more };
 }
 

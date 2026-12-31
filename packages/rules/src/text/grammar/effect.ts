@@ -1162,6 +1162,10 @@ export interface EffectRead {
   perTurn?: number;
   /** "Activate only once" (CR 602.5b). */
   onlyOnce?: true;
+  /** "Activate only as an instant" (CR 605.3a). */
+  asInstant?: true;
+  /** "Activate only if this card is in your graveyard" (CR 113.6). */
+  inYard?: true;
   /** "Any player may activate this ability" (CR 602.2). */
   who?: 'anyPlayer' | 'anyOpponent';
 }

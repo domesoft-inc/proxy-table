@@ -108,6 +108,8 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit("isn't"), lit('is not')), word('attacking')), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { attacking: true as const } } })),
   map(seq(lit('~'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
+  map(seq(lit('~ is attacking or'), opt(lit('~ is')), word('blocking')), () => ({ c: 'any' as const, conds: [{ attacking: true as const }, { blocking: true as const }].map((filter) => ({ c: 'is' as const, what: SELF, filter })) })),
+  map(seq(lit('~'), doesntHave, keywordName), ([, , kw]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { keyword: kw } } })),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
   map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
@@ -192,7 +194,7 @@ const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller:
 
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
+const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<ConditionIR, { c: 'happened' }> => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */

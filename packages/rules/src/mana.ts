@@ -177,6 +177,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];   // CR 601.2f, 602.2b
     else bad('its cost has mana the engine does not pay here');
   }
+  if (ir.asInstant) bad('it can be activated only as an instant');
   if (ir.who !== undefined) bad('other players may activate it');
   for (const part of ir.cost.parts) {
     if (part.k === 'removeCounters' && (part.all || part.some)) bad('how many counters it takes is found out as it is paid');
