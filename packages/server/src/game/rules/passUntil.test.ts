@@ -112,6 +112,30 @@ describe('"pass until" against three computer players', () => {
     expect(t.got.slice(seen).some((m) => m.t === 'rulesRefused' && m.stale === true)).toBe(true);
   });
 
+  it('a late press passes the spell it was pressed at; one from a table long gone is refused', () => {
+    const t = table(1);
+    t.toMyMain(8);
+    t.press({ k: 'myTurn', turn: t.view().turn.number });
+    while (t.me().passStop?.k !== 'spell') {
+      if (t.mine()) t.go();
+      else t.clock.advance(100);
+    }
+    const { v, turn, stack } = t.view();
+    const stops = t.me().stops!;
+    // Something that is no pass moves the version on: her own life total put right by hand, and back.
+    const life = (set: number): void => t.say({ t: 'rules', action: { t: 'fix', op: { op: 'life', seat: 0, set } }, v: t.view().v });
+    life(999);
+    const seen = t.got.length;
+    t.say({ t: 'rules', action: { t: 'setStops', stops: { ...stops, passUntil: { k: 'endOfTurn', turn: turn.number } } }, v });
+    expect(t.got.slice(seen).filter((m) => m.t === 'rulesRefused')).toEqual([]);
+    expect(t.view().waiting[0]?.seat).not.toBe(0);
+    t.wait(() => !t.view().stack.some((x) => x.id === stack[0]!.id));
+    expect(t.view().stack.some((x) => x.id === stack[0]!.id)).toBe(false);
+    for (let i = 0; i < 40; i++) life(1000 + i);
+    t.say({ t: 'rules', action: { t: 'setStops', stops: { ...stops, passUntil: { k: 'change', sinceSeq: 0 } } }, v });
+    expect(t.got.some((m) => m.t === 'rulesRefused' && m.stale === true)).toBe(true);
+  });
+
   it('undo takes the press back, with the passing it did', () => {
     const t = table(3);
     t.toMyMain(0);

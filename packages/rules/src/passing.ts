@@ -10,7 +10,7 @@
 // question only the player can answer, and go on by themselves once that is passed or answered.
 // What the player has passed is remembered (PlayerState.passing), so that it interrupts once.
 import { openPrompts } from './agenda.js';
-import type { GameState, PassStop, PlayerState, Seat, Step } from './state.js';
+import type { GameState, ObjId, PassStop, PlayerState, Seat, Step } from './state.js';
 import { isPlaying, stackTop } from './state.js';
 
 /** The seat, or a permanent it controls, is being attacked (CR 506.2). */
@@ -27,10 +27,32 @@ export function acknowledge(state: GameState, seat: Seat): void {
 }
 
 /**
- * The seat's stops were just set. A new "pass until" is a press of its button, which passes now:
- * what is on the stack too, when the player saw it (current: they chose on the table as it is).
+ * What everybody could see of one version of the game, as far as a "pass until" pressed on it needs to
+ * know. Whoever sends out the views keeps a few (the room's host.ts) for a press that arrives late: it
+ * is no part of the game, so no part of its state.
  */
-export function begin(state: GameState, seat: Seat, before: PlayerState['stops']['passUntil'], current: boolean): void {
+export interface Glimpse {
+  v: number;
+  turn: number;
+  step: Step;
+  held: Seat | null;
+  stack: ObjId[];
+  attackers: { id: ObjId; defender: Seat }[];
+}
+
+export function glimpse(state: GameState): Glimpse {
+  const t = state.turn;
+  return {
+    v: state.v, turn: t.number, step: t.step, held: t.held ?? null, stack: [...state.zones.stack],
+    attackers: (t.combat?.attackers ?? []).map(({ id, defender }) => ({ id, defender })),
+  };
+}
+
+/**
+ * The seat's stops were just set. A new "pass until" is a press of its button, which passes now:
+ * what is on the stack too, when it was there on the table the player pressed it on (from; null when that is not known).
+ */
+export function begin(state: GameState, seat: Seat, before: PlayerState['stops']['passUntil'], from: Glimpse | null): void {
   const player = state.players[seat]!;
   const now = player.stops.passUntil;
   if (now === null) {
@@ -40,11 +62,15 @@ export function begin(state: GameState, seat: Seat, before: PlayerState['stops']
   }
   if (player.passing && JSON.stringify(now) === JSON.stringify(before)) return;
   delete player.passStop;
-  player.passing = { turn: state.turn.number, seen: [], attack: false };
-  if (!current) return;
-  acknowledge(state, seat);
+  const t = state.turn;
+  player.passing = { turn: from?.turn ?? t.number, seen: [], attack: false };
+  if (!from) return;
+  player.passing.seen = state.zones.stack.filter((id) => from.stack.includes(id));
+  const onMe = (t.combat?.attackers ?? []).filter((a) => a.defender === seat);
+  player.passing.attack = onMe.length > 0 && from.turn === t.number && onMe.every((a) => from.attackers.some((b) => b.id === a.id && b.defender === seat));
   // Like the pass it stands for (priority.pass), it moves on from a step chosen by hand.
-  if (state.turn.held === seat && state.turn.priority === seat && state.zones.stack.length === 0) delete state.turn.held;
+  const same = from.held === seat && from.turn === t.number && from.step === t.step;
+  if (same && t.held === seat && t.priority === seat && state.zones.stack.length === 0) delete t.held;
 }
 
 /** The passing is over; why, unless it ran its course. */
@@ -65,8 +91,9 @@ export function settlePassing(state: GameState): void {
     if (!isPlaying(state, p.seat)) finish(p, null);
     else if (until.k === 'endOfTurn') {
       if (t.number > until.turn) finish(p, null);
-    } else if (t.active === p.seat && t.number > (until.k === 'myTurn' ? until.turn : p.passing.turn)) {
-      finish(p, { k: 'myTurn' });
+    } else if (p.lastTurn > (until.k === 'myTurn' ? until.turn : p.passing.turn)) {
+      // Their turn has begun; or, for a press that came late, it has been and gone.
+      finish(p, t.active === p.seat ? { k: 'myTurn' } : null);
     }
     if (p.passing && !isAttacked(state, p.seat)) p.passing.attack = false;
   }

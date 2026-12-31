@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { apply, defaultAnswer, waitingOn } from './engine.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
 import { defaultStops } from './state.js';
+import { glimpse, type Glimpse } from './passing.js';
 import { playTable, written, type PlayTable } from './testing/play.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 import { basic, placed as place } from './testing/scenario.js';
@@ -328,14 +329,14 @@ describe('"Pass until something happens"', () => {
 });
 
 describe('a press that arrives late', () => {
-  const late = (t: PlayTable, seat: Seat, stops: StopPrefs, v: number) => apply(t.sc.state, t.sc.lib, seat, { t: 'setStops', stops }, v);
+  const late = (t: PlayTable, seat: Seat, stops: StopPrefs, from: Glimpse) => apply(t.sc.state, t.sc.lib, seat, { t: 'setStops', stops }, from.v, from);
 
   it('is taken, but does not pass a spell the player had not seen', () => {
     const t = mainOf(2, 1, { hands: [[], [spark()]] });
-    const v = t.sc.state.v;
+    const from = glimpse(t.sc.state);
     const stops = { ...t.sc.state.players[0]!.stops, passUntil: setting(t, 'endOfTurn') };
     t.put(1, 'Test Spark');
-    const r = late(t, 0, stops, v);
+    const r = late(t, 0, stops, from);
     if (!r.ok) throw new Error(r.reason);
     t.sc.state = r.state;
     others(t, 0);
@@ -345,27 +346,90 @@ describe('a press that arrives late', () => {
 
   it('for a turn that is over does nothing to the next one', () => {
     const t = mainOf(2, 1);
-    const v = t.sc.state.v;
     const { turn } = at(t);
     for (const kind of ['endOfTurn', 'myTurn'] as const) {
       const u = mainOf(2, 1);
+      const from = glimpse(u.sc.state);
       const old = { ...u.sc.state.players[0]!.stops, passUntil: setting(u, kind) };
       others(u, 0, (s) => s.turn.number > turn);
       if (u.sc.state.turn.priority === 0 && u.sc.state.turn.step === 'end') u.d.pass(0);
-      const r = late(u, 0, old, v);
+      const r = late(u, 0, old, from);
       if (!r.ok) throw new Error(r.reason);
       expect(r.state.turn).toMatchObject({ number: turn + 1, step: 'main1', priority: 0 });
       expect(r.state.players[0]!.stops.passUntil).toBeNull();
     }
   });
 
-  it('is refused when it would change other stops, or pass my own turn by for want of a turn number', () => {
+  it.each(['myTurn', 'change'] as const)('is over when my next turn has come and gone on the way (%s)', (kind) => {
+    const t = mainOf(3, 2);
+    // No stops of my own: my turn goes by without me.
+    t.sc.state.players[0]!.stops = { ...defaultStops(), own: [], opponents: [] };
+    const from = glimpse(t.sc.state);
+    const { turn } = at(t);
+    const stops = { ...t.sc.state.players[0]!.stops, passUntil: setting(t, kind) };
+    t.d.run((s) => s.turn.number === turn + 2);
+    expect(t.sc.state.turn.active).toBe(1);
+    const r = late(t, 0, stops, from);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.state.players[0]!.stops.passUntil).toBeNull();
+    expect(r.state.players[0]!.passStop).toBeUndefined();
+  });
+
+  it.each(['endOfTurn', 'myTurn', 'change'] as const)('still passes the spell it was pressed at, when somebody else only changed their stops (%s)', (kind) => {
+    const t = mainOf(3, 1, { hands: [[], [spark()]] });
+    t.put(1, 'Test Spark');
+    others(t, 0);
+    const from = glimpse(t.sc.state);
+    const stops = { ...t.sc.state.players[0]!.stops, passUntil: setting(t, kind) };
+    t.d.act(2, { t: 'setStops', stops: { ...defaultStops(), own: [] } });
+    const r = late(t, 0, stops, from);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.state.zones.stack).toHaveLength(0);
+    expect(r.state.players[0]!.passStop).toBeUndefined();
+    expect(r.state.players[0]!.stops.passUntil).not.toBeNull();
+  });
+
+  it('passes the spell it was pressed at, and still stops for the one cast on top of it since', () => {
+    const t = mainOf(3, 1, { hands: [[], [spark()], [spark('Test Ember')]] });
+    const first = t.put(1, 'Test Spark');
+    const from = glimpse(t.sc.state);
+    const stops = { ...t.sc.state.players[0]!.stops, passUntil: setting(t, 'endOfTurn') };
+    t.d.pass(1);
+    t.put(2, 'Test Ember');
+    const r = late(t, 0, stops, from);
+    if (!r.ok) throw new Error(r.reason);
+    t.sc.state = r.state;
+    others(t, 0);
+    expect(why(t, 0)).toEqual({ k: 'spell', by: 2 });
+    t.d.pass(0);
+    others(t, 0, (s) => s.zones.stack.length === 0);
+    // Seen before the press: never asked about again.
+    expect(t.sc.state.objects[first]?.zone).not.toBe('stack');
+    expect(t.sc.state.zones.stack).toHaveLength(0);
+  });
+
+  it('moves on from a step chosen by hand, when it was pressed there', () => {
     const t = game(2);
-    const v = t.sc.state.v;
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'main2', active: null } });
+    const from = glimpse(t.sc.state);
+    const stops = { ...t.sc.state.players[0]!.stops, passUntil: setting(t, 'endOfTurn') };
     t.d.act(1, { t: 'setStops', stops: { ...defaultStops(), own: [] } });
-    expect(late(t, 0, { ...defaultStops(), own: [] }, v).ok).toBe(false);
-    expect(late(t, 0, { ...defaultStops(), passUntil: { k: 'change', sinceSeq: 0 } }, v).ok).toBe(false);
-    expect(late(t, 0, { ...defaultStops(), passUntil: { k: 'endOfTurn', turn: t.sc.state.turn.number } }, v).ok).toBe(true);
+    const r = late(t, 0, stops, from);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.state.turn.priority).not.toBe(0);
+  });
+
+  it('is refused when it would change other stops, or comes from a table nobody remembers', () => {
+    const t = game(2);
+    const from = glimpse(t.sc.state);
+    t.d.act(1, { t: 'setStops', stops: { ...defaultStops(), own: [] } });
+    expect(late(t, 0, { ...defaultStops(), own: [] }, from).ok).toBe(false);
+    expect(late(t, 0, { ...defaultStops(), passUntil: { k: 'change', sinceSeq: 0 } }, from).ok).toBe(true);
+    const press = { t: 'setStops' as const, stops: { ...defaultStops(), passUntil: { k: 'change' as const, sinceSeq: 0 } } };
+    expect(apply(t.sc.state, t.sc.lib, 0, press, from.v).ok).toBe(false);
+    expect(apply(t.sc.state, t.sc.lib, 0, press, from.v - 1, from).ok).toBe(false);
+    // Asking it to stop passing needs no such memory.
+    expect(apply(t.sc.state, t.sc.lib, 0, { t: 'setStops', stops: defaultStops() }, from.v).ok).toBe(true);
   });
 });
 

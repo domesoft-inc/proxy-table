@@ -94,6 +94,7 @@
 //     with its default at once [agenda.ask].
 // 25. payCost names the stack object it pays for (forObj): spending restrictions are checked
 //     against it (CR 106.6). There is no hidden "the cast in progress" default.
+import type { Glimpse } from './passing.js';
 import type { Chosen } from './chosen.js';
 import type { Color } from '@proxytable/shared';
 import type { Action, FixOp } from './actions.js';
@@ -524,8 +525,9 @@ export interface EngineModule {
    * whatever happens. final: the action cannot be undone, because it showed someone a hidden
    * card or was random: a draw, a shuffle, a reveal or look, a mulligan. (Do not derive this
    * from the RNG state: ids and prompt ids use the generator on almost every action.)
+   * seen: passing.glimpse of version v, for a "pass until" that arrives late (engine.takesLate).
    */
-  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number): ApplyResult;
+  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number, seen?: Glimpse): ApplyResult;
   /**
    * What seat can do right now: pass, lands to play, spells to cast, abilities to activate,
    * cancel. Not listed: answers to prompts, fix, concede, setStops (always available). Uses
