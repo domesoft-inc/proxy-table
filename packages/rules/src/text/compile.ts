@@ -1503,8 +1503,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const about = cond ? JSON.stringify(cond[0]) : '';
     if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
       steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
-    } else if (when.ev === 'step' && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
-      // "..., if enchanted creature is tapped, destroy it": what the condition spoke of.
+    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted' || cond[0].what.t === 'equipped') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
+      // "..., if enchanted creature is tapped, destroy it", "When this Aura enters, if enchanted creature is red, tap it": what the condition spoke of.
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;

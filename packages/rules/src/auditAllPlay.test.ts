@@ -114,3 +114,23 @@ describe('"Return that card ... under its owner\'s control at the beginning of t
     expect(byHand(after((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[]] } : undefined)))).toBe(0);
   });
 });
+
+describe('an Aura that enters and speaks of the enchanted creature as "it" (CR 608.2c)', () => {
+  const aura = (text: string): CardSpec => readCard('Test Weight', 'Enchantment — Aura', '{R}', 'Enchant creature\n' + text);
+  const tap = spell('Test Nap', 'Tap target creature.');
+  const on = (...cards: CardSpec[]): PlayTable => playTable({ libraries: libraries(), battlefield: [[bear('Test Bear')], []], hands: [cards, []] });
+  it('"if enchanted creature is tapped, untap it", "if enchanted creature is a Bear, tap it"', () => {
+    const t = on(tap, aura('When this Aura enters, if enchanted creature is tapped, untap it.'));
+    t.cast(0, 'Test Nap', aimAt(['Test Bear']));
+    t.cast(0, 'Test Weight', aimAt(['Test Bear']));
+    expect(t.sc.find('Test Bear').status.tapped).toBe(false);
+    const u = on(aura('When this Aura enters, if enchanted creature is a Bear, tap it.'));
+    u.cast(0, 'Test Weight', aimAt(['Test Bear']));
+    expect([u.sc.find('Test Bear').status.tapped, byHand(t), byHand(u)]).toEqual([true, 0, 0]);
+  });
+  it('"enchanted creature deals damage equal to its power"', () => {
+    const t = on(aura('When this Aura enters, enchanted creature deals damage equal to its power to any other target.'));
+    t.cast(0, 'Test Weight', (p, x) => (p.body.k !== 'targets' ? undefined : x.sc.state.casting ? aimAt(['Test Bear'])(p, x) : aimAt([1])(p, x)));
+    expect([lives(t), byHand(t)]).toEqual([[40, 38], 0]);
+  });
+});
