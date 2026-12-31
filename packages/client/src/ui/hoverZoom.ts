@@ -1,6 +1,6 @@
 // The enlarged view of the card under the pointer: a large copy beside the card, never off the
 // screen, with the picture or, when there is none, the card written out (name, cost, type, text,
-// power and toughness), and nothing under it: what else there is to say is in the Card tab. It is drawn on top of the page and takes no pointer events, so clicks, menus
+// power and toughness), and nothing under it: beside it are its keywords explained (keywordPanel.ts), and what else there is to say is in the Card tab. It is drawn on top of the page and takes no pointer events, so clicks, menus
 // and drop targets work as if it were not there. It shows only what the table already shows the
 // viewer: another player's hidden card is never enlarged.
 import './hoverZoom.css';
@@ -9,6 +9,7 @@ import { cardArt, cardBack } from './cardFace.js';
 import { cardInfo, setCardInfo } from './cards.js';
 import { cardSize, CARD_SIZE_PREF } from './cardSize.js';
 import { h } from './dom.js';
+import { KEYWORD_PANEL_PREF, KeywordPanel, keywordPanelOn, setKeywordPanel } from './keywordPanel.js';
 import { getPref, onPref, setPref } from '../prefs.js';
 import { registerSettingsSection } from './settingsDialog.js';
 import { registerTableFeature } from './tableFeatures.js';
@@ -129,6 +130,7 @@ registerTableFeature(({ root }, ui) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dragging = false;
   let giveBack: (() => void) | null = null;
+  const keywords = new KeywordPanel();
 
   const hide = (): void => {
     clearTimeout(timer);
@@ -136,6 +138,7 @@ registerTableFeature(({ root }, ui) => {
     giveBack = null;
     shown?.remove();
     shown = null;
+    keywords.hide();
   };
   const show = (animate: boolean): void => {
     hide();
@@ -151,6 +154,7 @@ registerTableFeature(({ root }, ui) => {
     const at = placePreview({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }, size, viewport, info.zone === 'hand' ? 'above' : 'side');
     Object.assign(shown.style, { left: `${at.left}px`, top: `${at.top}px` });
     if (!animate) shown.classList.add('still');
+    keywords.show(ui, info.card, { ...at, ...size }, rect, viewport);
   };
 
   root.addEventListener('pointerover', (e: PointerEvent) => {
@@ -187,7 +191,7 @@ registerTableFeature(({ root }, ui) => {
   );
   window.addEventListener?.('blur', hide);
   window.addEventListener?.('resize', hide);
-  const unsubscribe = [onPref(PREF, hide), onPref(CARD_SIZE_PREF, hide)];
+  const unsubscribe = [onPref(PREF, hide), onPref(CARD_SIZE_PREF, hide), onPref(KEYWORD_PANEL_PREF, hide)];
 
   return {
     update() {
@@ -215,8 +219,11 @@ registerSettingsSection({
     const pref = hoverZoomPref();
     const on = h('input', { type: 'checkbox', checked: pref.on });
     on.addEventListener('change', () => setPref(PREF, { on: on.checked }));
+    const keywords = h('input', { type: 'checkbox', checked: keywordPanelOn() });
+    keywords.addEventListener('change', () => setKeywordPanel(keywords.checked));
     body.append(
       h('label.hover-zoom-row', null, on, 'Show a large copy of the card under the pointer'),
+      h('label.hover-zoom-row', null, keywords, 'Explain the card\u2019s keywords beside it'),
       h('p.muted', null, 'Its size follows the card size above. With this off, the Card tab on the right still shows the card you point at.'),
     );
   },

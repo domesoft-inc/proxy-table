@@ -192,8 +192,8 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 
-**What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
-chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
+**What watchers see of your hand.** Watchers see your hand, your side panel (log, chat and
+card) and the windows you open, with your mouse over them, the cards you drag and the cards you
 enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
 watchers see my hand, side panel and open windows** under **Settings**, **Gameplay**, **Watchers**; it
 takes effect at once and stays off until you tick it again. The log tells the table when a hand is
@@ -500,8 +500,13 @@ nobody hosting.
 - **Undo** takes back your last action, only while nobody else has done anything since. It can't undo the
   start, a shuffle, a mulligan, a draw, looking at or searching your library, a mill, a reveal, or a pass
   or phase change that drew you a card. Those would take back something another player has already seen, or roll the dice again.
-- Point at any card to see it large: just the card, with nothing written under it. The **Card** tab on the right shows the card you last pointed at or clicked, with its
-  full text.
+- Point at any card to see it large. Beside it, a small box for each keyword on that card (flying, ward,
+  scry and so on) says what it means: first the card's own keywords, then those its text only mentions, such as one
+  it gives to another creature. In a rules game there is also a box for a keyword something else gave the card. A
+  keyword your group invented is explained too, if one of your cards explains it in brackets. Untick **Explain the
+  card's keywords beside it** in **Settings**, **Board**, to do without the boxes. The deck editor's card panel has
+  them under the card.
+- The **Card** tab on the right shows the card you last pointed at or clicked, with its full text.
 
 **Finding your way around the table**
 
@@ -527,10 +532,9 @@ nobody hosting.
 - A card with no picture is drawn as a card: a frame in its colour, its name and cost, its type, its
   text and its power and toughness. A card that is not in your card database says so quietly
   ("Not in your card database").
-- **Keywords:** the **Card** tab lists the shown card's keywords; click one to read what it means. The
-  **Keywords** tab has them all, with a search box. Drag the bar under the card art to make the art
-  bigger or smaller (double-click it to reset), and drag the panel's left edge for a wider panel.
-- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card**, **Keywords** and **Mana** (a rules game
+- **The Card tab:** drag the bar under the card art to make the art bigger or smaller (double-click it to
+  reset), and drag the panel's left edge for a wider panel.
+- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card** and **Mana** (a rules game
   has no **Mana** tab: the game works out your mana itself). The turn bar sits under them. The **▸** button
   folds the side panel away; the turn bar (in a rules game, the dock and the stack) then floats in the
   bottom right corner, and **◂ Log** brings the panel back.
@@ -641,10 +645,22 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
-  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
-  something changes (press the button again to stop). The first two still stop if an opponent casts
-  something. **Cancel** appears while you
+- Under it are three buttons that pass for you, past all your stops:
+  - **Pass to end of turn** means "I am done for this turn". On your own turn it goes to the next
+    player without asking you to attack (unless one of your creatures has to). On someone else's turn it
+    passes the rest of that turn.
+  - **Pass until your turn** does the same until your next turn begins.
+  - **Pass until something happens** passes until an opponent casts or activates something, one of your
+    own abilities triggers, you are attacked, the game asks you something (such as whether you attack), or
+    your turn begins. Then it is over. Steps, draws and lands do not count.
+
+  The first two wait when an opponent casts or activates something, when you or a planeswalker of yours
+  is attacked, and when the game asks you something only you can answer (blocks, a target, a discard). Pass or
+  answer, and they go on by themselves. The dock says what stopped them, such as "Stopped: Bob cast a
+  spell". While one is on, a single button takes the place of the three: press it (or **N**) to stop
+  passing. What you turned off under **Stops…** (opponents' spells, being attacked) does not hold up the
+  first two either.
+- **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
@@ -701,8 +717,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 | --- | --- |
 | **Space** or **Enter** | Presses the big button |
 | **Esc** | Backs out: closes what is open, lets go of a blocker, cancels the spell you are casting |
-| **E** | Pass to end of turn |
-| **N** | Pass until something happens; again to stop passing |
+| **E** | Pass to end of turn, without attacking |
+| **N** | Pass until something happens; while the game passes for you, stop passing |
 | **B** | While choosing attackers: attack with everything |
 | **1** to **9** | Picks the answer with that number |
 | **Z** or **U** | Undo, while Undo is offered |
@@ -833,7 +849,8 @@ The gear button (**Settings**) has three tabs:
   - **Card size:** a slider that makes the cards on the table, in your hand and in the enlarged copy
     bigger or smaller together. **Fit the window** lets the size follow the size of your window again.
     A crowded battlefield still makes its cards smaller to fit.
-  - **Enlarged card:** turn the large copy of the card under the pointer on or off.
+  - **Enlarged card:** turn the large copy of the card under the pointer on or off, and the boxes beside it
+    that explain the card's keywords.
   - **Animations:** **Full** (cards slide, turn, arrive and fade away as they leave), **Minimal** (only
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. The app remembers your choice.
