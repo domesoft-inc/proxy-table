@@ -331,8 +331,10 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
-  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b). Absent otherwise. */
-  shownFor?: 'miracle' | 'upkeep';
+  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b); to pay for a spell or ability, while that is on the stack; by an effect ('now'), until it has resolved (CR 701.20a). Absent otherwise. */
+  shownFor?: 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
+  /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
+  shownBefore?: Seat[];
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */

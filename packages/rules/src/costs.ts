@@ -39,7 +39,7 @@ import { costText } from './text/explain.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
-import { holdsSecret } from './hidden.js';
+import { holdsSecret, showInHand } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -835,9 +835,9 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     if (part.k === 'reveal') {
       // The card itself is shown by its ability (ActivatedIR shown; casting.ts).
       if (part.what.t === 'self') continue;
-      // A card in hand is shown to all; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
+      // A card in hand is shown to all while what it pays for is on the stack; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
-      for (const id of shown) getObject(state, id).revealedTo = 'all';
+      for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }

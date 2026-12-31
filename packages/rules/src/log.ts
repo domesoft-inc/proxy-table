@@ -330,7 +330,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'clash': return e.seats.map(who).join(' and ') + ' clashed. ' + (e.won === null ? 'Nobody' : who(e.won)) + ' won the clash.';
     case 'coin': return who(e.seat) + ' flips a coin and ' + (e.won ? 'wins' : 'loses') + ' the flip.';
     case 'reveal': {
-      const what = e.to === 'all' ? e.objs.map((id) => refOf(state, lib, id)).map((r) => (r.ability ? 'an ability' : r.name)).join(', ') : count(e.objs.length, 'card');
+      const what = e.to === 'all' ? e.objs.map((id, i) => { const r = refOf(state, lib, id); const def = event.was?.shown?.[i]; return r.ability ? 'an ability' : r.name === HIDDEN && def ? lib.defs[def]?.faces[0]?.name ?? HIDDEN : r.name; }).join(', ') : count(e.objs.length, 'card');
       return 'Revealed ' + (e.to === 'all' ? 'to everyone' : 'to ' + e.to.map(who).join(' and ')) + ': ' + what + '.';
     }
     case 'target': {

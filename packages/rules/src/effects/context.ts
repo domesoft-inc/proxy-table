@@ -11,6 +11,7 @@ import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
+import { showInHand } from '../hidden.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
 import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
@@ -808,12 +809,13 @@ export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: Mo
 
 export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
 
-/** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. */
+/** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. A card in a hand is seen only until the resolution is over (CR 701.20a, hidden.ts). */
 export function showTo(state: GameState, ids: readonly ObjId[], to: Seat[] | 'all'): void {
   if (ids.length === 0) return;
   for (const id of ids) {
     const o = getObject(state, id);
-    if (to === 'all') o.revealedTo = 'all';
+    if (o.zone === 'hand') showInHand(state, id, to);
+    else if (to === 'all') o.revealedTo = 'all';
     else if (o.revealedTo !== 'all') o.revealedTo = [...new Set([...o.revealedTo, ...to])];
   }
   emit(state, to === 'all' ? 'public' : to, { k: 'reveal', to, objs: [...ids] });

@@ -13,6 +13,7 @@ import { chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { canPayLife, payLife } from './costs.js';
 import { emit } from './events.js';
+import { showInHand } from './hidden.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { matchesFilter } from './mana.js';
@@ -100,8 +101,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
     if (!there || !obj || !answer || answer.k !== 'chooseObjects') return;
     const card = answer.objs.find((c) => fitting(state, lib, seat, filters).includes(c));
     if (card === undefined) return;
-    const shown = findObject(state, card);
-    if (shown) shown.revealedTo = 'all';
+    showInHand(state, card, 'all');
     emit(state, 'public', { k: 'reveal', to: 'all', objs: [card] });
     obj.status.tapped = false;
     return;

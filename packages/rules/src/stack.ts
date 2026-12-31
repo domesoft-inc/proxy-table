@@ -34,7 +34,7 @@ import * as zones from './zones.js';
 import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
-import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
@@ -359,7 +359,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
-    if (now && then === 'haste') hasteFromSuspend(state, now, 'untilEOT');
+    if (now && then === 'haste') hasteThisTurn(state, now);
     if (now && gains) gainsFrom(state, now, gains);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);

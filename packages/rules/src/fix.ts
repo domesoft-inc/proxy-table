@@ -668,6 +668,9 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'reveal': {
       for (const id of op.objs) {
         const obj = findObject(state, id) as GameObject;
+        // Shown by hand it stays shown, whatever an effect showed it for.
+        if (obj.shownFor !== undefined && op.to !== 'all') obj.shownBefore = [...new Set([...(obj.shownBefore ?? []), ...op.to])].sort((a, b) => a - b);
+        if (op.to === 'all') { delete obj.shownFor; delete obj.shownBefore; }
         if (op.to === 'all' || obj.revealedTo === 'all') obj.revealedTo = 'all';
         else obj.revealedTo = [...new Set([...obj.revealedTo, ...op.to])].sort((a, b) => a - b);
       }

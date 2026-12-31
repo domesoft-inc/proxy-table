@@ -115,7 +115,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | Forecast (`text/sameWords.ts`, `casting.ts`) | Written out as an activated ability of the hand that shows its card; the card then lies open until a step that is no upkeep begins (`GameObject.shownFor`, `hidden.hideShown`, which also ends the showing of a miracle) | 702.57 |
 | `prototype.ts`, `castPrototyped.ts` | Prototype: one more way to cast the card; the spell and the permanent it becomes have the mana cost, colors and size of the inset frame, given by `library.printedValues`, so a copy has them too. Not offered for a cast without paying the mana cost | 702.160, 719 |
 | `splice.ts` | Splice: cards of the caster's hand whose text (and cost) is added to a spell of the named quality; asked last before modes and targets, of the caster alone and whatever the hand holds, for every spell that some card of their deck could be spliced onto; what is spliced is shown to everyone | 702.47 |
-| `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn | 702.94 |
+| `miracle.ts` | Miracle: the first card a player draws in a turn, when it has miracle, is shown to everyone if its owner says so at that very draw (the rest of the draw waits beneath the question, `zones.drawCards`); then its triggered ability offers the cast, and once that has left the stack the card is hidden again. The others are told only that a card is being drawn, and a player whose deck has a card with miracle is stopped at every first draw, so that the stop gives nothing away | 702.94 |
 | `umbra.ts` | Umbra armor (totem armor): an Aura is destroyed instead of what it enchants. Of several such Auras the oldest goes, without asking | 702.89 |
 | `cloak.ts` | Face-down permanents: cloak, manifest and manifest dread, turning a permanent up or down (`turnFace`), a look at one (`peek`). "You may look at face-down creatures you don't control any time" is the rule `lookAtFaceDown`: `castWays.ts` `seenFaceDown` says which cards, `view.ts` shows them to that seat alone |
 | `effects/cipher.ts` | A card exiled encoded on a creature (`GameObject.encoded`), and the copy cast from it; the players correct it with the fix `encode` |
@@ -1028,7 +1028,7 @@ engine and applied with fix, as before.
   mark yet. 603.12 after a payment ("when you do" following "you may pay") is carried out as
   "if you do": its targets are chosen with the ability's.
 - 707.2: a token copy takes the printed values of the object (not other copy effects on it).
-- 701.23: a card revealed by a search stays known to everyone while it is in the hand.
+- 701.20a: a card of a hand that is revealed (by a search, by an effect, to pay a cost) is open to everyone until the resolution is over or what it paid for has left the stack; then it is hidden again (`hidden.ts`, `GameObject.shownFor`), and the log keeps its name (`EventDetail.shown`). What players show each other with a fix stays shown.
 - 603.8 state triggers: read and carried out only when the effect first takes the source off the battlefield (`stateTriggers.ts`; any other could trigger for ever and is left to the players). 603.3d: a triggered ability's single legal target is
   chosen without asking.
 
@@ -1321,8 +1321,9 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   then), "any number of cards named ~", "reveal and put it", two cards found put in two places,
   and a card put on top after the shuffle; "tap up to two creatures", "exile up to two cards from a
   graveyard", "choose a creature an opponent controls. Destroy it." (`chooses` with `any` and
-  `upTo`). **Who sees what:** a card revealed to everyone, and a card of your own library you
-  looked at, stay known while the card stays where it is (as with scry); when more of the effect
+  `upTo`). **Who sees what:** a card of a hand is
+  shown until the resolution is over (`hidden.ts`); a card of a library revealed to everyone, or of your own library that you
+  looked at, stays known while the card stays where it is (as with scry); when more of the effect
   follows a reveal, the game waits for the player who revealed (a prompt with nothing to choose),
   so every view and the log name the cards before anything moves them; somebody else's cards you
   looked at in private are shown to you until the resolution ends, and the game waits for you to

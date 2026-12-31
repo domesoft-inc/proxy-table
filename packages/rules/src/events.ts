@@ -44,6 +44,8 @@ export interface EventDetail {
   /** After a draw: how many cards the player holds and has left. */
   hand?: number;
   library?: number;
+  /** After cards were revealed to everyone: which card each was (null for what is no card), as a card of a hand is hidden again by the time the line is written (CR 701.20a). */
+  shown?: (string | null)[];
 }
 
 function detailOf(state: GameState, body: EventBody): EventDetail | null {
@@ -78,6 +80,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
       const p = state.players[body.on.player];
       return p ? { total: body.kind === 'poison' ? p.poison : (p.counters[body.kind] ?? 0) } : null;
     }
+    case 'reveal': return body.to !== 'all' ? null : { shown: body.objs.map((id) => { const o = state.objects[id]; return o?.revealedTo === 'all' ? state.cards[o.card ?? '']?.def ?? null : null; }) };
     case 'draw': {
       const hand = state.zones.hand[body.seat];
       const library = state.zones.library[body.seat];
