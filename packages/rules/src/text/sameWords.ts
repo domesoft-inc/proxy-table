@@ -29,13 +29,17 @@ function writtenOut(text: string, card: Card): string {
   // CR 702.99a: the first of the two abilities; the other is the creature's (effects/cipher.ts).
   text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
-  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft|reinforce)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
-    const life = /^pay (\d+) life$/i.exec(cost);
     switch (word.toLowerCase()) {
-      case 'cumulative upkeep': return symbols || life ? 'At the beginning of your upkeep, pay the cumulative upkeep ' + (life ? 'pay ' + life[1] + ' life' : cost) + '.' : line;
+      case 'cumulative upkeep': return cumulativeUpkeep(cost) ?? line;
+      // CR 702.77a.
+      case 'reinforce': {
+        const r = /^(\d+|X)[ \t]*[—-][ \t]*((?:\{[^}]+\})+)$/.exec(cost);
+        return r ? r[2] + ', Discard ~: Put ' + (r[1] === '1' ? 'a +1/+1 counter' : r[1] + ' +1/+1 counters') + ' on target creature.' : line;
+      }
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
       // CR 702.107a, 702.97a.
       case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
@@ -51,6 +55,20 @@ function writtenOut(text: string, card: Card): string {
       default: return line;
     }
   });
+}
+
+/**
+ * Cumulative upkeep (CR 702.24a): the whole cost once for each age counter, or the permanent goes.
+ * What can always be done (a card drawn, mana added) is offered once, that many times over.
+ */
+function cumulativeUpkeep(cost: string): string | null {
+  const life = /^pay (\d+) life$/i.exec(cost);
+  const both = /^pay ((?:\{[^}]+\})+) and (\d+) life$/i.exec(cost);
+  const paid = /^(?:\{[^}]+\})+$/.test(cost) || life || /^(?:sacrifice an? (?:creature|land|artifact|enchantment)|discard a card)$/i.test(cost) ? cost.toLowerCase().replace(/\{[^}]+\}/g, (m) => m.toUpperCase())
+    : both ? both[1] + ', pay ' + both[2] + ' life' : null;
+  if (paid) return 'At the beginning of your upkeep, pay the cumulative upkeep ' + paid + '.';
+  const done = /^(draw a card|add (?:\{[WUBRGC]\})|put an? [+-]\d+\/[+-]\d+ counter on (?:~|this \w+))$/i.exec(cost);
+  return done ? 'At the beginning of your upkeep, put an age counter on ~. Then you may ' + cost.charAt(0).toLowerCase() + cost.slice(1) + " for each age counter on ~. If you don't, sacrifice ~." : null;
 }
 
 /** A trigger whose event names one player and nobody else, up to its comma: "they" after it is that player (opens a group). */
@@ -265,7 +283,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
-  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
   // Two shields said in one breath (CR 615.1).
