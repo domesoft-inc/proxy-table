@@ -34,6 +34,14 @@ describe("goaded creatures can't block", () => {
     const t = playTable({ battlefield: [[net, being('Raider'), being('Boss', '3/3', "Creatures your opponents control with power less than ~'s power are goaded.")], [being('Ox'), being('Giant', '4/4')]] });
     expect(Object.keys(blockChoices(t, [['Test Raider', 1]]))).toEqual(['Test Giant']);
   });
+  it('nor those of more power than the source, as both are now', () => {
+    const wall = being('Boss', '3/3', "Creatures with power greater than ~'s power can't block.");
+    const t = playTable({ battlefield: [[wall, being('Raider')], [being('Ox'), being('Giant', '4/4')]] });
+    expect(Object.keys(blockChoices(t, [['Test Raider', 1]]))).toEqual(['Test Ox']);
+    const grown = playTable({ battlefield: [[wall, being('Raider')], [being('Ox'), being('Giant', '4/4')]] });
+    grown.sc.find('Test Boss').counters['+1/+1'] = 1;
+    expect(Object.keys(blockChoices(grown, [['Test Raider', 1]])).sort()).toEqual(['Test Giant', 'Test Ox']);
+  });
   it('sizes by who is goaded are left to the players', () => {
     expect(readings(written('Test Odd', 'Enchantment', '{R}', 'Goaded creatures get +1/+1.'))).toEqual(['none']);
   });
