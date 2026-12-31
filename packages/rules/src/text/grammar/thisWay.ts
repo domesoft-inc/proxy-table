@@ -181,6 +181,8 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   }),
   // "If another Desert was returned this way": any but the source of the ability.
   map(seq(word('another'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), other: true }) })),
+  // "When you sacrifice one or more Zombies this way, ..." (effect.ts).
+  map(seq(word('you'), youDid, orMore, noun, THIS_WAY), ([, of, n, nn]) => (of !== 'sacrificed' || !nn.plural ? null : { c: 'result' as const, of, n, filter: sortFilter({ ...(nn.f ?? {}), controller: 'you' }) })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
     // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
     : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),

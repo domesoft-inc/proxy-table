@@ -13,7 +13,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
@@ -349,6 +349,16 @@ function chosen(f: ObjectFilter, n: { n: Quantity; upTo?: true }, zones: readonl
   if (f.controller === 'defendingPlayer') return null;
   return { op: 'chooses', who: 'you', filter: f, n: n.n, ...upTo, any: true };
 }
+
+/**
+ * "You may sacrifice one or more Treasures", "... up to three Zombies", "... X Foods": chosen as the effect resolves; none
+ * chosen is not having done it (CR 118.12, 701.21a). X is how many (effect.ts tallied).
+ */
+export const maySacrificeSome: P<Steps> = map(seq(lit('you may sacrifice'), alt<P<Quantity | 'all'>[]>(map(lit('one or more'), () => 'all' as const), map(seq(lit('up to'), number), ([, n]) => n), map(word('x'), (): Quantity => ({ x: true }))), filterPhrase), ([, n, f]): Steps | null => {
+  if (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller ?? 'you') !== 'you') return null;
+  const { controller: _c, ...filter } = f.f;
+  return [{ op: 'may', who: 'you', body: { steps: [{ op: 'chooses', who: 'you', filter, n: n === 'all' ? { count: { ...filter, controller: 'you' } } : n, ...(typeof n === 'object' ? {} : { upTo: true as const }) }, { op: 'sacrifice', what: { t: 'it' } }] } }];
+});
 
 const chosenVerb: P<Steps> = alt<P<Steps>[]>(
   // "exile up to two cards from a graveyard", "exile a legendary creature you control".

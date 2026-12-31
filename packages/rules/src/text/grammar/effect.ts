@@ -67,7 +67,7 @@ import { digs } from './digs.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
-import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSearched } from './library.js';
+import { endsInWideSearch, libraryAcross, libraryClauses, maySacrificeSome, orHalves, shuffleIfSearched } from './library.js';
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
 import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
@@ -1459,6 +1459,15 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 /** "You may discard one or more land cards. When you do, return up to that many ...": as many as were (CR 603.12, 608.2c). After "discard a card" the number is that of the event before. */
 const tallied = (l: Extract<StepIR, { op: 'may' }>): StepIR => {
+  // "You may sacrifice X Foods. When you do, up to X target ...": X is how many were (library.ts maySacrificeSome).
+  const [pick, act] = l.body.steps;
+  if (l.body.steps.length === 2 && pick?.op === 'chooses' && act?.op === 'sacrifice' && act.what.t === 'it' && l.whenYouDo) {
+    const x = JSON.stringify(pick.n) === '{"x":true}';
+    const said = JSON.stringify(l.whenYouDo);
+    const whenYouDo = x ? JSON.parse(said.split('{"x":true}').join('{"bound":"amount"}')) as EffectIR : l.whenYouDo;
+    if (!JSON.stringify(whenYouDo).includes('"bound":"amount"')) return l;
+    return { ...l, body: { steps: [x ? { ...pick, n: { count: { ...pick.filter, controller: 'you' } }, upTo: true as const } : pick, act] }, whenYouDo, tally: 'sacrificed' };
+  }
   const only = l.body.steps.length === 1 ? l.body.steps[0] : undefined;
   const open = only !== undefined && 'n' in only && !(typeof only.n === 'number' && !('upTo' in only) && !('orMore' in only) && !('atLeast' in only));
   const of = !open ? undefined : only.op === 'discard' ? 'discarded' as const : only.op === 'playerSacrifices' ? 'sacrificed' as const : undefined;
@@ -1522,7 +1531,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // "you may ...": the rest of the sentence is what may be done (CR 603.5 for triggers).
     // "you may have target creature fight ...": you decide, the other does it.
     // "You may play an additional land this turn": a permission for the turn, not an optional instruction (CR 305.2).
-    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? choosesNewTargets(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
+    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? maySacrificeSome(t, i, c) ?? choosesNewTargets(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
     if (land && (land.i === to || at(t, land.i, joiner, c) !== null || at(t, land.i, end, c) !== null)) { steps.push(...land.v); i = land.i; continue; }
     // "Its controller may search their library ..., put that card ..., then shuffle": the rest of the
     // sentence is what that player may do, all of it or none (CR 608.2d; grammar/otherMay.ts).
@@ -2428,6 +2437,18 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "When you discard a nonland card this way, ...": a reflexive trigger, if the instruction before did that (CR 603.12).
     const falls = seq(whenDamagedDies, opt(punct(',')))(t, s, c);
     if (falls && falls.i < e) { out.steps.push({ op: 'if', cond: falls.v[0], then: body(falls.i) }); return; }
+    // "When you sacrifice one or more artifacts this way, tap up to that many target creatures": of those just chosen for it, as many as were.
+    const some = seq(word('when'), ahead(word('you')), conditionThisWay, opt(punct(',')))(t, s, c);
+    if (some && some.i < e && some.v[2].c === 'result' && some.v[2].of === 'sacrificed' && some.v[2].n !== undefined) {
+      const kind = (f: ObjectFilter | undefined): string => JSON.stringify(sortFilter({ ...f, controller: 'you' }));
+      const asked = last?.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont ? last.body.steps : out.steps.slice(-2);
+      const pick = asked[0];
+      const act = asked[1];
+      if (asked.length !== 2 || pick?.op !== 'chooses' || act?.op !== 'sacrifice' || act.what.t !== 'it' || kind(pick.filter) !== kind(some.v[2].filter) || some.v[2].n[1] !== 1) { out.steps.push({ op: 'manual', text: sliceText(text, toks, s, e) }); return; }
+      const whole: Extract<StepIR, { op: 'may' }> = { op: 'may', who: 'you', ...(last?.op === 'may' ? {} : { must: true as const }), body: { steps: [pick, act] }, whenYouDo: body(some.i) };
+      out.steps.splice(last?.op === 'may' ? -1 : -2, 2, tallied(whole));
+      return;
+    }
     const reflex = seq(word('when'), ahead(word('you')), conditionThisWay, opt(punct(',')))(t, s, c);
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
     // "When you sacrifice a Food this turn, ...": a delayed trigger that lasts the turn (CR 603.7b).

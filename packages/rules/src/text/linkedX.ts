@@ -28,6 +28,9 @@ export function strayX(body: Triggered): boolean {
   return !eventsIn(body.when).every((w) => ofSpell(w) || ofOwnCost(w)) && saysX(body.effect);
 }
 
+/** Whether its event brings an X of its own: the one a spell was cast with, or that of a cost of the card. */
+export const ownX = (body: Triggered): boolean => eventsIn(body.when).some((w) => ofSpell(w) || ofOwnCost(w));
+
 const hasX = (cost: CostIR | undefined): boolean => (cost?.mana ?? []).some((s) => s.kind === 'x');
 /** Whether one of the abilities has a cost with {X} whose X that event carries. */
 function provided(w: TriggerIR, all: readonly AbilityIR[]): boolean {

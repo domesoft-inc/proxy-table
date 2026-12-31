@@ -1275,6 +1275,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (shown !== null) return { text: shown, used: 2 };
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n && s.filter.zone !== 'hand'));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
+      if (s.upTo && typeof s.n === 'number' && s.who === 'you' && !s.any && !s.among && !s.aside && !s.atMost && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice up to ' + amountText(s.n) + ' ' + filterText(s.filter, s.n !== 1), used: 2 };
       // "Sacrifice one of them."
       if (s.among && s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice one of them', used: 2 };
       // A commander from the command zone (grammar/commandZone.ts).
