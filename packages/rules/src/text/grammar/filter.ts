@@ -296,7 +296,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
   // (A Mount speaks of itself as "it": CR 702.171c.)
   map(alt(lit('that saddled ~ this turn'), lit('that saddled it this turn')), (): Suffix => ({ crewedSource: true })),
-  map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
+  map(alt(lit('that crewed ~ this turn'), lit('that crewed it this turn')), (): Suffix => ({ crewedSource: true })),
   // Megamorph is a kind of morph (CR 702.37b).
   map(alt(lit('with a morph ability'), lit('with morph abilities')), (): Suffix => ({ anyOf: [{ keyword: 'morph' }, { keyword: 'megamorph' }] })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
