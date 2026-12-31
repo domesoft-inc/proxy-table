@@ -56,6 +56,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
   const b = e.e;
   const zeros = (): number[] => Array.from({ length: state.seats }, () => 0);
   const inRange = (seat: Seat): boolean => seat >= 0 && seat < state.seats;
+  if ((b.k === 'zone' && b.from === 'battlefield' && b.to !== 'battlefield' && !b.lki.types.includes('land')) || (b.k === 'cast' && findObject(state, b.obj)?.stack?.way?.tag === 'warp')) { const log = turnLog(state); log.voided = (log.voided ?? 0) + 1; }
   switch (b.k) {
     case 'draw': {
       if (b.n <= 0 || !inRange(b.seat)) return;

@@ -729,7 +729,7 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
     const most = mostBlockers(state, rules, at(b, a) as Derived);
     if (n > most) return nameOf(b, a) + " can't be blocked by more than " + (most === 1 ? 'one creature.' : most + ' creatures.');
   }
-  // CR 509.1b, 506.5.
+  // CR 509.1b, 506.5; another defending player's blockers are no company (CR 802.4b).
   const [only] = answer.blocks;
   if (only && answer.blocks.length === 1 && hasRuleOfOwn(state, rules, 'cantBlockAlone', at(b, only.id) as Derived)) return nameOf(b, only.id) + " can't block alone.";
   // CR 509.1c: as many requirements as possible are obeyed. When that cannot be worked out, or

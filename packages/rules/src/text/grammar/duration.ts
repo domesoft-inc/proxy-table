@@ -1,7 +1,7 @@
 // Durations of one-shot continuous effects (CR 611.2a, 514.2).
 import type { Duration } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map } from './kit.js';
+import { alt, lit, map, seq, word } from './kit.js';
 
 export const duration: P<Duration> = alt<P<Duration>[]>(
   map(lit('until end of turn'), () => 'untilEOT' as const),
@@ -14,6 +14,9 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(alt(lit('until the beginning of your next end step'), lit('until your next end step')), () => 'untilYourNextEndStep' as const),
   map(alt(lit('until the beginning of your next upkeep'), lit('until your next upkeep')), () => 'untilYourNextUpkeep' as const),
   // CR 611.2b: it also ends when another player gains control of the source.
+  // "For as long as you control ~ and ~ remains tapped" (CR 611.2b).
+  map(seq(lit('for as long as you control ~ and'), alt(lit('~'), word('it')), lit('remains tapped')), () => 'whileYouControlSourceTapped' as const),
+  map(lit('for as long as ~ remains tapped'), () => 'whileSourceTapped' as const),
   map(alt(lit('for as long as you control ~'), lit('as long as you control ~')), () => 'whileYouControlSource' as const),
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
   map(alt(lit('until ~ leaves the battlefield'), lit('for as long as ~ is on the battlefield')), () => 'whileSource' as const),
@@ -23,5 +26,6 @@ export const DURATION_WORDS: Readonly<Record<Duration, string>> = {
   untilEOT: 'until end of turn', untilYourNextTurn: 'until your next turn',
   whileSource: 'until ~ leaves the battlefield', whileYouControlSource: 'for as long as you control ~', permanent: '',
   untilEndOfYourNextTurn: 'until the end of your next turn', untilYourNextEndStep: 'until the beginning of your next end step',
+  whileSourceTapped: 'for as long as ~ remains tapped', whileYouControlSourceTapped: 'for as long as you control ~ and ~ remains tapped',
   untilYourNextUpkeep: 'until the beginning of your next upkeep',
 };

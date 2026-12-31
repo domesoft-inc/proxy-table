@@ -7,13 +7,13 @@
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
 import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
-import { keywordAbility } from '../../ir.js';
+import { GIFTS, keywordAbility } from '../../ir.js';
 import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { costText } from '../explain.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount, whereX } from './quantity.js';
 import { objectRef, target } from './target.js';
@@ -29,7 +29,7 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
   map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
   map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
-  map(word('training', 'decayed'), (kw) => ({ kw: kw as 'training' | 'decayed' })),
+  map(word('training', 'decayed', 'ingest', 'provoke'), (kw) => ({ kw: kw as 'training' | 'decayed' | 'ingest' | 'provoke' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
   map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
   map(seq(word('firebending'), word('x'), whereX), ([, , x]) => ({ kw: 'firebending' as const, x })),
@@ -57,11 +57,15 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('devour', 'dredge'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge', n })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
+  map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
+  map(word('conspire'), () => ({ kw: 'conspire' as const })),
+  map(seq(word('casualty'), number), ([, n]) => ({ kw: 'casualty' as const, n })),
   map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
   map(word('compleated'), () => ({ kw: 'compleated' as const })),
   map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
+  map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
@@ -70,8 +74,9 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('backup'), atLeastOne), ([, n]) => ({ kw: 'backup' as const, n })),
   map(word('station'), () => ({ kw: 'station' as const })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
-  // Only a card can be promised here; other gifts are not read.
+  // What is promised (CR 702.174d-i); any other gift is not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
+  map(seq(word('gift'), alt(...Object.keys(GIFTS).map((g) => lit(g)))), ([, g]) => ({ kw: 'gift' as const, arg: g as string })),
   map(seq(word('multikicker'), dash, cost), ([, , c]) => ({ kw: 'multikicker' as const, cost: c })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
@@ -186,11 +191,22 @@ const growSteps = (w: 'monstrosity' | 'adapt', n: Quantity): StepIR => {
 };
 const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]): Steps => [growSteps(w as 'monstrosity' | 'adapt', n)]);
 
+/** "Champion an Elf" (CR 702.72a), as sameWords.ts writes the keyword out: with none to exile, or none exiled, it is sacrificed. */
+const champion: P<Steps> = map(seq(word('champion'), word('a', 'an'), filterPhrase), ([, , f]): Steps | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined ? null : [{
+  op: 'may', who: 'you',
+  body: { steps: [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, other: true }), n: 1 }, { op: 'exile', what: { t: 'it' }, linked: true }] },
+  ifYouDont: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] },
+}]));
+
 /** "Populate" (CR 701.36a): a copy of a creature token you control, chosen as it is done; with none, nothing. */
 const POPULATE: StepIR = {
   op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'each', filter: { types: ['creature'], controller: 'you', token: true } } } },
 };
-const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
+const populate: P<Steps> = alt<P<Steps>[]>(
+  // "Populate. The token enters tapped and attacking" (CR 508.4), as sameWords.ts joins it.
+  map(lit('populate tapped and attacking'), (): Steps => [{ ...POPULATE, tapped: true, attacking: true } as StepIR]),
+  map(word('populate'), (): Steps => [POPULATE]),
+);
 
 /** "Discover 4" (CR 701.57a). */
 const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
@@ -225,7 +241,7 @@ const assimilate: P<Steps> = map(seq(word('assimilate'), alt(objectRef, exiledWi
   return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT_IS }, ...BORG];
 });
 
-export const keywordActions: P<Steps>[] = [assimilate, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];
+export const keywordActions: P<Steps>[] = [assimilate, champion, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];
 
 /** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
 export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {
@@ -236,7 +252,7 @@ export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => stri
     for (const w of ['monstrosity', 'adapt'] as const) if (same(growSteps(w, put.n))) return w + ' ' + amountWords(put.n);
     return null;
   }
-  return s.op === 'token' && same(POPULATE) ? 'populate' : null;
+  return s.op !== 'token' ? null : same(POPULATE) ? 'populate' : same({ ...POPULATE, tapped: true, attacking: true } as StepIR) ? 'populate. The token enters tapped and attacking' : null;
 }
 
 /**

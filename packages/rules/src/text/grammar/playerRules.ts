@@ -10,6 +10,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
+import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
@@ -111,10 +112,24 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
 );
 
 
+const oneWord: P<string> = tok((t) => (t.k === 'word' ? t.w : null));
+/** "Nongreen spells or abilities from nongreen sources": one description said twice; "abilities from artifact sources your opponents control" (CR 113.7a, 115.4). */
+const bySource: P<NonNullable<Rule<'objectCant'>['by']>> = (t, i, c) => {
+  const r = seq(opt(seq(oneWord, lit('spells or'))), lit('abilities from'), oneWord, word('sources'), opt(lit('your opponents control')))(t, i, c);
+  if (!r || (r.v[0] && r.v[0][0] !== r.v[2])) return null;
+  // The word before "sources", read as it is before "spells".
+  const said = filterPhrase([...t.slice(r.i - (r.v[4] ? 5 : 2), r.i - (r.v[4] ? 4 : 1)), { ...(t[r.i - 1] as Token), k: 'word', w: 'spells', raw: 'spells' } as Token], 0, c);
+  if (!said || said.i !== 2 || !said.v.plural || said.v.f.zone !== 'stack') return null;
+  const { zone: _zone, ...sources } = said.v.f;
+  return { v: { sources: sortFilter(sources), who: r.v[4] ? 'opponents' : 'anyone', ...(r.v[0] ? {} : { only: 'abilities' as const }) }, i: r.i };
+};
+
 /** What "can't be the target of" is followed by: spells of a kind, or spells and abilities, of opponents or of anyone. */
 const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<Rule<'objectCant'>['by']>>[]>(
   map(lit('spells or abilities your opponents control'), () => ({ who: 'opponents' as const })),
   map(lit('spells or abilities'), () => ({ who: 'anyone' as const })),
+  map(lit('abilities your opponents control'), () => ({ only: 'abilities' as const, who: 'opponents' as const })),
+  lazy(() => bySource),
   // "black or red spells your opponents control": spells of any of those colors.
   map(seq(many(colorWord, word('or'), 2), word('spells'), opt(lit('your opponents control'))), ([colors, , theirs]) =>
     (new Set(colors).size === colors.length ? { spells: { colors }, who: theirs ? 'opponents' as const : 'anyone' as const } : null)),

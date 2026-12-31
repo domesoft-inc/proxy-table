@@ -11,13 +11,15 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
-import { namesObjects } from './ir.js';
+import { GIFTS, namesObjects } from './ir.js';
+import type { PaidKeyword } from './copyKeywords.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
 import { canPay, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
+import { splicedCosts, splicedNotes } from './splice.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
@@ -90,15 +92,29 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
  */
 const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 
+/** One of the costs below; once: it is paid once or not at all. */
+interface Repeatable { cost: CostIR; kw: string; name: string; once?: true }
+
+/** Casualty (CR 702.153a) and conspire (CR 702.78a): a cost that may be paid once, for a copy. */
+function copyCosts(d: Derived): Repeatable[] {
+  return d.abilities.flatMap(({ ir }): Repeatable[] => {
+    if (ir.kind !== 'keyword') return [];
+    if (ir.kw === 'casualty' && ir.n !== undefined) return [{ kw: 'casualty', name: 'Casualty ' + ir.n, once: true, cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { types: ['creature'], power: ['>=', ir.n] } }, n: 1 }] } }];
+    // A spell of no color shares none, so nothing can be tapped for it.
+    if (ir.kw === 'conspire' && d.colors.length > 0) return [{ kw: 'conspire', name: 'Conspire', once: true, cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], colors: [...d.colors], tapped: false } }, n: 2 }] } }];
+    return [];
+  });
+}
+
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
-function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
-  const given = chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).flatMap((m): { cost: CostIR; kw: string; name: string }[] => {
+function repeatable(state: GameState, lib: CardLibrary, id: ObjId): Repeatable[] {
+  const given = chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).flatMap((m): Repeatable[] => {
     if (!('rule' in m) || m.rule.k !== 'sacrificeForLess') return [];
     const part: CostPart = m.rule.part ?? { k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 };
     return [{ kw: FOR_LESS, name: GIVEN[part.k] ?? 'For less', cost: { parts: [clone(part)] } }];
   }).slice(0, 1);
   return given.concat(chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
-    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])));
+    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])), copyCosts(chars(state, lib, id)));
 }
 
 /** "You may sacrifice any number of ...; this spell costs {1} less for each", among the costs paid any number of times. */
@@ -112,7 +128,7 @@ export const givenForLess = (st: StackData | null | undefined): number => (st?.t
 const timesOf = (st: StackData | null | undefined): number[] => (st?.timesEach ? st.timesEach.map((x) => x.n) : [st?.times ?? 0]);
 
 /** How often the instance of squad or replicate an ability stands for was paid: the ability at this place among those the object has (CR 702.56b, 702.157b). */
-export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: number, kw: 'squad' | 'replicate', each: readonly { kw: string; n: number }[]): number {
+export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: number, kw: PaidKeyword, each: readonly { kw: string; n: number }[]): number {
   const nth = abilities.slice(0, index).filter((a) => a.ir === abilities[index]?.ir).length;
   return each.filter((x) => x.kw === kw)[nth]?.n ?? 0;
 }
@@ -151,10 +167,10 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   }
   const ways = repeatable(state, lib, id);
   const paid = Array.isArray(t.memo.paid) ? t.memo.paid.filter((n): n is number => typeof n === 'number') : [];
-  const most = (): number => { const way = ways[paid.length]; return way ? timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost))) : 0; };
+  const most = (): number => { const way = ways[paid.length]; return way ? Math.min(way.once ? 1 : MOST_TIMES, timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost)))) : 0; };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    paid.push(answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
+    paid.push(answer?.k === 'yesNo' ? (answer.yes ? 1 : 0) : answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
   }
   // One question for each instance; one that cannot be paid even once is not asked for.
   while (paid.length < ways.length && most() === 0) {
@@ -163,6 +179,13 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     paid.push(0);
   }
   const way = ways[paid.length];
+  if (way?.once) {
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: 'choosing whether to pay for a copy',
+      body: { k: 'yesNo', text: way.name + ': ' + costText(way.cost) + ' as you cast ' + chars(state, lib, id).name + '? If you do: copy that spell.' }, default: { k: 'yesNo', yes: false },
+    }), { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}) } });
+    return;
+  }
   if (way) {
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
@@ -185,6 +208,21 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
   // It is marked beside the costs chosen by runKicker, a buyback among them, which stand as they are.
   if (kicks.length > 0) st.kicked = [...(st.kicked ?? []).filter((i) => i !== BY_TIMES), ...(n > 0 ? [BY_TIMES] : [])];
+}
+
+/** What the promised opponent gets, by the words after "gift" (CR 702.174d-i). */
+const token = (subtype: string, color: 'U', size: number, more: Record<string, unknown> = {}): StepIR =>
+  ({ op: 'token', spec: { colors: [color], supertypes: [], types: ['creature'], subtypes: [subtype], power: size, toughness: size, abilities: [] }, n: 1, under: 'giftee', ...more }) as StepIR;
+const made = (name: string): StepIR => ({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1, under: 'giftee' }) as StepIR;
+const GIFT_STEPS: Readonly<Record<keyof typeof GIFTS, StepIR>> = {
+  'a food': made('Food'), 'a treasure': made('Treasure'), 'a tapped fish': token('Fish', 'U', 1, { tapped: true }), 'an octopus': token('Octopus', 'U', 8),
+  'an extra turn': { op: 'extraTurn', who: 'giftee' },
+};
+/** What the gift of these abilities is: the words for the question, and what happens. */
+export function giftOf(abilities: readonly AbilityIR[]): { words: string; steps: StepIR[] } {
+  const arg = abilities.flatMap((a) => (a.kind === 'keyword' && a.kw === 'gift' ? [a.arg ?? ''] : []))[0] ?? '';
+  const step = Object.hasOwn(GIFT_STEPS, arg) ? GIFT_STEPS[arg as keyof typeof GIFTS] : undefined;
+  return step ? { words: GIFTS[arg as keyof typeof GIFTS], steps: [clone(step)] } : { words: 'a card', steps: [{ op: 'draw', who: 'giftee', n: 1 }] };
 }
 
 /** The task that asks whether a gift is promised, and to whom (CR 702.174a). */
@@ -220,7 +258,7 @@ export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
   }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'deciding whether to promise a gift',
-    body: { k: 'yesNo', text: 'Gift: promise an opponent a card as you cast ' + name + '?' },
+    body: { k: 'yesNo', text: 'Gift: promise an opponent ' + giftOf(chars(state, lib, id).abilities.map((a) => a.ir)).words + ' as you cast ' + name + '?' },
     default: { k: 'yesNo', yes: false },
   }), { ...t, stage: 1 });
 }
@@ -317,6 +355,7 @@ export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary,
   const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
   const times = timesOf(obj.stack);
   if (times.some((n) => n > 0)) repeatable(state, lib, obj.id).forEach((way, at) => { for (let i = 0; i < (times[at] ?? 0); i++) chosen.push(way.cost); });
+  chosen.push(...splicedCosts(obj.stack));
   if (chosen.length === 0) return cost;
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
@@ -342,6 +381,7 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
   return [
     ...chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : [])),
     ...ways.flatMap((way, i) => { const n = times[i] ?? 0; return n > 0 ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + n + (n === 1 ? ' time' : ' times')] : []; }),
+    ...splicedNotes(obj.stack),
   ];
 }
 
@@ -356,10 +396,10 @@ const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'extraPaid'; so
  * that applies stands in place of the question, so targets are asked for it alone. While the
  * question is still open (the cast is offered, not begun) the spell counts as not kicked.
  */
-export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
-  // CR 702.174b: the promised card is drawn before anything else the spell does.
+export function settleKicked(obj: GameObject, steps: StepIR[], given: StepIR[] = [{ op: 'draw', who: 'giftee', n: 1 }]): StepIR[] {
+  // CR 702.174b, 702.174j: the promised card is drawn, or whatever else was promised given, before anything else the spell does.
   const promised = wasGifted(obj);
-  const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
+  const gift: StepIR[] = promised ? given : [];
   if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (list: readonly StepIR[]): StepIR[] => list.flatMap((s): StepIR[] => {

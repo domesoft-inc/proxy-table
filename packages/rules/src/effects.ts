@@ -31,7 +31,7 @@ import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
 import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, goneHost, handedOn, objectsOf, sourceOver } from './effects/context.js';
+import { describe, goneHost, handedOn, objectsOf, sourceOver, tiedDur } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
@@ -61,7 +61,7 @@ import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
-import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
+import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
 import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
@@ -248,6 +248,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   manual: byHand,
   designate,
   becomeMonarch: becomeMonarchStep,
+  dayNight: dayNightStep,
+  speedUp: speedUpStep,
   emblem,
   link,
   draw,
@@ -356,7 +358,7 @@ const TIED: ReadonlySet<string> = new Set(['become', 'grant', 'pump', 'shareKeyw
 function exec(run: Run, step: QStep, answers: Answer[] | null): Out {
   // CR 611.2b: an effect "for as long as ~ remains on the battlefield" does nothing at all when that is over before it
   // begins. What it was about stays "it" for what follows. (A change of control says so itself, effects/control.ts.)
-  if (TIED.has(step.op) && 'dur' in step && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') && sourceOver(run, step.dur)) {
+  if (TIED.has(step.op) && 'dur' in step && tiedDur(step.dur) && sourceOver(run, step.dur)) {
     if ('what' in step && step.what) run.memo.them = objectsOf(run, step.what);
     return 'next';
   }

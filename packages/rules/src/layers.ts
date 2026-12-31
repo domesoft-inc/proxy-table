@@ -195,7 +195,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchBody(state, g, d, controller, source, env), controller)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g, o = d) => matchBody(state, g, o, controller, source, env), controller)) return false;
   return true;
 }
 

@@ -440,7 +440,7 @@ function zoneOfPart(part: ObjectPart): ZoneName {
   return part.k === 'discard' || part.k === 'reveal' || part.k === 'toLibrary' ? 'hand' : 'battlefield';
 }
 /** Whether a thing in that zone can pay the part: to behold, a permanent will do as well as a card in hand (CR 701.4a). */
-const inZoneOf = (part: ObjectPart, zone: ZoneName): boolean => zone === zoneOfPart(part) || (part.orYours === true && zone === 'battlefield');
+const inZoneOf = (part: ObjectPart, zone: ZoneName): boolean => zone === zoneOfPart(part) || (part.orYours === true && zone === 'battlefield') || (part.orYard === true && zone === 'graveyard');
 
 /** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
 const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: Derived): boolean =>
@@ -476,7 +476,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
   if (part.opponents) return zoneList(state, 'exile').filter((id) => usable(state, lib, seat, part, source, id, null));
-  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source).concat(part.orYours ? zoneList(state, 'battlefield', seat) : []);
+  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source).concat(part.orYard ? zoneList(state, 'graveyard', seat) : [], part.orYours ? zoneList(state, 'battlefield', seat) : []);
   const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
   return part.top ? fit.slice(-1) : fit;
 }
@@ -661,7 +661,7 @@ function checkParts(
       const crew = part.k === 'tapOther' ? part.totalPower : undefined;
       const evidence = evidenceOf(part);
       if (evidence !== undefined && manaTotal(state, lib, objs) < evidence) return refuse('Exile cards with total mana value ' + evidence + ' or greater from your graveyard.');
-      if (crew === undefined && evidence === undefined && objs.length !== n) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (crew === undefined && evidence === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
@@ -828,7 +828,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
-      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs] }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
+      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
@@ -850,11 +850,14 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'toLibrary' ? 'library' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
-    for (const id of objs) moves.push(makeMoveRequest(id, to, cause, part.bottom ? { pos: 'bottom' } : cause === 'cycle' && x !== null ? { x } : {}));
+    for (const id of objs) moves.push(makeMoveRequest(id, to, cause, { ...(part.bottom ? { pos: 'bottom' as const } : {}), ...(cause === 'cycle' && x !== null ? { x } : {}), ...(cause === 'discard' && choices.by !== undefined ? { by: choices.by } : {}) }));
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
-  if (moves.length > 0) moveObjects(state, lib, moves);
+  const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  const own = gone.find((m) => m.k === 'moved' && m.old === source);
+  // CR 400.7j: a public zone only; a card in a hand or a library is found by nobody.
+  if (own?.k === 'moved' && own.obj !== null && (own.to === 'exile' || own.to === 'graveyard')) paid.source = own.obj;
   if (cost.parts.some((p) => evidenceOf(p) !== undefined)) emit(state, 'public', { k: 'evidence', seat });
   return { ok: true, paid };
 };
@@ -1184,7 +1187,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
           if (need !== undefined) {
             return makePrompt(state, {
-              seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
+              seat: ctx.seat, title: c.part.k === 'tapOther' && c.part.saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
               body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
               default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
             });
@@ -1195,7 +1198,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
+            body: { k: 'chooseObjects', from, min: c.n, max: c.part.orMore ? from.length : c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
             default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });
         });

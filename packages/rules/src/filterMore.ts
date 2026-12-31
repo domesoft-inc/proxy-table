@@ -42,7 +42,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
+  return f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
@@ -126,9 +126,9 @@ export function inCombatWith(state: GameState, a: ObjId, b: ObjId): boolean {
 
 /**
  * Whether d passes the fields of f this file knows. source is what "~" is for the filter; again
- * judges another whole filter of the same object with the caller's own matcher (anyOf).
+ * judges another whole filter, of the same object or of another, with the caller's own matcher (anyOf, targets).
  */
-export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, source: ObjId | null, env: FilterEnv | undefined, again: (g: ObjectFilter) => boolean, you?: Seat): boolean {
+export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, source: ObjId | null, env: FilterEnv | undefined, again: (g: ObjectFilter, other?: Derived) => boolean, you?: Seat): boolean {
   if (f.counters) {
     const n = countersOf(d.counters, f.counters.kind);
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
@@ -222,6 +222,12 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const spell = state.objects[d.id]?.stack;
     if (you === undefined || !spell || !spell.targets.some((req) => req.some((t) => 'player' in t && t.player === you))) return false;
   }
+  if (f.targets) {
+    const lib = env?.lib;
+    const wanted = f.targets;
+    const spell = state.objects[d.id]?.stack;
+    if (!lib || !spell || !spell.targets.some((req) => req.some((t) => 'obj' in t && state.objects[t.obj]?.zone === 'battlefield' && again(wanted, chars(state, lib, t.obj))))) return false;
+  }
   if (f.noManaSpent) {
     const spell = state.objects[d.id]?.stack;
     if (!spell || spell.paid.mana.length > 0) return false;
@@ -265,7 +271,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (other !== null && other.id === d.id) return false;
     if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
   }
-  if (f.anyOf && !f.anyOf.some(again)) return false;
+  if (f.anyOf && !f.anyOf.some((g) => again(g))) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).
   if (asksChosen(f) && !chosenFits(f, d, chosenFor(state, source, source !== null && state.objects[source] ? null : env?.look?.({ t: 'self' }) ?? null))) return false;
   return true;

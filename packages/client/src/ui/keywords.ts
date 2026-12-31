@@ -60,6 +60,7 @@ export const KEYWORDS: readonly Keyword[] = [
   kw('Cycling', 'Pay the cost and discard this card to draw a card.'),
   kw('Dash', 'Cast for the dash cost: it has haste and returns to your hand at end of turn.'),
   kw('Daybound', 'Turns to its night side when night falls (and nightbound turns back when day returns).', ['nightbound']),
+  kw('Start your engines!', 'Gives you speed 1. It goes up by 1 the first time an opponent loses life in each of your turns, up to 4: max speed.', ['max speed']),
   kw('Deathtouch', 'Any damage this deals to a creature is enough to destroy it.'),
   kw('Decayed', 'It cannot block, and it is sacrificed at the end of the combat in which it attacks.'),
   kw('Defender', 'It cannot attack.'),

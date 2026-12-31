@@ -10,6 +10,7 @@ import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
+import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
@@ -26,7 +27,7 @@ import { castOnly, mostX } from './activateOnly.js';
 import { combatChange, combatStatic, otherThan } from './combatRules.js';
 import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
-import { monarchStatic } from './designations.js';
+import { dayStatic, monarchStatic } from './designations.js';
 import { generalReplacement } from './replacement.js';
 import { replacementWhen } from './replacementWhen.js';
 import { revealOrTapped } from './revealLand.js';
@@ -178,7 +179,7 @@ const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>
 const whileEnchanted = itIs('enchanted');
 const whileEquipped = itIs('equipped');
 
-export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' };
+export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' | 'exile' };
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
 /** Keywords that work as a spell is cast, or on the stack. */
@@ -292,6 +293,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
+  map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
   map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(seq(lit('if you would draw a card while your library has no cards in it'), punct(','), lit('you win the game instead')), () => ({ mods: [rule({ k: 'winOnEmptyDraw', who: 'you' })] })),
@@ -422,7 +424,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
@@ -449,6 +451,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
   lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
+  lazy(() => castSelfFrom),
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );
 
@@ -469,6 +472,10 @@ const plainReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersTapped' as const }, unless }]),
   map(lit('~ enters tapped'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }]),
   map(lit('~ enters prepared'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersPrepared' } }]),   // CR 723.3a
+  // "If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield instead of putting it into your graveyard" (CR 614.1a, 701.9).
+  map(seq(lit('if a spell or ability an opponent controls causes you to discard'), alt(lit('~'), lit('this card')), opt(punct(',')), lit('put it onto the battlefield'),
+    opt(seq(word('with'), number, counterKind, lit('(counter|counters) on it'))), lit('instead of putting it into your graveyard')), ([, , , , c]) =>
+    [{ event: 'zoneChange' as const, match: { anywhere: 'self' as const, discardedBy: 'opponent' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'battlefield' as const, ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) } }]),
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),

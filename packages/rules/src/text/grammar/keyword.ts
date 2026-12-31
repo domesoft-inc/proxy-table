@@ -56,7 +56,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
     if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
     return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
   }),
-  map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
+  map(seq(word('crew', 'saddle'), number), ([kw, n]) => ({ kw: kw as 'crew' | 'saddle', n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
   map(seq(word('cycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c })),
   // Typecycling (CR 702.29e): cycling that searches; arg is the kind of land named.
@@ -85,7 +85,7 @@ const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
-  map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
+  map(seq(word('crew', 'saddle'), number), ([kw, n]) => ({ kw: kw as 'crew' | 'saddle', n })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),

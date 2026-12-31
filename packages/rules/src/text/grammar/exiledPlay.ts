@@ -16,6 +16,9 @@ const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
   map(lit('until your next end step'), () => 'untilYourNextEndStep' as const),
   map(lit('for as long as (it|they) (remains|remain) exiled'), () => 'permanent' as const),
+  // CR 611.2b: over as the source leaves, or as another player takes it.
+  map(lit('for as long as you control ~'), () => 'whileYouControlSource' as const),
+  map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
 );
 /** "play those cards", "cast spells from among them", "play lands and cast spells from among those cards". */
 const verb: P<{ castOnly?: true }> = alt<P<{ castOnly?: true }>[]>(

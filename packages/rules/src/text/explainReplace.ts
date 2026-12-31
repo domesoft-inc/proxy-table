@@ -59,7 +59,9 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const m = r.match;
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
   const whose = { self: '~ would be put into a graveyard', yours: 'a card would be put into your graveyard', yoursAll: 'a card or token would be put into your graveyard' } as const;
-  if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, exile it instead';
+  if (r.event === 'zoneChange' && m.discardedBy && a.k === 'moveInstead')
+    return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
+  if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, ' + (a.k === 'moveInstead' && a.shuffle ? "reveal it and shuffle it into its owner's library instead" : 'exile it instead');
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
     return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';

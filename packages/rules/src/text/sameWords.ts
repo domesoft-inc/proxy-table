@@ -26,7 +26,7 @@ function paidModeKeywords(text: string): string {
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
  */
 function writtenOut(text: string, card: Card): string {
-  const own = /^(cumulative upkeep|transmute|modular)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
     const symbols = /^(?:\{[^}]+\})+$/.test(cost);
@@ -34,6 +34,16 @@ function writtenOut(text: string, card: Card): string {
     switch (word.toLowerCase()) {
       case 'cumulative upkeep': return symbols || life ? 'At the beginning of your upkeep, pay the cumulative upkeep ' + (life ? 'pay ' + life[1] + ' life' : cost) + '.' : line;
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
+      // CR 702.107a, 702.97a.
+      case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
+      case 'scavenge': return symbols ? cost + ", Exile ~ from your graveyard: Put a number of +1/+1 counters equal to ~'s power on target creature. Activate only as a sorcery." : line;
+      // CR 702.72a.
+      case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
+      // CR 702.167a.
+      case 'craft': {
+        const c = /^with (one or more |two |three |four |five |six )?([A-Za-z]+) ((?:\{[^}]+\})+)$/i.exec(cost);
+        return c ? c[3] + ', Exile ~, Exile ' + (c[1] ?? (/^[aeiou]/i.test(c[2] as string) ? 'an ' : 'a ')) + c[2] + " from among your permanents and graveyard: Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
+      }
       case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
       default: return line;
     }
@@ -83,6 +93,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bif it wasn't put onto the battlefield with this ability, (you may put a permanent card with )equal or lesser mana value( from your hand)/g, 'if this did not put it there, $1mana value no more than the entering permanent$2'],
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
+  // Boast (CR 702.142a) says when, and how often, the ability after it can be activated.
+  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, '$1 Activate only if ~ attacked this turn and only once each turn.'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
@@ -149,6 +161,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
   [/\bit's still a (?:Cave|Gate|Desert) land\b/gi, "It's still a land"],
   [/\bif it was a permanent card\b/gi, "if it's a permanent card"],
+  // Another besides the one drawn before.
+  [/\bdraw another card\b/g, 'draw a card'],
   // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
   [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
   // "Whenever X and whenever Y" triggers on either (CR 603.2).
@@ -205,6 +219,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  // How a token or card enters, said in a sentence of its own (CR 508.4).
+  [/\b([Cc]reate (?!a token that's a copy)[^.\n]*? tokens?(?: with [^.,\n]*)?)\. (?:It|The token|That token|(?!For\b)[A-Z][\w' -]*) enters tapped and attacking(?= that player\.|\.)/g, "$1 that's tapped and attacking"],
+  [/\b([Pp]opulate)\. The token enters tapped and attacking\./g, '$1 tapped and attacking.'],
+  [/\b([Pp]ut [^.\n]* onto the battlefield)\. It enters tapped and attacking(?=\.| and )/g, '$1 tapped and attacking'],
+  [/\b([Cc]reate) a token that's a copy of ([^.,\n]*?) and that's tapped and attacking\./g, "$1 a tapped and attacking token that's a copy of $2."],
+  [/\b([Ff]or each flip you) win,/g, '$1 won,'],
+  // "Exile the token at end of combat": the one just created.
+  [/(\b[Cc]reate [^\n]*?\btoken\b[^\n]*?\. (?:At the beginning [^.,\n]*, )?)([Ss]acrifice|[Ee]xile) the token\b/g, '$1$2 that token'],
+  // "A creature card with lesser power", where the event is the card's own: than the card's.
+  [/^(When(?:ever)? (?:~|this creature) (?:enters|attacks)[^\n]*? creature(?: card)?(?: an opponent controls| you control)?) with lesser power\b/gm, "$1 with power less than ~'s power"],
   // CR 712: a card that calls its creature "him" or "her".
   [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.
@@ -216,9 +240,21 @@ const SAME_AS: readonly [RegExp, string][] = [
   [new RegExp(ONE_PLAYER + ', (?:you )?(?:~|this creature|this enchantment|this artifact|it|create|draw|put|that player|you gain)(?:(?!target|opponent|each player|creatures? )[^.\\n])* (?:for each|the number of) [^.,\\n]*?)they control(?!led)\\b', 'gm'), '$1that player controls'],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
+  // Two permissions in one sentence.
+  [/^You may cast (this card|~) from your graveyard or from exile\./gm, 'You may cast $1 from your graveyard.\nYou may cast $1 from exile.'],
+  [/^You may look at the top card of your library any time, and you may /gm, 'You may look at the top card of your library any time.\nYou may '],
   // Without teams "your team" is you (CR 102.4): Commander is played so.
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
+  // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  // A static ability with its condition after "if" (CR 611.3a).
+  [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
+  // Two shields said in one breath (CR 615.1).
+  [/\b([Pp])revent all (combat )?damage that would be dealt to you and (creatures|permanents) you control this turn\.(?! (?:If|You gain|Whenever|When))/g, '$1revent all $2damage that would be dealt to you this turn. Prevent all $2damage that would be dealt to $3 you control this turn.'],
+  // "~ enters tapped and with three charge counters on it", "enters with a counter on ~" (CR 614.1c).
+  [/^(This (?:land|creature|artifact|enchantment)|~) enters tapped and with /gm, '$1 enters tapped with '],
+  [/^(~ enters with [^.]*?\bcounters? )on ~(?=\.| equal | for )/gm, '$1on it'],
   // Cost changes said in another order (CR 601.2f).
   [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
   [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],

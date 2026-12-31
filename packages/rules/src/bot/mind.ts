@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -136,10 +136,22 @@ function withinReach(t: Table, text: string): string {
   return open.length === choice.modes.length ? text : [choice.rest, ...open].join('\n');
 }
 
+/** The mana his untapped lands make, one each. */
+const landsFor = (t: Table): number => boardOf(t, t.me).filter((x) => is(x, 'land') && !x.tapped).length;
+/** The mana value of the spell he is casting; more than he has when he does not know the card. */
+function spellCost(t: Table): number {
+  const item = t.view.stack.find((s) => s.inProgress && s.controller === t.me);
+  const own = item?.source ? t.own(item.source.name) : undefined;
+  return own ? manaValue(own.manaCost) : Infinity;
+}
+
 /** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
+  // Entwine (CR 702.42a): every mode, when each has something to point at and does him good, and his lands pay for it.
+  const all = b.texts.map((text) => /\(with every other mode, additional cost: (\{[^)]*\})\)/.exec(text)?.[1]);
+  if (all[0] !== undefined && usable.every(Boolean) && scores.length === b.texts.length && scores.every((s) => s.score > 0.3) && draws.reduce((n, d) => n + d, 0) + drawsFor(t, rest) <= libraryOf(t) && landsFor(t) >= spellCost(t) + manaValue(all[0])) return b.texts.map((_x, i) => i);
   // Escalate: he pays for one mode, and does not reckon what more of them would cost.
   const most = b.texts.some((text) => /each mode beyond the first|with every other mode, additional cost/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
@@ -418,6 +430,9 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   }
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
+  // Saddle (CR 702.171): before a Mount that can attack does, once, with creatures it does not need for that.
+  const saddle = Number(/^saddle (\d+)/.exec(words)?.[1] ?? 0);
+  if (saddle > 0) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !obj.rules?.sick && is(obj, 'creature') && saddle <= creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0) ? 2 : 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
   // Level up (CR 702.87): until the last level its text names is reached.
   if (/^level up\b/.test(words)) {
@@ -553,8 +568,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
       }
-      // Emerge: the engine proposes the least it could sacrifice for the spell to be paid.
-      if (b.texts.some((s) => /its emerge cost/.test(s))) return null;
+      // Emerge, prototype: the engine proposes the least it could sacrifice for the spell to be paid, and the whole card when that can be paid.
+      if (b.texts.some((s) => /its emerge cost|prototyped, as a/.test(s))) return null;
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
@@ -705,8 +720,18 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  // Splice (CR 702.47): the cheapest first, as many as his lands pay for besides the spell. One whose cost is more than mana he keeps for itself.
+  if (p.title === SPLICE_TITLE) {
+    let left = landsFor(t) - spellCost(t);
+    const said = [...b.text.matchAll(/\((\{[^)]*\})\)/g)].map((m) => (m[1] as string));
+    if (said.length !== b.from.length) return { k: 'chooseObjects', objs: [] };
+    const cheap = b.from.map((id, i) => ({ id, n: manaValue(said[i] as string) })).sort((x, y) => x.n - y.n);
+    return { k: 'chooseObjects', objs: cheap.flatMap((c) => { if (c.n > left) return []; left -= c.n; return [c.id]; }) };
+  }
   // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
   if (p.title === SOURCE_TITLE) return null;
+  // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
+  if (p.title === STAY_TAPPED_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];

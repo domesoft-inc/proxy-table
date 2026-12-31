@@ -4,7 +4,7 @@
 // on top of X.
 import type { ThatNoun } from './referents.js';
 import { fits, kindsOfRef } from './referents.js';
-import type { ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js';
+import type { PlayerRef, ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js';
 
 /** The object X acts on, standing for "it" in Y until the targets are numbered (settleInstead). */
 export const INSTEAD_OF = 'insteadOf';
@@ -120,6 +120,13 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     const { from: _f, ...rest } = s;
     return rest as StepIR;
   });
+  // "Target player loses 1 life. If ..., that player loses 3 life instead": the player who is the target (CR 115.1), never the
+  // one the triggering event was about.
+  if (JSON.stringify(y).includes('"thatPlayer"')) {
+    const named = replaced.find((s): s is StepIR & { who: PlayerRef } => 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent'));
+    if (named) y = y.map((s) => ('who' in s && s.who === 'thatPlayer' ? { ...s, who: named.who } as StepIR : s));
+    if (named && JSON.stringify(y).includes('"thatPlayer"')) return null;
+  }
   const saysIt = (v: unknown): boolean => /"t":"it"|"controllerOfIt"|"ownerOfIt"/.test(JSON.stringify(v));
   if (one && one.t !== 'it') {
     // "Its controller", "its owner" cannot be told before the instruction ran: not read.

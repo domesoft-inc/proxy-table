@@ -23,8 +23,9 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
 import { began, noteHere } from './results.js';
+import { boundToDay, showOtherFace } from '../dayNight.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
@@ -224,7 +225,8 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
     return 'next';
   }
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
-  const tied = run.self !== null && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') ? { source: run.self, youControl: step.dur === 'whileYouControlSource' } : undefined;
+  const lasts = tiedDur(step.dur);
+  const tied = run.self !== null && lasts ? { source: run.self, ...lasts } : undefined;
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';
@@ -287,24 +289,9 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   return 'next';
 }
 
-/** CR 701.27: turns a two-faced permanent over; anything else stays as it is. */
+/** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */
 export function turnOver(run: Run, id: ObjId): void {
-  const o = findObject(run.state, id);
-  if (o?.tokenDef?.back) {
-    // A double-faced token (CR 111.10i): its faces are kept with it, no card stands behind it.
-    o.tokenDef = { ...o.tokenDef, values: o.tokenDef.back, back: o.tokenDef.values };
-    o.face = o.face === 'front' ? 'back' : 'front';
-    emit(run.state, 'public', { k: 'transform', obj: id });
-    return;
-  }
-  if (!o || o.card === null) return;
-  const card = run.state.cards[o.card];
-  if (!card || !hasBack(getDef(run.lib, card.def))) return;
-  o.face = o.face === 'front' ? 'back' : 'front';
-  emit(run.state, 'public', { k: 'transform', obj: id });
-  // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
-  // counters, and its controller is asked rather than have it die at once (CR 704.5i).
-  zones.loyaltyAfterTransform(run.state, run.lib, id);
+  if (!boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
 }
 
 /** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */

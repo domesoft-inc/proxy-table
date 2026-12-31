@@ -9,7 +9,7 @@ import type { Color } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { ahead, alt, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
@@ -34,6 +34,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (w === 'blocking') return { blocking: true };
   if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
+  if (w === 'non-outlaw') return { more: { not: { subtypes: [...OUTLAWS] } } };
   if ((SUPERTYPES as readonly string[]).includes(w)) return { supertype: w as Supertype };
   const color = COLOR_WORDS[w];
   if (color) return { color };
@@ -73,11 +74,22 @@ const kindWord: P<{ kind: 'permanent' | 'spell' | 'card' | 'token'; plural: bool
 
 const commanderNoun = word('commander', 'commanders');
 const subtypes = many(subtype);
+const OUTLAWS: readonly string[] = ['Assassin', 'Mercenary', 'Pirate', 'Rogue', 'Warlock'];
+const outlaw = word('outlaw', 'outlaws');
 /** A noun: subtypes, at most one card type, then permanent/spell/card/token words; or "commander" alone. */
 const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
+  // "Outlaw": an Assassin, Mercenary, Pirate, Rogue or Warlock (CR 700.12).
+  const band = outlaw(t, i, c);
+  if (band) {
+    const after = typeWord(t, band.i, c);
+    const kind = kindWord(t, after?.i ?? band.i, c);
+    if (kind && kind.v.kind !== 'permanent' && kind.v.kind !== 'token') return null;
+    if (after && typeWord(t, after.i, c)) return null;
+    return { v: { types: after ? [after.v.type] : [], subtypes: [...OUTLAWS], ...(kind?.v.kind === 'token' ? { token: true as const } : {}), plural: band.v === 'outlaws' || after?.v.plural === true || kind?.v.plural === true }, i: kind?.i ?? after?.i ?? band.i };
+  }
   const subs = subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
   const out: Noun = { types: [], subtypes: subs.v.map((s) => s.subtype), plural: subs.v.some((s) => s.plural) };
@@ -279,9 +291,13 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
   map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
+  // (A Mount speaks of itself as "it": CR 702.171c.)
+  map(alt(lit('that saddled ~ this turn'), lit('that saddled it this turn')), (): Suffix => ({ crewedSource: true })),
   map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
+  map(seq(lit('that targets'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ targets })),
   map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
   map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
   map(lit("that aren't enchanted"), (): Suffix => ({ not: { attached: 'enchanted' } })),
@@ -340,6 +356,8 @@ const article = word('an');
 const attachedKind = map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }));
 /** "Attacking or blocking" is either; any other adjective is one word. */
 const adjective: P<Adj> = alt<P<Adj>[]>(
+  // CR 701.60b, 702.171b, 702.112b.
+  map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
@@ -432,11 +450,17 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   return { v: { f: sortFilter(f), plural: n.plural }, i: sufs.i };
 });
 
+/** What a spell is aimed at: "a creature", "a permanent you control" (CR 115.1). Of the battlefield only. */
+const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
+  const { zone, ...rest } = f;
+  return plural || (zone !== undefined && zone !== 'battlefield') || rest.commander ? null : sortFilter(rest);
+});
+
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }
@@ -447,5 +471,8 @@ export function sortFilter(f: ObjectFilter): ObjectFilter {
 }
 LATER.filter = filterPhrase;
 
+/** "another creature or an artifact": two descriptions, and only the first leaves the card itself out. */
+export const anotherOr: P<ObjectFilter> = map(seq(word('another'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) =>
+  (a.plural || b.plural || a.f.controller !== undefined || b.f.controller !== undefined || a.f.zone !== undefined || b.f.zone !== undefined ? null : { anyOf: [sortFilter({ ...a.f, other: true }), b.f] }));
 /** "Up to" of a search is kept where it matters: of cards of no stated quality, as many as said must be found otherwise (CR 701.23d). */
 export const bareSearch = (filter: ObjectFilter, upTo: true | undefined): { upTo?: true } => (upTo && Object.keys(filter).length === 0 ? { upTo: true } : {});

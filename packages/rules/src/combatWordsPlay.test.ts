@@ -93,6 +93,17 @@ describe('combat', () => {
     expect(pair.life(1)).toBe(36);
   });
 
+  it('and another defending player\'s blocker is no company (CR 802.4b)', () => {
+    const shy = readCard('Test Shy', 'Creature — Dog', '{R}', "Test Shy can't attack or block alone.", '3/3');
+    const start = () => playTable({ players: 3, battlefield: [[ox, cub], [readCard('Test Guard', 'Creature — Human', '{W}', '', '1/3')], [shy, readCard('Test Mate', 'Creature — Dog', '{R}', '', '1/1')]] });
+    const attacks: [string, number][] = [['Test Ox', 2], ['Test Cub', 1]];
+    const guard: [string, string] = ['Test Guard', 'Test Cub'];
+    expect(() => fight(start(), attacks, [guard, ['Test Shy', 'Test Ox']])).toThrow(/can't block alone/);
+    const t = start();
+    fight(t, attacks, [guard, ['Test Shy', 'Test Ox'], ['Test Mate', 'Test Ox']]);
+    expect(countNamed(t, 'Test Ox')).toBe(0);
+  });
+
   it('"can\'t block creatures with power 2 or greater"', () => {
     const meek = readCard('Test Meek', 'Creature — Dog', '{R}', "Test Meek can't block creatures with power 2 or greater.", '1/1');
     expect(blockChoices(playTable({ battlefield: [[ox, cub], [meek]] }), [['Test Ox', 1], ['Test Cub', 1]])).toEqual({ 'Test Meek': ['Test Cub'] });

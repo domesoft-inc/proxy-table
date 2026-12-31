@@ -40,6 +40,9 @@ import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
+import { becomeDayNight, entersAtNight } from './dayNight.js';
+import { PROTOTYPED } from './prototype.js';
+import { MIRACLE, miracleDrawn, offerMiracle, runMiracle } from './miracle.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -241,6 +244,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
+      if (req.prototyped) created.designations = [PROTOTYPED];
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target
@@ -266,7 +270,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   if (card) card.obj = created ? created.id : null;
 
   emit(state, moveVisibility(state, old, created), {
-    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }),
+    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.by === undefined || from !== 'hand' ? {} : { by: req.by }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }),
   });
   // CR 708.9: what was face down is shown to everyone as it leaves the battlefield or the stack, wherever it goes.
   if (old.status.faceDown && old.kind === 'card' && old.card !== null && (from === 'stack' ? to !== 'battlefield' : from === 'battlefield') && !(created && canSee(state, created, null))) {
@@ -358,12 +362,19 @@ function moveOne(
   // well this one is taken: it comes to the same, and only this one lets its owner cast it (CR 616.1 leaves the choice to them).
   const mad = obj.zone === 'hand' && obj.kind === 'card' && req.to === 'graveyard' && (req.cause === 'discard' || req.cause === 'cycle') && chars(state, lib, obj.id).keywords.includes('madness');
   if (mad) req = { ...req, to: 'exile' };
+  // CR 702.145b: at night a card with daybound enters with its back face up, and everything about how it enters is asked of that face.
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix' && !req.faceDown && entersAtNight(state, lib, obj)) {
+    obj.face = 'back';
+    req = { ...req, face: 'back' };
+  }
   // CR 614: where it goes instead, and how it enters. Two or more effects on where it goes: its controller says which first (CR 616.1).
   const leaving = replaceLeaving(state, lib, obj, req);
   if ('ask' in leaving) {
     deferForOrder(state, obj, req, leaving.ask, memo, queueAt);
     return { k: 'deferred' };
   }
+  // CR 616.1f, 903.9b: a commander now going to a library may go to the command zone instead.
+  if (leaving.req.shuffle && !req.shuffle && needsCommanderChoice(state, obj, leaving.req)) return moveOne(state, lib, leaving.req, lki, batch, memo, queueAt, batchNo);
   // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
   const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
@@ -401,7 +412,11 @@ function moveOne(
       if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
     }
   }
+  const shuffled = req.shuffle === true && req.to === 'library';
+  if (shuffled && !canSee(state, obj, null)) emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
   const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
+  // Not at once: shuffling makes every card of the library a new object, and what moved this one may still be counting them (a mill).
+  if (shuffled) shuffleLater(state, obj.owner);
   if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
@@ -424,6 +439,9 @@ function moveOne(
   // CR 310.9a: a battle gets its protector as it enters, by a fix too.
   if (battleTypes && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') chooseProtector(state, lib, result.obj, battleTypes);
   if (copier && result.k === 'moved' && result.obj !== null) { askEnterCopy(state, result.obj, spell, batchNo); return result; }
+  // "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1).
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix' && state.dayNight === undefined
+    && chars(state, lib, result.obj).abilities.some(({ ir }) => ir.kind === 'static' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'dayAsEnters'))) becomeDayNight(state, lib, 'day');
   // CR 702.136a: riot's choice, for a permanent that entered by the rules (a fix places it as the players say).
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') riotAfterEntering(state, lib, result.obj);
   // "As ~ enters, choose an opponent. ~ enters under their control" (control.ts), the same way.
@@ -728,7 +746,14 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     if (state.turn.step === 'draw' && state.turn.active === seat) state.turn.drewInStep = true;
     const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed, used, ...(own.length > used.length ? { plainUsed: own } : {}) }, null);
     if (result.k === 'deferred') break;
-    if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);
+    if (result.k === 'moved' && result.obj !== null && result.to === 'hand') {
+      drawn.push(result.obj);
+      // CR 702.94a: asked as it is drawn; the rest of the draw goes on once that is answered.
+      if (miracleDrawn(state, lib, seat, result.obj, drawn.length - 1)) {
+        offerMiracle(state, lib, seat, result.obj, n - i + owed > 0 ? drawsLater(seat, n - i, owed, used, own) : null);
+        break;
+      }
+    }
   }
   return drawn;
 }
@@ -762,6 +787,15 @@ export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
 
 /** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
 export const SHUFFLE = 'shuffle';
+
+/** Shuffles a library as soon as what is being done now is done, once however many cards went into it (CR 701.24e). */
+function shuffleLater(state: GameState, seat: Seat): void {
+  if (state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === SHUFFLE && t.memo.seat === seat)) return;
+  const t: Task = { k: 'custom', module: 'zones', name: SHUFFLE, stage: 0, memo: { seat } };
+  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
+  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+  else state.agenda.push(t);
+}
 
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {
   const library = zoneList(state, 'library', seat);
@@ -814,6 +848,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === MIRACLE) return runMiracle(state, lib, t as Task);
     if (name === SHUFFLE) { if (typeof t.memo.seat === 'number') shuffleLibrary(state, lib, t.memo.seat); return; }
     return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : name === 'devour' ? runDevour(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
   }
@@ -835,6 +870,12 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   const seat = memo.seat;
   // The rest of an interrupted draw (CR 121.2), and one public event for what was drawn.
   const drewThis = result.k === 'moved' && result.to === 'hand' && req.cause === 'draw' ? 1 : 0;
+  if (drewThis > 0 && result.k === 'moved' && result.obj !== null && miracleDrawn(state, lib, seat, result.obj, 0)) {
+    const plain = memo.plain ?? 0;
+    offerMiracle(state, lib, seat, result.obj, memo.thenDraw + plain > 0 ? drawsLater(seat, memo.thenDraw, plain, memo.used ?? [], memo.plainUsed ?? memo.used ?? []) : null);
+    emit(state, 'public', { k: 'draw', seat, n: 1 });
+    return;
+  }
   // A player who left meanwhile draws nothing more (CR 800.4a).
   const more = playerOf(state, seat).status === 'playing' ? drawCards(state, lib, seat, memo.thenDraw, [], memo.plain ?? 0, false, memo.used ?? [], memo.plainUsed ?? memo.used ?? []).length : 0;
   if (drewThis + more > 0) emit(state, 'public', { k: 'draw', seat, n: drewThis + more });

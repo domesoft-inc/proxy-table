@@ -15,7 +15,7 @@
 import { extraTriggers, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
-import { SQUAD, onlyIfPaid } from './copyKeywords.js';
+import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
@@ -55,6 +55,7 @@ import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
+import { speedTriggers } from './speed.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -140,7 +141,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
   if (f.not && matchesFilter(state, f.not, d, ctx, lib)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g) => matchesFilter(state, g, d, ctx, lib), ctx.controller)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, ctx.source, moreEnv(state, lib, ctx), (g, o = d) => matchesFilter(state, g, o, ctx, lib), ctx.controller)) return false;
   return true;
 }
 
@@ -486,6 +487,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
     case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
+    case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
@@ -506,11 +508,13 @@ interface Candidate {
   /** For an object that left: the seq of its zone event and the batch number of the simultaneous move it belongs to. */
   left: { seq: number; run: number; asEnters?: ObjId; /** The batch in which that permanent entered. */ entry?: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
-  zone?: 'graveyard' | 'stack' | 'exile' | 'command';
+  zone?: 'graveyard' | 'hand' | 'stack' | 'exile' | 'command';
 }
 
 /** What one event is about, for matching. */
 interface Fact {
+  /** dayNight: which of the two it became. */
+  dayNight?: 'day' | 'night';
   ev: TriggerIR['ev'];
   /** The object concerned, if any, as it is (or last was). */
   subject: Derived | null;
@@ -527,6 +531,8 @@ interface Fact {
   combat: boolean;
   /** A discard that was the card's own cycling. */
   cycled?: true;
+  /** Whose spell or ability caused a discard. */
+  by?: Seat;
   /** For scries: which it was. For damage: dealt to a player. For a Class: the level it became. */
   looked?: 'scry' | 'surveil';
   toPlayer?: true;
@@ -571,6 +577,8 @@ interface Fact {
   lore?: [number, number];
   /** Which door of a Room was unlocked. */
   door?: number;
+  /** For an unlocking: with it both doors are unlocked (CR 709.5i). */
+  full?: boolean;
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
@@ -755,7 +763,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const moved: Record<string, Binding> = { itLki: { lki: clone(b.lki) }, ...(b.new === null ? {} : { it: { obj: b.new } }) };
         const whose = b.from === 'battlefield' ? b.lki.controller : b.seat;
         const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
-        if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }) });
+        if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }), ...(b.by === undefined ? {} : { by: b.by }) });
         if (b.to === 'exile' && b.from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
@@ -915,13 +923,16 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
-    case 'plotted': case 'madness': {
-      const f = objFact(b.k === 'madness' ? 'madness' : 'becomesPlotted', b.obj);
+    case 'dayNight':
+      // CR 732.1a: from one to the other; the first day or night of the game is no such change.
+      return b.is !== null && b.was !== null ? [{ ...base, ev: 'dayNight', subject: null, player: null, dayNight: b.is, bindings: {} }] : [];
+    case 'plotted': case 'madness': case 'miracle': {
+      const f = objFact(b.k === 'plotted' ? 'becomesPlotted' : b.k, b.obj);
       return f ? [f] : [];
     }
     case 'unlocked': {
       const f = objFact('unlocks', b.obj);
-      if (f) f.door = b.door;
+      if (f) { f.door = b.door; f.full = b.full === true; }
       return f ? [f] : [];
     }
     case 'attackTriggered': {
@@ -1062,11 +1073,15 @@ function nthThatFits(state: GameState, lib: CardLibrary, filter: ObjectFilter, f
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.door !== undefined && when.door !== fact.door) return false;
+  if (when.full && !fact.full) return false;
   if (when.toBack && (!fact.subject || findObject(state, fact.subject.id)?.face !== 'back')) return false;
   if (when.untapped && fact.enteredTapped !== false) return false;
   if (when.tapped && fact.enteredTapped !== true) return false;
   if (when.combat && !fact.combat) return false;
   if ((when.cycled || when.cycling) && !fact.cycled) return false;
+  // The discard of the source itself: collect has looked at where the card came from.
+  if (when.itself && fact.ev !== 'discards') return false;
+  if (when.causedBy && (fact.by === undefined || fact.by === fact.player || fact.by === ctx.controller)) return false;
   // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
   if (when.undying && (fact.to === undefined || fact.to === 'graveyard')) return false;
   if (when.looked && when.looked !== fact.looked) return false;
@@ -1090,6 +1105,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const until = ctx.source !== null && fact.held?.includes(ctx.source) === true;
     if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
+  if (when.becomes && fact.dayNight !== when.becomes) return false;
   if (when.made && !fact.made) return false;
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
   if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
@@ -1243,13 +1259,17 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   const arrived = new Map<ObjId, number>();
   for (const e of events) if (e.e.k === 'zone' && e.e.to === 'graveyard' && e.e.new !== null) arrived.set(e.e.new, e.seq);
   for (const d of characteristics.allChars(state, lib, 'graveyard')) {
-    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || a.ir.when.cycled === true))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
+    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || ofItself(a.ir.when)))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
   }
   // A spell just cast, for its own "when you cast this spell" (storm, cascade; CR 113.6d, 601.2i): it sees its own casting and nothing else.
   for (const e of events) {
     if (e.e.k !== 'cast' || !findObject(state, e.e.obj)) continue;
     const d = characteristics.chars(state, lib, e.e.obj);
     if (d.abilities.some((a) => a.ir.kind === 'triggered' && ownCasting(a.ir.when))) out.push({ d, entered: -1, left: null, zone: 'stack' });
+  }
+  // A card just revealed for its miracle, for that ability alone (CR 702.94a).
+  for (const e of events) {
+    if (e.e.k === 'miracle' && findObject(state, e.e.obj)?.zone === 'hand') out.push({ d: characteristics.chars(state, lib, e.e.obj), entered: -1, left: null, zone: 'hand' });
   }
   // Emblems: their abilities work from the command zone (CR 114.4).
   out.push(...emblemCandidates(state, lib, events));
@@ -1268,11 +1288,14 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
     const exiled = new Map<ObjId, number>();
     for (const e of events) if (e.e.k === 'zone' && e.e.to === 'exile' && e.e.new !== null) exiled.set(e.e.new, e.seq);
     for (const d of characteristics.allChars(state, lib, 'exile')) {
-      if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'exile' || a.ir.when.cycled === true))) out.push({ d, entered: exiled.get(d.id) ?? -1, left: null, zone: 'exile' });
+      if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'exile' || ofItself(a.ir.when)))) out.push({ d, entered: exiled.get(d.id) ?? -1, left: null, zone: 'exile' });
     }
   }
   return { pool: out, runs };
 }
+
+/** "When you cycle ~", "when ... causes you to discard ~": of the discard of the card that says it. */
+const ofItself = (w: TriggerIR): boolean => w.cycled === true || w.itself === true;
 
 /** "When you cast this spell": the one trigger event an ability of a spell on the stack answers to. */
 const ownCasting = (w: TriggerIR): boolean => w.ev === 'cast' && w.filter?.nameIsSelf === true && !w.or;
@@ -1294,8 +1317,9 @@ function drewFirst(events: readonly GameEvent[], e: GameEvent, state: GameState)
 function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => number): boolean {
   // From a graveyard: only what happened after the card got there (it sees no leaving it was part of, CR 603.10a).
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
-  // Cycled: the card sees the discard that put it where it is (CR 702.29c).
-  if (c.zone !== undefined) return c.entered < e.seq || (fact.cycled === true && c.entered === e.seq);
+  if (c.zone === 'hand') return e.e.k === 'miracle' && e.e.obj === c.d.id;
+  // Cycled or discarded: the card sees the discard that put it where it is (CR 702.29c); collect keeps that to its own.
+  if (c.zone !== undefined) return c.entered < e.seq || (fact.ev === 'discards' && c.entered === e.seq);
   // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
   // The same of life paid as it enters.
   if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters === c.d.id) return false;
@@ -1451,10 +1475,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (a.ir.kind !== 'triggered') return;
           const ir = a.ir;
           // CR 113.6: an ability works from the battlefield unless it says where else.
-          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ir.when.cycled && c.zone !== 'command')) return; }
+          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ofItself(ir.when) && c.zone !== 'command')) return; }
+          else if ((ir.zone === 'hand') !== (c.zone === 'hand')) return;
           else if (ir.zone === 'graveyard' || ir.zone === 'exile' || ir.zone === 'command') { if (!ir.alsoIn?.includes('battlefield')) return; }
           if (c.zone === 'stack' && !ownCasting(ir.when)) return;
-          if (ir.when.cycled && c.entered !== e.seq) return;
+          if (ofItself(ir.when) ? c.entered !== e.seq : c.zone !== undefined && c.zone !== 'stack' && fact.ev === 'discards' && c.entered === e.seq) return;
           const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);
@@ -1488,7 +1513,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             once.add(key);
           }
           // CR 702.56b, 702.157b: each instance of replicate and squad counts the payments made for it.
-          const paid = onlyIfPaid(ir) && fact.paidEach ? paidForInstance(c.d.abilities, index, ir === SQUAD[0] ? 'squad' : 'replicate', fact.paidEach) : fact.paid;
+          const costOf = paidKeyword(ir);
+          const paid = costOf !== null && fact.paidEach ? paidForInstance(c.d.abilities, index, costOf, fact.paidEach) : fact.paid;
           if (onlyIfPaid(ir) && !paid) return;
           // A trigger that is stopped spends no "once each turn" (CR 603.2g).
           if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;
@@ -1591,11 +1617,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
-                ...(when.ev === 'attacks' && when.whose === undefined && !when.oneOrMore && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
+                ...(when.ev === 'attacks' && when.whose === undefined && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
+                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
@@ -1641,6 +1667,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     }
     // The monarch's own two abilities (CR 726.2): once for the event, whatever it says of the permanents and players in it.
     for (const t of monarchTriggers(state, e, find)) add(t);
+    // The active player's speed (CR 702.179d).
+    for (const t of speedTriggers(state, e)) add(t);
   }
   return added;
 };

@@ -113,16 +113,41 @@ function costTook(cost: CostIR | undefined, noun: ThatNoun): 'sacrifice' | 'disc
   return noun === 'card' ? p.k : null;
 }
 
+/** Whether a cost takes anything but the source itself: "it" may then be that. */
+const hasObjects = (cost: CostIR | undefined): boolean => cost?.parts.some((p) => 'what' in p && p.what.t !== 'self') === true;
+
 export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
-export function settleThat(body: Body): Settled {
+/**
+ * "Target creature you control gets +2/+0 if it's night. Then it deals damage ...": the target is chosen
+ * whether or not the first part happens (CR 601.2c), so "it" in the next instruction is that target by name.
+ */
+function targetOfIf(body: Body): Body {
+  const { effect } = body as { effect?: EffectIR };
+  const [first, next, ...rest] = effect?.steps ?? [];
+  if (!effect || first?.op !== 'if' || first.otherwise || first.then.steps.length !== 1 || !next) return body;
+  const what = (first.then.steps[0] as unknown as Rec).what as Ref | undefined;
+  if (what?.t !== 'target') return body;
+  const swap = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
+    if (Array.isArray(x)) return x.map(swap);
+    if ((x as Rec).t === 'it' && (x as Rec).noun === undefined) return what;
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v)]));
+  };
+  return { ...body, effect: { ...effect, steps: [first, swap(next) as StepIR, ...rest] } } as Body;
+}
+
+export function settleThat(said: Body): Settled {
+  const body = targetOfIf(said);
   const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
   const [first] = b.effect.steps;
   if (first && first.op !== 'damage' && (!b.when || NO_OBJECT_EVENTS.has(b.when.ev)) && !b.cost?.parts.some((p) => 'what' in p && p.what.t !== 'self')) b.effect = { ...b.effect, steps: [amountOfTarget(first, false), ...b.effect.steps.slice(1)] };
-  if (!/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body: b, unclear: null };
+  // An activated ability, and a trigger on a step of the turn, with nothing spoken of before: "it" is their own source ("{B}: If ~ is untapped, put a +1/+1 counter on it").
+  const mine = (b as { kind: string }).kind === 'activated' ? !hasObjects(b.cost) : b.when !== undefined && [b.when, ...(b.when.or ?? [])].every((w) => w.ev === 'step');
+  if (!(mine ? /"noun":|"saidIt":|"t":"it"/ : /"noun":|"saidIt":/).test(JSON.stringify(b.effect))) return { body: b, unclear: null };
   let unclear: string | null = null;
   let recalled = false;
   /** "Whenever ~ deals damage, ... that creature": said of what it damaged (TriggerIR.damagedIt). */
@@ -219,9 +244,19 @@ export function settleThat(body: Body): Settled {
     return Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, runNested(v, st, later, branch, k)]));
   };
 
-  const runStep = (s: StepIR, st: State, later: boolean): StepIR => {
+  /** What an instruction acts on first is the source itself, and so is what it counts then ("put X counters on it, where X is its power"). Where something else acts, "its" is that thing's. */
+  const ownFirst = (s: StepIR): StepIR => {
+    const rec = s as unknown as Rec;
+    const isIt = (x: unknown): boolean => typeof x === 'object' && x !== null && (x as Rec).t === 'it' && (x as Rec).noun === undefined;
+    if (!isIt(rec.what) && !isIt(rec.on)) return s;
+    const swap = (x: unknown): unknown => (isIt(x) ? { t: 'self' } : typeof x !== 'object' || x === null || isEffect(x) || isAbility(x) ? x : Array.isArray(x) ? x.map(swap) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v)])));
+    return swap(s) as StepIR;
+  };
+
+  const runStep = (said: StepIR, st: State, later: boolean): StepIR => {
+    const s = mine && !st.any && !later ? ownFirst(said) : said;
     // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
-    const mine = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
+    const own_ = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).
@@ -229,7 +264,11 @@ export function settleThat(body: Body): Settled {
       inner.any = true;
       inner.cur = { ref: null, kinds: kindsOfFilter(s.when.filter, s.when.ev === 'cast' ? 'stack' : 'battlefield') };
     }
-    const out = runNested(mine, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...st, seen: [...st.seen] } : inner) as StepIR;
+    // Inside an instruction that acts on something, or after a condition or a price that names something else, "it" may be that.
+    const quiet = !st.any && (!NO_OBJECT.has(s.op) || (s.op === 'if' && /"filter":/.test(JSON.stringify(s.cond)) && !/"t":"self"/.test(JSON.stringify(s.cond))) || (s.op === 'pay' && hasObjects(s.cost)));
+    if (quiet) inner.any = true;
+    const out = runNested(own_, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...inner, seen: [...inner.seen] } : inner) as StepIR;
+    if (quiet) st.any = false;
     const t = touched(out);
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
     if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {

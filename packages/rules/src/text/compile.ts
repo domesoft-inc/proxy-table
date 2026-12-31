@@ -12,7 +12,7 @@ import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, 
 import { SACRIFICED } from './grammar/quantity.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords } from './sameWords.js';
-import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -234,15 +234,14 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 
-  'splice', 'transmute',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
-  'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
+  'transmute',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'cumulative upkeep', 
+  'enlist', 'haunt', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
-  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
+  'tribute', 'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */
@@ -909,7 +908,9 @@ function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
  * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
  */
 function settleOwnWords(body: AbilityBody): AbilityBody {
-  if (body.kind === 'static' && body.cond && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
+  // (Inside "an opponent ..." that player is the one looked at.)
+  const inOne = body.kind === 'static' && body.cond?.c === 'forPlayer' && body.cond.who !== 'thatPlayer' && body.cond.cond.c === 'happened';
+  if (body.kind === 'static' && body.cond && !inOne && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
@@ -1297,7 +1298,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     // "When ~ enters and when you sacrifice it": the card itself.
     const second = /^when(?:ever)? ~ /i.test(joined[1] as string) ? (joined[2] as string).replace(/\bit\b/g, '~') : (joined[2] as string);
     const b = !/^when(?:ever)? ~ /i.test(joined[1] as string) && /\b(?:it|they|them)\b/.test(second) ? null : readAbility(cap(second) + joined[3], modes, f, c);
-    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered'
+      && a.bodies[0].limit === undefined && b.bodies[0].limit === undefined) return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only
   // once each turn (CR 603.2h). Only for an event about the card itself, which as a new object
@@ -1592,6 +1594,9 @@ const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { 
 /** A level symbol of a leveler card (CR 711.2), alone on its line, and the power and toughness box printed under it. */
 const LEVEL_SYMBOL = /^level (\d+)(?:-(\d+)|\+)$/i;
 const SIZE_BOX = /^(\d+)\/(\d+)$/;
+/** "Max speed — ..." (CR 702.178a): had only while the player has max speed. */
+const MAX_SPEED_LINE = /^max speed\s*[\u2014\u2013-]\s*(.+)$/is;
+const atMaxSpeed: ConditionIR = { c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 };
 const levelled = (from: number, to: number | null): ConditionIR => {
   const at: ConditionIR = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '>=', b: from };
   return to === null ? at : { c: 'all', conds: [at, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'level' }, cmp: '<=', b: to }] };
@@ -1605,6 +1610,10 @@ const levelSize = (held: ConditionIR, power: number, toughness: number, span: Sp
 function stationed(a: AbilityIR, held: ConditionIR): AbilityIR {
   if (a.kind === 'unread') return a;
   if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
+  if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.unless === undefined && a.rep.match.what !== 'self') return { ...a, rep: { ...a.rep, unless: { c: 'not', cond: held } } };
+  // A static ability gives the permanent the ability; one used from another zone has to ask by itself.
+  if (a.kind === 'activated' && a.zone !== undefined && a.zone !== 'battlefield') return { ...a, cond: a.cond ? { c: 'all', conds: [held, a.cond] } : held };
+  if (a.kind === 'triggered' && a.zone !== undefined && a.zone !== 'battlefield') return unread(a.span.text, a.span, 'an ability of another zone the engine cannot hold back until then');
   if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
     return a.conf === 'understood' ? { kind: 'static', cond: held, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
   }
@@ -1979,12 +1988,6 @@ function targetsIn(steps: readonly StepIR[]): number {
   return n;
 }
 
-/** The same instructions with every target slot moved up by n. */
-const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
-  const r = v as { t?: unknown; i?: unknown } | null;
-  return r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number' ? { ...r, i: r.i + n } : v;
-})) as StepIR[];
-
 /**
  * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
  * each with its own cost. Null when either half was not read whole: the card is then read as it
@@ -2033,7 +2036,7 @@ function withEntwine<F extends CompiledFace>(face: F): F {
 
 /** Madness on a land: it would be played, not cast (CR 305.9), and what the players mean by that is theirs to do. */
 function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): F {
-  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'madness';
+  const mad = (a: AbilityIR): boolean => a.kind === 'keyword' && (a.kw === 'madness' || a.kw === 'miracle');
   if (!/\bland\b/i.test(typeLine) || !face.abilities.some(mad)) return face;
   return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
 }
@@ -2189,7 +2192,17 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   const creatureAt = card.pt === undefined || card.pt === '' || tl.types.includes('creature') || symbols.length === 0 ? null : said !== undefined ? Number(said) : Math.max(...symbols);
   for (const printedPiece of pieces) {
     const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
-    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
+    const fast = f.isSpell ? null : MAX_SPEED_LINE.exec(printedPiece.text);
+    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : fast ? { ...printedPiece, text: fast[1] as string } : printedPiece;
+    if (fast) {
+      try {
+        abilities.push(...compilePiece(p, f).map((x) => stationed({ ...x, span: spanOf(printedPiece) }, atMaxSpeed)));
+      } catch (e) {
+        abilities.push(unread(printedPiece.text, spanOf(printedPiece), 'compiler error: ' + (e instanceof Error ? e.message : String(e))));
+      }
+      open = null;
+      continue;
+    }
     if (symbol) {
       station = charged(Number(symbol[1]));
       open = null;

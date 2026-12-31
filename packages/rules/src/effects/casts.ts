@@ -15,7 +15,7 @@ import { canSee } from '../view.js';
 import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, THOSE, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
+import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
 import { costText } from '../text/explain.js';
 import { nextInt } from '../rng.js';
 
@@ -41,7 +41,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;
   // "Cards exiled with ~": also those it exiles later, while the leave lasts.
   if (step.what.t === 'linked') {
-    if (run.self !== null) grantCast(state, [], run.you, step.dur, { linked: true, source: run.self, ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
+    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
   const ids = objectsOf(run, step.what);
@@ -51,9 +51,10 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { mine, others } = open ? { mine: ids, others: false } : ownCards(run, ids);
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
-  grantCast(state, mine, run.you, step.dur, {
+  const lasts = tiedDur(step.dur);
+  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
     ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
-  });
+  }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;
   return 'next';
 }

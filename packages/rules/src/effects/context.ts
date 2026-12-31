@@ -94,6 +94,8 @@ export interface Memo {
   did?: boolean | null;
   /** Whether the payment the last "counter ... unless" offered was made; null or absent when none was offered. */
   paid?: boolean | null;
+  /** Of "counter ... unless its controller pays {1} for each ...": how many there were as it was asked. */
+  price?: number;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
   /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
@@ -199,6 +201,17 @@ export function chosenAt(run: Run, at: number): Target[] {
 }
 
 /** The objects a reference names right now, in a stable order. */
+/** What an instruction moves; "~" also where the cost of this very ability put it (CR 400.7j). */
+export function objectsAfterCost(run: Run, what: Ref): ObjId[] {
+  const paid = paidSource(run);
+  return what.t === 'self' && paid !== null ? [paid] : objectsOf(run, what);
+}
+/** What the source became as a cost moved it, still where that put it; null when it was not moved so. */
+export function paidSource(run: Run): ObjId | null {
+  const paid = run.st.paid.source;
+  return run.self === null && paid !== undefined && findObject(run.state, paid) ? paid : null;
+}
+
 export function objectsOf(run: Run, ref: Ref): ObjId[] {
   // CR 702.26b: a phased-out permanent is treated as though it does not exist.
   return anyObjectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone !== 'phased');
@@ -740,17 +753,29 @@ export function quantity(run: Run, q: Quantity): number | null {
 
 export const whole = (n: number | null): number | null => (n === null ? null : Math.max(0, Math.floor(n)));
 
+/** The durations that end with the source of the effect, and what else ends them (CR 611.2b); null for any other. */
+export function tiedDur(dur: unknown): Pick<ContinuousEffect, 'youControl' | 'sourceTapped'> | null {
+  switch (dur) {
+    case 'whileSource': return {};
+    case 'whileYouControlSource': return { youControl: true };
+    case 'whileSourceTapped': return { sourceTapped: true };
+    case 'whileYouControlSourceTapped': return { youControl: true, sourceTapped: true };
+    default: return null;
+  }
+}
+
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
-  // "For as long as you control ~" is stored as whileSource with ContinuousEffect.youControl (addEffect).
-  const d = dur === 'whileYouControlSource' ? 'whileSource' : dur;
+  // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
+  const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
 
 /** Whether what "until ~ leaves the battlefield" or "for as long as you control ~" speaks of is over already (CR 611.2b). */
-export function sourceOver(run: Run, dur: 'whileSource' | 'whileYouControlSource'): boolean {
+export function sourceOver(run: Run, dur: unknown): boolean {
   const source = run.self === null ? undefined : findObject(run.state, run.self);
-  return source === undefined || source.zone !== 'battlefield' || (dur === 'whileYouControlSource' && controllerOf(run.state, run.lib, source) !== run.you);
+  const tied = tiedDur(dur);
+  return source === undefined || source.zone !== 'battlefield' || (tied?.youControl === true && controllerOf(run.state, run.lib, source) !== run.you) || (tied?.sourceTapped === true && !source.status.tapped);
 }
 
 export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjId[], modify: Modification, dur: Duration): void {
@@ -761,17 +786,18 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
     layer, timestamp: stamp(state), source: run.self, controller: run.you,
     // CR 611.2c: the set of objects is fixed when the effect begins.
     affected: { locked: [...objs] }, modify, cda: false, duration: durationOf(run, dur), createdTurn: state.turn.number, origin: 'resolved',
-    ...(dur === 'whileYouControlSource' && run.self !== null ? { youControl: true as const } : {}),
+    ...(run.self !== null ? tiedDur(dur) ?? {} : {}),
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: { source: ObjId; youControl: boolean }): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped'> & { source: ObjId }): void {
   if (objs.length === 0) return;
-  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied === undefined ? {} : { source: tied.source, ...(tied.youControl ? { youControl: true as const } : {}) }) });
+  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied ?? {}) });
 }
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */
 export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+  if (cause === 'discard') over = { by: run.you, ...over };
   const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
   if (reqs.length === 0) return [];
   return zones.moveObjects(run.state, run.lib, reqs).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
