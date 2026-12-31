@@ -17,6 +17,7 @@ import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { itsStats } from './itsStats.js';
 import { castRecordCondition } from './castRecord.js';
+import { boardFacts, heldOrBuried } from './conditionFacts.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
@@ -251,7 +252,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => heldOrReturned),
+  lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
@@ -376,6 +377,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
   // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
   playerSaid,
+  lazy(() => boardFacts),
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */

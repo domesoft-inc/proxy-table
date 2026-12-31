@@ -29,6 +29,7 @@ import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
 import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
+import { manaOfSource } from './grammar/conditionFacts.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
@@ -1154,13 +1155,32 @@ const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i
 };
 /** "Whenever a creature becomes tapped, if it's the first time that creature has become tapped this turn": which of the events it is (CR 603.2h), true for good once it is. */
 const firstTapped = seq(punct(','), lit("if it's the first time"), alt(word('it'), lit('that (creature|permanent|artifact|land)')), lit('has become tapped this turn'));
+/**
+ * "Whenever ..., if this card is in your graveyard, ...", "... is suspended, ...": where the card is says
+ * from where the ability works (CR 113.6b), and it does nothing once the card has gone from there (stack.ts
+ * asks again as it resolves, CR 603.4). Suspended is in exile with a time counter on it (CR 702.62b). Only of
+ * an event that is not about the card itself, and of an ability with no other "if".
+ */
+function elsewhere(piece: Piece, f: FaceCtx, span: Span, said: string, when: string, where: string): AbilityIR[] {
+  // "It" right after is the card just spoken of; with a target or something put aside between, who could say.
+  const rest = piece.text.slice(said.length);
+  if (/\bits?\b/i.test(rest) && /\b(?:target|token|another|exile (?!it\b))/i.test(rest)) return [unread(span.text, span, 'what "it" is')];
+  const [one, ...more] = compilePiece({ ...piece, text: when + ', ' + rest.replace(/\bit\b/gi, '~').replace(/\bits\b/gi, "~'s") }, f);
+  if (one?.kind !== 'triggered' || more.length > 0 || one.conf !== 'understood' || one.ifCond || one.zone !== undefined && one.zone !== 'graveyard'
+    || [one.when, ...(one.when.or ?? [])].some((w) => w.filter?.nameIsSelf || w.subject)) return [unread(span.text, span, 'where the card must be')];
+  if (where.toLowerCase() === 'in your graveyard') return [{ ...one, zone: 'graveyard' }];
+  if (one.zone !== undefined) return [unread(span.text, span, 'where the card must be')];
+  return [{ ...one, zone: 'exile', ...(where.toLowerCase() === 'suspended' ? { ifCond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind: 'time' }, cmp: '>=' as const, b: 1 } } : {}) }];
+}
+
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {
   const event: typeof heard = notTheirs === undefined ? heard : { ...heard, turn: 'notTheirs' };
   if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
   const when = first ? { ...event, nth: 1 } : event;
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
-  if (said?.[2] && !eventAnswers(when, said[0])) return null;
-  const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
+  const asked = said ? manaOfSource(when, said[0]) : undefined;
+  if (said?.[2] && asked && !eventAnswers(when, asked)) return null;
+  const cond = asked ? [asked, undefined] as [ConditionIR, undefined] : undefined;
   // "... during your main phase, if you control ..., ...": both must hold.
   const both = during && cond ? [{ c: 'all' as const, conds: [during, cond[0]] }, undefined] as [ConditionIR, undefined] : null;
   return [when, comma, both ?? (during ? [during, undefined] as [ConditionIR, undefined] : cond)] as const;
@@ -1554,6 +1574,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
   piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
+  const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
+  if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
   // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
   piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
   // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.

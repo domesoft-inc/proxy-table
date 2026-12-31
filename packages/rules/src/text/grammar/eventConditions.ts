@@ -7,6 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { anyCounterOnIt } from './conditionMore.js';
+import { eventFacts } from './conditionFacts.js';
 import { quantityPhrase } from './quantity.js';
 import { statWord } from './turnFacts.js';
 
@@ -58,6 +59,7 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "Whenever a creature attacks one of your opponents, if that player is the monarch" (CR 726.1): the player attacked.
   map(lit('that player is the monarch'), () => ({ c: 'forPlayer', who: 'defendingPlayer', cond: { c: 'playerIs', as: 'monarch' } })),
   map(alt(lit('it was kicked'), lit('it was kicked with its kicker')), () => ({ c: 'kicked' })),
+  lazy(() => eventFacts),
 );
 
 /** "if <what the event was about ...>". */
@@ -82,9 +84,11 @@ const HAS_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'losesLife'
 export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
   const said = JSON.stringify(cond);
   return [when, ...(when.or ?? [])].every((w) => {
-    // "Kicked" is said of the source itself, as it enters (CR 702.33e).
-    if (said.includes('"kicked"') && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
-    if (said.includes('"playerIs"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
+    // "Kicked" is said of the source itself, as it enters (CR 702.33e); so is an additional cost that was paid.
+    if ((said.includes('"kicked"') || said.includes('"extraPaid"')) && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
+    if (said.includes('"castMana"')) return w.ev === 'cast' && !w.oneOrMore;
+    if (said.includes('"youCast"') || said.includes('"cameFrom"')) return w.ev === 'enters' && !w.oneOrMore;
+    if (said.includes('"playerIs"') || said.includes('"defendingPlayer"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
     if (said.includes('"who":"thatPlayer"')) return HAS_PLAYER.includes(w.ev) || (w.ev === 'enters' && w.filter?.controller === 'opponent');
     return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore) || w.ev === 'countersPut' || w.ev === 'counterRemoved';   // (Counters: always of one permanent.)
   });

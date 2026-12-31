@@ -45,6 +45,9 @@ function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
 /** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
 const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
+/** CR 110.4. */
+const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
+
 /** How much mana was spent to cast the spell of a cast event (CR 601.2h). */
 const castFor = (state: GameState, id: ObjId): number => findObject(state, id)?.stack?.paid.mana.length ?? 0;
 
@@ -115,6 +118,18 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
       if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token' });
+      if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'token' && inRange(b.seat)) {
+        // The card as it is there: one that was face down or a copy on the battlefield is itself again.
+        const card = b.new === null ? null : find(b.new);
+        if ((card ?? b.lki).types.some((x) => PERMANENT_TYPES.includes(x))) {
+          const list = (turnLog(state).descended ??= zeros());
+          list[b.seat] = (list[b.seat] ?? 0) + 1;
+        }
+      }
+      if (b.from === 'battlefield' && b.to !== 'battlefield' && inRange(b.lki.controller)) {
+        const list = (turnLog(state).leftBattlefield ??= zeros());
+        list[b.lki.controller] = (list[b.lki.controller] ?? 0) + 1;
+      }
       if (b.from === 'battlefield' && b.to === 'graveyard') (turnLog(state).asDied ??= []).push(plain(b.lki));
       if (b.to === 'battlefield' && b.new !== null) {
         const d = find(b.new);

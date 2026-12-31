@@ -362,7 +362,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
-    case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
+    case 'youCast': case 'cameFrom': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c

@@ -93,7 +93,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       const it = st.ability?.kind === 'triggered' && st.ability.ifCond ? itOf(state, lib, st.bindings) : undefined;
       const about = playerOfEvent(st.bindings, it);
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
-        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}), ...(st.bindings.castMana && 'n' in st.bindings.castMana ? { mana: st.bindings.castMana.n } : {}) }) === false) return go('finish');
       if (st.ability?.kind === 'triggered' && !stillAttacking(state, lib, st.ability.when, st.bindings, obj.controller)) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked

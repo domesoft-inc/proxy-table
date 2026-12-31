@@ -196,6 +196,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked,/gm, '$1, if ~ was kicked,'],
+  // Without teams "your team" is you (CR 102.4): Commander is played so.
+  [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
+  [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 

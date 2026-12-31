@@ -1,7 +1,7 @@
 // "If you cast it" (ConditionIR youCast, CR 603.4) is said of the permanent itself as it enters:
 // the reading stands only as the intervening "if" of "When ~ enters, ...". Anywhere else "it" could
 // be something the engine keeps no such record of, and the line is left to the players.
-import type { StepIR } from '../ir.js';
+import type { ConditionIR, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
 
 /**
@@ -34,10 +34,16 @@ function enterWithFits(body: AbilityBody): boolean {
 export function settleCast(body: AbilityBody): AbilityBody | null {
   if (!enterWithFits(body)) return null;
   const words = ownWords(body);
-  const said = (words.match(/"c":"youCast"/g) ?? []).length;
+  const said = (words.match(/"c":"(?:youCast|cameFrom)"/g) ?? []).length;
   if (said === 0) return body;
-  if (body.kind !== 'triggered' || said !== 1 || body.ifCond?.c !== 'youCast') return null;
+  if (body.kind !== 'triggered' || !body.ifCond || (JSON.stringify(body.ifCond).match(/"c":"(?:youCast|cameFrom)"/g) ?? []).length !== said) return null;
   const w = body.when;
-  if (w.ev !== 'enters' || w.or) return null;
-  return w.filter?.nameIsSelf === true ? body : { ...body, ifCond: { ...body.ifCond, ofIt: true } };
+  if (w.ev !== 'enters' || w.oneOrMore || (w.or ?? []).some((o) => o.ev !== 'enters' || o.oneOrMore)) return null;
+  // Of ~ itself, or (with "~ or another creature", or something else altogether) of what the event was about.
+  return w.filter?.nameIsSelf === true && !w.or ? body : { ...body, ifCond: ofTheEvent(body.ifCond) };
+}
+function ofTheEvent(c: ConditionIR): ConditionIR {
+  if (c.c === 'youCast' || c.c === 'cameFrom') return { ...c, ofIt: true };
+  if (c.c === 'not') return { ...c, cond: ofTheEvent(c.cond) };
+  return c.c === 'all' || c.c === 'any' ? { ...c, conds: c.conds.map(ofTheEvent) } : c;
 }

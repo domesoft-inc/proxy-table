@@ -1521,6 +1521,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'toughnessDied'
   /** toYourYard: the creatures put into that player's graveyard from the battlefield, by owner (CR 400.3, 700.4). */
   | 'toYourYard'
+  /** descended: the permanent cards put into that player's graveyard from anywhere (CR 700.11). leftBattlefield: the permanents that left it under that player's control. */
+  | 'descended' | 'leftBattlefield'
   /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
   | 'landPlayed'
   /** playersAttacked: the players the player attacked with creatures. */
@@ -1651,8 +1653,14 @@ export type ConditionIR =
   | { c: 'youCast';
       /** "If you cast it from your hand". */
       fromHand?: true;
+      /** "If it was cast": whoever cast it. */
+      anyone?: true;
+      /** "You cast it from your graveyard" (yours), "from a graveyard". */
+      from?: 'graveyard'; yours?: true;
       /** "Whenever an Aura you control enters, if you cast it": said of what the event was about. */
       ofIt?: true }
+  /** "If it entered from your graveyard" (yours), "from a graveyard" (CR 400.7): straight from there, not by way of the stack. */
+  | { c: 'cameFrom'; zone: 'graveyard'; yours?: true; ofIt?: true }
   /** "unless it escaped" (CR 702.138c): said of the permanent itself; it was cast from a graveyard for its escape cost. */
   | { c: 'escaped' }
   /** "If this spell was cast from a graveyard": where the spell on the stack was cast from (CR 601.2a). */

@@ -16,7 +16,7 @@ import { extraTriggers, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing } from './blessing.js';
 import { SQUAD, onlyIfPaid } from './copyKeywords.js';
-import { castBy, castFromZone } from './castRecord.js';
+import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { attackingPlayer, monarchOf, monarchTriggers, playerIs } from './monarch.js';
@@ -73,6 +73,8 @@ interface Ctx {
   it?: Derived | null;
   /** The player the event was about ("that player"), when the caller knows. */
   player?: Seat;
+  /** How much mana the spell of a cast event was cast with. */
+  mana?: number;
 }
 
 /**
@@ -178,7 +180,7 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   // The words of power a Shout was cast with, fixed as it triggers.
   if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
-  if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
+  if (fact.ev === 'cast' && (reads.has(CAST_MANA) || JSON.stringify(ir.ifCond ?? null).includes('"' + CAST_MANA + '"'))) out[CAST_MANA] = { n: fact.mana ?? 0 };
   // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell;
   // so it is in "whenever you cast a spell with {X} in its mana cost" (CR 107.3e).
   if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
@@ -238,6 +240,12 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
+  // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
+  if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
+  if ('spent' in q && q.of === 'source' && q.spent === 'any' && !q.from) {
+    const src = ctx.source === null ? undefined : findObject(state, ctx.source);
+    return src ? (src.castMana ?? []).length : null;
+  }
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
     return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
@@ -326,6 +334,14 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
     fitted: (f, d) => matchesFilter(state, f, d, ctx, lib),
     ...(ctx.that === undefined ? {} : { that: ctx.that }),
   };
+}
+
+/** Whose card it is, also when it has gone since (as it last was). */
+function ownerOf(state: GameState, id: ObjId): Seat | null {
+  const here = findObject(state, id);
+  if (here) return here.owner;
+  for (let i = state.events.length - 1; i >= 0; i--) { const b = state.events[i]?.e; if (b?.k === 'zone' && b.old === id) return b.lki.owner; }
+  return null;
 }
 
 /** An intervening "if" (CR 603.4): true, false, or null when the engine cannot tell. */
@@ -445,7 +461,15 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       if (of === null) return null;
       const by = castBy(state, of);
       // Of the event's permanent, not having been cast is an answer; of the source it is not known here.
-      return by === null ? (c.ofIt ? false : null) : by === ctx.controller && (!c.fromHand || castFromZone(state, of) === 'hand');
+      if (by === null) return c.ofIt ? false : null;
+      if (c.yours && ownerOf(state, of) !== ctx.controller) return false;
+      return (c.anyone ? by !== false : by === ctx.controller) && (!c.fromHand || castFromZone(state, of) === 'hand') && (!c.from || castFromZone(state, of) === c.from);
+    }
+    case 'cameFrom': {
+      const of = c.ofIt ? ctx.it?.id ?? null : ctx.source;
+      if (of === null) return null;
+      const from = enteredFrom(state, of);
+      return from === null ? (c.ofIt ? false : null) : from === c.zone && (!c.yours || ownerOf(state, of) === ctx.controller);
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
@@ -1475,7 +1499,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);
