@@ -313,6 +313,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bthis emblem deals\b/g, '~ deals'],
   // Affinity (CR 702.41a) of a spell that is still to come.
   [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
+  // Only permanents are dealt excess damage (CR 120.10); of damage to one target creature that is that creature.
+  [/\b(excess damage (?:was )?dealt) to a permanent this way\b/g, '$1 this way'],
+  [/^([^\n]*damage to target creature\b(?![^\n]*(?:any target|each))[^\n]*?)\b((?:the amount of )?)(excess damage (?:was )?dealt) to (?:that|a) creature this way\b/gm, '$1$3 this way'],
+  [/\b([Ee])xile cards from the top of your library equal to ([^.,]+)\. You may play those cards\b/g, '$1xile the top X cards of your library, where X is $2. You may play those cards'],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
   [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
