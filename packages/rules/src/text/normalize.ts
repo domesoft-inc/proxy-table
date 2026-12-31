@@ -104,21 +104,41 @@ export function nearWord(a: string, b: string): boolean {
   return editDistance(x, y) <= (short >= 8 ? 2 : 1);
 }
 
+/**
+ * The first word of a phrase, lower case, for a look at the text before a pattern is made and run
+ * over it: a text without that word has no match. Empty (found in every text) when the word is not
+ * plain ASCII, where a pattern without regard to case and toLowerCase may differ.
+ */
+function firstWordOf(phrase: string): string {
+  const first = phrase.split(/\s/, 1)[0] as string;
+  return /^[\x21-\x7e]*$/.test(first) ? first.toLowerCase() : '';
+}
+
+/** A typo rule's pattern (null when it is not one) and the word a text must have for it, made once for each rule. */
+const TYPO_PATTERNS = new WeakMap<TypoRule, { rx: RegExp | null; first: string }>();
+function typoPattern(r: TypoRule): { rx: RegExp | null; first: string } {
+  let made = TYPO_PATTERNS.get(r);
+  if (!made) {
+    let rx: RegExp | null = null;
+    try { rx = r.kind === 'word' ? wordRe(r.find) : new RegExp(r.find, 'gi'); } catch { /* A pattern that is none changes nothing. */ }
+    TYPO_PATTERNS.set(r, made = { rx, first: r.kind === 'word' ? firstWordOf(r.find) : '' });
+  }
+  return made;
+}
+
 /** Applies typo rules; gives the notes of those that changed something. */
 export function applyTypos(s: string, rules: readonly TypoRule[]): { text: string; notes: string[] } {
   let out = s;
+  let lower = s.toLowerCase();
   const notes: string[] = [];
   for (const r of rules) {
-    let rx: RegExp;
-    try {
-      rx = r.kind === 'word' ? wordRe(r.find) : new RegExp(r.find, 'gi');
-    } catch {
-      continue;
-    }
+    const { rx, first } = typoPattern(r);
+    if (!rx || !lower.includes(first)) continue;
     const next = out.replace(rx, r.replace);
     if (next !== out) {
       if (r.kind === 'word' && r.why === 'spelling') notes.push('read "' + r.find + '" as "' + r.replace + '"');
       out = next;
+      lower = out.toLowerCase();
     }
   }
   return { text: out, notes };
@@ -136,6 +156,7 @@ export function isNameCutAtTitleBreak(name: string, short: string): boolean {
 const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'card', 'spell', 'equipment', 'aura',
   'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'spacecraft', 'planet', 'class', 'case', 'room', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
+const THIS_OBJECT = OBJECT_WORDS.map((o) => wordRe('this ' + o));
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
 
 /** How a card's text may name the card: exact names, short forms, and the name's words. */
@@ -231,6 +252,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   }
   let out = s;
   for (const n of names.exact) {
+    if (!out.toLowerCase().includes(firstWordOf(n))) continue;
     // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).
     out = out.replace(nameRe(n), (hit: string, ...rest: unknown[]) => {
       const at = rest[rest.length - 2] as number;
@@ -242,6 +264,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // A short form at the very start followed by a colon is a keyword being defined ("Leech: When ~
   // ..." on a card named Leech Bat), not the card naming itself.
   for (const n of names.short) {
+    if (!out.includes(n)) continue;
     out = out.replace(wordRe(n, 'g'), (hit: string, ...rest: unknown[]) => {
       const at = rest[rest.length - 2] as number;
       const src = rest[rest.length - 1] as string;
@@ -263,7 +286,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
-  for (const o of OBJECT_WORDS) out = out.replace(wordRe('this ' + o), '~');
+  if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);
   // A title the file name leaves out, between the name and its verb: "~, Keeper of Keys attacks".
@@ -401,14 +424,26 @@ export function loyaltyCost(s: string): string {
   return sign + (m[3] as string).toUpperCase() + ':' + s.slice(m[0].length);
 }
 
+const WORD_TYPOS = TYPOS.filter((r) => r.kind === 'word');
+const PATTERN_TYPOS = TYPOS.filter((r) => r.kind === 'pattern');
+
+/** The names of the card in hand, worked out once for all its lines. */
+const SELF_NAMES = new WeakMap<NormContext, SelfNames>();
+function selfNamesFor(ctx: NormContext): SelfNames {
+  let names = SELF_NAMES.get(ctx);
+  if (!names) SELF_NAMES.set(ctx, names = selfNames(ctx.name, ctx.subtypes ?? []));
+  return names;
+}
+
 /** Normalises one line. */
 export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine {
-  const rules = [...TYPOS, ...(ctx.typos ?? [])];
+  const own = ctx.typos ?? [];
+  const rules = own.length > 0 ? [...TYPOS, ...own] : TYPOS;
   const plain = loyaltyCost(plainCharacters(raw));
   const { text: noReminder, reminders } = takeReminders(plain);
-  const names = selfNames(ctx.name, ctx.subtypes ?? []);
+  const names = selfNamesFor(ctx);
   // Word typos first ("this creautre"), then the self-name, then the punctuation patterns that look for "~".
-  const words = applyTypos(noReminder, rules.filter((r) => r.kind === 'word'));
+  const words = applyTypos(noReminder, own.length > 0 ? rules.filter((r) => r.kind === 'word') : WORD_TYPOS);
   // A flavour label is cut before the self-name is replaced, since a label may share words with the
   // name ("Moonlit Feast — ..." on a card named "Moonlit Feast Keeper").
   const early = stripLabel(words.text.trim());
@@ -416,7 +451,7 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
     ? { text: replaceSelf(early.text, names).trim(), label: early.label }
     : stripLabel(replaceSelf(words.text, names).trim());
   let label = labelled.label;
-  const pats = applyTypos(labelled.text, rules.filter((r) => r.kind === 'pattern'));
+  const pats = applyTypos(labelled.text, own.length > 0 ? rules.filter((r) => r.kind === 'pattern') : PATTERN_TYPOS);
   const typo = { text: pats.text, notes: [...words.notes, ...pats.notes] };
   let text = typo.text;
   // A label after a loyalty or other cost: "+1: Name — Draw a card."
