@@ -5,7 +5,7 @@ import { itemById } from '../store/catalog.js';
 import { preview } from '../store/preview.js';
 
 /** The item's look, moving if it is one that moves, for as long as it is on the page. */
-function look(id: string, width: number, height: number): HTMLElement {
+export function look(id: string, width: number, height: number): HTMLElement {
   const box = make('div', 'cs-prize-art');
   const item = itemById(id);
   if (!item) return box;
@@ -15,7 +15,8 @@ function look(id: string, width: number, height: number): HTMLElement {
     let was = Date.now();
     const timer = setInterval(() => {
       const now = Date.now();
-      if (box.isConnected) view.frame!(now, (now - was) / 1000);
+      // In milliseconds, as everywhere a preview is drawn; no more than 50, as in the store.
+      if (box.isConnected) view.frame!(now, Math.min(50, now - was));
       // Taken off the page after having been on it.
       else if (was !== 0 && now - was > 1000) clearInterval(timer);
       if (box.isConnected) was = now;
