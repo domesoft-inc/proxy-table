@@ -210,6 +210,17 @@ fn only_the_places_of_the_layout_are_ever_written_or_removed() {
 }
 
 #[test]
+fn every_place_a_list_asks_for_is_one_of_the_layout_however_long_the_names() {
+  let long = "x".repeat(200);
+  let json = serde_json::json!({ "version": 1, "sets": { &long: { "xml": listed("x.xml", "id-alpha-00", ALPHA), "cards": [listed(&long, "id-wolf-000", WOLF)] } } });
+  let wants = wanted(&parse_manifest(json.to_string().as_bytes()).unwrap());
+  assert_eq!(paths(&wants), [format!("customsets/{long}.xml"), format!("pics/CUSTOM/{long}/{long}")]);
+  for path in [&format!("customsets/{long}x.xml"), "customsets/.xml", "customsets/nul.xml"] {
+    assert!(!in_layout(path), "{path}");
+  }
+}
+
+#[test]
 fn a_hostile_list_asks_for_nothing_outside_the_layout() {
   let ok = listed("Ash Wolf.png", "id-wolf-000", WOLF);
   let json = serde_json::json!({ "version": 1, "sets": {

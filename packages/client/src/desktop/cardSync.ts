@@ -57,7 +57,7 @@ export function safeName(name: string): boolean {
 export function inLayout(path: string): boolean {
   const [top, second, set, picture, ...more] = path.split('/');
   if (second === undefined) return top === 'cards.xml' || top === 'tokens.xml';
-  if (top === 'customsets') return set === undefined && second.endsWith('.xml') && safeName(second);
+  if (top === 'customsets') return set === undefined && second.endsWith('.xml') && safeName(second.slice(0, -4));
   return top === 'pics' && second === 'CUSTOM' && set !== undefined && picture !== undefined && more.length === 0 && safeName(set) && safeName(picture);
 }
 

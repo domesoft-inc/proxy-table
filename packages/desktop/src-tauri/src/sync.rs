@@ -102,7 +102,7 @@ fn stock_list(name: &str) -> bool {
 fn in_layout(path: &str) -> bool {
   match path.split('/').collect::<Vec<_>>()[..] {
     [list] => list == "cards.xml" || list == "tokens.xml",
-    ["customsets", file] => file.ends_with(".xml") && safe_name(file),
+    ["customsets", file] => file.strip_suffix(".xml").is_some_and(safe_name),
     ["pics", "CUSTOM", set, picture] => safe_name(set) && safe_name(picture),
     _ => false,
   }

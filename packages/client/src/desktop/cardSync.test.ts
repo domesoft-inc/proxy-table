@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadUrl, parseManifest, planSummary, planSync, removalQuestion, removesTooMuch, safeName, type Manifest } from './cardSync.js';
+import { downloadUrl, inLayout, parseManifest, planSummary, planSync, removalQuestion, removesTooMuch, safeName, type Manifest } from './cardSync.js';
 
 const ID = (n: number): string => `file-id-${String(n).padStart(4, '0')}`;
 const MD5 = (c: string): string => c.repeat(32);
@@ -101,6 +101,13 @@ describe('names and addresses', () => {
   });
   it.each(['', ' lead.png', 'trail.png ', '..', '.', 'a/b.png', 'a\\b.png', 'c:d.png', 'what?.png', 'star*.png', 'nul', 'COM1.txt', 'dot.', 'tab\t.png', 'nul .png', 'com¹.png', 'CONIN$', 'a\u202egnp.exe', 'a\u0085b', 'x'.repeat(201)])('refuses %j', (name) => {
     expect(safeName(name)).toBe(false);
+  });
+  it('takes every place it plans itself for one of the layout, however long the names', () => {
+    const f = (name: string) => ({ name, id: 'file-id-0001', md5: 'a'.repeat(32), size: 1 });
+    const long = 'x'.repeat(200);
+    const plan = planSync({ version: 1, sets: { [long]: { xml: f('x.xml'), cards: [f(long)] } } }, {});
+    expect(plan.download.map((d) => [d.path, inLayout(d.path)])).toEqual([[`customsets/${long}.xml`, true], [`pics/CUSTOM/${long}/${long}`, true]]);
+    expect([`customsets/${long}x.xml`, 'customsets/.xml', 'customsets/nul.xml'].map(inLayout)).toEqual([false, false, false]);
   });
   it('downloads by file id only', () => {
     expect(downloadUrl('abc-DEF_123')).toBe('https://drive.usercontent.google.com/download?id=abc-DEF_123&export=download&confirm=t');
