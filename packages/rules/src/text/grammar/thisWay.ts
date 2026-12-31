@@ -68,7 +68,7 @@ const DIES_THIS_TURN = ' dies this turn';
 const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the discarded card", "the milled card": the one thing the instruction before, or the cost, did that to (CR 608.2h). (What was sacrificed is asked for in quantity.ts, what was exiled in namedTokens.ts.) */
-const givenKind: P<'discarded' | 'milled'> = map(word('discarded', 'milled'), (w) => w as 'discarded' | 'milled');
+const givenKind: P<'discarded' | 'milled' | 'revealed'> = map(word('discarded', 'milled', 'revealed'), (w) => w as 'discarded' | 'milled' | 'revealed');
 const givenStat: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(word('the'), givenKind, word("card's"), statWord), ([, of, , by]) => ({ result: of, by, filter: { name: THAT_ONE } })),
   map(seq(word('the'), statWord, lit('of the'), givenKind, word('card')), ([, by, , of]) => ({ result: of, by, filter: { name: THAT_ONE } })),
@@ -79,6 +79,8 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   // "The total mana value of cards milled this way", "the greatest power among creatures sacrificed this way" (CR 608.2h).
   map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), nounWhose, done, THIS_WAY),
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
+  // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
+  map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
@@ -153,7 +155,7 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if the exiled card's mana value is 4 or greater": what the instruction (or the cost) did it to, as it last was (CR 608.2h).
   map(seq(alt(map(lit('it was'), () => 'exiled' as const), map(seq(lit('the'), word('exiled', 'discarded'), lit('card (is|was)')), ([, w]) => w as 'exiled' | 'discarded')), word('a', 'an'), noun), ([of, , n]) =>
     (n.plural || !n.f ? null : withFilter({ c: 'result' as const, of }, n.f))),
-  map(seq(lit('the'), word('exiled', 'discarded'), lit("card's mana value is"), number, alt(map(lit('or greater'), () => '>=' as const), map(lit('or less'), () => '<=' as const))), ([, of, , n, cmp]) =>
+  map(seq(word('the'), map(opt(word('exiled', 'discarded')), (w) => w ?? 'exiled'), lit("card's mana value is"), number, alt(map(lit('or greater'), () => '>=' as const), map(lit('or less'), () => '<=' as const))), ([, of, , n, cmp]) =>
     ({ c: 'result' as const, of: of as 'exiled' | 'discarded', filter: { manaValue: [cmp, n] as [Comparison, number] } })),
   givenWas,
   // "If its mana value was 3 or less", "if that spell's mana value was 2 or less": of the one thing the instruction before destroyed, countered or returned.
@@ -256,12 +258,14 @@ function leaves(s: StepIR): Kind[] {
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
-    case 'move': case 'dig': return s.to === 'hand' ? ['returned'] : [];
+    case 'move': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];
+    case 'dig': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
+    case 'revealUntil': return [...(s.exiles ? [] : ['revealed' as const]), ...(s.exiles || s.to === 'exile' || s.rest === 'exile' ? ['exiled' as const] : [])];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'takeCounters': return ['countersRemoved'];
@@ -276,6 +280,8 @@ function leaves(s: StepIR): Kind[] {
 function singleObject(s: StepIR): boolean {
   // "Mill a card", "target player discards a card": one card of one player.
   if ((s.op === 'mill' || s.op === 'discard' || s.op === 'playerSacrifices') && s.n === 1 && !s.all && !('what' in s)) return ['you', 'targetPlayer', 'targetOpponent', 'thatPlayer'].includes(s.who);
+  // "Reveals a card at random from their hand", "reveal the top card of your library": the revealed card.
+  if (s.op === 'look') return s.reveal === true && (s.zone === 'hand' ? s.random === 1 : s.n === 1) && ['you', 'targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer'].includes(s.who);
   const r: Ref | undefined = 'what' in s && s.what !== undefined && typeof s.what === 'object' ? s.what : s.op === 'damage' ? s.to : undefined;
   if (!r || (s.op === 'damage' && s.withNext)) return false;
   return r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && !r.alike);

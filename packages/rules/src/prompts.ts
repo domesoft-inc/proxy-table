@@ -44,7 +44,8 @@ export type PromptBody =
   /** CR 103.5: put n cards from hand on the bottom of the library, in the order answered. */
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
-  | { k: 'targets'; reqs: TargetReq[]; legal: Target[][] }
+  /** now: new targets are being chosen (CR 115.7d), and these are the present ones: each may stay, legal or not. */
+  | { k: 'targets'; reqs: TargetReq[]; legal: Target[][]; now?: Target[][] }
   /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
   | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */

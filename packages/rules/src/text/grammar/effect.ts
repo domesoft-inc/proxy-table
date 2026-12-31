@@ -28,13 +28,16 @@ import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addChosenMana, addMana, restriction } from './mana.js';
+import { LATER } from './filterMore.js';
+import { digTakes } from './digTakes.js';
+import { untils } from './untils.js';
 import { searchMore, searchMoreAcross } from './searchMore.js';
 import { searchTheirs } from './searchTheirs.js';
 import { andUncounterable, whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
 import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
-import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
+import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
 import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
@@ -50,7 +53,7 @@ import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './given
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { lifeForPrevented, preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whenPrevented } from './shields.js';
+import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -206,7 +209,20 @@ function damageInParts(from: Ref | undefined, parts: readonly { n: Quantity; to:
 }
 const aboutIt = (r: Ref): boolean => (r.t === 'it' && !r.itself) || (r.t === 'player' && (r.p === 'controllerOfIt' || r.p === 'ownerOfIt'));
 
+/** "To each opponent and each creature they control", "to target player and each creature that player controls": the player first, then what is theirs. */
+const playerAndTheirs: P<[Ref, Ref]> = map(seq(damageRecipient, word('and'), word('each'), filterPhrase, opt(lit('they control'))), ([to, , , f, they]): [Ref, Ref] | null => {
+  const player = to.t === 'player' ? to.p : to.t === 'target' && to.req.what === 'player' && to.req.min === 1 && to.req.max === 1 ? 'target' : null;
+  const { controller, ...what } = f.f;
+  if (f.plural || what.other || (what.zone !== undefined && what.zone !== 'battlefield') || (they ? controller !== undefined : controller !== 'thatPlayer')) return null;
+  // "Each opponent ... they control" is what any of them controls; "that player" of several would be nobody in particular.
+  if (player === 'eachOpponent') return they ? [to, { t: 'each', filter: sortFilter({ ...what, controller: 'opponent' }) }] : null;
+  return player === 'target' || player === 'thatPlayer' ? [to, { t: 'each', filter: sortFilter({ ...what, controller: 'thatPlayer' }) }] : null;
+});
+
 const damage: P<Steps> = longest(
+  map(seq(opt(damageSource), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), word('to'), playerAndTheirs), ([from, , n, , [to, also]]): Steps | null =>
+    (from !== undefined && from.t !== 'self' && from.t !== 'it' ? null
+      : [withFrom({ op: 'damage', n, to, withNext: true, ...(from?.t === 'it' ? { keepIt: true as const } : {}) }, from), withFrom({ op: 'damage', n, to: also }, from)])),
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
   map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
     (from.t === 'each' ? null : [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'damage', n, to: { t: 'player', p: 'thatPlayer' }, ...(from.t === 'self' ? {} : { from }) }])),
@@ -366,19 +382,6 @@ const counters: P<Steps> = alt(
     one({ op: 'counters', kind, n, on, remove: true })),
 );
 
-/** "+2/-1" as two quantities; "+X/+X" with X announced. */
-const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
-  if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;
-  const q = (s: string): Quantity | null => {
-    const body = s.slice(1);
-    if (body === 'X') return s.startsWith('+') ? { x: true } : { times: -1, of: { x: true } };
-    return /^\d+$/.test(body) ? (s.startsWith('-') ? 0 - Number(body) : Number(body)) : null;
-  };
-  const p = q(tk.p);
-  const t = q(tk.t);
-  return p === null || t === null ? null : [p, t];
-});
-
 const aReplacement = lazy(() => alt(...replacementClauses));
 /** "up to two target creatures each get ...": the word adds nothing. */
 const each_ = opt(word('each'));
@@ -520,6 +523,9 @@ const phasesOut: P<Steps> = alt(
   map(seq(alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), itRef), word('and'), target, lit('phase out')), ([a, , b]): Steps => [{ op: 'phaseOut', what: a }, { op: 'phaseOut', what: b }]),
 );
 
+/** "Destroy all Auras and Equipment attached to target creature": the creature is the target, what is on it is not (CR 115.1). */
+const strips: P<Steps> = map(seq(word('destroy'), word('all'), filterPhrase, lit('attached to'), target), ([, , f, , to]): Steps | null =>
+  (!f.plural || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
 const unattachAll: P<Steps> = alt(
   map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
   map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),
@@ -720,7 +726,6 @@ const restWhere: P<'bottom' | 'top' | 'graveyard' | 'hand'> = alt(
 );
 const takeTo: P<'hand' | 'battlefield'> = alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const));
 const theRest = seq(breakWord, opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')), opt(lit('of the cards')));
-const ofThem = alt(lit('of them'), lit('of those cards'));
 const takeCount: P<Quantity> = alt(map(word('one', 'a', 'an'), () => 1 as Quantity), amount);
 
 /** "That player adds {G}{G}" (CR 106.4): into that player's own pool. */
@@ -787,11 +792,11 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
-  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(ofThem), takeTo, theRest, restWhere),
+  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere),
     ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
-  map(seq(lit('look at'), topCards, breakWord, lit('you may put one'), ofThem, takeTo, theRest, restWhere),
-    ([, n, , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
+  map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),
+    ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, lit('you may reveal'), word('a', 'an'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), alt(word('it'), lit('that card')), takeTo, theRest, restWhere),
     ([head, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : { revealTaken: true as const }) })),
   // "Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom", and what a shortfall does.
@@ -911,7 +916,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), inSomeOrder(lazy(() => digMore)), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), digTakes, inSomeOrder(lazy(() => digMore)), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1011,6 +1016,7 @@ const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (
 
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
+LATER.clause = clause;
 const anyClause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
@@ -1056,7 +1062,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
+  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,
@@ -1855,10 +1861,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
+    // "You may pay {1}. If you do, look at the top two cards of your library. Put one of them ...": what was paid for runs over several sentences.
+    const widePaid = did === null || last?.op !== 'pay' || last.then || last.x !== undefined || chosenAmount(last) ? null : asideAcross(all, did, c) ?? acrossSentences(all, did, c);
+    if (widePaid && widePaid.i > e && boundary(widePaid.i) && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: { steps: widePaid.v } } : null))) { skipTo = widePaid.i; return; }
     if (did !== null && continues((l) => afterEither(l, { then: later(did) }))) return;
-    // "You may pay {1}. If you do, look at the top two cards of your library. Put one of them ...": over several sentences.
-    const paidWide = did === null || last?.op !== 'pay' || last.then || last.x !== undefined || chosenAmount(last) ? null : acrossSentences(all, did, c);
-    if (paidWide && paidWide.i > e && boundary(paidWide.i) && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: { steps: paidWide.v } } : null))) { skipTo = paidWide.i; return; }
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
     const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);
@@ -2124,7 +2130,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       return;
     }
-    if (whole(lifeForPrevented) && shieldGives(last)) return;
+    const follows = whatFollows(t, s, c);
+    if (follows?.i === e && shieldGives(last, follows.v)) return;
     // "When damage is prevented this way, ...": said of the shield the instruction before made (shields.ts).
     const stopped = at(t, s, whenPrevented, c);
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;
@@ -2330,7 +2337,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     thisFrom = before;
     sentence(s, e);
     // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
-    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : [st])).some((st) => (st.op === 'dig' || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || (st.op === 'search' && st.filter.manaValueVs !== undefined));
+    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : st.op === 'if' ? [st, ...st.then.steps] : [st])).some((st) => (st.op === 'dig' || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || (st.op === 'search' && st.filter.manaValueVs !== undefined));
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);

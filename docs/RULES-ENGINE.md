@@ -1417,8 +1417,9 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   (`putCounters`). The rule `ignoresDefender` lets a creature attack despite defender (CR 702.3b).
 - `playersWho` counts the players a condition about "that player" holds for; `forPlayer` with
   `thatPlayer` asks it of the player the event was about. Where nobody is named it is by hand.
-- `chooseValue` of a creature type is remembered by the spell that asks (`chosen.ts`); an ability
-  of a permanent that asks for one as it resolves stays partial.
+- `chooseValue` of a color, a creature type or a card name is remembered by the spell that asks
+  (`chosen.ts`); an ability writes it into the instructions still to come (`pinChosen`). A mana
+  ability that asks stays partial.
 - A static ability with zone `graveyard` makes its effects from there (CR 113.6b; `statics.ts`),
   effects of the layers only, no rule changes.
 - Morph, megamorph and disguise (CR 702.37, 702.168; `faceDown.ts`): casting the card face down for {3}

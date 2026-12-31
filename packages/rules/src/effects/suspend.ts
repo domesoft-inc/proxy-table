@@ -13,7 +13,7 @@ import type { CardLibrary } from '../library.js';
 import { SUSPEND_TAG, exileWithTime, giveSuspend } from '../suspend.js';
 import type { Answer } from '../prompts.js';
 import type { Out, Run, StepOf } from './context.js';
-import { movedTo } from './tokens.js';
+import { movedTo } from './context.js';
 import { MANUAL, askFor, chosenOf, objectsOf, quantity, whole } from './context.js';
 
 /**

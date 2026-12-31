@@ -70,8 +70,9 @@ export const redirectNext: P<Steps> = alt<P<Steps>[]>(
 );
 const head = seq(lit('prevent the'), word('next', 'first'), amount, opt(word('combat')), lit('damage that would be dealt'));
 
-/** "Prevent the next 3 damage that would be dealt to any target this turn" (CR 615.7). */
+/** "Prevent the next 3 damage that would be dealt to any target this turn", "... that a source of your choice would deal to you this turn" (CR 615.7, 609.7a). */
 export const preventNext: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('prevent the next'), amount, kindOfDamage, word('that'), chosenSource, lit('would deal to'), whom, THIS_TURN), ([, n, kind, , source, , w]): Steps => [{ op: 'prevent', n, side: 'to', ...kind, ...w, chosenSource: source }]),
   map(seq(head, word('to'), whom, THIS_TURN), ([[, , n, combat], , w]): Steps => [{ op: 'prevent', n, side: 'to', ...(combat ? { combat: true as const } : {}), ...w }]),
   map(seq(head, THIS_TURN, word('to'), whom), ([[, , n, combat], , , w]): Steps => [{ op: 'prevent', n, side: 'to', ...(combat ? { combat: true as const } : {}), ...w }]),
 );
@@ -93,9 +94,30 @@ export const preventThen: P<Steps> = alt<P<Steps>[]>(
 
 /** "You gain life equal to the damage prevented this way", "you gain 1 life for each 1 damage prevented this way": said of the shield just made, and gained as it prevents (CR 615.5). */
 export const lifeForPrevented: P<unknown> = alt<P<unknown>[]>(lit('you gain life equal to the damage prevented this way'), seq(lit('you gain 1 life'), ONE_EACH));
-export const shieldGives = (last: StepIR | undefined): boolean => {
-  if (last?.op !== 'prevent' || last.after || last.told || last.avenge) return false;
-  last.after = { life: true };
+type After = NonNullable<Prevent['after']>;
+/** "Damage from a black or red source". */
+const ofSource: P<ObjectFilter> = map(seq(lit('from a'), many(colorWord, word('or'), 1), word('source')), ([, colors]) => ({ colors }));
+/**
+ * "If damage is prevented this way, ~ deals that much damage to that source's controller", "If damage from a red source is
+ * prevented this way, you gain that much life", "For each 1 damage prevented this way, put a +1/+1 counter on that creature".
+ */
+export const whatFollows: P<After> = alt<P<After>[]>(
+  map(lifeForPrevented, () => ({ life: true as const })),
+  // ("Whenever damage from a red source is prevented this way" would be a triggered ability, CR 615.13.)
+  map(seq(word('if'), word('damage'), opt(ofSource), lit('is prevented this way'), punct(','), alt<P<Pick<Extract<After, { life: true }>, 'life'> | { strikes: 'sourceController' | Ref }>[]>(
+    map(lit('you gain that much life'), () => ({ life: true as const })),
+    map(seq(lit('~ deals that much damage to'), alt(map(lit("(that|the) source's controller"), () => 'sourceController' as const), target)), ([, strikes]) => ({ strikes })),
+  )), ([, , from, , , does]): After => ({ ...does, ...(from ? { from } : {}) })),
+  map(seq(ONE_EACH, opt(punct(',')), lit('put a'), counterKind, lit('counter on that creature')), ([, , , counters]) => ({ counters, eachPrevented: true as const })),
+);
+export const shieldGives = (last: StepIR | undefined, after: After): boolean => {
+  if (last?.op !== 'prevent' || last.after || last.told || last.avenge || (last.side === 'by' && !('life' in after))) return false;
+  // Dealt back by a shield that never runs out, two of them could answer each other without end.
+  if ('strikes' in after && last.n === undefined && !last.nextTime) return false;
+  if ('strikes' in after && after.strikes !== 'sourceController' && !(after.strikes.t === 'target' && after.strikes.req.max === 1 && after.strikes.req.min === 1)) return false;
+  // "That creature": the one creature the shield is over.
+  if ('counters' in after && !(last.what?.t === 'target' && last.what.req.what === 'object' && last.what.req.max === 1 && !last.player)) return false;
+  last.after = after;
   return true;
 };
 

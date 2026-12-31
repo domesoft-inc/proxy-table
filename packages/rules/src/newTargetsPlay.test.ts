@@ -68,7 +68,7 @@ describe('new targets for a spell or ability', () => {
     t.put(1, 'Test Bolt', aimAt([0]));
     t.d.pass(1);
     t.put(0, 'Test Take', aimAt(['Test Bolt']));
-    // The old target is no opponent of its new controller: asked first, then only legal ones are offered.
+    // The old target is no opponent of its new controller: only legal ones are offered besides it.
     t.settle(both(yes, titled(NEW, 1)));
     expect([t.life(0), t.life(1)]).toStrictEqual([40, 37]);
   });
@@ -82,6 +82,18 @@ describe('new targets for a spell or ability', () => {
     const ox = t.sc.find('Test Ox');
     expect([ox.zone, ox.controller, ox.owner]).toStrictEqual(['battlefield', 1, 0]);
     expect(t.asked.some((p) => p.title === NEW)).toBe(false);
+  });
+  it('one target is changed and another that is gone stays: each on its own (CR 115.7d)', () => {
+    const t = playTable({ hands: [[swerve, readCard('Test Zap', 'Instant', '{R}', 'Destroy target creature.')], [readCard('Test Fork', 'Instant', '{R}', 'Test Fork deals 2 damage to target creature and 1 damage to target player.')]],
+      battlefield: [[placed(creature('Test Ox', '{1}', 3, 3), {}), placed(creature('Test Yak', '{1}', 3, 3), {})], []] });
+    t.d.pass(0);
+    t.put(1, 'Test Fork', aimAt(['Test Ox'], [0]));
+    t.d.pass(1);
+    t.put(0, 'Test Swerve', aimAt(['Test Fork']));
+    t.put(0, 'Test Zap', aimAt(['Test Ox']));
+    const ox = t.sc.id('Test Ox');
+    t.settle((p) => (p.title === NEW ? { k: 'targets', chosen: [[{ obj: ox }], [{ player: 1 }]] } : undefined));
+    expect([t.life(0), t.life(1), t.sc.find('Test Yak').damage]).toStrictEqual([40, 39, 0]);
   });
   it('is said in words, and other wordings are not taken for it', () => {
     expect(explainAbility((swerve as { extra: Parameters<typeof explainAbility>[0][] }).extra[0]!)).toMatch(/You may choose new targets for target spell or ability/);

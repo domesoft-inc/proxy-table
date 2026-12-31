@@ -1775,7 +1775,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
   const obj = prompt.for === null ? undefined : findObject(state, prompt.for);
   if (!obj) return 'The spell or ability is no longer on the stack.';
-  const { reqs, legal } = prompt.body;
+  const { reqs, legal, now } = prompt.body;
   for (let i = 0; i < reqs.length; i++) {
     const req = reqs[i] as TargetReq;
     const chosen = answer.chosen[i] ?? [];
@@ -1787,6 +1787,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
       const target = chosen[a] as Target;
       // CR 115.3: the same target only once for one instance of the word "target".
       if (chosen.slice(0, a).some((other) => sameTarget(other, target))) return 'The same target cannot be chosen twice for "' + req.text + '".';
+      if ((now?.[i] ?? []).some((kept) => sameTarget(kept, target))) continue;   // One that stays as it is (CR 115.7d).
       if (!(legal[i] ?? []).some((offered) => sameTarget(offered, target)) || !isLegalTarget(state, lib, obj, req, target)) {
         return 'That is not a legal target for ' + req.text + '.';
       }

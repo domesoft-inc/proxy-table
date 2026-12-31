@@ -55,6 +55,7 @@ import { life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { searchTheirs } from './effects/searchTheirs.js';
+import { chosenOf, pinChosen } from './chosen.js';
 import { ifStep, flip, reflexive, delayed, grantRebound, uncounterable } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
@@ -75,8 +76,8 @@ import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
-import { hideaway } from './effects/hideaway.js';
 import { cipher } from './effects/cipher.js';
+import { hideaway } from './effects/hideaway.js';
 import { haunt } from './effects/haunt.js';
 import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
@@ -198,6 +199,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     }
     if (out === 'next') memo.q.shift();
     else memo.q.splice(0, 1, ...out);
+    // "{2}{W}: Choose a color. ...": an ability writes what was chosen into the instructions still to come (CR 608.2d).
+    if (step.op === 'chooseValue' && out === 'next' && (st.kind !== 'spell' || step.kind)) memo.q = pinChosen(memo.q, chosenOf(findObject(state, obj.id)), step.kind);
     memo.sub = 0;
     memo.scr = null;
     if (!findObject(state, obj.id)) {

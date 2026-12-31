@@ -250,6 +250,18 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   return died && JSON.stringify(effect).includes('"other":true') ? { ...settled, effect: notTheDead(effect) } as unknown as T : settled;
 }
 
+/** "Destroy all Equipment attached to that creature": only after instructions that are all about the one creature an effect targets. */
+function attachedToThat(body: { kind: string; effect?: EffectIR }): boolean {
+  const steps = body.effect?.steps ?? [];
+  const at = steps.findIndex((s) => JSON.stringify(s).includes('"attachedTo":"that"'));
+  if (body.kind === 'static' || at < 1 || JSON.stringify({ ...body, effect: null }).includes('"attachedTo":"that"')) return false;
+  const before = JSON.stringify(steps.slice(0, at));
+  if (/"t":"(?:each|choose|several|oneOf|bound|linked|result|aside|top)"/.test(before) || (before.match(/"t":"target"/g) ?? []).length !== 1) return false;
+  const aimed = steps.slice(0, at).flatMap((s) => Object.values(s) as unknown[]).find((v): v is Extract<Ref, { t: 'target' }> => isRec(v) && v.t === 'target');
+  // The instruction itself aims at nothing: what a target must be is judged before anything is "that creature".
+  return aimed !== undefined && aimed.req.what === 'object' && aimed.req.max === 1 && !JSON.stringify(steps[at]).includes('"t":"target"');
+}
+
 /** "with toughness greater than its power", of whatever is described: its own other number (ir.ts Trait own, CR 208). "Than his power" is the card's. */
 function ownNumbers<T>(v: T): T {
   if (Array.isArray(v)) return v.map(ownNumbers) as T;
@@ -274,8 +286,12 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
         // ("... on target creature for each Aura attached to it": the target's, which nothing here says. "Destroy target
         // Equipment attached to it" names nothing else.)
         && !/"t":"(?:target|each|choose|several|oneOf)"/.test(JSON.stringify((body as unknown as { effect: EffectIR }).effect, (_k, v: unknown) => (isRec(v) && typeof v.t === 'string' && JSON.stringify(v).includes('"attachedTo":"it"') ? undefined : v)));
+    // "Equipped creature gets +1/+0 for each Equipment attached to it": what the source is attached to itself.
+    const host = body.kind === 'static' && mods.length > 0 && mods.every((m) => (m.affected?.t === 'equipped' || m.affected?.t === 'enchanted') || !JSON.stringify(m).includes('"attachedTo":"it"'));
+    if (host) return settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"host"')) as T, text);
     return own ? settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"self"')) as T, text) : null;
   }
+  if (JSON.stringify(body).includes('"attachedTo":"that"') && !attachedToThat(body as unknown as { kind: string; effect?: EffectIR })) return null;
   const b = body as unknown as Rec;
   // "Return another permanent card from your graveyard": than the ones a spell just had sacrificed; elsewhere "another" is than something else.
   if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !(body.kind === 'spell' && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;

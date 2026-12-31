@@ -8,7 +8,7 @@ import { h } from '../dom.js';
 import type { Ui } from '../uiTypes.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
-import { rangeText, type PromptDraft } from './draft.js';
+import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
 import { reportable } from './report.js';
@@ -247,9 +247,9 @@ function body(c: Ctx): (HTMLElement | null)[] {
             h(
               'div.r-chips',
               null,
-              ...(b.legal[i] ?? []).map((t) => {
+              ...targetsOffered(b, i).map((t) => {
                 const on = (draft.chosen[i] ?? []).some((x) => sameTarget(x, t));
-                const el = chip(targetName(names, t), on, () => (draft.toggleFor(i, t), c.redraw()));
+                const el = chip(targetName(names, t) + ((b.legal[i] ?? []).some((x) => sameTarget(x, t)) ? '' : ' (no longer legal, may stay)'), on, () => (draft.toggleFor(i, t), c.redraw()));
                 if (draft.barred(i, t)) {
                   el.disabled = true;
                   el.title = 'Chosen already, and this one must be another target';
@@ -257,7 +257,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
                 }
                 return i === draft.activeReq ? numbered(c, el) : el;
               }),
-              (b.legal[i] ?? []).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
+              targetsOffered(b, i).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
             ),
           ),
         ),

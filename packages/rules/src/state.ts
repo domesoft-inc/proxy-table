@@ -1319,7 +1319,9 @@ export interface PreventionShield {
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
-  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec } | { life: true }) & { you: Seat; source: ObjId | null };
+  after?: ({ counters: string; eachPrevented?: true } | { tokens: import('./ir.js').TokenSpec } | { life: true }
+    /** That much damage by this source, as it was when the shield was made, to these or to the controller of what the damage came from. */
+    | { strikes: 'sourceController' | Target[]; src: Derived }) & { you: Seat; source: ObjId | null; from?: import('./ir.js').ObjectFilter };
   /** With seats: their planeswalkers too, and the damage prevented is dealt back by this source (CR 615.5). */
   avenge?: Derived;
 }

@@ -510,7 +510,7 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: the others stay on top. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
       /** The cards taken enter tapped. */
@@ -843,7 +843,9 @@ export type StepIR =
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
       /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
-      after?: { counters: string } | { tokens: TokenSpec } | /** "You gain life equal to the damage prevented this way." */ { life: true };
+      after?: ({ counters: string; /** As in RepIR: said "for each 1 damage prevented this way". */ eachPrevented?: true } | { tokens: TokenSpec } | /** "You gain life equal to the damage prevented this way." */ { life: true }
+        /** "If damage is prevented this way, ~ deals that much damage to that source's controller", "... to any target" (chosen with the other targets): only of a shield that is used up. */
+        | { strikes: 'sourceController' | Ref }) & { /** "If damage from a red source is prevented this way": only what came from such a source. */ from?: ObjectFilter };
       /** With player: the planeswalkers that player controls are shielded too, and what is prevented is dealt back to a creature source or a noncreature source's controller (CR 615.5). */
       avenge?: true;
       /** A shield that stops everything and that "when damage is prevented this way" waits on: it says how much it stopped. */
@@ -1140,7 +1142,8 @@ export type StepIR =
    * order (CR 401.4). The cards are "it" or "them" for the instructions that follow. What the look
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; by?: 'you'; reveal?: true; reorder?: true }
+  /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you'; reveal?: true; reorder?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
    * into your hand and the rest on the bottom of your library in a random order" (CR 701.20): the
@@ -1151,7 +1154,7 @@ export type StepIR =
       /** "Exile cards from the top of your library until you exile ...": they are exiled face up, not revealed. */
       exiles?: true;
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
-      to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
+      to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'exile' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
       /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */
@@ -1264,7 +1267,8 @@ export type StepOp = StepIR['op'];
 /** One part of a 'become' instruction: a characteristic change and the layer it belongs to (CR 613.1). */
 export interface BecomeMod { layer: Layer; modify: Modification;
   /** "Becomes the color / creature type / basic land type of your choice", "becomes a Plains or an Island" (from): chosen as the instruction runs (CR 608.2d), and put into modify, which is empty until then. */
-  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[] } }
+  /** other: "a creature type other than Wall". */
+  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[]; other?: string } }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;
@@ -1320,6 +1324,9 @@ export type Ref =
   | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
   | { t: 'aside' };
+
+/** The binding name of the one card the cost of the ability exiled (the reader's "the exiled card", text/links.ts). */
+export const EXILED_FOR_COST = 'exiledForCost';
 
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
@@ -1512,8 +1519,9 @@ export interface ObjectFilter {
   attachedBy?: 'you' | 'itsController';
   /** "with a Communicator attached to it": with attached, a permanent of this subtype and no other. */
   attachedKind?: string;
-  /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing. */
-  attachedTo?: 'self' | 'creature' | 'it';
+  /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
+   * instruction before was about; 'host': to what the source is attached to itself. */
+  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
   /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -1656,7 +1664,9 @@ export type Quantity =
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
       /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
-      types?: true }
+      types?: true;
+      /** "The greatest number of cards a player discarded this way": of the one player with the most. */
+      mostOfOne?: true }
   /**
    * What the state keeps of your own turns and attacks (state.yourNumber): the turns you have taken this
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
@@ -2687,6 +2697,8 @@ export type ReplacementOutcome =
       then?: EffectIR }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
   | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string;   // CR 615
+      /** Said "for each 1 damage prevented this way" of what "that many" is otherwise said of: nothing where the damage can't be prevented (CR 615.12a). */
+      eachPrevented?: true;
       /** With n 'all': "prevent all but 1 of that damage". */
       but?: number;
       /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */

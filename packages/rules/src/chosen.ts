@@ -111,6 +111,27 @@ export function chosenFits(f: ObjectFilter, d: Pick<Derived, 'types' | 'subtypes
   return true;
 }
 
+/**
+ * v, the instructions still to come of an ability that has just chosen something as it resolves (CR
+ * 608.2d), with the choice written into them: a color, a type or a name is from here on that one,
+ * whatever the ability's source has chosen for itself or chooses later. (A spell keeps its choice on
+ * itself, where chosenFor finds it.) kind: what a card must be to have the name ("a nonland card name", CR 201.4a).
+ */
+export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
+  if (Array.isArray(v)) return v.map((x) => pinChosen(x, c, kind)) as T;
+  if (typeof v !== 'object' || v === null) return v;
+  const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pinChosen(x, c, kind)])) as Record<string, unknown>;
+  const also = (f: Record<string, unknown>, key: string): void => {
+    // A description that says something of the kind already must fit both.
+    if (out[key] === undefined) Object.assign(out, f);
+    else out.not = { anyOf: [{ not: f }, ...(out.not === undefined ? [] : [out.not])] };
+  };
+  if (out.chosenColor === true && c.color !== undefined) { delete out.chosenColor; also({ colors: [c.color] }, 'colors'); }
+  if (out.chosenType === true && c.types !== undefined) { delete out.chosenType; also({ subtypes: [...c.types] }, 'subtypes'); }
+  if (out.chosenName === true && c.name !== undefined) { delete out.chosenName; also({ name: c.name }, 'name'); if (kind) out.not = { anyOf: [{ not: kind }, ...(out.not === undefined ? [] : [out.not])] }; }
+  return out as T;
+}
+
 /** What "one mana of the chosen color" can make for a permanent: its chosen colour, or nothing while none was chosen (CR 106.5). */
 export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
   const color = chosenOf(d).color;

@@ -113,7 +113,8 @@ export function digWide(w: DigWords): P<StepIR[]> {
     ([mayLook, head, n, x, , did, { shown, k, to, may }, tapped, attacking, , rest]): StepIR[] | null => {
       if ((mayLook === undefined) !== (did === undefined)) return null;
       // "Put a land card from among them ..." with no "you may": one must be taken, which effect.ts reads.
-      if ((!may && k.take !== 'n' && (k.one || k.oneOf)) || to === rest || (to === 'library' && rest === 'top') || (tapped !== undefined && to !== 'battlefield') || (attacking !== undefined && tapped === undefined)) return null;
+      if ((!may && k.take !== 'n' && (k.one || k.oneOf)) || to === rest || (to === 'library' && (rest === 'top' || k.take !== 1)) || (tapped !== undefined && to !== 'battlefield') || (attacking !== undefined && tapped === undefined)) return null;
+      // (Several cards on top of the library would lie in an order nobody was asked for, CR 401.4.)
       const reveal = head === 'reveal';
       if (reveal && shown) return null;
       const count = x === undefined ? n : typeof n === 'object' && 'x' in n ? x[1] : null;

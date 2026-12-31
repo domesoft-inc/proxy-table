@@ -5,7 +5,7 @@
 // ("with power greater than ~'s power"), CR 122.1, 120.3, 105.2, 509.1g, 208.
 //
 // filter.ts hooks these in; nothing here reads a noun, so this file depends on the kit alone.
-import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref } from '../../ir.js';
+import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
@@ -91,7 +91,7 @@ const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'pow
   ({ cmp, of, ...(s === 'power' ? {} : { stat: s }), ...(ofStat === s ? {} : { ofStat }) });
 
 /** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
-export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plural: boolean }> } = {};
+export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plural: boolean }>; clause?: P<StepIR[]> } = {};
 
 /** The description before "attached to it", which would otherwise take those words as its own ("an Aura attached to it"). */
 const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
@@ -124,7 +124,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
-    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
@@ -135,8 +135,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(word("that's"), lit('that is')), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , f]): Part | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { anyOf: [f.f] })),
   map(lit('of that type'), (): Part => ({ chosenType: true })),
   map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
-  map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
-  map(alt(lit('with the chosen name'), lit('with that name')), (): Part => ({ chosenName: true })),
+  map(alt(seq(lit('of the chosen'), word('color', 'colour')), lit('of that color')), (): Part => ({ chosenColor: true })),
+  map(alt(lit('with the chosen name'), lit('with that name'), lit('that has the chosen name')), (): Part => ({ chosenName: true })),
   map(alt(lit('other than a basic land card'), lit('other than basic land cards')), (): Part => ({ anyOf: NO_BASIC_LAND.map((f) => ({ ...f })) })),
   // "with a +1/+1 counter on it or haste": either (anyOf).
   map(seq(word('with'), counterItem, word('or'), keywordName), ([, counters, , kw]): Part => ({ anyOf: [{ counters }, { keyword: kw as KeywordId }] })),
