@@ -134,3 +134,12 @@ describe('an Aura that enters and speaks of the enchanted creature as "it" (CR 6
     expect([lives(t), byHand(t)]).toEqual([[40, 38], 0]);
   });
 });
+
+describe('"target creature you control deals damage equal to its power" in an enters ability (CR 608.2h)', () => {
+  it.each<[string, string, number]>([['', 'its power', 3], [' twice', 'twice its power', 6]])('the power of the target, not of what entered:%s', (_n, words, dealt) => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Boar', 'Creature — Boar', '{G}', '', '3/3')], [readCard('Test Wall', 'Creature — Wall', '{G}', '', '0/9')]],
+      hands: [[readCard('Test Trainer', 'Creature — Elf', '{G}', `When this creature enters, target creature you control deals damage equal to ${words} to target creature you don't control.`, '1/1')], []] });
+    t.cast(0, 'Test Trainer', aimAt(['Test Boar'], ['Test Wall']));
+    expect([t.sc.find('Test Wall').damage, byHand(t)]).toEqual([dealt, 0]);
+  });
+});

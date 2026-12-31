@@ -124,19 +124,21 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) : sourceDerived(run);
   // "~ deals damage equal to its power" with nothing spoken of before: "its" is the source dealing it.
   // With several sources each deals what its own power comes to (CR 608.2h): the amount is worked out for each.
+  // "When this creature enters, target creature you control deals damage equal to its power": the target's, not that of what entered.
+  const dealer = step.from?.t === 'target' && src !== null && !/"t":"it"[^}]*"noun"/.test(JSON.stringify(step.n));
   // Among several sources "its" is each of them, whatever else was spoken of before (the creature that entered, say).
-  const own = (group !== null || n === null) && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it' ? step.n.stat : null;
+  const own = (group !== null || n === null || dealer) && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it' ? step.n.stat : null;
   const ownOf = (d: Derived): number => Math.max(0, (own === 'manaValue' ? d.manaValue : own === 'power' ? d.power : d.toughness) ?? 0);
   if (own !== null && src) n = ownOf(src);
   // Any other amount that speaks of "it" among several sources ("its power plus 1", "the number of
   // +1/+1 counters on it"): worked out for each source with "it" as that source (CR 608.2h).
-  const each = own === null && group !== null && typeof step.n === 'object' && JSON.stringify(step.n).includes('"t":"it"') ? new Map<ObjId, number | null>() : null;
-  if (each !== null && group !== null) {
+  const each = own === null && (group !== null || dealer) && typeof step.n === 'object' && JSON.stringify(step.n).includes('"t":"it"') ? new Map<ObjId, number | null>() : null;
+  if (each !== null && src !== null) {
     const spoken = memo.them;
-    for (const from of group) { memo.them = [from.id]; each.set(from.id, whole(quantity(run, step.n))); }
+    for (const from of group ?? [src]) { memo.them = [from.id]; each.set(from.id, whole(quantity(run, step.n))); }
     memo.them = spoken;
     if ([...each.values()].some((x) => x === null)) return MANUAL('Each of them deals its damage (the engine could not work out how much each deals).');
-    n = each.get(group[0]?.id ?? '') ?? 0;
+    n = each.get(src.id) ?? 0;
   }
   const amountOf = (from: Derived): number => (own !== null ? ownOf(from) : each !== null ? each.get(from.id) ?? 0 : n ?? 0);
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
