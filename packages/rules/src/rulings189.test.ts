@@ -2,6 +2,7 @@
 // (issue 189), each played with invented cards.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { viewFor } from './view.js';
 import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
@@ -300,5 +301,41 @@ describe('decision 7: a card revealed for the battlefield that cannot enter goes
     const u = playTable({ hands: [[spell('Call', 'Reveal the top card of your library. If it is an enchantment card, put it onto the battlefield. Otherwise, put it on the bottom of your library.')], []], libraries: [[halo, ...lands(3)], lands()], battlefield: [[], []] });
     u.cast(0, 'Test Call');
     expect(library(u)[0]).toBe('Test Halo');
+  });
+});
+
+// Decision 8 is pinned by lookBackAndPluralsPlay.test.ts and overloadPilesAndMorePlay.test.ts.
+describe('what the other decisions keep as it was', () => {
+  it('decision 1: an opponent who already controls the permanent does not gain control of it, so nothing follows "when they do" (CR 603.12)', () => {
+    const agent = being('Agent', '1/1', '{0}: Target opponent gains control of ~. When they do, you draw two cards.');
+    const drawn = (already: boolean): number => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[], [spell('Grab', 'Gain control of target creature.')]], battlefield: [[agent], []] });
+      t.d.act(0, { t: 'activate', obj: t.sc.id('Test Agent'), ability: 0 });
+      while (t.sc.state.pending) { const p = t.sc.state.pending.prompts[0]!; t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: (aimAt([1])(p, t) ?? p.default)! }); }
+      if (already) {
+        if (t.sc.state.turn.priority === 0) t.d.pass(0);
+        t.cast(1, 'Test Grab', aimAt(['Test Agent']));
+      } else t.settle();
+      expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Agent')).controller).toBe(1);
+      return t.hand(0).length;
+    };
+    expect([drawn(false), drawn(true)]).toStrictEqual([2, 0]);
+  });
+  it('decision 6: "draw a card for each ..., then discard a card" with none to count still discards (CR 608.2c)', () => {
+    const text = 'Draw a card for each artifact you control, then discard a card.';
+    const left = (mine: CardSpec[]): number[] => {
+      const t = playTable({ hands: [[spell('Call', text), ox('Ox'), ox('Cat')], []], libraries: [lands(), lands()], battlefield: [mine, []] });
+      t.cast(0, 'Test Call');
+      return [t.hand(0).length, t.sc.state.zones.graveyard[0]?.length ?? 0];
+    };
+    expect([left([]), left([thing('Rock', 'Artifact', '')])]).toStrictEqual([[1, 2], [2, 2]]);
+  });
+  it('decision 9: a spell is public from the moment its casting starts, before it is paid for (CR 601.2a)', () => {
+    const t = playTable({ hands: [[spell('Bolt', '~ deals 2 damage to any target.')], []], libraries: [lands(), lands()] });
+    const knows = (seat: number | null): boolean => JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes('Test Bolt');
+    expect([knows(0), knows(1), knows(null)]).toStrictEqual([true, false, false]);
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Bolt'), face: 'front' });
+    expect(t.sc.state.pending?.prompts[0]?.body.k).toBe('targets');
+    expect([knows(0), knows(1), knows(null)]).toStrictEqual([true, true, true]);
   });
 });
