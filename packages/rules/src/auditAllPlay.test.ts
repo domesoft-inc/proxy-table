@@ -196,3 +196,17 @@ describe('"Prevent the next X damage that would be dealt to target creature ... 
     expect([t.sc.find('Test Saint').zone, t.life(0), t.life(1), byHand(t)]).toEqual(['battlefield', 40, 38, 0]);
   });
 });
+
+describe('"This ability costs {1} less to activate if it targets a creature with power 3 or less" (CR 601.2f, 602.2b)', () => {
+  it('only with such a target', () => {
+    const guard = readCard('Test Guard', 'Creature — Human', '{W}', '{2}, {T}: Tap target creature. This ability costs {1} less to activate if it targets a creature with power 3 or less.', '1/1');
+    const paid = (name: string): number => {
+      const t = playTable({ libraries: libraries(), battlefield: [[guard], [bear('Test Cub'), readCard('Test Giant', 'Creature — Giant', '{G}', '', '5/5')]] });
+      t.activate(0, 'Test Guard', 0, aimAt([name]));
+      expect([t.sc.find(name).status.tapped, byHand(t)]).toEqual([true, 0]);
+      const p = t.asked.find((x) => x.body.k === 'pay');
+      return p?.body.k === 'pay' ? (p.body.cost.mana ?? []).reduce((n, m) => n + (m.kind === 'generic' ? m.n : 1), 0) : 0;
+    };
+    expect([paid('Test Cub'), paid('Test Giant')]).toEqual([1, 2]);
+  });
+});

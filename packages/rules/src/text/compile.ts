@@ -1158,7 +1158,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
-  const less = said ? abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c) : null;
+  // "... if it targets a creature with power 3 or less": by what it targets, never at any time.
+  const less = !said ? null : /\btargets\b/i.test(said[5] as string) ? lessByTarget(said[2] as string, (said[3] ?? said[4] as string).toLowerCase(), said[5] as string, c)
+    : abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c);
   if (said && !less) return null;
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
