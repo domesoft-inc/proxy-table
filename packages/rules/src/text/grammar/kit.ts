@@ -43,9 +43,16 @@ interface Starts {
   /** It can also succeed without reading a token (opt), so whatever comes after it can be first. */
   empty: boolean;
 }
+/**
+ * How much work reading took, counted since the program began: alternatives called and parsers made.
+ * Nothing reads it but readerWork.test.ts, which keeps the reader from growing slow unnoticed.
+ */
+export const work = { tried: 0, made: 0 };
+
 type Marked<T> = P<T> & { starts?: (() => Starts | null) | Starts | null };
 /** Says what p can start with; worked out when a choice first asks, and once. */
 function starting<T>(p: P<T>, starts: () => Starts | null): P<T> {
+  work.made++;
   (p as Marked<T>).starts = starts;
   return p;
 }
@@ -189,6 +196,7 @@ export function alt<Ps extends P<unknown>[]>(...ps: Ps): P<Out<Ps[number]>> {
   const at = chooser(ps);
   return starting((t, i, c) => {
     for (const p of at(t[i])) {
+      work.tried++;
       const r = p(t, i, c);
       if (r) return r as Res<Out<Ps[number]>>;
     }
@@ -202,6 +210,7 @@ export function longest<Ps extends P<unknown>[]>(...ps: Ps): P<Out<Ps[number]>> 
   return starting((t, i, c) => {
     let best: Res<unknown> = null;
     for (const p of at(t[i])) {
+      work.tried++;
       const r = p(t, i, c);
       if (r && (!best || r.i > best.i)) best = r;
     }

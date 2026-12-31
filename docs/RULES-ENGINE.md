@@ -557,7 +557,7 @@ The pipeline, applied to every face of every card (custom sets, `cards.xml` and 
    - Split on lines first. Then split keyword lists ("Flying, haste", "Menace, Haste"), modal bullets under "Choose one —", and ability-word prefixes ("Name — When…": the label is dropped, 207.2c). Quoted granted abilities become nested parses.
    - On an instant or sorcery (`splitAbilities(lines, { spell: true })`) the lines under a "Choose one —" header are its modes with or without bullets, and a line that begins "Then" or speaks of "that creature" without saying which goes on from the line above. On a permanent every line stays an ability of its own, except that `compile.ts` joins such a line to the triggered or activated ability above it when the line reads as nothing alone.
 3. **`lexer.ts`**: tokens for mana symbols (reusing `parseManaCost`), numbers and number words, `~`, words and punctuation.
-4. **`grammar/*.ts`**: small typed parser combinators (`seq`, `alt`, `opt`, `many`, `word`, `slot`), with sub-grammars split by topic:
+4. **`grammar/*.ts`**: small typed parser combinators (`seq`, `alt`, `opt`, `many`, `word`, `slot`), with sub-grammars split by topic. A choice calls only the alternatives that can start with the next word, and a phrase wrapped in `remembered` is read once at each place, so make a grammar once at the top of its file and not inside a parser (`readerWork.test.ts` counts the work):
    - `cost.ts`: "{2}{R}, {T}, Sacrifice a creature:";
    - `filter.ts`: "nontoken creature an opponent controls", "another target Athlete you control";
    - `target.ts`, `quantity.ts`, `player.ts`, `duration.ts`, `condition.ts` ("as long as you control…", "if you control…");
