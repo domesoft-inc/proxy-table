@@ -128,7 +128,7 @@ const ofSacrificed = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s):
   return { ...s, then: { ...s.then, steps: [named(then, { t: 'bound', name: 'sacrificed' }), ...more] } };
 }) });
 
-/** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. */
+/** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. Once the targets have their numbers: it is the one target, not a second. */
 function declined(e: EffectIR): EffectIR {
   return { ...e, steps: e.steps.map((s): StepIR => {
     if (s.op !== 'may' || !s.ifYouDont) return s;
@@ -141,9 +141,7 @@ function declined(e: EffectIR): EffectIR {
 
 /** words: the ability as it is written. */
 export function settleItself(body: AbilityBody, words: string): AbilityBody {
-  if (body.kind === 'spell') return { ...body, effect: declined(body.effect) };
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
-  body = { ...body, effect: declined(body.effect) };
   if (body.kind === 'activated') return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(body.effect)) : ofSource(body.effect)) };
   if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
     // (With nothing before it, "it" already is the source of an event about ~ itself.)
@@ -186,5 +184,5 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
     else if (s.op !== 'choosePlayer' && s.op !== 'draw' && s.op !== 'gainLife' && s.op !== 'loseLife') lone = null;
     return out;
   });
-  return { ...body, effect: { ...body.effect, steps } };
+  return { ...body, effect: declined({ ...body.effect, steps }) };
 }

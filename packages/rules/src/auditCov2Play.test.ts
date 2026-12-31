@@ -215,6 +215,16 @@ describe('"it" before anything was acted on is the source of an activated abilit
       expect([d.power, d.toughness]).toStrictEqual(size);
     }
   });
+
+  it('"You may have target creature get +2/-2. If you don\'t, it gets -2/+2" has one target', () => {
+    for (const [yes, size] of [[true, [5, 1]], [false, [1, 5]]] as const) {
+      const t = playTable({ libraries: libraries(), hands: [[readCard('Test Parasite', 'Instant', '{U}', "You may have target creature get +2/-2 until end of turn. If you don't, it gets -2/+2 until end of turn.")], []], battlefield: [[], [readCard('Test Host', 'Creature — Ox', '{G}', '', '3/3')]] });
+      let targets = 0;
+      t.cast(0, 'Test Parasite', both((p) => { if (p.body.k === 'targets') targets = p.body.reqs.length; return undefined; }, both(aimAt(['Test Host']), say(yes))));
+      const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Host'));
+      expect([targets, d.power, d.toughness]).toStrictEqual([1, ...size]);
+    }
+  });
 });
 
 describe('"its toughness" after "if you sacrificed an Angel this way" is the sacrificed creature\'s (CR 608.2h)', () => {
