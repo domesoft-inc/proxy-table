@@ -21,6 +21,15 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const byName = (a: Listed, b: Listed): number => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
 const general = (e: HelpEntry): string => fill(chooseText(e.texts, undefined, {}), {});
 
+/** The card's text without what is in brackets, and without its own name where that is not a keyword line ("Gloomstep, haste"). */
+const spoken = (c: Card): string => {
+  const text = plainText(c.text).replace(/ ?\([^()]*\)/g, '');
+  return c.name === '' ? text : text.replace(new RegExp(`(?<![A-Za-z'-])${escaped(plainText(c.name))}(?![A-Za-z-])`, 'g'), (name, at: number) => {
+    const alone = /(?:^|\n|, )$/.test(text.slice(0, at)) && /^(?:[,\n—:]| \{| \d|$)/.test(text.slice(at + name.length));
+    return alone ? name : '~';
+  });
+};
+
 /** Every keyword, the group's own first. `sets`: the set files as text, each with its name. */
 export function keywordList(sets: readonly { set: string; xml: string }[]): Listed[] {
   const read = sets.map(({ set, xml }) => ({ set, cards: parseCardDatabase(xml) }));
@@ -32,7 +41,7 @@ export function keywordList(sets: readonly { set: string; xml: string }[]): List
   }
   for (const e of entries) if (e.group) own.set(e.name.toLowerCase(), { name: e.name, text: general(e) });
 
-  const texts = read.map(({ set, cards }) => ({ set, texts: cards.map((c) => plainText(c.text).replace(/\([^()]*\)/g, '')) }));
+  const texts = read.map(({ set, cards }) => ({ set, texts: cards.map(spoken) }));
   const uses = (name: string): NonNullable<Listed['own']> => {
     const word = new RegExp(`(?<![A-Za-z'-])${escaped(name)}(?![A-Za-z'-])`, 'i');
     const found = texts.map((s) => ({ set: s.set, cards: s.texts.filter((t) => word.test(t)).length })).filter((s) => s.cards > 0);

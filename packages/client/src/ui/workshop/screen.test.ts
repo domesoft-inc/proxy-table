@@ -171,6 +171,22 @@ it('looks up keywords: the group\'s own of every set first, as the set on screen
   search.dispatch('input');
   expect(shown()).toEqual([]);
   expect(dialog()!.textContent).toContain('No keyword has that');
+  // What is behind it is out of the keyboard's reach while it is open.
+  const behind = (): boolean[] => dialog()!.parentNode!.childNodes.filter((n) => n !== dialog()).map((n) => (n as unknown as HTMLElement).inert);
+  expect(behind().every(Boolean)).toBe(true);
+  const layer = dialog()!.parentNode!;
   dialog()!.button('Close').click();
   expect(dialog()).toBeUndefined();
+  expect(layer.childNodes.some((n) => (n as unknown as HTMLElement).inert)).toBe(false);
+});
+
+it('says which set the keywords leave out when its file cannot be read', async () => {
+  const library = memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))), 'customsets/B.xml': bytes(setFile(card('Beta Imp'))) });
+  let broken = false;
+  const root = await screen({ ...library, read: (path) => (broken && path.endsWith('B.xml') ? Promise.reject(new Error('in use')) : library.read(path)) });
+  broken = true;
+  root.button('Keywords').click();
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  expect(dialog()!.textContent).toContain('could not be read: B.');
 });

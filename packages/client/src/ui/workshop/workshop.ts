@@ -1067,9 +1067,6 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
       say('');
       leaving(() => {
         const into = file;
-        // The lobby is outside the workshop and must not be reached either.
-        const outside = [...document.body.children].filter((el) => el !== layer && !(el as HTMLElement).inert);
-        const behind = [...layer.children, ...outside] as HTMLElement[];
         const dialog = anvilDialog({
           found,
           set: stem(into),
@@ -1080,12 +1077,11 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
             addCards(cards, found, false, group);
           },
           closed: () => {
-            behind.forEach((el) => (el.inert = false));
+            release();
             anvil.focus();
           },
         });
-        behind.forEach((el) => (el.inert = true));
-        layer.append(dialog);
+        const release = putOver(dialog);
         dialog.querySelector('select')?.focus();
       });
     }).catch(failed('The export could not be read.'));
@@ -1197,13 +1193,25 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
     words.disabled = true;
     const look = async (): Promise<void> => {
       await linking;
-      const { showKeywords, keywordList } = await import('./keywordDialog.js');
+      const { keywordDialog, keywordList } = await import('./keywordDialog.js');
       // The set on screen as it is now, the others as they were last saved.
+      const unread: string[] = [];
       const files = await Promise.all(sets.filter((s) => s.editable).map(async (s) => {
         const xml = doc?.file === s.file ? doc.xml : await workshop.open(s.file).then((o) => o.doc.xml, () => null);
+        if (xml === null) unread.push(stem(s.file));
         return xml === null ? [] : [{ set: stem(s.file), xml }];
       }));
-      if (layer.isConnected && !layer.querySelector('.ws-import')) showKeywords(layer, keywordList(files.flat()));
+      if (!layer.isConnected || layer.querySelector('.ws-import')) return;
+      const dialog = keywordDialog({
+        list: keywordList(files.flat()),
+        unread,
+        closed: () => {
+          release();
+          words.focus();
+        },
+      });
+      const release = putOver(dialog);
+      dialog.querySelector('input')?.focus();
     };
     look().catch(failed('The keywords could not be listed.')).finally(() => (words.disabled = false));
   });
@@ -1238,6 +1246,15 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
     document.removeEventListener('paste', onPaste);
     layer.remove();
   };
+
+  /** Puts a dialog over the workshop, and what is behind it out of the keyboard's reach. Answers with the way back. */
+  function putOver(dialog: HTMLElement): () => void {
+    // The lobby is outside the workshop and must not be reached either.
+    const behind = [...layer.children, ...[...document.body.children].filter((el) => el !== layer)].filter((el) => !(el as HTMLElement).inert) as HTMLElement[];
+    behind.forEach((el) => (el.inert = true));
+    layer.append(dialog);
+    return () => behind.forEach((el) => (el.inert = false));
+  }
 
   drawDetail();
   workshop.sets().then(

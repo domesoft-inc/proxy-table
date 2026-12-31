@@ -19,6 +19,15 @@ describe('the keywords to look up in the workshop', () => {
     expect(list[own]!.name).toBe('Absorb');
   });
 
+  it('does not count a card that says its own name', () => {
+    const count = (name: string, text: string): number =>
+      keywordList([{ set: 'T', xml: setFile(card('Definer', { text: 'Pondstep (It swims.)' }), card(name, { text })) }]).find((k) => k.name === 'Pondstep')!.own!.cards;
+    expect(count('Pondstep', 'When Pondstep enters, draw a card.')).toBe(1);
+    expect(count('Pondstep', 'Pondstep enters tapped.')).toBe(1);
+    expect(count('Pondstep', 'Flying, Pondstep\nWhen Pondstep enters, draw a card.')).toBe(2);
+    expect(count('Reed Ox', 'Pondstep')).toBe(2);
+  });
+
   it('leaves no place in a sentence open, and has each keyword once', () => {
     expect(list.filter((k) => /<\w|undefined/.test(k.text))).toEqual([]);
     expect(new Set(list.map((k) => k.name.toLowerCase())).size).toBe(list.length);
