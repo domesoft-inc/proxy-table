@@ -79,7 +79,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
-  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
+  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';
     const of = f.powerVs.of;

@@ -1600,7 +1600,7 @@ export interface ObjectFilter {
    */
   powerVs?: { cmp: Comparison; of: Ref; stat?: 'power' | 'toughness'; ofStat?: 'power' | 'toughness' };
   /** "a creature that dealt damage to it this turn": by the turn's log, to the permanent the reference names, as it last was (CR 120.3, 608.2h). */
-  dealtDamageTo?: Ref; // {t: 'player', p: 'you'}: "that dealt damage to you this turn"; no other player.
+  dealtDamageTo?: Ref; // Never a player: "that dealt damage to you this turn" is hasDealtDamage.
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */

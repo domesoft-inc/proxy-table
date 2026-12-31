@@ -301,10 +301,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const log = readTurnLog(state);
     if (to === 'you' ? you === undefined || !((combat ? log?.combatDealtToPlayers : log?.dealtToPlayers)?.[d.id] ?? []).includes(you) : !dealtAny(state, d.id, combat === true)) return false;
   }
-  // "That dealt damage to you this turn" (CR 120.3).
-  if (f.dealtDamageTo?.t === 'player') {
-    if (you === undefined || !(readTurnLog(state)?.dealtToPlayers?.[d.id] ?? []).includes(you)) return false;
-  } else if (f.dealtDamageTo) {
+  if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;
     if (hurt === undefined || !(readTurnLog(state)?.damagedBy[hurt] ?? []).includes(d.id)) return false;

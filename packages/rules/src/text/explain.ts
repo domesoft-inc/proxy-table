@@ -685,6 +685,12 @@ function ptText(q: Quantity): string {
   return '+X';
 }
 
+/** Both parts of a change of size as a card prints them: a 0 beside a minus is "-0" ("-1/-0"). */
+function sizesText(p: Quantity, t: Quantity): string {
+  const [a, b] = [ptText(p), ptText(t)];
+  return (p === 0 && b.startsWith('-') ? '-0' : a) + '/' + (t === 0 && a.startsWith('-') ? '-0' : b);
+}
+
 /** "+1/+1 ... for each artifact you control": the change for one, and what is counted; null when it is not of that shape. */
 function perEach(p: Quantity, t: Quantity): { p: number; t: number; each: ObjectFilter } | null {
   const part = (q: Quantity): { n: number; f: ObjectFilter | null } | null => {
@@ -985,15 +991,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const ct = perCounter(s.t);
       const cq = cp ?? ct;
       if (cq && (cp || s.p === 0) && (ct || s.t === 0)) {
-        const signed = (n: number): string => (n < 0 ? '-' + -n : '+' + n);
-        return one(refText(s.what) + ' gets ' + signed(cp?.n ?? 0) + '/' + signed(ct?.n ?? 0) + durText(s.dur) + ' for each ' + cq.kind + ' counter on ' + refText(cq.on));
+        return one(refText(s.what) + ' gets ' + sizesText(cp?.n ?? 0, ct?.n ?? 0) + durText(s.dur) + ' for each ' + cq.kind + ' counter on ' + refText(cq.on));
       }
       const each = perEach(s.p, s.t);
-      if (each) return one(refText(s.what) + ' gets ' + ptText(each.p) + '/' + ptText(each.t) + durText(s.dur) + ' for each ' + countedText(each.each, false));
+      if (each) return one(refText(s.what) + ' gets ' + sizesText(each.p, each.t) + durText(s.dur) + ' for each ' + countedText(each.each, false));
       if (next && next.op === 'grant' && next.what.t === 'it' && next.dur === s.dur) {
-        return { text: refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + ' and ' + (false ? 'gain' : 'gains') + ' ' + grantedText(next.abilities) + durText(s.dur), used: 2 };
+        return { text: refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + ' and ' + (false ? 'gain' : 'gains') + ' ' + grantedText(next.abilities) + durText(s.dur), used: 2 };
       }
-      return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur) + (s.perPoison ? ' for each poison counter its controller has' : ''));
+      return one(refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + durText(s.dur) + (s.perPoison ? ' for each poison counter its controller has' : ''));
     }
     case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
@@ -1980,6 +1985,8 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.attackingYou && c.cmp === '>=' && c.b === 1) { const { attackingYou: _a, ...f } = c.a.count; return article(filterText(f)) + ' is attacking you'; }
       if (typeof c.a === 'object' && 'x' in c.a && typeof c.b === 'number') return 'X is ' + c.b + (c.cmp === '<=' ? ' or less' : ' or more');
       if (typeof c.a === 'object' && 'count' in c.a && c.a.sameName) { const { controller: _c, ...f } = c.a.count; return 'you control ' + String(isNum(c.b) ? c.b : quantityText(c.b)) + ' or more ' + filterText(f, true) + ' with the same name'; }
+      // "~ entered under your control this turn" (grammar/conditionFacts.ts).
+      if (typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'entered' && c.a.filter.nameIsSelf && Object.keys(c.a.filter).length === 1 && c.a.who === 'you' && c.cmp === '>=' && c.b === 1) return '~ entered under your control this turn';
       if (typeof c.a === 'object' && 'turned' in c.a && c.cmp === '>=' && typeof c.b === 'number') return c.b + ' or more ' + turnedText(c.a, true).replace(' that ', ' ');
       if (typeof c.a === 'object' && 'x' in c.a && c.cmp === '>=' && typeof c.b === 'number') return 'X is ' + c.b + ' or more';
       if (typeof c.a === 'object' && 'distinctNames' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.distinctNames, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with different names';
@@ -2174,7 +2181,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'addPT') {
     const { power, toughness } = m.modify;
     if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + filterText(power.count);
-    return (many ? 'get ' : 'gets ') + ptText(power) + '/' + ptText(toughness);
+    return (many ? 'get ' : 'gets ') + sizesText(power, toughness);
   }
   if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';
   if (m.modify.k === 'addAbilities') return (many ? 'have ' : 'has ') + grantedText(m.modify.abilities);

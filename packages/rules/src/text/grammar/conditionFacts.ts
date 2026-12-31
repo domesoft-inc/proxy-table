@@ -72,7 +72,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
     (by?.[2].plural ? null : { c: 'forPlayer', who: 'anOpponent', cond: { c: 'turnFact', fact: { k: 'wasDealtBy', by: [by?.[2].f ?? {}], combat: true } } })),
   // "~ or another artifact entered the battlefield under your control this turn" (CR 400.7, 603.6a).
   map(seq(lit('~ or another'), things, word('entered'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, f]): ConditionIR | null =>
-    (f.plural ? null : { c: 'any', conds: [{ c: 'is', what: SELF, filter: { enteredThisTurn: true } }, compare({ turned: 'entered', filter: sortFilter({ ...f.f, other: true }), who: 'you' }, '>=', 1)] })),
+    (f.plural ? null : { c: 'any', conds: [compare({ turned: 'entered', filter: { nameIsSelf: true }, who: 'you' }, '>=', 1), compare({ turned: 'entered', filter: sortFilter({ ...f.f, other: true }), who: 'you' }, '>=', 1)] })),
   map(seq(lit('creatures you control have total toughness'), number, lit('or greater')), ([, n]) => compare({ total: 'toughness', of: { types: ['creature'], controller: 'you' } }, '>=', n)),
   map(seq(alt(lit('~'), word('it', 'he', 'she')), alt(lit("hasn't dealt"), lit('has not dealt')), opt(word('combat')), lit('damage yet')), ([, , combat]): ConditionIR => not({ c: 'turnFact', fact: { k: 'dealtEver', by: SELF, ...(combat !== undefined ? { combat: true as const } : {}) } })),
 );

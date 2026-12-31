@@ -648,7 +648,7 @@ const choices: P<Steps> = alt(
     if (!CHOOSERS.includes(p) || !theirs || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
     const { controller: _c, ...filter } = f.f;
     // "Choose a creature that dealt damage to it": whoever controls it.
-    return one({ op: 'chooses', who: p, filter, n, ...(p === 'you' && f.f.controller === undefined && f.f.dealtDamageTo ? { any: true as const } : {}) });
+    return one({ op: 'chooses', who: p, filter, n, ...(p === 'you' && f.f.controller === undefined && (f.f.dealtDamageTo || f.f.hasDealtDamage?.to) ? { any: true as const } : {}) });
   }),
 );
 
