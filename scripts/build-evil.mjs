@@ -21,11 +21,13 @@ const { data: cards } = JSON.parse(gunzipSync(Buffer.from(await answer.arrayBuff
 const scores = new Map();
 for (const [name, faces] of Object.entries(cards)) {
   const salt = Math.max(...faces.map((f) => f.edhrecSaltiness ?? 0));
-  if (salt < MINDED) continue;
+  if (salt < MINDED || /\bBasic\b/.test(faces[0].type)) continue;
   // A card of two faces is one card or two in a Cockatrice folder: it is listed under each name.
   const whole = { name, typeLine: faces[0].type, text: faces.map((f) => f.text ?? '').join('\n') };
   const parts = faces.length > 1 ? faces.map((f) => ({ name: f.faceName ?? f.name, typeLine: f.type, text: f.text ?? '' })) : [];
   for (const card of [whole, ...parts]) {
+    // "X // X", the same card printed on both sides: nobody's folder has it under that name.
+    if (/^(.+) \/\/ \1$/.test(card.name)) continue;
     const { value } = cardEvil(card);
     const tenths = Math.round(withVotes(value, salt) * 10);
     // What the text says anyway needs no line.

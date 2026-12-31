@@ -20,11 +20,9 @@
 18 Ad Nauseam
 6 Adelbert Steiner
 7 Adrix and Nev, Twincasters
-7 Adrix and Nev, Twincasters // Adrix and Nev, Twincasters
 7 Adéwalé, Breaker of Chains
 7 Aerie Ouphes
 11 Aesi, Tyrant of Gyre Strait
-11 Aesi, Tyrant of Gyre Strait // Aesi, Tyrant of Gyre Strait
 9 Aether Flash
 6 Aether Gale
 6 Aether Refinery
@@ -63,6 +61,7 @@
 23 Altar of the Brood
 25 Aluren
 5 Ambassador Blorpityblorpboop
+11 Amnesia
 15 Amulet of Unmaking
 8 Amulet of Vigor
 17 An Offer You Can't Refuse
@@ -85,7 +84,6 @@
 5 Animate Wall
 10 Ankh of Mishra
 10 Anointed Procession
-10 Anointed Procession // Anointed Procession
 9 Anti-Venom, Horrifying Healer
 6 Antler Skulkin
 6 Anzrag's Rampage
@@ -97,7 +95,7 @@
 18 Arabella, Abandoned Doll
 7 Aragorn, the Uniter
 6 Archangel of Thune
-7 Archelos, Lagoon Mystic
+6 Archetype of Endurance
 26 Archfiend of Despair
 8 Archfiend of Ifnir
 6 Archfiend of Spite
@@ -162,6 +160,7 @@
 12 Awakening
 6 Axis of Mortality
 8 Azusa, Lost but Seeking
+64 Back to Basics
 15 Badgermole Cub
 9 Badlands
 9 Baeloth Barrityl, Entertainer
@@ -219,10 +218,10 @@
 8 Blasting Station
 7 Blight
 44 Blightsteel Colossus
-44 Blightsteel Colossus // Blightsteel Colossus
 6 Blightwing Bandit
 34 Blind Obedience
 7 Blinding Light
+21 Bloated Contaminator
 7 Bloatfly Swarm
 7 Blood Artist
 64 Blood Moon
@@ -355,7 +354,6 @@
 7 Chronic Flooding
 5 Chronicle of Victory
 11 Chulane, Teller of Tales
-11 Chulane, Teller of Tales // Chulane, Teller of Tales
 7 Circle of Dreams Druid
 5 Circle of Protection: Green
 16 Circular Logic
@@ -365,7 +363,6 @@
 8 City on Fire
 12 Cityscape Leveler
 42 Clarion Conqueror
-42 Clarion Conqueror // Clarion Conqueror
 6 Clash of Realities
 12 Cleansing
 6 Clever Concealment
@@ -417,7 +414,6 @@
 20 Counterspell
 6 Court Street Denizen
 17 Court of Ambition
-6 Court of Cunning
 6 Cover of Darkness
 11 Cowardice
 6 Crab Umbra
@@ -451,7 +447,6 @@
 11 Curse of Conformity
 9 Curse of Death's Hold
 5 Curse of Echoes
-14 Curse of Exhaustion
 6 Curse of Fool's Wisdom
 6 Curse of Opulence
 6 Curse of Shaken Faith
@@ -477,7 +472,6 @@
 7 Dark Ritual
 9 Darksteel Angel
 6 Darksteel Colossus
-6 Darksteel Colossus // Darksteel Colossus
 10 Darksteel Forge
 10 Darksteel Monolith
 12 Darksteel Mutation
@@ -524,7 +518,6 @@
 18 Desertion
 17 Desolation
 15 Detention Sphere
-52 Devastation
 6 Devil Dinosaur
 7 Devoted Druid
 5 Devouring Swarm
@@ -550,15 +543,13 @@
 6 Divining Witch
 6 Doc Ock's Henchmen
 7 Doc Ock's Tentacles
-18 Dolmen Gate
+8 Dolmen Gate
 22 Dominating Vampire
 6 Donatello, Mutant Mechanic
 11 Doomsday
 6 Doomwake Giant
 37 Doorkeeper Thrull
-7 Dosan the Falling Leaf
 7 Doubling Cube
-7 Doubling Cube // Doubling Cube
 12 Doubling Season
 42 Dovescape
 18 Dovin's Veto
@@ -580,7 +571,7 @@
 6 Drivnod, Carnage Dominus
 12 Drought
 14 Drown in Shapelessness
-16 Druid's Deliverance
+5 Druid's Deliverance
 7 Dualcaster Mage
 7 Dubious Challenge
 9 Dueling Grounds
@@ -664,7 +655,6 @@
 48 Etali, Primal Conqueror // Etali, Primal Sickness
 43 Etali, Primal Sickness
 24 Etali, Primal Storm
-24 Etali, Primal Storm // Etali, Primal Storm
 8 Eternity Vessel
 35 Ethersworn Canonist
 8 Eureka
@@ -760,8 +750,6 @@
 15 Force of Vigor
 32 Force of Will
 6 Forcefield
-6 Forest
-6 Forest // Forest
 6 Formidable Speaker
 9 Forsaken Monument
 14 Fractured Identity
@@ -774,17 +762,17 @@
 7 Fresh Start
 13 Freyalise's Winds
 6 Frogify
+33 Frozen Aether
 23 Fugue
 6 Fungal Sprouting
 6 Furnace of Rath
 5 Fury Sliver
 38 Fynn, the Fangbearer
-16 Gaddock Teeg
 8 Gadwick, the Wizened
 22 Gaea's Cradle
 5 Gaea's Herald
 14 Galactus, Devourer of Worlds
-16 Galadhrim Ambush
+6 Galadhrim Ambush
 7 Galadriel's Dismissal
 7 Galadriel, Light of Valinor
 6 Galerider Sliver
@@ -809,7 +797,6 @@
 5 Germination Practicum
 5 Gerrard's Hourglass Pendant
 5 Ghalta, Primal Hunger
-5 Ghalta, Primal Hunger // Ghalta, Primal Hunger
 12 Ghalta, Stampede Tyrant
 5 Ghirapur Aether Grid
 5 Ghirapur Osprey
@@ -902,7 +889,6 @@
 8 Gwenom, Remorseless
 7 Hakbal of the Surging Soul
 11 Hall of Gemstone
-8 Hallowed Burial
 6 Hallowed Moonlight
 5 Hallowed Spiritkeeper
 5 Hammer of Nazahn
@@ -925,7 +911,7 @@
 7 Havengul Lich
 25 Havoc Festival
 5 Haystack
-17 Haze Frog
+6 Haze Frog
 5 Hazerider Drake
 11 Head Games
 6 Headliner Scarlett
@@ -940,7 +926,6 @@
 6 Heliod, the Radiant Dawn
 6 Heliod, the Radiant Dawn // Heliod, the Warped Eclipse
 6 Heliod, the Warped Eclipse
-5 Hellfire
 6 Hellkite Courser
 17 Helm of Obedience
 9 Helm of the Host
@@ -965,8 +950,8 @@
 6 Hit-Monkey
 11 Hive Mind
 16 Hoarding Broodlord
+65 Hokori, Dust Drinker
 6 Hold for Ransom
-7 Hollow Marauder
 6 Homing Sliver
 6 Honden of Infinite Rage
 32 Honden of Night's Reach
@@ -1014,7 +999,7 @@
 6 Inexorable Tide
 14 Infernal Darkness
 10 Inferno of the Star Mounts
-20 Inkshield
+9 Inkshield
 7 Inner Sanctum
 5 Innkeeper's Talent
 22 Inquisition of Kozilek
@@ -1026,7 +1011,6 @@
 5 Into the Night
 5 Into the Time Vortex
 23 Intuition
-10 Inundate
 9 Invasion Plans
 5 Invasion of Kaldheim
 5 Invasion of Kaldheim // Pyre of the World Tree
@@ -1038,8 +1022,6 @@
 8 Iron Man, Titan of Innovation
 7 Ironscale Hydra
 6 Isengard Unleashed
-9 Island
-9 Island // Island
 7 Island Sanctuary
 28 Isochron Scepter
 8 Isshin, Two Heavens as One
@@ -1053,7 +1035,6 @@
 16 Jeska's Will
 10 Jester's Mask
 8 Jetmir, Nexus of Revels
-8 Jetmir, Nexus of Revels // Jetmir, Nexus of Revels
 5 Jhoira, Weatherlight Captain
 6 Jidoor, Aristocratic Capital
 17 Jidoor, Aristocratic Capital // Overture
@@ -1066,7 +1047,6 @@
 10 Jodah, Archmage Eternal
 33 Jodah, the Unifier
 5 Johtull Wurm
-54 Jokulhaups
 9 Jumbo Cactuar
 16 Junk Winder
 14 K'rrik, Son of Yawgmoth
@@ -1079,7 +1059,6 @@
 5 Kangee, Aerie Keeper
 6 Kappa Cannoneer
 17 Kardur, Doomscourge
-17 Kardur, Doomscourge // Kardur, Doomscourge
 5 Karlov Watchdog
 18 Karma
 16 Karmic Justice
@@ -1109,6 +1088,7 @@
 6 King of the Oathbreakers
 20 Kinnan, Bonder Prodigy
 8 Kira, Great Glass-Spinner
+35 Kismet
 19 Kitsune's Technique
 6 Kjeldoran Warrior
 6 Klauth, Unrivaled Ancient
@@ -1133,9 +1113,7 @@
 11 Krang, Utrom Warlord
 6 Krang, the All-Powerful
 6 Krark's Thumb
-6 Krark's Thumb // Krark's Thumb
 7 Krark, the Thumbless
-7 Krark, the Thumbless // Krark, the Thumbless
 12 Krark-Clan Ironworks
 5 Krasis Incubation
 16 Kratos, God of War
@@ -1225,6 +1203,7 @@
 8 Lotus Cobra
 10 Lotus Petal
 16 Louisoix's Sacrifice
+33 Loxodon Gatekeeper
 6 Loyal Inventor
 5 Loyal Retainers
 5 Lu Meng, Wu General
@@ -1288,7 +1267,6 @@
 11 Martyr's Cry
 6 Marvin, Murderous Mimic
 6 Marwyn, the Nurturer
-7 Mass Calcify
 22 Mass Mutiny
 26 Massacre Girl
 6 Massacre Girl, Known Killer
@@ -1298,9 +1276,8 @@
 11 Master of Cruelties
 7 Maw of Kozilek
 5 Mayhem Devil
-24 Maze of Ith
+9 Maze of Ith
 5 Meddle
-10 Meddling Mage
 10 Megatron, Destructive Force
 31 Megatron, Tyrant
 31 Megatron, Tyrant // Megatron, Destructive Force
@@ -1326,6 +1303,7 @@
 5 Miles "Tails" Prower
 6 Minamo, School at Water's Edge
 21 Mind Drain
+7 Mind Extraction
 6 Mind Flayer
 6 Mind Funeral
 10 Mind Over Matter
@@ -1429,7 +1407,6 @@
 8 Nettlevine Blight
 5 Neurok Stealthsuit
 5 Neverending Torment
-13 Nevermore
 7 News Helicopter
 6 Nibelheim Aflame
 17 Niblis of Frost
@@ -1453,19 +1430,15 @@
 13 No Mercy
 10 Noetic Scales
 6 Norin the Wary
-6 Norin the Wary // Norin the Wary
 7 Norman Osborn
 7 Norman Osborn // Green Goblin
-63 Notion Thief
 6 Noxious Ghoul
-6 Noxious Ghoul // Noxious Ghoul
+23 Noxious Vapors
 5 Nuclear Fallout
 6 Nuka-Cola Vending Machine
-8 Null Chamber
 43 Null Rod
 6 Nullhide Ferox
 41 Nullstone Gargoyle
-8 Numot, the Devastator
 5 Nurgle's Rot
 9 Nykthos, Shrine to Nyx
 7 Nymris, Oona's Trickster
@@ -1476,7 +1449,6 @@
 5 Ob Nixilis, the Adversary
 5 Ob Nixilis, the Fallen
 6 Obeka, Splitter of Seconds
-54 Obliterate
 13 Oblivion Ring
 6 Oboro Breezecaller
 18 Obscuring Haze
@@ -1502,7 +1474,6 @@
 27 Omniscience
 7 Omnivorous Flytrap
 6 Ondu Spiritdancer
-16 One Ring to Rule Them All
 17 One with the Multiverse
 9 Opaline Sliver
 7 Ophidian Eye
@@ -1510,10 +1481,9 @@
 59 Opposition Agent
 37 Oppression
 5 Oppressive Rays
-14 Orb of Dreams
+35 Orb of Dreams
 42 Orcish Bowmasters
 5 Orcish Lumberjack
-7 Orcish Settlers
 5 Order of Succession
 7 Origin of Spider-Man
 6 Orim's Touch
@@ -1561,10 +1531,10 @@
 44 Pendrell Mists
 8 Peregrine Drake
 11 Perish
+12 Persecute
 7 Persistent Constrictor
 6 Personal Tutor
 7 Pestilent Spirit
-7 Petradon
 15 Phelia, Exuberant Shepherd
 18 Phenax, God of Deception
 12 Phthisis
@@ -1633,7 +1603,6 @@
 7 Privileged Position
 5 Progenitus
 34 Propaganda
-34 Propaganda // Propaganda
 7 Prosper, Tome-Bound
 14 Protean Hulk
 5 Protean Hydra
@@ -1673,7 +1642,7 @@
 5 Rag Man
 13 Ragavan, Nimble Pilferer
 11 Raging River
-12 Rain of Salt
+33 Rain of Salt
 7 Rakdos's Return
 19 Ral, Leyline Prodigy
 8 Ral, Monsoon Mage
@@ -1689,7 +1658,6 @@
 5 Ratchet, Field Medic // Ratchet, Rescue Racer
 5 Ratchet, Rescue Racer
 5 Ravenous Trap
-8 Ravnica at War
 5 Rayami, First of the Fallen
 21 Razaketh, the Foulblooded
 5 Razorjaw Oni
@@ -1742,6 +1710,7 @@
 7 Riptide
 9 Rise of the Dark Realms
 16 Rishkar's Expertise
+65 Rising Waters
 5 Rite of the Dragoncaller
 13 Ritual of Subdual
 6 Roalesk, Apex Hybrid
@@ -1759,10 +1728,10 @@
 5 Rosa, Resolute White Mage
 6 Rosheen Meanderer
 5 Rotted Hulk
+17 Rubble
 6 Rubinia Soulsinger
 6 Rug of Smothering
 22 Ruin Crab
-9 Rumbling Crescendo
 5 Run Wild
 5 Runadi, Behemoth Caller
 6 Rune-Tail's Essence
@@ -1777,7 +1746,6 @@
 15 Sage-Eye Avengers
 6 Saheeli Rai
 9 Sakashima of a Thousand Faces
-9 Sakashima of a Thousand Faces // Sakashima of a Thousand Faces
 5 Sakashima the Impostor
 6 Sakiko, Mother of Summer
 5 Sally Sparrow
@@ -1787,10 +1755,9 @@
 7 Samurai of the Pale Curtain
 13 Samut, Tyrant of Naktamun
 9 Sanctifier en-Vec
-12 Sanctum Prelate
 6 Sanctum Weaver
 8 Sanctum of All
-17 Sandskin
+6 Sandskin
 15 Sanguine Bond
 16 Sarkhan's Unsealing
 8 Sarkhan, Dragonsoul
@@ -1806,7 +1773,7 @@
 5 Scheming Symmetry
 5 Scion of Oona
 10 Scion of the Ur-Dragon
-14 Scorched Earth
+35 Scorched Earth
 6 Scourge of Valkas
 61 Scrambleverse
 6 Scrap Mastery
@@ -1827,7 +1794,6 @@
 43 Seedborn Muse
 22 Seer's Vision
 6 Seething Song
-6 Seething Song // Seething Song
 8 Seizures
 5 Selvala's Stampede
 7 Selvala, Heart of the Wilds
@@ -1853,6 +1819,7 @@
 7 Shang-Chi, Master of Kung Fu
 6 Shantotto, Tactician Magician
 7 Shared Fate
+9 Shatter Assumptions
 5 Shatterskull Giant
 8 Shaun, Father of Synths
 15 She-Hulk, Jade Defender
@@ -1928,7 +1895,6 @@
 11 Sneak Attack
 13 Snuff Out
 16 Sol Ring
-16 Sol Ring // Sol Ring
 5 Soldier of Fortune
 13 Solemnity
 28 Solitary Confinement
@@ -2003,7 +1969,6 @@
 15 Steel Wrecking Ball
 5 Steelshaper's Gift
 8 Steely Resolve
-8 Steely Resolve // Steely Resolve
 7 Stella Lee, Wild Card
 9 Sterling Grove
 18 Stifle
@@ -2080,7 +2045,6 @@
 5 TARDIS
 8 Taiga
 8 Taigam, Ojutai Master
-18 Tainted Aether
 16 Tainted Pact
 9 Tainted Remedy
 36 Tainted Strike
@@ -2104,17 +2068,14 @@
 8 Tectonic Hellion
 15 Tectonic Instability
 6 Teferi's Ageless Insight
-6 Teferi's Ageless Insight // Teferi's Ageless Insight
 37 Teferi's Protection
 13 Teferi's Puzzle Box
 10 Teferi's Realm
 18 Teferi, Hero of Dominaria
-12 Teferi, Mage of Zhalfir
 7 Teferi, Temporal Pilgrim
-24 Teferi, Time Raveler
 6 Teferi, Who Slows the Sunset
 6 Tekuthal, Inquiry Dominus
-24 Telekinesis
+19 Telekinesis
 7 Telekinetic Sliver
 10 Telepathy
 10 Temple of Civilization
@@ -2127,13 +2088,12 @@
 12 Terastodon
 5 Teremko Griffin
 28 Tergrid's Lantern
-88 Tergrid, God of Fright
-88 Tergrid, God of Fright // Tergrid's Lantern
+81 Tergrid, God of Fright
+81 Tergrid, God of Fright // Tergrid's Lantern
 8 Terisian Mindbreaker
 5 Termagant Swarm
-10 Terminus
 6 Terrasymbiosis
-19 Terrifying Presence
+8 Terrifying Presence
 12 Terror of the Peaks
 31 Test of Endurance
 5 Teval, Arbiter of Virtue
@@ -2145,7 +2105,9 @@
 7 Tezzeret, Cruel Captain
 7 Tezzeret, Master of the Bridge
 8 Thada Adel, Acquisitor
+31 Thalia and The Gitrog Monster
 6 Thalia's Lancers
+33 Thalia, Heretic Cathar
 46 Thassa's Oracle
 5 Thassa, Deep-Dwelling
 21 The Abyss
@@ -2215,6 +2177,7 @@
 5 This Is How It Ends
 41 Thorn of Amethyst
 7 Thornbite Staff
+6 Thought Devourer
 5 Thought Dissector
 16 Thought Prison
 54 Thoughts of Ruin
@@ -2246,7 +2209,6 @@
 12 Time Stop
 6 Time Wipe
 16 Timetwister
-5 Tinybones Joins Up
 7 Tinybones, Trinket Thief
 6 Tireless Provisioner
 6 Tishana's Tidebinder
@@ -2312,14 +2274,11 @@
 9 Uba Mask
 6 Ugin's Labyrinth
 33 Ugin, Eye of the Storms
-33 Ugin, Eye of the Storms // Ugin, Eye of the Storms
 14 Ugin, the Ineffable
 12 Uktabi Faerie
 15 Ulalek, Fused Atrocity
 6 Ulamog's Dreadsire
 17 Ulamog, the Ceaseless Hunger
-17 Ulamog, the Ceaseless Hunger // Ulamog, the Ceaseless Hunger
-54 Ulamog, the Defiler
 17 Ultima Weapon
 7 Ultima, Origin of Oblivion
 7 Ultimate Nullification
@@ -2405,7 +2364,6 @@
 16 Void Shatter
 62 Void Winnower
 17 Voidmage Husher
-8 Voidstone Gargoyle
 15 Voja, Jaws of the Conclave
 6 Volatile Chimera
 30 Volcanic Eruption
@@ -2427,14 +2385,12 @@
 6 Wand of the Elements
 6 Wandering Eye
 36 War's Toll
-36 War's Toll // War's Toll
 12 Ward Sliver
 5 Warkite Marauder
 61 Warp World
 5 Warren Instigator
 8 Warren Soultrader
 5 Warstorm Surge
-5 Warstorm Surge // Warstorm Surge
 16 Wash Away
 41 Wash Out
 6 Wave of Indifference
@@ -2461,7 +2417,7 @@
 16 Winota, Joiner of Forces
 65 Winter Moon
 71 Winter Orb
-17 Winter's Chill
+7 Winter's Chill
 5 Wirewood Channeler
 5 Wirewood Elf
 5 Wirewood Pride
@@ -2479,7 +2435,6 @@
 6 Worldgorger Dragon
 5 Worldheart Phoenix
 11 Worldly Tutor
-45 Worldpurge
 18 Wound Reflection
 14 Wrecking Ball
 21 Wrench Mind

@@ -39,6 +39,47 @@ describe('a card', () => {
     expect(why(text!, typeLine)).toEqual([]);
   });
 
+  // Wordings that were once misread: what is wanted is the whole-number score.
+  it.each([
+    [10, 'Destroy all artifacts, creatures, and lands.', 'Sorcery'],
+    [10, "Return all permanents to their owners' hands.", 'Sorcery'],
+    [4, 'Destroy all artifacts, creatures, and enchantments.', 'Sorcery'],
+    [4, 'Destroy all permanents except for artifacts and lands.', 'Sorcery'],
+    [3, 'Creatures and nonbasic lands your opponents control enter tapped.', 'Enchantment'],
+    [3, 'Permanents your opponents control enter tapped.', 'Enchantment'],
+    [6, "Nonbasic lands don't untap during their controllers' untap steps.", 'Enchantment'],
+    [7, 'At the beginning of your upkeep, if you have 5 or less life, sacrifice this enchantment and take an extra turn after this one.', 'Enchantment'],
+    [0, 'Target creature you control gains hexproof until end of turn.\nOverload {1}{U}', 'Instant'],
+    [0, 'Your maximum hand size is reduced by two.', 'Enchantment'],
+    [5, "Each opponent's maximum hand size is reduced by seven.", 'Enchantment'],
+    [2, 'Target player discards all cards of that color.', 'Sorcery'],
+    [0, 'Destroy all Swamps you control.', 'Sorcery'],
+    [0, 'Destroy all permanents named Tin Fly.', 'Sorcery'],
+    [0, 'At the beginning of your upkeep, any opponent may pay {2}. If they do, that player gains control of this creature.', 'Creature — Djinn'],
+    [8, 'Whenever an opponent casts a creature spell, you gain control of it.', 'Enchantment'],
+    [0, 'Search your library for up to three cards with the same name as target creature, exile them, then shuffle.', 'Sorcery'],
+    [6, "Your opponents cannot cast spells.", 'Enchantment'],
+    [6, "Noncreature spells with mana value 4 or greater can't be cast.", 'Enchantment'],
+    [6, 'Each opponent can cast spells only any time they could cast a sorcery.', 'Enchantment'],
+    [6, 'Each player can only cast one spell each turn.', 'Enchantment'],
+    [4, 'Spells your opponents cast cost an additional {2}.', 'Enchantment'],
+    [4, 'Your opponents discard a card.', 'Sorcery'],
+    [4, 'All opponents sacrifice a creature.', 'Sorcery'],
+    [6, 'Target player discards his or her hand.', 'Sorcery'],
+    [6, 'Non-basic lands are Mountains.', 'Enchantment'],
+    [3, 'Destroy two target lands.', 'Sorcery'],
+    [9, "Destroy all of target opponent's lands.", 'Sorcery'],
+    [4, 'Destroy all nonblack creatures.', 'Sorcery'],
+    [4, 'Bury all creatures.', 'Sorcery'],
+    [4, 'Destroy all Humans.', 'Sorcery'],
+    [7, 'Take another turn after this one.', 'Sorcery'],
+    [6, 'Annihilator X', 'Creature — Eldrazi'],
+    [4, 'Flying, storm', 'Creature — Bird'],
+    [0, '({T}: Add {U}.)', 'Basic Land — Island'],
+  ])('is %d for: %s', (wanted, text, typeLine) => {
+    expect(cardEvil(card(text, typeLine), typeLine.startsWith('Basic') ? 0.9 : 0).shown).toBe(wanted);
+  });
+
   it('is a little evil for what every deck does, and worse for doing it again and again', () => {
     expect(cardEvil(card('Destroy target creature.', 'Instant')).shown).toBe(1);
     expect(cardEvil(card('Counter target spell.', 'Instant')).shown).toBe(2);
