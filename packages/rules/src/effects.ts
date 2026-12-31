@@ -418,5 +418,5 @@ export { MAX_BATTLEFIELD, MAX_TOKENS } from './effects/tokens.js';
 export { changeCounters } from './effects/counters.js';
 export { attach } from './effects/permanents.js';
 export { cantBeCountered } from './effects/counterspells.js';
-export { fullyAutomatic, isAutomatic } from './effects/automatic.js';
+export { cardIsAutomatic, fullyAutomatic, isAutomatic } from './effects/automatic.js';
 export type { ObjectFilter } from './ir.js';

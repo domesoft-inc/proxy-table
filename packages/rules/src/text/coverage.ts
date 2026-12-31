@@ -9,6 +9,7 @@ import type { OverrideFile } from '../overrides.js';
 import type { CompileOptions } from './compile.js';
 import { compileCard, learnKeywords, manualTexts } from './compile.js';
 import { KNOWN_SUBTYPES, RULES_WORDS, singular, titleCase } from './grammar/vocab.js';
+import { parseTypeLine } from '../typeLine.js';
 
 export interface CoverageCounts {
   cards: number; abilities: number; byConf: Record<Confidence, number>; cardsFull: number; cardsWithText: number; cardsWithTextFull: number;
@@ -113,7 +114,7 @@ export function coverage(cards: readonly { set: string; card: Card }[], override
       if (abilities.length > 0) { target.cardsWithText++; if (full) target.cardsWithTextFull++; }
       const auto = abilities.filter(isAutomatic).length;
       target.automatic += auto;
-      if (auto === abilities.length) { target.cardsAutomatic++; if (abilities.length > 0) target.cardsWithTextAutomatic++; }
+      if (auto === abilities.length && parseTypeLine(card.typeLine, card.mainType).types.length > 0) { target.cardsAutomatic++; if (abilities.length > 0) target.cardsWithTextAutomatic++; }
     }
     for (const a of abilities) {
       if (a.conf !== 'none') for (const f of featuresOf(a)) report.features[f] = (report.features[f] ?? 0) + 1;
