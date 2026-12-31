@@ -552,7 +552,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
     let times = 1;
     if (rule.per !== undefined) {
-      const n = counted(state, lib, rule.per, controller, source, targets);
+      const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
       times = Math.max(0, Math.floor(n));

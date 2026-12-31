@@ -3,7 +3,8 @@ import { noteBend } from '../bends.js';
 import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
-import { allChars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
+import { tappedFor } from '../tapMade.js';
 import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
 import { colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from '../couldProduce.js';
@@ -53,7 +54,13 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     if (!a) return askFor(run, makePrompt(state, { seat: run.you, for: run.obj.id, title: 'choosing who gets the mana', body: { k: 'choosePlayer', options: seats, text: 'Which player adds the mana?' }, default: { k: 'choosePlayer', seat: run.you } }));
     if (a.k === 'choosePlayer' && seats.includes(a.seat)) to = a.seat;
   }
-  const add = (made: ManaType[]): Out => {
+  const add = (said: ManaType[]): Out => {
+    // "It produces three times as much of that mana instead" (CR 106.12b): of a mana ability with {T} in its cost.
+    const tapped = run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap;
+    const from = tapped && run.self !== null ? (state.objects[run.self]?.zone === 'battlefield' ? chars(state, run.lib, run.self) : run.st.sourceLki) : null;
+    const ways = from ? tappedFor(state, run.lib, from, said) : [{ made: said }];
+    const made = ways.length === 1 ? ways[0]?.made : undefined;
+    if (made === undefined) return MANUAL('Add the mana (it is one of several kinds, of your choice).');
     // CR 106.4.
     if (step.firebend) noteBend(state, run.you, 'fire');
     addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));

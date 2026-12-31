@@ -6,6 +6,7 @@
 // game" / "loses the game" (CR 104.2b, 104.3e).
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
+import { tapsThisTurn } from './manaMade.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
@@ -326,6 +327,9 @@ export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost
   (n > 0 && mana.length > 0 && mana.every((s) => s.kind === 'color' && s.c === c) ? { mods: [rule({ k: 'costChange', spells: f, who: 'you', delta: mana, reduce: true, coloredOnly: true, forLife: n })] } : null));
 
 type CostRule = { rule: Rule<'costChange'> };
+/** "Each spell a player casts costs {1} more to cast for each other spell that player has cast this turn": counted for who casts it. */
+const eachBefore: P<PlayerRuleRead> = map(seq(lit('each spell a player casts costs'), manaRun, lit('more to cast for each other spell that player has cast this turn')), ([, delta]) =>
+  (delta.length === 0 ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'eachPlayer', delta, reduce: false, per: { happened: 'spell', who: 'thatPlayer' } })] }));
 const isCost = (m: StaticIR): m is CostRule => 'rule' in m && m.rule.k === 'costChange';
 /** "Each spell costs {3} more to cast except during its controller's turn." */
 const outOfTurn: P<PlayerRuleRead> = map(seq(lit('each spell costs'), manaRun, lit("more to cast except during its controller's turn")), ([, delta]) =>
@@ -346,7 +350,7 @@ const costThisWay: P<PlayerRuleRead> = map(seq(self, word('costs'), howMuch, lit
   (amount.x !== counted.letter || !countable(counted.q) ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, delta: amount.delta, reduce: true, per: counted.q, by: 'flashback' })] }));
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
+export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
 const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
   opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {
@@ -396,6 +400,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
   // "Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead".
+  tapsThisTurn,
   map(seq(lit('until end of turn'), punct(','), lifeFloor), ([, , rule]) => [ruleStep('you', rule, 'untilEOT')]),
   // "Damage can't be prevented this turn" (CR 615.12).
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),

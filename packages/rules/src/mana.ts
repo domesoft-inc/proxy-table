@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
 import { libraryFacts } from './library.js';
@@ -88,7 +89,7 @@ export interface ManaAbilityInfo {
   /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
   bonus?: number;
   /** The permanent that produces each of those units, in order. */
-  bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
+  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[];
   /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
   rider?: StepIR[];
   /** The life that takes from the ability's controller, as far as can be told before it happens. */
@@ -253,6 +254,13 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  if (info.tap && libraryFacts(lib).tapMade) {
+    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
+    if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
+    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
+    info.options = [...ways.values()].map((w) => w.made);
+    info.given = [...ways.values()].map((w) => w.given);
+  }
   if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
@@ -273,39 +281,32 @@ function hasTapBonus(lib: CardLibrary): boolean {
  * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
 function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
-  for (const src of field ?? allChars(state, lib, 'battlefield')) {
-    for (const a of src.abilities) {
-      if (a.ir.kind !== 'static') continue;
-      for (const m of a.ir.mods) {
-        if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
-        const rule = m.rule;
-        const host = findObject(state, src.id)?.attachedTo;
-        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && src.controller !== d.controller) continue;
-        if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
-        if (rule.on === 'yoursForC') {
-          const made = info.options.filter((o) => o.length > 0);
-          const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
-          if (!inX && !made.some((o) => o.includes('C'))) continue;
-          // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
-          if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
-        }
-        if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
-        const next = new Map<string, { made: ManaType[]; given: number[] }>();
-        info.options.forEach((o, k) => {
-          if (o.length === 0) return;
-          const given = info.given[k] ?? [];
-          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
-          for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
-        });
-        if (next.size === 0) continue;
-        const added = typeof rule.add === 'string' ? 1 : rule.add.length;
-        info.bonus = (info.bonus ?? 0) + added;
-        const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
-        info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
-        info.options = [...next.values()].map((x) => x.made);
-        info.given = [...next.values()].map((x) => x.given);
-      }
+  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+    const host = src ? findObject(state, src.id)?.attachedTo : undefined;
+    if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
+    if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
+    if (rule.on === 'yoursForC') {
+      const made = info.options.filter((o) => o.length > 0);
+      const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
+      if (!inX && !made.some((o) => o.includes('C'))) continue;
+      // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
+      if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
+    if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
+    const next = new Map<string, { made: ManaType[]; given: number[] }>();
+    info.options.forEach((o, k) => {
+      if (o.length === 0) return;
+      const given = info.given[k] ?? [];
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
+      for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
+    });
+    if (next.size === 0) continue;
+    const added = typeof rule.add === 'string' ? 1 : rule.add.length;
+    info.bonus = (info.bonus ?? 0) + added;
+    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
+    info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
+    info.options = [...next.values()].map((x) => x.made);
+    info.given = [...next.values()].map((x) => x.given);
   }
 }
 
