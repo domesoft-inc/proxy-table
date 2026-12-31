@@ -439,9 +439,9 @@ export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, o
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
-  if (nowhere(state)) return false;
-  // Or a resolved effect does, for the time it said.
+  // Or a resolved effect does, for the time it said, whatever is left on the battlefield.
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
+  if (nowhere(state)) return false;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
 }
 

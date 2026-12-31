@@ -2,6 +2,7 @@
 // what an ability, a cost, a replacement effect or a hidden card did, and what the rules say of it.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { apply } from './engine.js';
 import { legalActions } from './index.js';
 import type { ObjId, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
@@ -110,5 +111,25 @@ describe('each card of a doubled draw keeps what was applied to the draw (CR 614
     const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Study', 'Draw two cards.')], []], battlefield: [[twice, thief('Thief')], [thief('Other')]] });
     t.cast(0, 'Test Study', (p) => (p.body.k === 'replacement' ? { k: 'replacement', choice: Math.max(0, p.body.options.findIndex((o) => /Twice/.test(o))) } : undefined));
     expect(t.hand(0).length + t.hand(1).length).toBe(4);
+  });
+});
+
+describe('bestow from another zone (CR 702.103a, 601.3b)', () => {
+  it('a card that may be cast from a graveyard may be cast bestowed from there', () => {
+    const wisp = readCard('Test Wisp', 'Enchantment Creature — Spirit', '{1}', 'Bestow {2}\nEnchanted creature gets +1/+1.\nYou may cast ~ from your graveyard.', '1/1');
+    const t = playTable({ libraries: [lands(), lands()], battlefield: [[ox('Ox')], []], graveyards: [[wisp], []] });
+    t.cast(0, 'Test Wisp', both(way(/bestowed/), aimAt(['Test Ox'])));
+    expect([see(t, 'Test Ox').power, see(t, 'Test Wisp').types]).toStrictEqual([3, ['enchantment']]);
+  });
+});
+
+describe('a permission that a resolved effect gave (CR 601.3b, 611.2a)', () => {
+  it('spells may be cast as though they had flash also when there is nothing on the battlefield', () => {
+    const hush = readCard('Test Hush', 'Sorcery', '{0}', 'You gain 3 life.');
+    const t = playTable({ turn: { active: 1, priority: 0 }, libraries: [lands(), lands()], hands: [[spell('Leave', 'You may cast spells this turn as though they had flash.'), hush], []] });
+    t.cast(0, 'Test Leave');
+    if (t.sc.state.turn.priority === 1) t.d.pass(1);
+    t.cast(0, 'Test Hush');
+    expect(t.life(0)).toBe(43);
   });
 });
