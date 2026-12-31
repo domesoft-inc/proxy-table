@@ -1527,6 +1527,11 @@ function amend(steps: readonly StepIR[], f: (last: StepIR) => StepIR | null): St
     const inner = amend(last.then.steps, f);
     if (inner) return [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
   }
+  // "At the beginning of the next end step, you may pay {2}. If you don't, ...": answered at that time (CR 603.7).
+  if (last.op === 'delayed' && ['pay', 'may'].includes(last.body.steps[last.body.steps.length - 1]?.op ?? '')) {
+    const inner = amend(last.body.steps, f);
+    if (inner) return [...steps.slice(0, -1), { ...last, body: { ...last.body, steps: inner } }];
+  }
   // "Otherwise, you may pay {X}. If you do, ...": what follows a payment made in the "otherwise" is still its payment's.
   if (last.op === 'if' && last.otherwise) {
     const inner = amend(last.otherwise.steps, f);
@@ -1575,6 +1580,37 @@ function saidOfReflexive(steps: StepIR[]): StepIR[] {
   const after = steps.slice(at + 1);
   const until = after.map((s) => JSON.stringify(s).includes('"t":"it"')).lastIndexOf(true) + 1;
   return until === 0 ? steps : [...steps.slice(0, at), { ...own, whenYouDo: { ...own.whenYouDo, steps: [...own.whenYouDo.steps, ...after.slice(0, until)] } }, ...after.slice(until)];
+}
+
+/** What is said of a permanent once it is there: "it gains haste", "put a +1/+1 counter on it". */
+const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it');
+/** These steps with more put into the wait their last one ends with, when that wait brings something to the battlefield; null when it does not. */
+function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] | null {
+  const last = steps[steps.length - 1];
+  const put = (body: EffectIR | undefined): EffectIR | null => { const inner = body && intoWait(body.steps, more); return inner ? { ...body, steps: inner } : null; };
+  let out: StepIR | null = null;
+  if (last?.op === 'delayed' && last.when.ev === 'step' && !last.on) {
+    const brings = last.body.steps[last.body.steps.length - 1];
+    if (brings && ((brings.op === 'move' && brings.to === 'battlefield') || brings.op === 'token')) out = { ...last, body: { ...last.body, steps: [...last.body.steps, ...more] } };
+  } else if (last?.op === 'may' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const ifYouDo = put(last.ifYouDo); if (ifYouDo) out = { ...last, ifYouDo }; }
+  else if (last?.op === 'pay' && last.then && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
+  else if (last?.op === 'if' && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
+  return out ? [...steps.slice(0, -1), out] : null;
+}
+/**
+ * "Exile ~. Return it to the battlefield at the beginning of your next upkeep. It gains haste": the
+ * sentence after the wait is said of what comes back then, not of the card in exile (CR 400.7, 603.7).
+ */
+function saidOfReturned(steps: StepIR[]): StepIR[] {
+  for (let k = 1; k < steps.length; k++) {
+    if (!saidOfIt(steps[k] as StepIR)) continue;
+    let to = k;
+    while (to < steps.length && saidOfIt(steps[to] as StepIR)) to += 1;
+    const into = intoWait(steps.slice(0, k), steps.slice(k, to));
+    if (into) return saidOfReturned([...into, ...steps.slice(to)]);
+    k = to;
+  }
+  return steps;
 }
 
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
@@ -1746,13 +1782,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
       return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
     };
-    // "If you don't, draw a card at the beginning of the next end step" (CR 603.7): the one instruction waits for that moment.
+    // "If you don't, draw a card at the beginning of the next end step", "If you do, sacrifice it at ..." (CR 603.7): the instruction waits for that moment.
     const later = (i: number): { steps: StepIR[] } => {
+      const first = seq(delayedWhen, punct(','))(t, i, c);
+      if (first && first.i < e) return { steps: [{ op: 'delayed', when: first.v[0], body: body(first.i) }] };
       for (let u = i + 1; u < e; u++) {
         const r = delayedWhen(t, u, c);
         if (!r || r.i !== e) continue;
         const waits = chain(text, toks, i, u, c);
-        if (waits.length === 1 && waits[0]?.op !== 'manual') return { steps: [{ op: 'delayed', when: r.v, body: { steps: waits } }] };
+        // (Joined by "and" or "then", only the last might wait: which is meant is not said here.)
+        const joined = toks.slice(i, u).some((tk) => tk.k === 'word' && (tk.w === 'and' || tk.w === 'then'));
+        if (waits.length > 0 && !joined && waits.every((x) => x.op !== 'manual')) return { steps: [{ op: 'delayed', when: r.v, body: { steps: waits } }] };
         break;
       }
       return body(i);
@@ -1775,14 +1815,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // What follows a payment or a "may" (CR 118.12, 603.12). The X of "pay {X}, where X is ..." is the same X after it (CR 107.3i).
     const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => {
-      if (l.x !== undefined) return { steps: defineX(body(i).steps, l.x) };
+      if (l.x !== undefined) return { steps: defineX(later(i).steps, l.x) };
       // "Pay any amount of {R}. When you do, it deals that much damage": the amount paid.
-      return !chosenAmount(l) ? body(i) : JSON.parse(JSON.stringify(body(i)).split('{"bound":"amount"}').join('{"x":true}')) as { steps: StepIR[] };
+      return !chosenAmount(l) ? later(i) : JSON.parse(JSON.stringify(later(i)).split('{"bound":"amount"}').join('{"x":true}')) as { steps: StepIR[] };
     };
     /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
-    if (did !== null && continues((l) => afterEither(l, { then: body(did) }))) return;
+    if (did !== null && continues((l) => afterEither(l, { then: later(did) }))) return;
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
     const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);
@@ -2093,7 +2133,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
     if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
-    for (let u = s + 1; u < e; u++) {
+    // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
+    const doneFirst = at(t, s, lit('if you do'), c) !== null;
+    for (let u = s + 1; u < e && !doneFirst; u++) {
       const r = delayedWhen(t, u, c);
       if (!r || r.i !== e) continue;
       // "Exile target creature, then return it ... at the beginning of the next end step": only
@@ -2177,12 +2219,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (cond) out.steps.push({ op: 'if', cond, then: { steps: wideDo.v } });
       if (did || cond) { skipTo = wideDo.i; return; }
     }
-    if (ifYouDo !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: { steps: chain(text, toks, ifYouDo, e, c) } } : null))) return;
+    if (ifYouDo !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: later(ifYouDo) } : null))) return;
     // "Exile target card. If you do, ...": after an instruction that is no choice, whether it happened (namedTokens.ts).
     const happened = ifYouDo === null ? null : ifYouDid(last);
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && last.op === 'counters') { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
-    if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: body(ifYouDo) }); return; }
+    if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: later(ifYouDo) }); return; }
     // "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker": two instructions, each with its own "if".
     const twice = eachWithItsIf(s, e, c);
     if (twice) { out.steps.push(...twice); return; }
@@ -2260,7 +2302,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
   }
   out.steps = paidEnergy(processOf(out.steps), sliceText(text, toks, from, to));
-  out.steps = foldCopies(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
+  out.steps = foldCopies(saidOfReturned(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps)))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
   return out;
