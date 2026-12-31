@@ -170,7 +170,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
-  map(lit('that was dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
+  map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
   // "blocking or blocked by ~" (CR 509.1g).

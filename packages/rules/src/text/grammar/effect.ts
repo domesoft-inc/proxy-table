@@ -2098,8 +2098,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       // "unless they pay": only the player the ability was already about. With a target in the
       // sentence "they" may be that target's controller instead: not read.
-      if (r.v.they && /"t":"target"|"each(Player|Opponent)"/.test(JSON.stringify(before))) break;
       const only = before.length === 1 ? before[0] : undefined;
+      // "~ deals 5 damage to target opponent unless that player sacrifices a creature": that player is the target.
+      const hit = r.v.who === 'thatPlayer' && only?.op === 'damage' && only.to.t === 'target' && only.to.req.what === 'player' && only.to.req.max === 1 && !JSON.stringify({ ...only, to: '' }).includes('"t":"target"') ? only.to : null;
+      if (hit && r.v.per === undefined && !r.v.together) {
+        out.steps.push({ op: 'eachDoes', who: hit.t === 'target' && hit.req.players === 'opponent' ? 'targetOpponent' : 'targetPlayer', whoRef: hit, body: { steps: [{ op: 'pay', who: 'thatPlayer', cost: r.v.cost, otherwise: { steps: [{ ...only, to: { t: 'bound', name: 'player' } } as StepIR] } }] } });
+        return;
+      }
+      if (r.v.they && /"t":"target"|"each(Player|Opponent)"/.test(JSON.stringify(before))) break;
       if (r.v.per !== undefined && !calledOff(before)) break;
       if (only && only.op === 'counter' && r.v.who === 'controllerOfIt') out.steps.push({ ...only, unless: r.v.cost });
       else {

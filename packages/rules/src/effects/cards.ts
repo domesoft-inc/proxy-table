@@ -32,10 +32,27 @@ import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
 
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
-export function wheel(run: Run, step: StepOf<'wheel'>): Out {
+export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
-  memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  if (step.away === 'bottom') {
+    // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
+    const asked = held.filter(([, ids]) => ids.length > 1);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map(([seat, ids]) => makePrompt(state, {
+        seat, title: 'putting cards on the bottom of their library', private: true,
+        body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: UNDER_IN_ORDER }, default: { k: 'chooseObjects', objs: [] },
+      })));
+    }
+    for (const [seat, ids] of held) {
+      const k = asked.findIndex(([s]) => s === seat);
+      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
+      moveAll(run, [...first, ...ids.filter((id) => !first.includes(id))], 'library', 'effect', { pos: 'bottom' });
+    }
+  } else if (step.away === 'shuffle') {
+    moveAll(run, held.flatMap(([, ids]) => ids), 'library', 'effect');
+    for (const [seat] of held) zones.shuffleLibrary(state, lib, seat);
+  } else memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
   const { token } = step;
   if (token) {
     return held.flatMap(([seat, ids]) => {

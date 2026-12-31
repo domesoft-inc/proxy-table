@@ -137,6 +137,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life that player lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), namedCards), ([, f]) => ({ count: f })),
+  map(seq(lit('the number of'), alt(map(word('spells'), () => 'spell' as const), map(lit('noncreature spells'), () => 'noncreatureSpell' as const)), lit('that player has cast this turn')), ([, what]) => ({ happened: what, who: 'thatPlayer' as const })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase, lit("and spells you've cast this turn")), ([, f]) => (f.plural ? { colorsAmong: f.f, cast: true as const } : null)),
@@ -144,6 +145,10 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
   map(alt(lit("the number of cards you've discarded this turn"), lit('the number of cards you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  // "The amount of life you gained", of the event of this trigger; "this turn" is another amount (settleAmount.ts keeps it to an event with one).
+  map(seq(lit('the amount of life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
+  // "3 minus the number of cards in their hand": never less than nothing (CR 107.1b).
+  map(seq(number, word('minus'), lazy(() => plainQuantity)), ([n, , q]) => ({ minus: [n, q] as [Quantity, Quantity] })),
   map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
@@ -232,6 +237,13 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
+  map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
+  map(seq(lit('for each card fewer than'), number, lit("in that player's hand")), ([, n]) => ({ minus: [n, { cards: 'hand' as const, of: 'thatPlayer' as const }] as [Quantity, Quantity] })),
+  map(lit("for each card in that player's hand"), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
+  (t, i, c) => map(alt(map(lit("for each card in target opponent's hand"), () => 'opponent' as const), map(lit("for each card in target player's hand"), () => 'any' as const)),
+    (players) => ({ count: { zone: 'hand' as const }, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players, min: 1, max: 1, text: 'target ' + (players === 'any' ? 'player' : 'opponent') } } }))(t, i, c),
+  map(lit("for each time you've cast a commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('for each creature in your party'), () => ({ party: 'you' as const })),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).

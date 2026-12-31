@@ -207,6 +207,9 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, lit('gained life this turn')), () => once('lifeGained', 'you')),
   map(lit('a nonland permanent left the battlefield this turn or a spell was warped this turn'), () => once('void', 'anyone')),
   map(seq(youHave, lit('played a land this turn')), () => once('landPlayed', 'you')),
+  // A full party: one each of the four (CR 700.8a).
+  map(lit('you have a full party'), () => ({ c: 'compare' as const, a: { party: 'you' as const }, cmp: '>=' as const, b: 4 })),
+  map(seq(lit('you have'), atLeast, lit('cards in your library')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'library' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   map(lit("you haven't played a land this turn"), () => ({ c: 'not' as const, cond: once('landPlayed', 'you') })),
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
   map(seq(alt(youHave, word('you')), lit('discarded a card this turn')), () => once('cardDiscarded', 'you')),

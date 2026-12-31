@@ -58,6 +58,7 @@ const OWN_WORDS: readonly (readonly [P<unknown>, string])[] = [
   [lit('they control'), 'that player controls'],
   [lit('in their hand'), "in that player's hand"],
   [lit('in their graveyard'), "in that player's graveyard"],
+  [lit("they've cast this turn"), 'that player has cast this turn'],
   [lit('life they lost this turn'), 'life that player lost this turn'],
 ];
 export const ofTheirOwn = (toks: readonly Token[], from: number, c: ParseCtx): Token[] | null => {
@@ -84,9 +85,16 @@ const LOSES_OR_SO = word('loses', 'gains', 'draws', 'mills', 'adds');
  * the amount is worked out for each. What follows for you ("... and you gain 1 life") is done once, after.
  */
 export function amountOfTheirOwn(toks: readonly Token[], i: number, c: ParseCtx, read: (toks: readonly Token[]) => StepIR[] | null): StepIR[] | null {
-  if (!toks.some((tk, k) => k > i && tk.k === 'word' && (tk.w === 'they' || tk.w === 'their'))) return null;
+  if (!toks.some((tk, k) => k > i && tk.k === 'word' && (tk.w === 'they' || tk.w === 'their' || tk.w === "they've"))) return null;
   let at = -1;
   let who = player(toks, i, c);
+  const they = word('they')(toks, i, c);
+  // "Whenever a player casts a spell, they lose 1 life for each ...": the player of the event.
+  if (they && word('lose', 'gain', 'draw', 'mill', 'add')(toks, they.i, c)) {
+    const verb = toks[they.i];
+    const told = verb?.k === 'word' ? [...toks.slice(0, i), ...thatPlayer(toks[i]?.from ?? 0), { ...verb, w: verb.w + 's', raw: verb.w + 's' }, ...toks.slice(they.i + 1)] : null;
+    return told && amountOfTheirOwn(told, i, c, read);
+  }
   if (who && LOSES_OR_SO(toks, who.i, c)) at = i;
   else {
     for (let k = i + 1; k < toks.length && at < 0; k++) {

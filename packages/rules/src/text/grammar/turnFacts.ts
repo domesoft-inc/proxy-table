@@ -20,15 +20,16 @@ const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), 
 const thisTurn = lit('this turn');
 
 type Happened = Extract<ConditionIR, { c: 'happened' }>;
-const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: CardType | 'nontoken'): Happened =>
+const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: string): Happened =>
   ({ c: 'happened', what, who, ...(n ? { n } : {}), ...(of ? { of } : {}) });
 
-/** The one card type a sacrifice is counted by ("artifacts"); undefined for "permanents"; null for anything the log does not count by. */
-function sacrificedKind(f: ObjectFilter): CardType | 'nontoken' | undefined | null {
+/** The one card type or subtype a sacrifice is counted by ("artifacts", "a Food"); undefined for "permanents"; null for anything the log does not count by. */
+function sacrificedKind(f: ObjectFilter): string | undefined | null {
   const { zone: _z, ...rest } = f;
   const keys = Object.keys(rest);
   if (keys.length === 0) return undefined;
   if (keys.length === 1 && rest.token === false) return 'nontoken';
+  if (keys.length === 1 && rest.subtypes?.length === 1) return rest.subtypes[0] as string;
   return keys.length === 1 && rest.types?.length === 1 ? rest.types[0] as CardType : null;
 }
 
@@ -190,6 +191,7 @@ const lastTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
 const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(atLeast, lit('creatures attacked'), thisTurn), ([n]) => did('creatureAttacked', 'anyone', n)),
+  map(seq(lit('one or more cards were put into exile'), thisTurn), () => did('cardExiled', 'anyone')),
   map(seq(atLeast, lit('creature cards were put into graveyards from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'anyone', n)),
   map(seq(lit('a creature card was put into'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit('a graveyard'), () => 'anyone' as const)), lit('from anywhere'), thisTurn), ([, who]) => did('creatureCardBuried', who)),
   map(seq(atLeast, lit('creature cards were put into your graveyard from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'you', n)),

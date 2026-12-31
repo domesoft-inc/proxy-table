@@ -117,6 +117,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
   map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
+  // "Any target that isn't a Dragon": a player, or a permanent any target may be that is none (CR 115.4).
+  map(seq(lit("any target that isn't a"), alt(map(word('commander'), (): ObjectFilter => ({ commander: true })), map(subtype, (s): ObjectFilter => ({ subtypes: [s.subtype] })))), ([, not]) => req('any', 1, 1, { filter: { not } })),
   map(lit('any target'), () => req('any', 1, 1)),
   map(lit('one or two targets'), () => req('any', 1, 2)),
   map(lit('one, two, or three targets'), () => req('any', 1, 3)),

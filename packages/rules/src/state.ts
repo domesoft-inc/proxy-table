@@ -908,6 +908,8 @@ export interface TurnLog {
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
   buriedUnplayed?: number[];
+  /** By owner: the cards put into exile from anywhere (CR 406.1). */
+  exiledCards?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
@@ -983,7 +985,7 @@ export function mostOfAName(names: readonly string[]): number {
 export const differentNames = (names: readonly string[]): number => new Set(names.filter((n) => n !== '')).size;
 
 /** How much of something happened this turn, for a seat or for everyone. */
-function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType | 'nontoken'): number {
+function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: string): number {
   if (what === 'landPlayed') return seats.reduce((n, s) => n + (state.players[s]?.landsPlayed ?? 0), 0);
   const log = readTurnLog(state);
   if (!log) return 0;
@@ -992,6 +994,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toYourYard') return seats.reduce((n, s) => n + (log.buried?.[s] ?? 0), 0);
   if (what === 'descended' || what === 'leftBattlefield') return seats.reduce((n, s) => n + (log[what]?.[s] ?? 0), 0);
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
+  if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
   if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
     const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
@@ -1026,7 +1029,7 @@ export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'yo
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: CardType | 'nontoken'): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: string): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);

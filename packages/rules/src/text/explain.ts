@@ -834,7 +834,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
     }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
-    case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
+    case 'wheel': if (s.away) {
+      const [verbs, their] = s.who === 'you' ? [['shuffle', 'put', 'draw'], 'your'] : [['shuffles', 'puts', 'draws'], 'their'];
+      return one((s.who === 'you' ? '' : PLAYER_WORDS[s.who] + ' ') + (s.away === 'shuffle' ? verbs[0] + ' the cards from ' + their + ' hand into ' + their + ' library' : verbs[1] + ' the cards in ' + their + ' hand on the bottom of ' + their + ' library in any order')
+        + ', then ' + verbs[2] + ' that many cards');
+    }
+    return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
     case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
     case 'xOfExiled': return one('X is the mana value of that card');
     case 'collectTops': return one("exile the top card of each player's library with a " + s.counter + ' counter on it');
@@ -1897,7 +1902,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'countersOn' in c.a && typeof c.b === 'number') return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has ' + (c.cmp === '<' ? 'fewer than ' + c.b + ' ' : c.b + (c.cmp === '<=' ? ' or fewer ' : ' or more ')) + (c.a.kind === '*' ? '' : c.a.kind + ' ') + 'counters on it';
       if (typeof c.a === 'object' && 'cards' in c.a && typeof c.b === 'number') {
         const n = c.cmp === '<' ? 'fewer than ' + c.b : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more');
-        return c.a.cards === 'hand' ? 'you have ' + n + ' cards in hand' : 'there are ' + n + ' cards in your graveyard';
+        return c.a.cards === 'hand' ? 'you have ' + n + ' cards in hand' : 'there are ' + n + ' cards in your ' + c.a.cards;
       }
       if (typeof c.a === 'object' && 'total' in c.a && c.a.total === 'power' && !c.a.greatest && c.a.of.controller === 'you' && typeof c.b === 'number' && c.cmp === '>=') {
         const { controller: _c, ...f } = c.a.of;

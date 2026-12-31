@@ -907,6 +907,8 @@ export type StepIR =
   /** "Each opponent loses all counters" (CR 122.1). */
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
   | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number;
+      /** Where the hand goes instead of being discarded: shuffled into the library, or under it in an order its owner chooses (CR 401.4, 701.24). */
+      away?: 'shuffle' | 'bottom';
       /** "... then creates that many ...": tokens in place of the cards. */
       token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
@@ -1711,6 +1713,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'creatureAttacked'
   /** creatureCardBuried: creature cards put into graveyards from anywhere, tokens not among them (CR 404.1, 111.7). */
   | 'creatureCardBuried'
+  /** cardExiled: cards put into exile from anywhere, by owner, tokens not among them (CR 406.1, 111.7). */
+  | 'cardExiled'
   /** spellFromHand, spellFromExile, spellFromElsewhere: spells cast from there, elsewhere being anywhere but a hand (CR 601.2a). */
   | 'spellFromHand' | 'spellFromExile' | 'spellFromElsewhere'
   /** crime: crimes the player committed (CR 700.13). */
@@ -1806,8 +1810,8 @@ export type ConditionIR =
   | { c: 'is'; what: Ref; filter: ObjectFilter }
   /** Something happened earlier this turn: "if you cast a spell this turn", "if a creature died this turn". n defaults to one or more. */
   | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
-      /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
-      of?: CardType | 'nontoken' }
+      /** For sacrificed: only permanents of this card type or subtype ("if you sacrificed two or more artifacts this turn", "a Food"). */
+      of?: string }
   /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
   | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */

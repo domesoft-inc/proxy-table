@@ -53,6 +53,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
       const noun = c.of === 'nontoken' ? 'nontoken permanent' : c.of ?? 'permanent';
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
+    case 'cardExiled': return 'one or more cards were put into exile this turn';
     case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
     case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into ' + (c.who === 'you' ? 'your graveyard' : c.n ? 'graveyards' : 'a graveyard') + ' from anywhere this turn';
     case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';
@@ -71,6 +72,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
+  if ((q.happened === 'spell' || q.happened === 'noncreatureSpell') && q.who === 'thatPlayer') return 'the number of ' + (q.happened === 'spell' ? 'spells' : 'noncreature spells') + ' that player has cast this turn';
+  if (q.happened === 'noncreatureSpell' && q.who === 'you') return "the number of noncreature spells you've cast this turn";
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
     : q.happened === 'creatureCardBuried' ? 'the number of creature cards put into ' + (q.who === 'you' ? 'your graveyard' : 'graveyards') + ' from anywhere this turn'
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
