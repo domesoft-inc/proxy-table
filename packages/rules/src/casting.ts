@@ -63,8 +63,8 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
-import { freePrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
-import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
+import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
+import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
@@ -670,7 +670,7 @@ export function castDuringResolution(
   const merging = opts.free || opts.instead || opts.copy || face !== 'front' || !couldMutate(state, lib, seat, card) ? [] : mutateCosts(printed.abilities.map((a) => a.ir));
   // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
   const small = asPrototyped(printed);
-  const inset = opts.instead || (opts.free && opts.as) || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const inset = face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -706,9 +706,10 @@ export function castDuringResolution(
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
   // Too much as the card is, and allowed as the prototyped spell (CR 719.3a): that is the only way.
-  const only = opts.free && inset[0] && usual && !(opts.fits?.(printed) ?? true) ? freePrototype(usual, inset[0]) : null;
+  const elsewise = opts.free === true || opts.instead !== undefined;
+  const only = inset[0] && !(opts.fits?.(printed) ?? true) ? (elsewise && usual ? alsoPrototype(usual, inset[0]) : prototypeWay(usual, inset[0])) : null;
   if (only) { said.way = only.way as CastWay; queueCast(state, lib, spell.id, []); return { ok: true, spell: spell.id }; }
-  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (opts.free && usual ? freePrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
+  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : opts.instead ? 'Cast it ' + (usual?.label ?? '') : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (elsewise && usual ? alsoPrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
   return { ok: true, spell: spell.id };
 }
 
@@ -1709,7 +1710,7 @@ const rewordedWays = (state: GameState, lib: CardLibrary, seat: Seat, card: Game
 const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? { ...spell, stack: { ...spell.stack, way } } : spell);
 
 /** The spell the card is when cast this way: an Aura bestowed (CR 702.103b), with other numbers prototyped (CR 719.3a). */
-const spellBy = (up: Derived, way: WayOption['way']): Derived => (way?.tag === BESTOW_TAG ? asBestowed(up) : way?.tag === PROTOTYPE_TAG ? asPrototyped(up) : up);
+const spellBy = (up: Derived, way: WayOption['way']): Derived => (way?.tag === BESTOW_TAG ? asBestowed(up) : byPrototype(way) ? asPrototyped(up) : up);
 
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>

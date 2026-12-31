@@ -125,8 +125,8 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const most = step.mv ? quantity(run, step.mv.n) : null;
     const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
     const fits = (x: typeof d): boolean => matchBody(state, filter, x, run.you, run.self, filterEnv(run));
-    // Or prototyped, for nothing: the small mana cost is what is looked at then (CR 719.3a).
-    return fits(d) || (free && !step.as && !step.copy && face === 'front' && d.keywords.includes('prototype') && fits(asPrototyped(d)));
+    // Or prototyped: the small mana cost is what is looked at then (CR 719.3a).
+    return fits(d) || (face === 'front' && d.keywords.includes('prototype') && fits(asPrototyped(d)));
   };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */

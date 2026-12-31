@@ -373,7 +373,7 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
 
 /** The same of the card, copy or token that is on top. */
 function ownValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
-  if (obj.copyOf) return ownDoors(lib, obj, obj.copyOf);
+  if (obj.copyOf) return obj.zone === 'stack' && isPrototyped(obj) ? prototypeValues(obj.copyOf) : ownDoors(lib, obj, obj.copyOf);
   if (obj.tokenDef) return ownDoors(lib, obj, obj.tokenDef.values);
   if (obj.card === null) return null;
   const card = state.cards[obj.card];

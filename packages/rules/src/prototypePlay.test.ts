@@ -86,6 +86,31 @@ describe('Prototype (CR 702.160)', () => {
     expect(looks(v, v.sc.id('Test Golem'))).toStrictEqual([3, 2, 'G', 3]);
     expect(cast(() => undefined, '^Cast it without')).toStrictEqual([[6, 5, '', 7], [6, 5, '', 7]]);
   });
+  it('when its last time counter is removed it can be cast prototyped, with haste (CR 702.62a, 719.3)', () => {
+    const slow = readCard('Test Slow Golem', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — 3/2\nSuspend 1—{G}', '6/5');
+    const hurry = readCard('Test Hurry', 'Sorcery', '{W}', 'Time travel.');
+    for (const [say, size] of [[/prototyped, as a 3\/2, without/, 3], [/^Cast it without/, 6]] as const) {
+      const t = table({ hands: [[slow, hurry]] });
+      mana(t, 0, 'G');
+      t.activate(0, 'Test Slow Golem', chars(t.sc.state, t.sc.lib, t.sc.id('Test Slow Golem')).abilities.findIndex((a) => a.ir.kind === 'activated'));
+      expect(t.sc.find('Test Slow Golem')).toMatchObject({ zone: 'exile', counters: { time: 1 } });
+      t.cast(0, 'Test Hurry', both(way(say), (p) => (/removing/.test(p.title) && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined)));
+      expect([looks(t, t.sc.id('Test Slow Golem'))[0], chars(t.sc.state, t.sc.lib, t.sc.id('Test Slow Golem')).keywords.includes('haste')]).toStrictEqual([size, true]);
+    }
+  });
+  it('for another cost in place of its mana cost, and as a copy of the card, too', () => {
+    const mad = readCard('Test Mad Golem', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — 3/2\nMadness {W}', '6/5');
+    const toss = readCard('Test Toss', 'Sorcery', '{W}', 'Discard a card.');
+    const t = table({ hands: [[mad, toss]] });
+    mana(t, 0, 'W');
+    t.cast(0, 'Test Toss', both(way(/prototyped, as a 3\/2, for \{W\}/), (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined)));
+    expect(looks(t, t.sc.id('Test Mad Golem'))).toStrictEqual([3, 2, 'G', 2]);
+    const mould = readCard('Test Mould', 'Sorcery', '{W}', 'Exile target artifact card from a graveyard. Copy it. You may cast the copy without paying its mana cost.');
+    const u = table({ hands: [[mould]], graveyards: [[golem]] });
+    u.cast(0, 'Test Mould', both(way(/prototyped, as a 3\/2, without/), both(aimAt(['Test Golem']), (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined))));
+    const made = u.sc.state.zones.battlefield.find((id) => chars(u.sc.state, u.sc.lib, id).name === 'Test Golem') as string;
+    expect(looks(u, made)).toStrictEqual([3, 2, 'G', 3]);
+  });
   it('a frame it cannot read stays by hand', () => {
     expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G} — */2', { pt: '6/6' }))).toStrictEqual(['none']);
     expect(readings(written('Test Oddity', 'Artifact Creature — Golem', '{7}', 'Prototype {1}{G}', { pt: '6/6' }))).toStrictEqual(['none']);
