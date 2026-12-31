@@ -384,9 +384,15 @@ function numberEffect(effect: EffectIR): EffectIR {
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
+  // "... that shares a card type with it" after another target: "it" is that target (TargetReq.shareWithPrevious). With none before it, "it" is what the event was about.
+  const sharing = (req: TargetReq): TargetReq => {
+    if (req.what !== 'object' || req.filter?.sharesTypeWith?.t !== 'it' || before.at(-1)?.what !== 'object') return req;
+    const { sharesTypeWith: _s, cardTypes, notRef, ...filter } = req.filter;
+    return { ...req, filter: { ...filter, ...(notRef && notRef.t !== 'it' ? { notRef } : {}) }, ...(notRef?.t === 'it' ? { apart: true as const } : {}), share: cardTypes ? 'cardType' : 'creatureType', shareWithPrevious: true };
+  };
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];
-  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: apart(r.req), i: next++ }; given.push(g); before.push(g.req); return g; };
+  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: sharing(apart(r.req)), i: next++ }; given.push(g); before.push(g.req); return g; };
   const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));

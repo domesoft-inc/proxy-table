@@ -1,0 +1,62 @@
+// Findings of a review of part 2 of the deck coverage: targets, casting, combat and triggers, each
+// reproduced with invented cards before it was fixed.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { legalActions } from './index.js';
+import { emit, trimEvents } from './events.js';
+import type { TargetReq } from './ir.js';
+import type { ObjId, Target } from './state.js';
+import { findSBAs } from './sba.js';
+import { firstTargets } from './targetChoice.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
+
+const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — ' + type, cost, text, pt);
+const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
+const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
+const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
+const way = (re: RegExp): Chooser => (p) => (p.title === 'choosing how to cast a spell' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
+/** Whether the seat is offered this action with the card of that name. */
+const offers = (t: PlayTable, seat: number, name: string, k: 'cast' | 'activate'): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === k && h.obj === t.sc.id(name));
+
+describe('targets that share a type (CR 601.2c)', () => {
+  it('are found among many that share none (G27)', () => {
+    const ids = Array.from({ length: 60 }, (_x, i) => 'c' + i);
+    const kinds = Object.fromEntries(ids.map((id, i) => [id, [i < 57 ? 'Kind' + i : 'Ox']]));
+    const req = { what: 'object', min: 3, max: 3, text: 'three target creatures', share: 'creatureType', kinds } as unknown as TargetReq;
+    expect(firstTargets([req], [ids.map((obj): Target => ({ obj }))])).toStrictEqual([['c57', 'c58', 'c59'].map((obj) => ({ obj }))]);
+    // None at all: proved, whatever the number.
+    expect(firstTargets([req], [ids.slice(0, 58).map((obj): Target => ({ obj }))])).toBeNull();
+  });
+  const herd = thing('Herd', 'Artifact', '{0}: Tap two target creatures that share a creature type. Tap another target creature.');
+  const table = (...types: string[]): PlayTable => playTable({ battlefield: [[herd, ...types.map((type, i) => being('Beast ' + i, type, '2/2'))], []] });
+  it('are offered beside "another target creature" (G28)', () => {
+    expect(offers(table('Ox', 'Ox', 'Elk'), 0, 'Test Herd', 'activate')).toBe(true);
+    expect(offers(table('Ox', 'Bear', 'Elk'), 0, 'Test Herd', 'activate')).toBe(false);
+  });
+  const two = thing('Two', 'Artifact', '{0}: Tap two target creatures that share a creature type.');
+  it('are not offered where no two share one (G28)', () => {
+    const t = (...types: string[]): PlayTable => playTable({ battlefield: [[two, ...types.map((type, i) => being('Beast ' + i, type, '2/2'))], []] });
+    expect(offers(t('Ox', 'Elk', 'Ox'), 0, 'Test Two', 'activate')).toBe(true);
+    expect(offers(t('Ox', 'Elk', 'Bear'), 0, 'Test Two', 'activate')).toBe(false);
+  });
+  it('may lie in two zones (G71)', () => {
+    const swap = spell('Swap', 'Destroy target permanent, then return target card from your graveyard that shares a card type with it to your hand.');
+    const run = (): PlayTable => playTable({ hands: [[swap], []], battlefield: [[], [ox('Ox')]], graveyards: [[ox('Elk'), thing('Relic', 'Artifact', '')], []] });
+    const t = run();
+    t.cast(0, 'Test Swap', aimAt(['Test Ox'], ['Test Elk']));
+    expect([t.sc.find('Test Ox').zone, t.sc.find('Test Elk').zone]).toStrictEqual(['graveyard', 'hand']);
+    expect(() => run().cast(0, 'Test Swap', aimAt(['Test Ox'], ['Test Relic']))).toThrow('share a card type');
+  });
+  it('or in one, whatever a trigger was about; with no target before it "it" is what the event was about (G71)', () => {
+    const trade = being('Trader', 'Rogue', '1/1', 'When this creature enters, exchange control of target permanent you control and target permanent an opponent controls that shares a card type with it.', '{0}');
+    const t = playTable({ hands: [[trade], []], battlefield: [[thing('Relic', 'Artifact', '')], [ox('Ox'), thing('Idol', 'Artifact', '')]] });
+    t.cast(0, 'Test Trader', aimAt(['Test Relic'], ['Test Idol']));
+    expect(['Test Relic', 'Test Idol', 'Test Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).controller)).toStrictEqual([1, 0, 1]);
+    const echo = readCard('Test Echo', 'Enchantment', '{1}', 'Whenever an artifact or creature enters, destroy target permanent an opponent controls that shares a card type with it.');
+    expect(JSON.stringify(echo.extra)).toContain('"sharesTypeWith":{"t":"it"}');
+  });
+});
+
