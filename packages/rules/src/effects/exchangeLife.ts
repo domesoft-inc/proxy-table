@@ -3,7 +3,7 @@
 import { emit } from '../events.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Applicable } from '../replace.js';
-import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
+import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 import type { Answer } from '../prompts.js';
 import { findObject, isPlaying, type Seat } from '../state.js';
 import { addEffect, askFor, derivedOf, players, type Out, type Run, type StepOf } from './context.js';
@@ -43,12 +43,13 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
   const applied: Applicable[] = [];
   for (const c of changes) {
     if (c.by <= 0) continue;
-    const plan = amountPlan(lifeGainEffects(state, lib, c.seat), c.by, seen);
+    const plan = lifeGainPlan(state, lib, c.seat, c.by, seen);
     if (plan.ask) {
       run.memo.scr = picks;
       return askFor(run, orderPrompt(state, { seat: c.seat, options: plan.ask.map((o) => o + ' (' + c.by + ' life)') }));
     }
-    c.by = plan.n;
+    // Turned into a loss, which may be forbidden (CR 119.8).
+    c.by = !plan.lost ? plan.n : lifeLocked(state, lib, c.seat, 'lose') ? 0 : -plan.n;
     applied.push(...plan.applied);
   }
   for (const c of applied) markUsed(state, c);

@@ -10,13 +10,18 @@ import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
 export function carriesAmount(w: TriggerIR): boolean {
-  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'getsCounters', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
+    // "A spell with mana value equal to the number of doom counters on ~": the number both are (triggers.ts).
+    || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=');
 }
 
 /** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
 const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every((x) => x.ev !== 'attacks' && carriesAmount(x));
 
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
+
+/** Parts of an instruction with instructions, or whole abilities, of their own: judged as they are. */
+const OTHERS: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'spec', 'whenSpent', 'except']);
 
 /**
  * Whether these steps use "that many" in any way before one of them, at their own level, has rolled a die or had a number chosen.
@@ -57,13 +62,8 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if ((s.op === 'draw' || s.op === 'token' || s.op === 'shareCounters' || (s.op === 'counters' && s.divide) || s.op === 'addMana' || s.op === 'revealUntil' || s.op === 'impulse' || s.op === 'search') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
-      // "Twice that many", whatever is done so often.
-      if (!have && s.op !== 'may' && ownWords(s).includes('"times":2,"of":{"bound":"amount"}')) ok = false;
-      // "up to that many target creatures": the same.
-      if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
-      // "with mana value less than or equal to that damage": the same.
-      if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
+      // "Draw that many", "that much damage", "up to that many target creatures", "with mana value less than or equal to that damage": in its own words anywhere.
+      if (!have && ownWords(Object.fromEntries(Object.entries(s).filter(([k]) => !OTHERS.has(k)))).includes('"bound":"amount"')) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;
       // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
       if (s.op === 'delayed') {

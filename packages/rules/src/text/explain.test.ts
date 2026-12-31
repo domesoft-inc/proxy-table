@@ -99,3 +99,12 @@ describe('explain: IR back to English, and back again', () => {
     }
   });
 });
+
+describe('small words of the explanation', () => {
+  it('"an indestructible counter", "Mercenaries", "exile them" of several tokens', () => {
+    const says = (text: string, spell = false): string => compileText(text, { isSpell: spell }).map(explainAbility).join(' ');
+    expect(says('Whenever you gain life, put an indestructible counter on target creature.')).toContain('an indestructible counter');
+    expect(says("Creatures you control but don't own are Mercenaries in addition to their other types.")).toContain('are Mercenaries');
+    expect(says('Create two 3/1 red Elemental creature tokens with haste. Exile them at the beginning of the next end step.', true)).toContain('Exile them at the beginning');
+  });
+});

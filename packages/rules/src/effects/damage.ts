@@ -28,7 +28,7 @@ import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
 import type { Applicable } from '../replace.js';
-import { amountPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
+import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
@@ -43,19 +43,20 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   // in the order that player chose when two or more effects change it (CR 616.1; picks in memo.scr).
   const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
   const amounts = seats.map((seat) => (step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n));
+  const turned = new Set<Seat>();
   if (step.op === 'gainLife') {
     const picks = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
     if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
     const p = { picks, used: 0 };
     const applied: Applicable[] = [];
     for (const [i, seat] of seats.entries()) {
-      if (gainTurnedToLoss(state, run.lib, seat)) continue;
-      const plan = amountPlan(lifeGainEffects(state, run.lib, seat), n, p);
+      const plan = lifeGainPlan(state, run.lib, seat, n, p);
       if (plan.ask) {
         run.memo.scr = picks;
         return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }));
       }
       amounts[i] = plan.n;
+      if (plan.lost) turned.add(seat);
       applied.push(...plan.applied);
     }
     for (const c of applied) markUsed(state, c);
@@ -65,7 +66,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const gets = amounts[i] ?? n;
     if (!p || gets <= 0) continue;
     // CR 119.3.
-    const up = step.op === 'gainLife' && !gainTurnedToLoss(state, run.lib, seat);
+    const up = step.op === 'gainLife' && !turned.has(seat);
     // A gain turned into a loss is a loss, which may be forbidden too (CR 119.8).
     if (step.op === 'gainLife' && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
     p.life += up ? gets : -gets;

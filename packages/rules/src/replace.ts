@@ -165,6 +165,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
+    case 'loseInstead': return 'that much life is lost instead';
     case 'instead': return a.effect.steps.length === 0 ? 'skips it instead' : 'instead, ' + effectText(a.effect);
     default: return 'a replacement effect';
   }
@@ -276,44 +277,36 @@ export const playerCounterEffects = (state: GameState, lib: CardLibrary, kind: s
   effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined
     && (c.rep.match.by !== undefined || c.rep.match.player === 'you') && (c.rep.match.player !== 'you' || on === c.controller)
     && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === undefined || (c.rep.match.by === 'you') === (by === c.controller)));
-/** The same where nothing can be asked: counters from damage (CR 120.3b) and from proliferating. */
-export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat, on: Seat): number {
-  if (n <= 0) return n;
-  const cands = playerCounterEffects(state, lib, kind, by, on);
-  // The order the affected player would take (CR 616.1): the one that leaves the fewest poison or rad counters, else the most.
-  const one = (total: number, c: Applicable): number => (c.rep.apply.k === 'change' ? Math.max(0, Math.floor(total * (c.rep.apply.times ?? 1)) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0)) : total);
-  const best = kind === 'poison' || kind === 'rad' ? Math.min : Math.max;
-  // Those that say the same are alike, so few orders are left to try; beyond that many, as they come.
-  const alike = (c: Applicable): string => JSON.stringify(c.rep.apply);
-  const go = (total: number, left: readonly Applicable[]): number => (left.length === 0 ? total : left.length > 6 ? left.reduce(one, total)
-    : best(...left.filter((c, i) => left.findIndex((x) => alike(x) === alike(c)) === i).map((c) => go(one(total, c), left.filter((x) => x !== c)))));
-  return go(n, cands);
-}
-
 /** The effects on life this player would gain (CR 119.9, 614.1a). */
 export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'life').filter((c) => c.rep.apply.k === 'change' && c.rep.match.life === 'gain' && seatFits(state, lib, c, seat));
 }
 
+/** The effects that have life this player would gain lost instead ("that player loses that much life instead"). */
+const turnedToLoss = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'life').filter((c) => c.rep.apply.k === 'loseInstead' && seatFits(state, lib, c, seat));
+
 /**
- * Whether life this player would gain is lost instead. Applied before any doubling: the affected player
- * picks the order (CR 616.1), and taking this one first is never worse for them.
+ * What becomes of n life this player would gain, in the order they chose (CR 616.1): amountPlan with the effects that
+ * turn it into a loss beside those that change how much it is. lost: it is a loss of that much, which nothing about gaining life applies to any more (CR 616.1f).
  */
-export function gainTurnedToLoss(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return effectsOn(state, lib, 'life').some((c) => c.rep.apply.k === 'loseInstead' && seatFits(state, lib, c, seat));
+export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: number, p: Picker): ReturnType<typeof amountPlan> & { lost: boolean } {
+  // (Two that turn it into a loss do the same: one of them is asked about.)
+  let left = [...lifeGainEffects(state, lib, seat), ...turnedToLoss(state, lib, seat).slice(0, 1)];
+  const applied: Applicable[] = [];
+  while (n > 0 && left.length > 0) {
+    const next = chooseNext(left, p);
+    if (!next) break;
+    if ('ask' in next) return { n, applied, ask: next.ask, lost: false };
+    applied.push(next.one);
+    if (next.one.rep.apply.k === 'loseInstead') return { n, applied, ask: null, lost: true };
+    n = changed(n, next.one.rep);
+    left = left.filter((c) => c !== next.one);
+  }
+  return { n, applied, ask: null, lost: false };
 }
 
 /** The effects on how many cards this player mills (CR 701.13, 614.1a: "they mill twice that many cards instead"). */
 export const millEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'mill').filter((c) => seatFits(state, lib, c, seat));
-/** How many cards this player mills for a cost, where nothing can be asked. */
-export function millCount(state: GameState, lib: CardLibrary, seat: Seat, n: number): number {
-  if (n <= 0) return n;
-  // Doubling before adding: the order the player who mills would take, the fewest cards (CR 616.1).
-  const times = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
-  return millEffects(state, lib, seat).sort((a, b) => times(b) - times(a))
-    .reduce((total, c) => (c.rep.apply.k === 'change' ? total * (c.rep.apply.times ?? 1) + (typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0) : total), n);
-}
-
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;
@@ -836,8 +829,15 @@ export function enteringChanges(
     for (const kind of Object.keys(out.counters)) if (never(kind)) delete out.counters[kind];
     out.later = out.later.filter((l) => out.counters[l.kind] !== undefined);
   }
-  // "Lands you control enter untapped": applied last, as the player who picks the order would have it (CR 616.1), so nothing is revealed for it either.
-  if (untapped) { out.tapped = false; out.untapped = true; out.reveal = out.reveal.filter((a) => 'counter' in a); }
+  // "Lands you control enter untapped" beside an effect that has it enter tapped: the one applied last says how it enters, and its controller which that is (CR 616.1; enterReveal.ts asks once it is there).
+  if (untapped) {
+    const about = (a: EnterAsk): boolean => !('counter' in a) && !('choice' in a) && !('shown' in a);
+    const others = out.reveal.filter(about);
+    out.reveal = out.reveal.filter((a) => !about(a));
+    if (out.tapped || others.length > 0) out.reveal.push({ untapped: true, others: out.tapped ? [] : others });
+    out.tapped = false;
+    out.untapped = true;
+  }
   return out;
 }
 
