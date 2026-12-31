@@ -10,6 +10,7 @@ import { emit } from '../events.js';
 import type { EffectIR, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
+import { VILLAINOUS_TITLE } from '../promptTitles.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
@@ -52,9 +53,6 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   const a = answers[0];
   return step.modes[a?.k === 'modes' ? a.modes[0] ?? 0 : 0]?.steps ?? [];
 }
-
-/** What the prompt is called; the computer player knows by it that the options are another player's words (bot/mind.ts). */
-export const VILLAINOUS_TITLE = 'facing a villainous choice';
 
 /** One option of a villainous choice, said to the player who faces it (CR 701.55a): what they do themself, and what the player who set the choice does, by name. */
 function facedWords(run: Run, e: EffectIR): string {
@@ -539,7 +537,11 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
   if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose cards within the total the card says (the engine could not work it out).'); }
   const limit = step.atMost && most !== null ? { stat: step.atMost.stat, n: most, values: statsOf(run, from, step.atMost.stat) } : null;
-  if (limit) from = from.filter((id) => (limit.values[id] ?? 0) <= limit.n);
+  // One that is over it by itself has its place beside those of negative power that make room for it.
+  if (limit) {
+    const below = from.reduce((sum, id) => sum + Math.min(0, limit.values[id] ?? 0), 0);
+    from = from.filter((id) => (limit.values[id] ?? 0) + below - Math.min(0, limit.values[id] ?? 0) <= limit.n);
+  }
   // "... then sacrifices the rest": the question says that it is about what stays, and whoever does not answer keeps all they may.
   const keeps = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true);
   const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });

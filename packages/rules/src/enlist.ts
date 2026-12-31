@@ -10,8 +10,6 @@ import { findObject, getObject, hasType, isSummoningSick } from './state.js';
 
 /** The binding name of the creature tapped for it, in what triggers on enlisting. */
 export const ENLISTED = 'enlisted';
-/** The prompt's title; the computer player knows the question by it (bot/mind.ts). */
-export const ENLIST_TITLE = 'choosing a creature to tap for enlist';
 
 /** What each attacker enlists; null: asked, and nothing. Held with the declaration until it is made. */
 export type Enlisted = Record<ObjId, ObjId | null>;
