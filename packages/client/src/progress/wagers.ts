@@ -4,8 +4,8 @@
 import './wagers.css';
 import { testRefill } from '../casino/refill.js';
 import {
-  MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
-  wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
+  MARKETS, PARLAY_LEGS, PARLAY_MAX_TIMES, WAGER_KINDS, WAGER_STATS, chance, describeLeg, legResult, parlayBack, parlayTimes, rangesFor, sameQuestion, seenFor, timesFor,
+  type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind, type WagerLeg,
 } from '@proxytable/shared';
 import { hasCasino, hasSportsbook, wagerPays, wagerXp } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
@@ -46,12 +46,13 @@ const betsIn = (room: string): Wager[] => (profile().wagers ?? []).filter((w) =>
 const pays = wagerPays;
 
 let amount = 25;
-/** Brings the outcomes up to date with the stake, without redrawing the box being typed in. */
-let restake: (() => void)[] = [];
 let tab: Market['group'] = 'match';
 let subject = 0;
 let exactLife = 10;
 let note = '';
+/** The legs on the slip, not yet placed, and the room they are about. */
+let picks: Pick<WagerLeg, 'kind' | 'seat' | 'pick'>[] = [];
+let picksRoom = '';
 
 /** Whether the Sportsbook is folded open; kept, so it stays as the player left it. */
 const OPEN = 'wagersOpen';
@@ -75,22 +76,40 @@ function drawIcon(at: LobbyBets): void {
   icon.replaceChildren(picture('🏆', 'wg-icon-art', ''), make('span', '', open ? 'Hide' : 'Wagers'), ...(riding ? [make('b', 'wg-badge', String(riding))] : []));
 }
 
-/** Open bets that no longer make sense come back: the player left the seat, or the settings changed. */
+/** Whether a leg no longer makes sense: the player left the seat, or the settings changed. */
+const gone = (at: LobbyBets, leg: Pick<WagerLeg, 'kind' | 'seat'> & { name: string }, startingLife: number): boolean =>
+  (leg.name !== '' && at.names[leg.seat] !== leg.name)
+  || ((leg.kind === 'life' || leg.kind === 'exact') && startingLife !== at.startingLife)
+  || (MARKETS[leg.kind].rulesOnly && !at.rules);
+
+/** Open bets that no longer make sense come back, and such legs leave the slip. */
 function prune(at: LobbyBets): void {
   for (const w of betsIn(at.room)) {
     if (w.locked) continue;
-    const gone = (w.name !== '' && at.names[w.seat] !== w.name)
-      || ((w.kind === 'life' || w.kind === 'exact') && w.startingLife !== at.startingLife)
-      || (MARKETS[w.kind].rulesOnly && !at.rules);
-    if (gone) void act({ k: 'wagerCancel', id: w.id }).then(draw);
+    if (w.legs.some((leg) => gone(at, leg, w.startingLife))) void act({ k: 'wagerCancel', id: w.id }).then(draw);
   }
+  picks = picks.filter((leg) => leg.seat < at.names.length && !(MARKETS[leg.kind].rulesOnly && !at.rules));
 }
 
-function place(kind: WagerKind, seat: number, pick: number): void {
+/** Puts an outcome on the slip, or takes it off again; it replaces another answer to the same question. */
+function choose(kind: WagerKind, seat: number, pick: number): void {
+  const had = picks.some((l) => sameQuestion(l, { kind, seat }) && l.seat === seat && l.pick === pick);
+  const rest = picks.filter((l) => !sameQuestion(l, { kind, seat }));
+  if (!had && rest.length >= PARLAY_LEGS) note = `A parlay takes at most ${PARLAY_LEGS} legs.`;
+  else {
+    picks = had ? rest : [...rest, { kind, seat, pick }];
+    note = '';
+  }
+  draw();
+}
+
+function place(): void {
   const at = lobby;
-  if (!at) return;
-  void act({ k: 'wagerPlace', room: at.room, amount, kind, seat, pick, names: at.names, mine: at.mine, startingLife: at.startingLife }).then((came) => {
+  if (!at || !picks.length) return;
+  const legs = picks;
+  void act({ k: 'wagerPlace', room: at.room, amount, legs, names: at.names, mine: at.mine, startingLife: at.startingLife }).then((came) => {
     note = came.ok ? '' : (came.reason ?? 'That did not go through.');
+    if (came.ok && picks === legs) picks = [];
     draw();
   });
 }
@@ -98,24 +117,19 @@ function place(kind: WagerKind, seat: number, pick: number): void {
 const oddsOf = (kind: WagerKind, seat: number, pick: number): number =>
   lobby ? chance({ kind, seat, pick, names: lobby.names, mine: lobby.mine, startingLife: lobby.startingLife }, profile().matches) : 0;
 
-/** One outcome: how likely, what it pays, and the button that bets on it. */
-function option(label: string, kind: WagerKind, seat: number, pick: number, full: boolean): HTMLElement {
+/** One outcome: how likely, what it multiplies by, and the button that puts it on the slip. */
+function option(label: string, kind: WagerKind, seat: number, pick: number): HTMLElement {
   const p = oddsOf(kind, seat, pick);
-  const bet = button('wg-option', '', () => place(kind, seat, pick));
+  const bet = button('wg-option', '', () => choose(kind, seat, pick));
+  const on = picks.some((l) => l.kind === kind && l.seat === seat && l.pick === pick);
   const bar = make('span', 'wg-bar');
   bar.setAttribute('style', `--at: ${Math.round(p * 100)}%`);
-  const back = make('span', 'wg-back');
   bet.append(make('span', 'wg-label', label), bar,
     make('span', 'wg-chance', `${p < 0.01 ? '<1' : Math.round(p * 100)}%`),
-    make('span', 'wg-times', `${timesFor(p)}×`), back);
-  const show = (): void => {
-    const win = Math.floor(amount * timesFor(p));
-    back.textContent = `win ${n(win)}`;
-    bet.disabled = !p || full || amount < 1 || profile().rolls < amount;
-    bet.setAttribute('aria-label', `Bet ${amount} on ${label}: pays ${win}`);
-  };
-  show();
-  restake.push(show);
+    make('span', 'wg-times', `${timesFor(p)}×`), make('span', 'wg-back', on ? '✓ on slip' : 'add'));
+  bet.disabled = !p;
+  bet.setAttribute('aria-pressed', String(on));
+  bet.setAttribute('aria-label', `${on ? 'Take off' : 'Add'} ${label}, ${timesFor(p)} times`);
   return bet;
 }
 
@@ -151,14 +165,14 @@ function form(): HTMLElement {
   return table;
 }
 
-function card(kind: WagerKind, full: boolean): HTMLElement {
+function card(kind: WagerKind): HTMLElement {
   const at = lobby!;
   const about = MARKETS[kind];
   const seat = about.seat ? subject : 0;
   const box = make('article', 'wg-card');
   box.append(make('h4', '', about.title), make('p', 'wg-about', about.about));
   if (kind === 'winner' || kind === 'mostlife') {
-    box.append(...at.names.map((name, i) => option(i === at.mine ? `${name} (you)` : name, kind, i, 0, full)));
+    box.append(...at.names.map((name, i) => option(i === at.mine ? `${name} (you)` : name, kind, i, 0)));
     return box;
   }
   box.append(make('p', 'wg-history', history(kind, seat)));
@@ -170,7 +184,7 @@ function card(kind: WagerKind, full: boolean): HTMLElement {
     input.value = String(exactLife);
     input.setAttribute('aria-label', 'Exact life');
     const slot = make('div');
-    const show = (): void => slot.replaceChildren(option(`Exactly ${exactLife}`, kind, seat, exactLife, full));
+    const show = (): void => slot.replaceChildren(option(`Exactly ${exactLife}`, kind, seat, exactLife));
     input.addEventListener('input', () => {
       exactLife = Math.floor(Number(input.value) || 0);
       show();
@@ -179,21 +193,66 @@ function card(kind: WagerKind, full: boolean): HTMLElement {
     box.append(input, slot);
     return box;
   }
-  box.append(...rangesFor(kind, at.startingLife, at.names.length).map((range, pick) => option(range.label, kind, seat, pick, full)));
+  box.append(...rangesFor(kind, at.startingLife, at.names.length).map((range, pick) => option(range.label, kind, seat, pick)));
+  return box;
+}
+
+/** A parlay's legs in words, one under another. */
+const legLines = (w: Wager): HTMLElement[] => w.legs.map((leg) => make('span', 'wg-leg', `${describeLeg(leg, w.startingLife)} · ${leg.times}×`));
+
+/** The slip being put together: the legs, the stake and what it would pay. */
+function builder(): HTMLElement {
+  const at = lobby!;
+  const box = make('section', 'wg-slip wg-builder');
+  box.append(make('h4', '', `Parlay slip (${picks.length} leg${picks.length === 1 ? '' : 's'})`));
+  if (!picks.length) box.append(make('p', 'wg-about', 'Click outcomes below to add them. Their odds multiply, and every one of them has to come in.'));
+  const legs = picks.map((leg) => ({ ...leg, name: MARKETS[leg.kind].seat || leg.kind === 'winner' || leg.kind === 'mostlife' ? (at.names[leg.seat] ?? '') : '', times: timesFor(oddsOf(leg.kind, leg.seat, leg.pick)) }));
+  for (const leg of legs) {
+    const line = make('div', 'wg-line');
+    const off = button('wg-drop', '✕', () => choose(leg.kind, leg.seat, leg.pick));
+    off.setAttribute('aria-label', `Take off: ${describeLeg(leg, at.startingLife)}`);
+    line.append(make('span', 'wg-leg', `${describeLeg(leg, at.startingLife)} · ${leg.times}×`), off);
+    box.append(line);
+  }
+  const stakes = make('div', 'wg-stakes');
+  const input = make('input', 'wg-amount');
+  input.type = 'number';
+  input.min = '1';
+  input.step = '1';
+  input.value = amount ? String(amount) : '';
+  input.setAttribute('aria-label', 'Pizza Rolls to stake');
+  const times = parlayTimes(legs);
+  const pay = make('strong', 'wg-pays');
+  const go = button('wg-chip wg-place', picks.length > 1 ? 'Place parlay' : 'Place bet', place);
+  const show = (): void => {
+    pay.textContent = picks.length ? `${times}×${times >= PARLAY_MAX_TIMES ? ' (the most)' : ''} · pays ${n(wagerPays({ amount, times }))}` : '';
+    go.disabled = !picks.length || amount < 1 || profile().rolls < amount;
+  };
+  const set = (value: number): void => {
+    amount = Math.max(0, Math.floor(value) || 0);
+    show();
+  };
+  input.addEventListener('input', () => set(Number(input.value)));
+  show();
+  stakes.append(make('span', '', 'Stake'), input, button('wg-chip', 'All in', () => {
+    set(profile().rolls);
+    input.value = String(amount);
+  }));
+  box.append(stakes, pay, go);
   return box;
 }
 
 function slip(bets: readonly Wager[]): HTMLElement {
   const box = make('section', 'wg-slip');
-  box.append(make('h4', '', `Your bet slip (${bets.length})`));
-  if (!bets.length) box.append(make('p', 'wg-about', 'Nothing yet. Type a stake, then click any outcome below.'));
+  box.append(make('h4', '', `Your bets (${bets.length})`));
+  if (!bets.length) box.append(make('p', 'wg-about', 'Nothing placed yet.'));
   for (const w of bets) {
     const line = make('div', 'wg-line');
     const words = make('span', 'wg-what');
-    words.append(make('strong', '', describeWager(w)), make('span', '', `${n(w.amount)} at ${w.times}× · pays ${n(pays(w))}`));
+    words.append(make('strong', '', `${w.legs.length > 1 ? `${w.legs.length}-leg parlay: ` : ''}${n(w.amount)} at ${w.times}× · pays ${n(pays(w))}`), ...legLines(w));
     const drop = button('wg-drop', w.locked ? '🔒' : '✕', () => void act({ k: 'wagerCancel', id: w.id }).then(draw));
     drop.disabled = !!w.locked;
-    drop.setAttribute('aria-label', `Take back: ${describeWager(w)}`);
+    drop.setAttribute('aria-label', `Take back: ${w.legs.map((leg) => describeLeg(leg, w.startingLife)).join(' and ')}`);
     line.append(words, drop);
     box.append(line);
   }
@@ -213,10 +272,9 @@ function draw(): void {
   const p: Profile = profile();
   const bets = betsIn(at.room);
   // Redrawn only when something it shows has changed: the waiting room updates on every word of chat.
-  const now = JSON.stringify([at, bets, p.rolls, p.matches.length, tab, subject, note]);
+  const now = JSON.stringify([at, bets, p.rolls, p.matches.length, tab, subject, note, picks]);
   if (now === drawn && board.firstChild) return;
   drawn = now;
-  restake = [];
   const typing = board.querySelector('.wg-amount') === document.activeElement;
   const head = make('header', 'wg-head');
   head.append(make('span', 'wg-kicker', 'PROXY TABLE'), make('h3', '', 'Sportsbook'), make('p', 'wg-purse', `${n(p.rolls)} Pizza Rolls`));
@@ -225,22 +283,6 @@ function draw(): void {
     return;
   }
   subject = Math.min(subject, at.names.length - 1);
-  const stakes = make('div', 'wg-stakes');
-  const input = make('input', 'wg-amount');
-  input.type = 'number';
-  input.min = '1';
-  input.step = '1';
-  input.value = amount ? String(amount) : '';
-  input.setAttribute('aria-label', 'Pizza Rolls to stake');
-  const set = (value: number): void => {
-    amount = Math.max(0, Math.floor(value) || 0);
-    for (const show of restake) show();
-  };
-  input.addEventListener('input', () => set(Number(input.value)));
-  stakes.append(make('span', '', 'Stake'), input, button('wg-chip', 'All in', () => {
-    set(profile().rolls);
-    input.value = String(amount);
-  }));
   const tabs = make('div', 'wg-tabs');
   for (const [group, label] of [['match', 'The match'], ['player', 'Players'], ['battle', 'Battle stats']] as const) {
     const choice = button('wg-tab', label, () => {
@@ -250,7 +292,7 @@ function draw(): void {
     choice.setAttribute('aria-pressed', String(group === tab));
     tabs.append(choice);
   }
-  const parts: HTMLElement[] = [head, slip(bets), stakes, tabs];
+  const parts: HTMLElement[] = [head, slip(bets), builder(), tabs];
   const kinds = WAGER_KINDS.filter((k) => MARKETS[k].group === tab);
   if (tab === 'battle' && !at.rules) parts.push(make('p', 'wg-about wg-wait', 'Battle stats are counted at rules tables only. Make a rules room to bet on them.'));
   else {
@@ -266,12 +308,12 @@ function draw(): void {
       }));
       parts.push(who);
     } else parts.push(form());
-    parts.push(...kinds.map((kind) => card(kind, bets.length >= 20)));
+    parts.push(...kinds.map((kind) => card(kind)));
   }
   const said = make('p', 'wg-said', note);
   said.setAttribute('aria-live', 'polite');
   board.replaceChildren(...parts.slice(0, 2), said, ...parts.slice(2), ...testRefill());
-  if (typing) input.focus();
+  if (typing) board.querySelector<HTMLInputElement>('.wg-amount')?.focus();
 }
 
 /** Puts the board under the icon, or takes it away, as the player last chose. */
@@ -299,6 +341,10 @@ export function showLobbyWagers(slot: HTMLElement, next: LobbyBets | null): void
   }
   const arrived = icon?.parentElement !== slot || lobby?.room !== next.room;
   lobby = next;
+  if (picksRoom !== next.room) {
+    picks = [];
+    picksRoom = next.room;
+  }
   if (arrived) {
     endGame();
     board = null;
@@ -361,8 +407,7 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
     if (!judged.length) return;
     // Worked out from the bets themselves: the game's own pay lands in the purse about now too.
     const back = judged.reduce((sum, w) => {
-      const hit = wagerWon(w, facts);
-      return sum + (hit === null ? w.amount : hit ? pays(w) : 0);
+      return sum + (parlayBack(w, facts, true) ?? 0);
     }, 0);
     const net = back - judged.reduce((sum, w) => sum + w.amount, 0);
     if (gameId) {
@@ -370,7 +415,7 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
       outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
       for (const fn of [...watchers]) fn();
     }
-    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0));
+    const xp = wagerXp(judged.reduce((sum, w) => sum + (w.legs.some((leg) => legResult(leg, w.startingLife, facts) === 'won') ? (parlayBack(w, facts, true) ?? 0) : 0), 0));
     const now = profile();
     const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
     note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
@@ -455,7 +500,7 @@ function drawChip(): void {
   });
   if (!ledger) return void chip.replaceChildren(toggle);
   const box = make('div', 'wg-ledger-body');
-  for (const w of bets) box.append(make('p', '', `${describeWager(w)}: pays ${n(pays(w))}`));
+  for (const w of bets) box.append(make('p', '', `${w.legs.map((leg) => describeLeg(leg, w.startingLife)).join(' + ')}: pays ${n(pays(w))}`));
   if (!ready) box.append(make('p', 'wg-about', 'You can say how it went after everyone’s second turn.'));
   else {
     const winner = make('select');
@@ -467,7 +512,7 @@ function drawChip(): void {
     }));
     const inputs = new Map<number, HTMLInputElement>();
     const rows: HTMLElement[] = [];
-    for (const seat of new Set(bets.filter((w) => w.kind === 'draws').map((w) => w.seat))) {
+    for (const seat of new Set(bets.flatMap((w) => w.legs).filter((l) => l.kind === 'draws').map((l) => l.seat))) {
       const input = make('input');
       input.type = 'number';
       input.min = '0';

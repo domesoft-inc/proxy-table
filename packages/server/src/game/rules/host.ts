@@ -537,6 +537,17 @@ export class RulesRoom implements RulesHost {
     return seats.length > 0 ? { v: game.state.v, seats, absentMs, turnMs } : null;
   }
 
+  onClock(): number[] {
+    if (!this.game || this.verdict() !== null) return [];
+    return [...new Set(waitingOn(this.game.state).map((w) => w.seat))].sort();
+  }
+
+  boardName(id: string): string | null {
+    if (!this.game) return null;
+    const card = this.viewMsg(null).view.battlefield.find((o) => o.id === id);
+    return card ? (card.def?.name ?? 'a face-down card') : null;
+  }
+
   /** The seat's chosen deck as the challenge board sees it; null without one. */
   private deckProfile(seat: number): DeckProfile | null {
     const deck = player(this.g, seat).deck;

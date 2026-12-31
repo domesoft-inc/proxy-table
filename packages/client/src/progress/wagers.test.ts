@@ -23,7 +23,7 @@ const game = { room: 'QWER', names, turn: 8, rules: true, life: [12, 0], library
 describe("a watcher's wagers", () => {
   beforeEach(() => {
     held.profile = { ...freshProfile(), rolls: 100, unlocked: ['sportsbook'] };
-    applyAction(held.profile, { k: 'wagerPlace', room: 'QWER', amount: 100, kind: 'winner', seat: 0, pick: 0, names, mine: -1, startingLife: 20 }, 0, Math.random);
+    applyAction(held.profile, { k: 'wagerPlace', room: 'QWER', amount: 100, legs: [{ kind: 'winner', seat: 0, pick: 0 }], names, mine: -1, startingLife: 20 }, 0, Math.random);
   });
 
   it('are settled from the end-of-match rows, once the game shown is over', async () => {
@@ -43,7 +43,7 @@ describe("a watcher's wagers", () => {
 
   it('judges a free table by what it shows when the button is pressed', async () => {
     held.profile = { ...freshProfile(), rolls: 100, unlocked: ['sportsbook'] };
-    applyAction(held.profile, { k: 'wagerPlace', room: 'FREE', amount: 100, kind: 'life', seat: 1, pick: 0, names, mine: -1, startingLife: 20 }, 0, Math.random);
+    applyAction(held.profile, { k: 'wagerPlace', room: 'FREE', amount: 100, legs: [{ kind: 'life', seat: 1, pick: 0 }], names, mine: -1, startingLife: 20 }, 0, Math.random);
     const table = { room: 'FREE', names, turn: 5, rules: false, life: [20, 20], libraryCounts: [40, 40] };
     showGameWagers(table);
     await settle();

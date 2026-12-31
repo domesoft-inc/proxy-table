@@ -37,7 +37,7 @@ export interface GameOptions {
 /** Messages a seat may send in the lobby as well as in the game. */
 type AnytimeMsg = 'chat' | 'die' | 'undo' | 'join' | 'deck' | 'start' | 'settings' | 'shareDeck';
 /** Answered by the transport (server.ts); one that reaches the game is an unknown message. */
-type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'bot' | 'ready' | 'whisper' | 'myLevel' | 'matchReceipt';
+type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'bot' | 'ready' | 'whisper' | 'myLevel' | 'matchReceipt';
 /** Rules rooms only; routed to the room's RulesHost. */
 type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesActFor' | 'rulesWhy';
 type InGameMsg = Exclude<AnyClientMsg['t'], AnytimeMsg | TransportMsg | RulesMsg>;
@@ -73,7 +73,7 @@ const ANYTIME: Record<AnytimeMsg, Handler> = {
 };
 
 /** The manual protocol's server messages (protocol.ts ServerMsg). */
-const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true };
+const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true };
 
 /** Messages refused until the game has started. */
 const IN_GAME: Record<InGameMsg, Handler> = {
@@ -94,6 +94,7 @@ const IN_GAME: Record<InGameMsg, Handler> = {
   counter: moveHandlers.counter,
   token: moveHandlers.token,
   phase: turnHandlers.phase,
+  monarch: turnHandlers.monarch,
   attack: turnHandlers.attack,
   passTurn: turnHandlers.passTurn,
 };
@@ -174,6 +175,24 @@ export class Game {
   /** A line for everyone's log that comes from the room rather than from a player's action. */
   note(line: string): void {
     log(this.g, line);
+  }
+
+  /** A card on the battlefield as everyone may name it; null when it is not there. */
+  boardName(iid: string): string | null {
+    if (!this.g.table.started) return null;
+    if (this.g.rules) return this.g.rules.boardName(iid);
+    for (const p of this.g.table.players) {
+      const card = p.zones.battlefield.find((c) => c.iid === iid);
+      if (card) return card.faceDown ? 'a face-down card' : card.ref.name;
+    }
+    return null;
+  }
+
+  /** The seats the game is waiting on right now: whose time is counting. */
+  onClock(): number[] {
+    if (!this.g.table.started) return [];
+    if (this.g.rules) return this.g.rules.onClock();
+    return this.g.table.turn ? [this.g.table.turn.activeSeat] : [];
   }
 
   /** The seat this key belongs to, or -1. */

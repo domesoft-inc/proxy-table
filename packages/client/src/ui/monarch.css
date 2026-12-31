@@ -1,0 +1,48 @@
+.mon-take { flex: none; padding: 2px 5px; line-height: 0; opacity: 0.5; filter: grayscale(1); }
+.mon-take svg { width: 18px; height: 14px; }
+.mon-take[aria-pressed='true'] { filter: none; }
+.mon-take:hover, .mon-take:focus-visible { opacity: 1; }
+.mon-take[aria-pressed='true'] { opacity: 1; color: #ffd23f; text-shadow: 0 0 8px #ffb300; }
+.seat-plate.is-monarch { border-color: #ffc933; box-shadow: 0 0 0 2px #ffc933, 0 0 18px 4px rgb(255 190 40 / 55%); }
+
+.mon-show { position: fixed; inset: 0; z-index: 2000; pointer-events: none; overflow: hidden; animation: mon-fade 4.2s ease forwards; }
+.mon-show.mine { background: radial-gradient(circle at 50% 45%, rgb(90 55 0 / 75%), rgb(10 4 24 / 88%) 70%); }
+.mon-show.robbed { background: radial-gradient(circle at 50% 50%, transparent 35%, rgb(150 0 20 / 55%)); }
+.mon-stage { position: absolute; left: 50%; top: 45%; width: 0; height: 0; }
+.mon-stage > * { position: absolute; left: 0; top: 0; translate: -50% -50%; }
+.mon-rays { width: 140vmax; height: 140vmax; border-radius: 50%; background: repeating-conic-gradient(rgb(255 205 60 / 30%) 0 7deg, transparent 7deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 55%); mask: radial-gradient(circle, #000 0, transparent 55%); animation: mon-spin 14s linear infinite; }
+.mon-ring { width: 120px; height: 120px; border-radius: 50%; border: 6px solid #ffd23f; box-shadow: 0 0 30px #ffb300, inset 0 0 30px #ffb300; animation: mon-burst 1s 0.55s ease-out both; }
+.mon-crown { width: min(38vmin, 320px); filter: drop-shadow(0 0 24px #ffb300) drop-shadow(0 10px 8px rgb(0 0 0 / 60%)); margin-top: -40px; animation: mon-drop 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.mon-crown svg, .mon-flight svg { display: block; width: 100%; }
+.mon-banner { margin-top: min(17vmin, 140px); display: grid; gap: 4px; justify-items: center; white-space: nowrap; text-align: center; animation: mon-slam 0.5s 0.6s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.mon-banner strong { font-size: clamp(26px, 6vmin, 64px); font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; color: #ffe27a; -webkit-text-stroke: 1px #5c3600; text-shadow: 0 0 18px #ff9d00, 0 4px 0 #5c3600; }
+.mon-banner span { font-size: clamp(14px, 2.6vmin, 26px); font-weight: 700; color: #fff; text-shadow: 0 2px 6px #000; }
+.mon-spark { width: 9px; height: 9px; border-radius: 2px; background: #ffe27a; box-shadow: 0 0 10px 2px #ffb300; opacity: 0; animation: mon-spark 1.6s var(--late) ease-out 0.55s both; }
+.mon-spark:nth-of-type(3n) { background: #3df5ff; box-shadow: 0 0 10px 2px #3df5ff; }
+.mon-spark:nth-of-type(4n) { background: #ff3df0; box-shadow: 0 0 10px 2px #ff3df0; }
+
+/* Over one player's board, on everyone else's screen: the same, smaller. */
+.mon-show.theirs .mon-rays, .mon-show.robbed .mon-rays { width: 620px; height: 620px; }
+.mon-show.theirs .mon-crown, .mon-show.robbed .mon-crown { width: 160px; }
+.mon-show.theirs .mon-banner, .mon-show.robbed .mon-banner { margin-top: 80px; }
+.mon-show.theirs .mon-banner strong, .mon-show.robbed .mon-banner strong { font-size: clamp(20px, 3.4vmin, 34px); }
+.mon-show.robbed .mon-banner strong { color: #ff6b7d; text-shadow: 0 0 18px #c1001f, 0 4px 0 #3d000a; }
+.mon-show.robbed .mon-stage { animation: mon-shake 0.45s 0.7s 2; }
+
+.mon-flight { position: absolute; width: 90px; translate: -50% -50%; filter: drop-shadow(0 0 16px #ffb300); animation: mon-fly 1.3s 0.15s cubic-bezier(0.5, 0, 0.3, 1) both; }
+.mon-show.stolen .mon-crown, .mon-show.stolen .mon-banner { animation-delay: 1.3s; }
+.mon-show.stolen .mon-ring { animation-delay: 1.3s; }
+.mon-show.stolen .mon-spark { animation-delay: calc(1.3s + var(--late)); }
+
+@keyframes mon-fade { 0% { opacity: 0; } 6%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes mon-spin { to { rotate: 360deg; } }
+@keyframes mon-drop { from { transform: translateY(-70vh) rotate(-35deg) scale(2); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mon-slam { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mon-burst { from { transform: scale(0.2); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+@keyframes mon-spark { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(540deg); } }
+@keyframes mon-shake { 25% { transform: translateX(-14px); } 75% { transform: translateX(14px); } }
+@keyframes mon-fly { 0% { transform: scale(0.6); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(calc(var(--dx) / 2), calc(var(--dy) / 2 - 140px)) rotate(360deg) scale(2); } 90% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(720deg) scale(0.6); opacity: 0; } }
+
+/* Motion turned down: the crown and the words, standing still. */
+body.pt-motion-off .mon-show, body.pt-motion-off .mon-show *, body.pt-motion-minimal .mon-show, body.pt-motion-minimal .mon-show * { animation: none; }
+body.pt-motion-off .mon-show :is(.mon-rays, .mon-ring, .mon-spark, .mon-flight), body.pt-motion-minimal .mon-show :is(.mon-rays, .mon-ring, .mon-spark, .mon-flight) { display: none; }

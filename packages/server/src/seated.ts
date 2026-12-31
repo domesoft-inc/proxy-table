@@ -53,6 +53,8 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     }
     case 'ding':
       return room.ding(seat, msg.seat);
+    case 'pingCard':
+      return room.pingCard(seat, msg.iid);
     case 'back':
       return room.backs.receive(seat, peer, msg);
     case 'playmat': {

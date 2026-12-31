@@ -1002,6 +1002,14 @@ The gear button (**Settings**) has three tabs:
 - **Ring a bell:** the 🔔 on another player's name plate chimes for them and flashes their plate, to get
   their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
+- **Ping a card:** right-click any card on the battlefield, yours or anyone's, and choose **Ping this
+  card**. It flashes on everyone's screen for a few seconds and the log says which card it was.
+- **Time taken:** beside each name, ⏱ counts how long the game has been waiting on that player: at the
+  free table during their turn, in a rules game whenever they have something to decide. It stops while
+  nobody is connected.
+- **The monarch (free table):** the small crown beside a name makes that player the monarch, and takes
+  the crown from whoever had it. Click the lit crown to take it off. Everyone sees the crowning, and a
+  stolen crown flies to its new owner. The free table does not draw the monarch's card for you.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
   under **Settings, Display and Sound, Big plays**.
@@ -1094,10 +1102,20 @@ before the game starts; nobody else's are touched. People watching the game can 
 to watch before it starts and have the Sportsbook themselves. A winning bet also earns XP, a tenth of
 the Pizza Rolls it pays, so watching can level you up too.
 
-1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
-2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
-3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
-4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+Every bet is a **parlay**: one stake on one outcome or several, whose odds multiply. All of them have
+to come in.
+
+1. Click outcomes to put them on your **parlay slip**, as many as 10. Click one again to take it off.
+   Each question takes one answer (one winner, one range of life for a player).
+2. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot. The slip shows
+   what the whole parlay multiplies by and pays, at most 1000 times the stake.
+3. Press **Place parlay** (**Place bet** for a single outcome). You can have 20 bets placed at once.
+4. Take any bet back with **✕** until the game starts. Then they are locked, and leaving a game before
+   it is decided loses them.
+
+A leg that ties (a drawn game, two level on most life) or that nobody can judge (the figures of a
+computer player) drops out, and the parlay pays on the legs left. If none are left, your stake comes
+back. One losing leg loses the whole parlay.
 
 - **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
 - **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
@@ -1105,8 +1123,7 @@ the Pizza Rolls it pays, so watching can level you up too.
   tokens and life gained.
 
 Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
-from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
-judge (for example the figures of a computer player) gives your stake back.
+from the games your profile remembers, so early on they are mostly a plain guess.
 
 A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
 what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at

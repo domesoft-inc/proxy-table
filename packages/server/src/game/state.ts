@@ -43,6 +43,8 @@ export interface TableState {
   turn: TurnInfo | null;
   /** The active player's Draw step has been passed this turn (drawn or skipped). */
   drewThisTurn: boolean;
+  /** The seat that wears the crown, if any. */
+  monarch?: number;
   players: PlayerState[];
 }
 

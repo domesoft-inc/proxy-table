@@ -1,4 +1,6 @@
 // Side bets on an online game of Magic, placed in the waiting room and locked when the game starts.
+// A bet is a parlay: one stake on one or more legs, whose odds multiply, and every leg must come in.
+// A leg that ties, or that nobody can judge, drops out and the rest still stand.
 // You bet your own Pizza Rolls against the odds, which are worked out from the games your profile
 // remembers, leaning on a plain guess while there are few. Pure.
 import type { MatchRecord } from './history.js';
@@ -24,8 +26,8 @@ export interface Market {
 const market = (group: Market['group'], title: string, about: string, seat: boolean, rulesOnly = false): Market => ({ title, about, group, seat, rulesOnly });
 
 export const MARKETS: Record<WagerKind, Market> = {
-  winner: market('match', 'Who wins', 'The last player standing. A drawn game loses the bet.', false),
-  mostlife: market('match', 'Most life at the end', 'Who finishes with more life than anyone else. A tie loses the bet.', false),
+  winner: market('match', 'Who wins', 'The last player standing. A drawn game drops the leg.', false),
+  mostlife: market('match', 'Most life at the end', 'Who finishes with more life than anyone else. A tie for the most drops the leg.', false),
   rounds: market('match', 'How many rounds', 'A round is one turn for every player. Counted when the game ends.', false),
   clock: market('match', 'How long it takes', 'Real time from the first hand to the end of the game.', false),
   life: market('player', 'Life at the end', 'The life total as the game ends.', true),
@@ -44,10 +46,7 @@ export const MARKETS: Record<WagerKind, Market> = {
 /** The most bets open at once. */
 export const WAGERS_OPEN = 20;
 
-export interface Wager {
-  id: number;
-  /** The room whose game it is on. */
-  room: string;
+export interface WagerLeg {
   kind: WagerKind;
   /** The seat it is about, or who is picked to win; 0 for bets on the whole game. */
   seat: number;
@@ -55,13 +54,36 @@ export interface Wager {
   name: string;
   /** The range picked, or the exact life; 0 for 'winner' and 'mostlife'. */
   pick: number;
+  /** This leg's own odds. */
+  times: number;
+}
+
+export interface Wager {
+  id: number;
+  /** The room whose game it is on. */
+  room: string;
+  legs: WagerLeg[];
   amount: number;
-  /** Paid back times this on a win. */
+  /** Paid back times this when every leg wins: the legs' odds multiplied. */
   times: number;
   startingLife: number;
   /** When its game started, in milliseconds: from then on it cannot be taken back. */
   locked?: number;
 }
+
+/** The most legs on one parlay, and the most it can pay, times the stake. */
+export const PARLAY_LEGS = 10;
+export const PARLAY_MAX_TIMES = 1000;
+
+/** The legs' odds multiplied, in hundredths. */
+export function parlayTimes(legs: readonly { times: number }[]): number {
+  const times = legs.reduce((product, leg) => product * leg.times, 1);
+  return Math.min(PARLAY_MAX_TIMES, Math.round(times * 100) / 100);
+}
+
+/** Two legs that answer the same question cannot share a parlay: only one winner, one range per figure. */
+export const sameQuestion = (a: Pick<WagerLeg, 'kind' | 'seat'>, b: Pick<WagerLeg, 'kind' | 'seat'>): boolean =>
+  a.kind === b.kind && (a.kind === 'winner' || a.kind === 'mostlife' || a.seat === b.seat);
 
 /** How a game came out, as far as bets care. */
 export interface GameFacts {
@@ -190,13 +212,17 @@ export function timesFor(p: number): number {
   return Math.max(1.01, Math.min(200, Math.floor(90 / p) / 100));
 }
 
-/** Whether the bet came in; null while the facts do not say. */
-export function won(wager: Wager, facts: GameFacts): boolean | null {
-  const { kind, seat, pick } = wager;
-  if (kind === 'winner') return facts.winner === seat;
+export type LegResult = 'won' | 'lost' | 'push';
+
+/** How a leg came out; null while the facts do not say. */
+export function legResult(leg: WagerLeg, startingLife: number, facts: GameFacts): LegResult | null {
+  const { kind, seat, pick } = leg;
+  const is = (won: boolean): LegResult => (won ? 'won' : 'lost');
+  if (kind === 'winner') return facts.winner === null ? 'push' : is(facts.winner === seat);
   if (kind === 'mostlife') {
     const most = Math.max(...facts.life);
-    return facts.life[seat] === most && facts.life.filter((x) => x === most).length === 1;
+    if (facts.life[seat] !== most) return 'lost';
+    return facts.life.filter((x) => x === most).length === 1 ? 'won' : 'push';
   }
   let value: number | null | undefined;
   if (kind === 'rounds') value = facts.turns === null ? null : Math.ceil(facts.turns / Math.max(1, facts.life.length));
@@ -204,14 +230,28 @@ export function won(wager: Wager, facts: GameFacts): boolean | null {
   else if (kind === 'life' || kind === 'exact') value = facts.life[seat];
   else value = facts.stats[seat]?.[kind];
   if (value === null || value === undefined) return null;
-  return kind === 'exact' ? value === pick : (rangesFor(kind, wager.startingLife)[pick]?.holds(value) ?? false);
+  return is(kind === 'exact' ? value === pick : (rangesFor(kind, startingLife)[pick]?.holds(value) ?? false));
 }
 
-export function describeWager(w: Pick<Wager, 'kind' | 'pick' | 'name' | 'startingLife'>): string {
+/**
+ * What a parlay pays back, the stake included; null to leave it open. One lost leg loses it at once.
+ * A push drops its leg, and so, when `final`, does a leg nobody can judge; with none left the stake
+ * comes back.
+ */
+export function parlayBack(wager: Wager, facts: GameFacts, final: boolean): number | null {
+  const results = wager.legs.map((leg) => legResult(leg, wager.startingLife, facts));
+  if (results.includes('lost')) return 0;
+  if (!final && results.includes(null)) return null;
+  const won = wager.legs.filter((_, i) => results[i] === 'won');
+  if (won.length === 0) return wager.amount;
+  return wagerPays({ amount: wager.amount, times: won.length === wager.legs.length ? wager.times : parlayTimes(won) });
+}
+
+export function describeLeg(w: Pick<WagerLeg, 'kind' | 'pick' | 'name'>, startingLife: number): string {
   if (w.kind === 'winner') return `${w.name} wins`;
   if (w.kind === 'mostlife') return `${w.name} ends with the most life`;
   if (w.kind === 'exact') return `${w.name} ends on exactly ${w.pick} life`;
-  const label = rangesFor(w.kind, w.startingLife)[w.pick]?.label;
+  const label = rangesFor(w.kind, startingLife)[w.pick]?.label;
   if (w.kind === 'rounds') return `The game takes ${label} rounds`;
   if (w.kind === 'clock') return `The game takes ${label}`;
   if (w.kind === 'life') return `${w.name} ends on ${label} life`;

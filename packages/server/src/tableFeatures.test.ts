@@ -1,0 +1,95 @@
+// Pinging a card, the monarch of a free table, and the time each player has taken.
+import { describe, expect, it } from 'vitest';
+import type { Room } from './rooms.js';
+import { handleSeated } from './seated.js';
+import { act, namedDeck, registry, sit, spectate } from './testkit.js';
+
+type Got = { got: unknown[] };
+const all = (p: Got, t: string): any[] => (p.got as any[]).filter((m) => m.t === t);
+const last = (p: Got, t: string): any => all(p, t).at(-1);
+
+/** As the server takes a message, the room's own ones included. */
+const say = (room: Room, p: unknown, msg: Record<string, unknown> & { t: string }) => handleSeated(room, p as never, msg, { reply() {}, abuse() {} });
+
+function started() {
+  const { reg, clock } = registry();
+  const room = reg.create('ABCD')!;
+  const ann = sit(room, 'Ann');
+  const bob = sit(room, 'Bob');
+  const watcher = spectate(room);
+  act(room, ann, namedDeck('a'));
+  act(room, bob, namedDeck('b'));
+  act(room, ann, { t: 'start' });
+  act(room, bob, { t: 'start' });
+  const view = () => last(ann, 'state').view;
+  const [first, second] = view().turn.activeSeat === 0 ? [ann, bob] : [bob, ann];
+  const seat = view().turn.activeSeat as number;
+  return { room, clock, ann, bob, watcher, view, first, second, seat };
+}
+
+const play = (t: ReturnType<typeof started>) => {
+  const iid = last(t.ann, 'state').view.hand[0].iid as string;
+  act(t.room, t.ann, { t: 'move', iid, to: 'battlefield' });
+  return iid;
+};
+
+describe('pinging a card', () => {
+  it('tells everyone which card, and writes it in the log', () => {
+    const t = started();
+    const iid = play(t);
+    const name = t.view().players[0].zones.battlefield[0].ref.name as string;
+    say(t.room, t.bob, { t: 'pingCard', iid });
+    for (const p of [t.ann, t.bob, t.watcher]) expect(all(p, 'cue').filter((m) => m.cue === 'ping')).toEqual([{ t: 'cue', cue: 'ping', from: 1, iid }]);
+    expect(t.view().log.at(-1)).toBe(`Bob pings ${name}`);
+  });
+
+  it('never names a face-down card, ignores a card that is not on the battlefield, and waits between pings', () => {
+    const t = started();
+    const iid = play(t);
+    act(t.room, t.ann, { t: 'faceDown', iid, down: true });
+    const down = last(t.ann, 'state').view.players[0].zones.battlefield[0].iid as string;
+    say(t.room, t.bob, { t: 'pingCard', iid: down });
+    expect(t.view().log.at(-1)).toBe('Bob pings a face-down card');
+    say(t.room, t.bob, { t: 'pingCard', iid: down });
+    say(t.room, t.ann, { t: 'pingCard', iid: last(t.ann, 'state').view.hand[0].iid });
+    expect(all(t.ann, 'cue').filter((m) => m.cue === 'ping')).toHaveLength(1);
+  });
+});
+
+describe('the monarch of a free table', () => {
+  it('is taken, stolen and given up, and is in nobody\'s view until someone takes it', () => {
+    const t = started();
+    expect(t.view()).not.toHaveProperty('monarch');
+    act(t.room, t.ann, { t: 'monarch', seat: 0 });
+    expect(t.view().monarch).toBe(0);
+    expect(t.view().log.at(-1)).toBe('Ann becomes the monarch');
+    act(t.room, t.bob, { t: 'monarch', seat: 1 });
+    expect(t.view().log.at(-1)).toBe('Bob takes the crown from Ann');
+    expect(last(t.watcher, 'state').view.monarch).toBe(1);
+    act(t.room, t.bob, { t: 'monarch', seat: null });
+    expect(t.view()).not.toHaveProperty('monarch');
+  });
+});
+
+describe('the time each player has taken', () => {
+  it('runs for whoever\'s turn it is, and tells a late watcher what has run', () => {
+    const t = started();
+    const clocks = () => last(t.ann, 'clocks');
+    expect(clocks().running).toEqual([t.seat]);
+    t.clock.advance(30_000);
+    act(t.room, t.first, { t: 'passTurn' });
+    expect(clocks().ms[t.seat]).toBe(30_000);
+    expect(clocks().running).toEqual([1 - t.seat]);
+    t.clock.advance(5_000);
+    const late = spectate(t.room);
+    expect(last(late, 'clocks').ms[1 - t.seat]).toBe(5_000);
+  });
+
+  it('is not sent again while nothing changes', () => {
+    const t = started();
+    const before = all(t.ann, 'clocks').length;
+    t.clock.advance(1_000);
+    act(t.room, t.ann, { t: 'chat', text: 'hi' });
+    expect(all(t.ann, 'clocks')).toHaveLength(before);
+  });
+});
