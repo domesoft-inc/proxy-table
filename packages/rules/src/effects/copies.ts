@@ -27,6 +27,8 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   const { state, lib } = run;
   const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
   const spell = id === undefined ? undefined : findObject(state, id);
+  // "You lose life equal to that spell's mana value" speaks of it afterwards, changed or not (CR 608.2c).
+  if (spell) run.memo.them = [spell.id];
   if (!spell?.stack || spell.stack.targets.flat().length !== 1) return 'next';
   const offer = newTargetsOffer(state, lib, spell);
   if (!offer) return 'next';

@@ -61,3 +61,14 @@ describe('"sacrifice that token unless you pay an amount of {E} equal to its man
     expect([byHand(t), t.sc.state.players[0]!.counters.energy, countNamed(t, 'Test Bear')]).toEqual([0, 1, 2]);
   });
 });
+
+describe('"that spell" after its target was changed (CR 115.7a, 608.2c)', () => {
+  it('"You lose life equal to that spell\'s mana value"', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[], []], hands: [[readCard('Test Bolt', 'Instant', '{2}{R}', 'Test Bolt deals 3 damage to target player.'),
+      readCard('Test Trick', 'Instant', '{B}', "Change the target of target spell with a single target. You lose life equal to that spell's mana value.")], []] });
+    t.put(0, 'Test Bolt', aimAt([0]));
+    t.cast(0, 'Test Trick', (p, x) => (p.body.k === 'targets' && x.sc.state.casting ? aimAt(['Test Bolt'])(p, x) : undefined));
+    expect(lives(t)).toEqual([37, 37]);
+    expect(byHand(t)).toBe(0);
+  });
+});
