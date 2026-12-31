@@ -1580,6 +1580,8 @@ export interface ObjectFilter {
   mvWithinSourcePower?: true;
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */
   manaValueX?: Comparison;
+  /** With manaValueX: "mana value X plus 1". */
+  manaValuePlus?: number;
   /** "with mana value less than or equal to ~'s power": against an amount worked out as the targets are chosen, and again as the effect resolves (CR 601.2c, 608.2b). Only in what an effect names. */
   manaValueVs?: { cmp: Comparison; n: Quantity };
   /** "with power greater than or equal to the chosen number": an amount the effect knows as it is carried out (CR 208). */

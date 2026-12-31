@@ -99,7 +99,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.not?.sameNameAsSource) out.push("that don't have the same name as ~");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
-  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
+  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' + (f.manaValuePlus ? ' plus ' + f.manaValuePlus : '') : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
   if (f.linkedTo === 'crafted') out.push('used to craft ~');

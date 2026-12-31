@@ -9,6 +9,8 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(lit('until the end of turn'), () => 'untilEOT' as const),
   map(lit('until the end of the turn'), () => 'untilEOT' as const),
   map(lit('this turn'), () => 'untilEOT' as const),
+  // As with an effect that says no end (CR 611.2a).
+  map(lit('for the rest of the game'), () => 'permanent' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
   // A later turn of the controller's (CR 611.2a-b; later.ts says when each ends).
   map(alt(lit('until the end of your next turn'), lit('until end of your next turn')), () => 'untilEndOfYourNextTurn' as const),

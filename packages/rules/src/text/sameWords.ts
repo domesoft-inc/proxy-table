@@ -534,6 +534,30 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // "Create two of those tokens" in a row of a results table: what the row before it creates (CR 706.3).
   [/(\| )Create a (\d+\/\d+ [^.|\n]*? creature) token( with [^.|\n]*)?\.(\n[^|\n]*\| )Create (two|three) of those tokens\.(?:(\n[^|\n]*\| )Create (two|three) of those tokens\.)?/g, (_all, bar = '', what, more = '', next, n, last, m) =>
     bar + 'Create a ' + what + ' token' + more + '.' + next + 'Create ' + n + ' ' + what + ' tokens' + more + '.' + (last === undefined ? '' : last + 'Create ' + m + ' ' + what + ' tokens' + more + '.')],
+  // Said shorter than elsewhere (CR 608.2c).
+  [/\b(Counter target (?:[a-z]+ )?spell)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, "$1. You may cast $2 spell with mana value less than or equal to that spell's mana value from"],
+  [/\bChoose up to one creature\. Destroy the rest\./g, 'Choose up to one creature. Destroy all other creatures.'],
+  [/\b(You may (?:sacrifice|discard|pay|exile) [^.\n]*\. If you do, [^.\n]*\.) Otherwise, /g, "$1 If you don't, "],
+  [/\b(Amass [A-Z][a-z]+ [\dX]+), then the Army you amassed deals damage\b/g, '$1, then it deals damage'],
+  [/\bScry X, where X is ([^.,\n]+), then draw ([a-z]+ cards)\./g, 'Scry X, then draw $2, where X is $1.'],
+  [/\b([Tt]arget creature you control|[Tt]hat creature) explores, then it explores again\b/g, '$1 explores, then that creature explores'],
+  [/\bUntap and goad (that creature|it)\./g, 'Untap $1. Goad $1.'],
+  [/\bEach creature gets twice -X\/-X until end of turn\./g, 'Each creature gets -X/-X until end of turn. Each creature gets -X/-X until end of turn.'],
+  [/\b([Cc]hoose target spell), then flip a coin\. /g, '$1. Flip a coin. '],
+  [/\bPrevent all damage that black and\/or red sources would deal to (creatures you control) this turn\b/g, 'Prevent all damage that would be dealt to $1 this turn by black or red sources'],
+  [/\b(Prevent all combat damage that would be dealt this turn by creatures) other than ([A-Z][a-z]+) and ([A-Z][a-z]+)\b/g, "$1 that aren't $2 or $3"],
+  [/\b([Tt]arget opponent) exiles a creature they control and their graveyard\./g, "$1 exiles a creature they control. Exile all cards from that player's graveyard."],
+  // Only of what the sentence begins with: inside "whenever" or "if you do" a sentence of its own would be read outside of it.
+  [/(^|\n|[.:] |• )((?:[Tt]arget creature|[Ee]ach creature you control) (?:gets|gains) [^.,]* until end of turn) and must be blocked this turn if able\./g, '$1$2. It must be blocked this turn if able.'],
+  [/\bdeals damage to that (artifact|enchantment|creature|land|permanent)'s controller equal to (?:the|that) \1's mana value\b/g, "deals damage equal to that $1's mana value to its controller"],
+  [/\bcards with a cycling ability\b/g, 'cards with cycling'],
+  [/\b([Yy]ou gain) three times X life\./g, '$1 X life. You gain X life. You gain X life.'],
+  [/\b(deals [a-zX\d]+ damage to) each other player\. (You gain life equal to the damage dealt this way)\./g, '$1 each opponent. $2.'],
+  // Afterlife 1 is the ability it stands for (CR 702.135a).
+  [/\b(Creatures you control gain) afterlife 1 until end of turn\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying" until end of turn'],
+  [/\bChoose (up to two target creatures you don't control)\. For each of those creatures, create a token that's a copy of that creature\./g, "For each of $1, create a token that's a copy of that creature."],
+  // An effect with no end said lasts as long as the thing is there (CR 611.2a).
+  [/(^|[.] )(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
