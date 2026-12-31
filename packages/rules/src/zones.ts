@@ -41,6 +41,7 @@ import { canSee } from './view.js';
 import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
 import { becomeDayNight, entersAtNight } from './dayNight.js';
+import { PROTOTYPED } from './prototype.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -242,6 +243,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
+      if (req.prototyped) created.designations = [PROTOTYPED];
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target

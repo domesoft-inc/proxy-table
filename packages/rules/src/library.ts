@@ -12,6 +12,7 @@ import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat,
 import type { TwoPart } from './halves.js';
 import { halvesOf } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
+import { isPrototyped, prototypeValues } from './prototype.js';
 
 /**
  * The key of a card definition: defKey(owner, name). Each player brings their own definitions
@@ -366,7 +367,8 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   const def = getDef(lib, card.def);
   if (isRoom(def) && (obj.zone === 'battlefield' || obj.zone === 'phased')) return roomValues(def, obj.unlocked ?? []);
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
-  return faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  const values = faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  return isPrototyped(obj) ? prototypeValues(values) : values;   // CR 719.3b
 }
 
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */

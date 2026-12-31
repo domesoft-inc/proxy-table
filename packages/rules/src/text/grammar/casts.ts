@@ -16,7 +16,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, CostIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -39,6 +39,8 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(lit('level up'), cost), ([, c]) => ({ kw: 'levelUp' as const, cost: c })),
+  // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
+  map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'emerge', cost: c })),

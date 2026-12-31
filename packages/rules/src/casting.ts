@@ -61,6 +61,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { PROTOTYPE_TAG, asPrototyped, prototypeCosts, prototypeWay, prototypeWays } from './prototype.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -179,7 +180,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -211,6 +212,18 @@ function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (!aura.keywords.includes('flash') && !flashPermitted(state, lib, seat, aura) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
   const ways = bestowWays(state, lib, seat, obj, abilities, aura);
   return ways.length > 0 && couldEnchant(state, lib, seat, obj) ? ways : [];
+}
+
+/** The ways seat could cast this card prototyped now: what forbids it and when is asked of the spell it would be (CR 719.3a). */
+function insetWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+  const d = chars(state, lib, obj.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  if (prototypeCosts(abilities).length === 0) return [];
+  const spell = asPrototyped(d);
+  if (castForbidden(state, lib, seat, spell, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  if (!spell.keywords.includes('flash') && !flashPermitted(state, lib, seat, spell) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
+  return prototypeWays(state, lib, seat, obj, abilities, spell);
 }
 
 /** CR 601.2c, 702.103b: with nothing it could enchant a card cannot be cast bestowed. */
@@ -355,8 +368,9 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const up = (): WayOption[] => castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost);
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
-  if (down.length + aura.length === 0) return up();
-  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura];
+  const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length + inset.length === 0) return up();
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura, ...inset];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */
@@ -636,6 +650,9 @@ export function castDuringResolution(
   const aura = asBestowed(printed);
   const bestowed = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
     : printed.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'bestow' && a.ir.cost ? [a.ir.cost] : []));
+  // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
+  const small = asPrototyped(printed);
+  const inset = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -670,7 +687,7 @@ export function castDuringResolution(
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
-  queueCast(state, lib, spell.id, bestowed.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost))]);
+  queueCast(state, lib, spell.id, bestowed.length + inset.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => prototypeWay(usual, c))]);
   return { ok: true, spell: spell.id };
 }
 
@@ -1650,6 +1667,9 @@ const rewordedWays = (state: GameState, lib: CardLibrary, seat: Seat, card: Game
 /** The spell as it would be on the stack, cast this way. */
 const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? { ...spell, stack: { ...spell.stack, way } } : spell);
 
+/** The spell the card is when cast this way: an Aura bestowed (CR 702.103b), with other numbers prototyped (CR 719.3a). */
+const spellBy = (up: Derived, way: WayOption['way']): Derived => (way?.tag === BESTOW_TAG ? asBestowed(up) : way?.tag === PROTOTYPE_TAG ? asPrototyped(up) : up);
+
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
@@ -1657,7 +1677,7 @@ const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption[
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
   const up = chars(turnedTo(state, lib, card, face), lib, card.id);
-  return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up);
+  return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : spellBy(up, way));
 }
 
 /** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
@@ -1680,7 +1700,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     if (!only(way)) return false;
     const isDown = turnedDown(way);
     // CR 708.4: cast face down it is a spell with none of the card's own words.
-    const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
+    const asCast = isDown ? asFaceDown(faceUp) : spellBy(faceUp, way);
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
     const own = ownAdditional(asCast, !timelyAnyway(state, lib, seat, asCast));
     const base = wayCost(way, info.manaCost);

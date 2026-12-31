@@ -1318,6 +1318,8 @@ export interface MoveRequest {
   onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
   bestowed?: true;
+  /** On the battlefield: the spell it was had been cast prototyped (CR 719.3b, prototype.ts). */
+  prototyped?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
   /** On the battlefield: the door of a Room that is unlocked as it enters (CR 709.5e). */

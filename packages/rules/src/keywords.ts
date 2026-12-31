@@ -81,6 +81,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   freerunning: info('freerunning', 'Freerunning', '702.173', 4, 'cost'),
   emerge: info('emerge', 'Emerge', '702.119', 4, 'cost'),
   levelUp: info('levelUp', 'Level up', '702.87', 4, 'cost'),
+  prototype: info('prototype', 'Prototype', '702.160', 4, 'cost'),
   startEngines: info('startEngines', 'Start your engines!', '702.179', 4),
   daybound: info('daybound', 'Daybound', '702.145', 4),
   nightbound: info('nightbound', 'Nightbound', '702.145', 4),
