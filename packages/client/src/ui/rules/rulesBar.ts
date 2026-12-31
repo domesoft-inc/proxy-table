@@ -6,7 +6,8 @@
 import { STEPS } from './basics.js';
 import type { Step } from '@proxytable/rules';
 import { askConfirm } from '../confirm.js';
-import { h, setChildren, setText, symbolEl } from '../dom.js';
+import { h, setChildren, setText } from '../dom.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { openMenu } from '../menus.js';
 import { openSettings } from '../settingsDialog.js';
 import type { Ui } from '../uiTypes.js';
@@ -224,7 +225,7 @@ export class RulesBar {
     }
     const pool = me === null ? [] : (view.players[me]?.pool ?? []);
     if (pool.length > 0) {
-      parts.push(h('span.r-pool', { title: 'Mana floating in your pool' }, 'Floating ', ...pool.map((u) => symbolEl(`{${u.type}}`))));
+      parts.push(h('span.r-pool', { title: poolTitle(pool) }, 'Floating ', ...manaCounts(poolCounts(pool))));
     }
     if (rules.spectator) parts.push(h('span.r-watch', null, 'You are watching'));
     setChildren(this.status, parts);

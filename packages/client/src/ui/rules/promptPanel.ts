@@ -5,6 +5,7 @@
 // know yet is still shown by its title and answered with its default.
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import type { Ui } from '../uiTypes.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
@@ -178,8 +179,8 @@ const pip = (text: string, colour: string, cls = ''): HTMLElement => h('span.pip
 function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLElement | null)[] {
   const { names, rules } = c;
   const me = rules.seat;
-  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []).map((u) => String(u.type));
-  const pips = costPips(b.cost.mana, pool);
+  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []);
+  const pips = costPips(b.cost.mana, pool.map((u) => String(u.type)));
   const owed = pips.filter((p) => !p.covered).length;
   const other = costText({ ...b.cost, mana: [] });
   const auto = b.plan?.taps.length ?? 0;
@@ -198,9 +199,9 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
       b.changes && b.changes.length > 0 ? h('div.r-pay-row.r-pay-changes', null, h('span.r-pay-label', null, 'Changed'), h('span.r-pay-changes-text', null, b.changes.join('; '))) : null,
       h(
         'div.r-pay-row.r-pay-pool',
-        null,
+        { title: poolTitle(pool) },
         h('span.r-pay-label', null, 'Floating'),
-        h('span.r-pay-pips', null, ...pool.map((m) => pip(m, /^[WUBRGC]$/.test(m) ? m : 'O')), pool.length === 0 ? h('span.muted', null, 'none') : null),
+        h('span.r-pay-pips', null, ...manaCounts(poolCounts(pool)), pool.length === 0 ? h('span.muted', null, 'none') : null),
       ),
       b.plan === null
         ? h('p.r-plan.none', null, planText(names, null) + (b.declaring ? " Tap lands for mana first, or don't pay and choose again." : ' Tap lands for mana first, or cancel.'))

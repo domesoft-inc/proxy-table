@@ -576,7 +576,7 @@ export interface StopPrefs {
   /**
    * "Pass until": endOfTurn passes until that turn number ends; myTurn passes until my next turn
    * after that number; change passes until an event with seq at or after sinceSeq is visible to
-   * me, or an opponent adds to the stack. The first two outlast opponents' spells (the player is asked
+   * me (a new spell or ability is one; what was already on the stack is passed by). The first two outlast opponents' spells (the player is asked
    * about those by onOpponentStack, and the wait goes on after the pass); they also end when the
    * player plays a land, casts or activates something of their own (engine.ts).
    */
@@ -1503,7 +1503,7 @@ export interface LoopTrack {
   place: string;
   entries: LoopEntry[];
   /** The last period actions were one round of a loop played for the third time; delta: what a round changes. */
-  found?: { id: string; seat: Seat; period: number; delta: Record<string, number> };
+  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true };
   /** What the others are being asked to agree to. */
   proposal?: { seat: Seat; times: number };
   /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
@@ -1511,6 +1511,9 @@ export interface LoopTrack {
   /** Who wants to respond, until they have acted: no setting passes for them. */
   ask?: Seat;
 }
+
+/** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */
+export const MAX_BATTLEFIELD = 1000;
 
 export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */

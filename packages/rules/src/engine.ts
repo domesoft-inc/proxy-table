@@ -108,7 +108,11 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       draft = ran.state;
       shown = ran.final;
       events.push(...ran.events);
-    } else loops.remember(draft, lib, loops.beforeAction(state, seat, action), events);
+    } else {
+      loops.remember(draft, lib, loops.beforeAction(state, seat, action), events);
+      const from = draft.eventSeq;
+      if (loops.offerDraw(draft)) events.push(...eventsSince(draft, from));
+    }
     if (castBegun !== null && draft.casting === null && findObject(draft, castBegun) === undefined
       && (action.t === 'cast' || action.t === 'activate' || action.t === 'answer')
       && events.some((ev) => ev.e.k === 'cancelled' && ev.e.obj === castBegun)) {
@@ -273,6 +277,8 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
     case 'setStops': {
       if (!isStopPrefs(action.stops)) return no('Those are not stop settings.');
       const stops = clone(action.stops);
+      // A client that has seen no event since it joined or undid something cannot name one: from now on, then.
+      if (stops.passUntil?.k === 'change' && stops.passUntil.sinceSeq === 0) stops.passUntil.sinceSeq = draft.eventSeq;
       (draft.players[seat] as GameState['players'][number]).stops = stops;
       // Preferences are not part of a cast: cancelling one keeps them.
       const kept = draft.casting?.checkpoint.players[seat];

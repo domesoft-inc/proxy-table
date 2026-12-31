@@ -59,6 +59,8 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
   const seqBefore = state.eventSeq;
   let where = stepKey(state);
   const seen = new Set<string>();
+  /** The table each time the first player passed by themselves with something on the stack. */
+  let boards: loops.QuietRound[] = [];
 
   for (;;) {
     if (state.result !== null || state.stage === 'over') return;
@@ -73,6 +75,7 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
       where = now;
       rounds = 0;
       seen.clear();
+      boards = [];
     }
     rounds += 1;
     // With answered prompts waiting, the task on top of the agenda must take them first.
@@ -127,6 +130,13 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
       continue;
     }
     if (autoPass(state, lib, holder)) {
+      // CR 104.4b: triggers that go round with everybody passing by themselves. No choice was made on
+      // the way here, or the driver would have stopped to ask.
+      if (rounds > HASH_AFTER_ROUNDS && state.turn.passes.length === 0 && state.zones.stack.length > 0 && loops.quietlyEndless(state, lib, boards)) {
+        boards = [];
+        loops.askDraw(state, holder, [], []);
+        continue;
+      }
       // An automatic pass leaves no event (events.ts): the log and the cues skip it.
       passQuietly(state, holder);
       continue;
@@ -251,29 +261,37 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   // The wait is over once the player's own turn has begun, or the turn it was for has ended, stack or no stack.
   if (stops.passUntil?.k === 'myTurn' && t.active === seat && t.number > stops.passUntil.turn) stops.passUntil = null;
   if (stops.passUntil?.k === 'endOfTurn' && t.number > stops.passUntil.turn) stops.passUntil = null;
+  // An undo sets the event numbers back. A wait counted from a number that is not reached yet would take
+  // the next events for old ones, so it ends, whoever's it is, before the numbers catch up with it.
+  for (const p of state.players) if (p.stops.passUntil?.k === 'change' && p.stops.passUntil.sinceSeq > state.eventSeq) p.stops.passUntil = null;
   // A step chosen by hand waits for its player to move on: no stop setting passes it.
   if (top === null && t.held === seat) return false;
   if (loops.mustBeAsked(state, seat)) return false;
+  const until = stops.passUntil;
+  const changed = until?.k === 'change' && state.events.some((ev) =>
+    ev.seq >= until.sinceSeq && !ROUTINE_EVENTS.includes(ev.e.k) && (ev.vis === 'public' || ev.vis.includes(seat)));
   let stop: boolean;
 
   if (top !== null) {
     const st = top.stack;
     if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
+    if (until?.k === 'change') {
+      // What was on the stack when the wait began is passed by. Whatever came since (each spell or
+      // ability put there is an event everyone sees) ends the wait, the seat's own included.
+      if (!changed) return true;
+      stops.passUntil = null;
+    }
     if (top.controller !== seat) {
-      // "Until something happens" ends here. The waits for a turn do not: the player may respond when
-      // they stop for opponents' spells at all, and goes on waiting once they have passed.
-      if (stops.passUntil?.k === 'change') stops.passUntil = null;
+      // The waits for a turn do not end here: the player may respond when they stop for opponents'
+      // spells at all, and goes on waiting once they have passed.
       stop = stops.onOpponentStack;
     } else {
       stop = stops.passUntil === null;
     }
   } else {
-    const until = stops.passUntil;
     if (until !== null && (until.k === 'endOfTurn' || until.k === 'myTurn')) {
       return true;
     } else if (until !== null) {
-      const changed = state.events.some((ev) =>
-        ev.seq >= until.sinceSeq && !ROUTINE_EVENTS.includes(ev.e.k) && (ev.vis === 'public' || ev.vis.includes(seat)));
       if (!changed) return true;
       stops.passUntil = null;
       return false;

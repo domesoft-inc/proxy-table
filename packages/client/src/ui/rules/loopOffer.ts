@@ -28,6 +28,14 @@ export function typedTimes(text: string): number | null {
 
 /** What another player is shown of the loop, with the two answers they have. */
 export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement): HTMLElement[] {
+  if (loop.draw) {
+    return [
+      h('p', null, 'Nobody chooses to go on with this loop, and nothing in it ends the game. It is a draw unless somebody can stop it.'),
+      ...describeLoop(names, loop.steps, loop.changes),
+      h('p.r-loop-each', null, 'The game ends in a draw when everyone agrees. If you can stop the loop, play goes on to your next chance to act.'),
+      h('div.r-prompt-actions', null, option('Agree to a draw', { k: 'yesNo', yes: true }), option('I can stop it', { k: 'yesNo', yes: false })),
+    ];
+  }
   return [
     h('p', null, seatName(names, loop.by) + ' wants to repeat this loop ' + (loop.times === 1 ? 'once' : whole(loop.times) + ' times') + ':'),
     ...describeLoop(names, loop.steps, loop.changes),
@@ -101,7 +109,7 @@ export class LoopOfferChip {
           ...describeLoop(names, offer.steps, offer.changes),
           h('div.r-loop-times', null, h('span', null, 'Repeat it'), number, h('span', null, 'times')),
           wrong,
-          h('p.r-loop-each', null, 'Up to ' + whole(offer.max) + '.' + (offer.max < Number.MAX_SAFE_INTEGER ? ' This loop makes tokens, mana or cards, so every round has to be played.' : '')),
+          h('p.r-loop-each', null, 'Up to ' + whole(offer.max) + '.' + (offer.max < Number.MAX_SAFE_INTEGER ? ' This loop makes tokens, mana or cards, and the table can only hold so many.' : '')),
           h('div.r-prompt-actions.r-popup-actions', null,
             h('button.btn.accent', { type: 'button', onclick: send }, 'Repeat it'),
             h('button.btn', { type: 'button', onclick: () => again(false) }, 'Not now')))),

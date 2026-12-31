@@ -183,11 +183,6 @@ describe('manaBank', () => {
     expect(manaBank(t.view, index, none)).toEqual({ total: 5, colors: { W: 2, C: 3 }, unknown: 1 });
   });
 
-  it('adds mana already floating', () => {
-    const t = table([], ['Plains']);
-    expect(manaBank(t.view, index, none, ['U', 'U'])).toMatchObject({ total: 3, colors: { W: 1, U: 2 } });
-  });
-
   it('is empty with nothing that makes mana', () => {
     expect(manaBank(table([], ['Grizzly Recruit']).view, index, none)).toEqual({ total: 0, colors: {}, unknown: 0 });
   });
@@ -197,6 +192,6 @@ describe('manaBank and summoning sickness', () => {
   it('keeps the mana that needs no tapping', () => {
     const data = lookup([card('Spawn', 'Creature', '', 'Sacrifice this creature: Add {G}.'), card('Elf', 'Creature', '', '{T}: Add {G}.'), card('Tree', 'Land Creature — Forest')]);
     const t = table([], ['Spawn', 'Elf', 'Tree']);
-    expect(manaBank(t.view, data, none, [], () => true)).toEqual({ total: 1, colors: { G: 1 }, unknown: 0 });
+    expect(manaBank(t.view, data, none, () => true)).toEqual({ total: 1, colors: { G: 1 }, unknown: 0 });
   });
 });

@@ -565,9 +565,15 @@ nobody hosting.
 
 ## What can I cast?
 
-Under your life total, **Mana** shows how much you can spend now: what your untapped cards can make,
-plus any mana already floating, with the colours beside it. A card that makes either of two colours
-is counted under both. A **+** means some card may make more than the number says.
+Under your life total, **Can make** shows how much mana your untapped cards can still make, with the
+colours beside it. A card that makes either of two colours is counted under both. A **+** means some
+card may make more than the number says.
+
+In a rules game, **Floating** stands above it: the mana you have already made and can spend right now,
+with how much of each colour. The two are never added together: tap a land, and its mana moves from
+**Can make** to **Floating**. Floating mana you do not spend is lost when the step or phase ends, unless
+a card says otherwise. Point at it to see whether some of it is snow mana or can only be spent on
+certain things. An opponent's floating mana shows beside their name while they have any.
 
 Cards in your hand (and your commander) are marked using your **untapped** cards:
 
@@ -651,6 +657,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
   something changes (press the button again to stop). **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
+  It also passes on a spell that is already on the stack, and stops when that spell resolves or someone
+  adds another.
   The first two go on after an opponent's spell: you may respond, and once you pass the waiting continues.
   Playing something yourself ends them.
 - **Infinite loop detected** pops up when you have played the same loop three times by hand. Type how many

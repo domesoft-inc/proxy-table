@@ -12,6 +12,7 @@ import { endCast } from './casting.js';
 import * as characteristics from './characteristics.js';
 import * as combat from './combat.js';
 import type { MultiplayerModule, Outcome } from './contracts.js';
+import { finishGame } from './ending.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
@@ -219,9 +220,6 @@ export const checkGameEnd: MultiplayerModule['checkGameEnd'] = (state) => {
   if (state.result !== null) return;
   const living = livingSeats(state);
   if (living.length > 1) return;
-  state.result = { winners: living, draw: living.length === 0 };
-  state.stage = 'over';
-  state.turn.priority = null;
-  state.turn.passes = [];
-  emit(state, 'public', { k: 'gameOver', winners: [...living], draw: living.length === 0 });
+  finishGame(state, living);
 };
+

@@ -11,6 +11,7 @@ import { h } from '../dom.js';
 import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
 import { isConfirmOpen } from '../confirm.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { isMenuOpen, openMenu } from '../menus.js';
 import { isSettingsOpen } from '../settingsDialog.js';
 import { registerTableFeature, type TableParts } from '../tableFeatures.js';
@@ -27,7 +28,7 @@ import { closeShortcutSheet, isShortcutSheetOpen, openShortcutSheet, shortcutFor
 import { closeReportDialog, isReportDialogOpen } from './reportDialog.js';
 import { StackPanel } from './stackPanel.js';
 import { setStopsTarget } from './stops.js';
-import { designationTags, manaText } from './words.js';
+import { designationTags } from './words.js';
 
 const NOTICE_MS = 6000;
 /** Cards settle into place (tapping, entering) for about this long: the arrows are measured again after it. */
@@ -368,11 +369,15 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
           openMenu(e.clientX, e.clientY, playerMenu(ui, seat));
         });
       }
-      // Pool, how the player stands and where attackers are aimed, on the seat plate.
+      // Floating mana, how the player stands and where attackers are aimed, on the seat plate.
       const bits: HTMLElement[] = [];
       if (aimable) bits.push(h('span.r-aim-tag', { class: aimed ? 'on' : '', title: aimed ? 'The creatures you click next attack this player' : 'Click this seat to aim your next attackers here' }, aimed ? '⚔ attacking here' : '⚔ click to aim'));
+      // The viewer's own plate has a row of its own for floating mana (lifePanel.ts).
+      if (rp && rp.pool.length > 0 && p.seat !== ui.view.seat) {
+        const title = poolTitle(rp.pool);
+        bits.push(h('span.r-pstat.r-pool', { title, role: 'img', ariaLabel: title }, h('span.mana-pool-label', null, 'Floating'), ...manaCounts(poolCounts(rp.pool))));
+      }
       const words: string[] = [];
-      if (rp && rp.pool.length > 0) words.push('mana ' + manaText(rp.pool.map((u) => u.type)));
       if (rp && rp.status !== 'playing') words.push(rp.status === 'left' ? 'left the game' : 'lost');
       if (view.turn.priority === p.seat) words.push('priority');
       if (words.length > 0) bits.push(h('span.r-pstat', { class: rp && rp.status !== 'playing' ? 'out' : '' }, words.join(' · ')));

@@ -72,6 +72,16 @@ describe('the offer to repeat a loop', () => {
     expect(el.hidden).toBe(false);
   });
 
+  it('asks about a draw in words of its own', () => {
+    const body = { k: 'yesNo' as const, text: 'x', pick: true as const, loop: { by: 1, times: 0, steps: LOOP.steps, changes: [], draw: true as const } };
+    const t = mountRulesView(seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) }));
+    tables.push(t);
+    const box = t.dock().find('the question', (x) => x.classList.contains('r-prompt-box'));
+    expect(box.textContent).toContain('It is a draw unless somebody can stop it');
+    expect(box.button('Agree to a draw')).toBeDefined();
+    expect(box.button('I can stop it')).toBeDefined();
+  });
+
   it('is not there without a loop', () => {
     const { c, el } = chip();
     c.update(seatView({ v: 6 }), names);

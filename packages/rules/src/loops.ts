@@ -9,6 +9,11 @@
 // damage) then has most of its rounds counted instead of played (leap), with rounds played before and
 // after to see that they still come out the same.
 //
+// A loop that only makes tokens or mana has them all made in one step, up to what a table can hold.
+//
+// A loop of nothing but triggers, that brings no one closer to losing, makes the game a draw unless a
+// player stops it (CR 104.4b, 733.4): everyone is asked, since only they know what they could do.
+//
 // Object ids are new each round, so an action is remembered by what its objects are (role), and the
 // table by counts of what is on it (board).
 import { ask, isWaiting, makePrompt, openPrompts, pushTask, takeAnswers } from './agenda.js';
@@ -22,19 +27,27 @@ import { printedName } from './library.js';
 import { describe } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ObjId, Seat, TaskOf } from './state.js';
-import { isPlaying, livingSeats, stackTop, task, yieldKey } from './state.js';
+import { isPlaying, livingSeats, MAX_BATTLEFIELD, stackTop, stamp, task, yieldKey } from './state.js';
+import { finishGame } from './ending.js';
+import { freshId, idTaken } from './freshIds.js';
 import { canSee } from './view.js';
 
 /** Rounds played by hand before the shortcut is offered, and the most actions one round may take. */
 const ROUNDS = 3;
 const MAX_PERIOD = 40;
-/** The most rounds that are played one by one: all a loop may have that makes things (tokens, mana, cards in hand). */
+/** The most abilities one round of a loop may resolve that nobody touches. */
+const MAX_QUIET = 8;
+/** The most rounds that are played one by one: all a loop may have that moves cards. */
 export const MAX_PLAYED = 500;
+/** The most mana a loop may fill a pool with: each is a thing of its own, which every view carries. */
+export const MAX_POOL = 1000;
 /** The most repeats of a loop that only moves numbers: the last whole number that is exact here and in JSON (2^53 - 1). */
 export const MAX_LOOP_TIMES = Number.MAX_SAFE_INTEGER;
 /** Rounds played after a leap to see that nothing changed on the way, and the fewest rounds worth a leap. */
 const LANDING = 2;
 const MIN_LEAP = 100;
+/** The same for rounds that make things, which get slower to play with every thing made. */
+const MIN_MAKING = 10;
 /** How much is played in one go, so that a server is never held up for long: actions, weighed by the size of the battlefield. */
 const WORK_AT_ONCE = 5000;
 
@@ -45,7 +58,7 @@ export interface LoopOffer {
   /** Public log lines of one round, with players as "Seat 1", and what one round changes. */
   steps: string[];
   changes: string[];
-  /** MAX_LOOP_TIMES, or MAX_PLAYED when every round has to be played. */
+  /** MAX_LOOP_TIMES; until the table or the pool is full when it makes tokens or mana; MAX_PLAYED when every round has to be played. */
   max: number;
 }
 
@@ -115,6 +128,8 @@ function questionOf(state: GameState, p: Prompt): string {
  */
 type Board = { fixed: string; n: Record<string, number> };
 
+const tokenKey = (state: GameState, obj: GameObject, name: string): string => '+token|' + obj.controller + '|' + name + '|' + role(state, obj);
+
 function boardOf(state: GameState, lib: CardLibrary): string {
   const n: Record<string, number> = {};
   const add = (key: string, by = 1): void => void (n[key] = (n[key] ?? 0) + by);
@@ -133,7 +148,7 @@ function boardOf(state: GameState, lib: CardLibrary): string {
     const obj = state.objects[id] as GameObject;
     // A name that can be shown: that of a token, or of a card everyone sees.
     const name = (obj.status.faceDown || !canSee(state, obj, null) ? null : printedName(state, lib, obj)) ?? 'a face-down card';
-    add(obj.kind === 'token' ? '+token|' + obj.controller + '|' + name + '|' + role(state, obj) : '=' + role(state, obj));
+    add(obj.kind === 'token' ? tokenKey(state, obj, name) : '=' + role(state, obj));
     for (const [kind, k] of Object.entries(obj.counters)) add('+counter|' + obj.controller + '|' + kind + '|' + name, k);
     if (obj.damage > 0) add('+damage|' + obj.controller + '|' + name, obj.damage);
   }
@@ -251,16 +266,53 @@ function notice(state: GameState): void {
     const last = at(0);
     const mid = at(1);
     const delta = deltaOf(mid, last);
-    if (!delta || Object.keys(delta).length === 0 || !sameDelta(delta, deltaOf(at(2), mid))) continue;
+    if (!delta || !sameDelta(delta, deltaOf(at(2), mid))) continue;
     const round = e.slice(n - p);
+    const endless = state.zones.stack.length > 0 && round.every(forced) && goesNowhere(delta);
+    if (Object.keys(delta).length === 0 && !endless) continue;
     const seat = ownerOf(state, round);
     // Somebody else drawing cards may come to have an answer: their turn to speak comes each round.
     if (seat === null || Object.keys(delta).some((k) => k.startsWith('+hand|') && k !== '+hand|' + seat)) continue;
     const keys = round.map((x) => x.key);
     const turns = keys.map((_, i) => [...keys.slice(i), ...keys.slice(0, i)].join('\n')).sort();
-    track.found = { id: hashString(turns[0] as string), seat, period: p, delta };
+    track.found = { id: hashString(turns[0] as string), seat, period: p, delta, ...(endless ? { endless: true as const } : {}) };
     return;
   }
+}
+
+/** Whether the action is one a player had no say in: passing, or a choice an ability makes them take (CR 733.5). */
+function forced(e: LoopEntry): boolean {
+  const act = e.act as { t: string; answer?: Json };
+  if (act.t === 'pass') return true;
+  const k = act.t === 'answer' && typeof act.answer === 'object' && act.answer !== null && 'k' in act.answer ? act.answer.k : null;
+  return k === 'orderTriggers' || k === 'targets' || k === 'replacement';
+}
+
+/** Whether rounds that change this could go on for ever: nobody comes closer to losing, no library runs out, nothing is worn down. */
+const goesNowhere = (delta: Record<string, number>): boolean =>
+  !Object.entries(delta).some(([k, d]) => (k.startsWith('~life|') && d < 0) || /^(\+poison|-library|\+damage|\+pcounter)\|/.test(k) || /^\+counter\|\d+\|-\d/.test(k));
+
+/** The table at one moment of a chain of automatic passes, and the next event then. */
+export interface QuietRound { board: string; seq: number }
+
+/**
+ * Adds the table as it is now, and says whether the last three rounds of automatic play were the same
+ * and lead nowhere. The stack is part of the table, so many alike triggers waiting there are no loop.
+ */
+export function quietlyEndless(state: GameState, lib: CardLibrary, seen: QuietRound[]): boolean {
+  seen.push({ board: boardOf(state, lib), seq: state.eventSeq });
+  if (seen.length > ROUNDS * MAX_QUIET + 1) seen.shift();
+  const n = seen.length;
+  const at = (i: number): Board => JSON.parse((seen[i] as QuietRound).board) as Board;
+  for (let p = 1; p <= MAX_QUIET && p * ROUNDS < n; p++) {
+    const delta = deltaOf(at(n - 1 - p), at(n - 1));
+    if (!delta || !goesNowhere(delta)) continue;
+    let same = true;
+    for (let r = 1; same && r < ROUNDS; r++) same = sameDelta(delta, deltaOf(at(n - 1 - (r + 1) * p), at(n - 1 - r * p)));
+    const from = (seen[n - 1 - ROUNDS * p] as QuietRound).seq;
+    if (same && !eventsSince(state, from).some((ev) => CHANCE.includes(ev.e.k))) return true;
+  }
+  return false;
 }
 
 /** Whose loop it is: who does something in it, else who controls what keeps triggering. */
@@ -281,7 +333,10 @@ export function loopOffer(state: GameState, seat: Seat): LoopOffer | null {
   const found = track?.found;
   if (!track || !found || track.place !== place(state) || found.seat !== seat || state.turn.priority !== seat || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return null;
   const round = track.entries.slice(-found.period);
-  return { id: found.id, steps: [...new Set(round.flatMap((e) => e.said))], changes: words(found.delta), max: onlyNumbers(found.delta) ? MAX_LOOP_TIMES : MAX_PLAYED };
+  const max = mostTimes(state, found.delta);
+  // A full table: one more round would not come out like the ones before.
+  if (max < 1) return null;
+  return { id: found.id, steps: [...new Set(round.flatMap((e) => e.said))], changes: words(found.delta), max };
 }
 
 /** Whether the seat asked to respond to a loop, and has not had its chance yet: no setting passes for it. */
@@ -311,11 +366,35 @@ export function propose(state: GameState, seat: Seat, action: ActionOf<'loop'>):
   return { ok: true };
 }
 
+/** Asks everyone still in the game whether a loop that never ends makes it a draw (CR 104.4b). Any one of them may say they can stop it. */
+export function askDraw(state: GameState, holder: Seat, steps: string[], changes: string[]): void {
+  emit(state, 'public', { k: 'note', text: 'A loop that never ends: the game is a draw unless somebody stops it.' });
+  const text = 'This loop never ends. ' + steps.join(' ') + ' Yes agrees that the game is a draw. No says that you can stop it.';
+  const asked = livingSeats(state).map((s) => makePrompt(state, {
+    seat: s, title: 'a loop that never ends', default: { k: 'yesNo', yes: true },
+    body: { k: 'yesNo', text, pick: true, loop: { by: holder, times: 0, steps, changes, draw: true } },
+  }));
+  // Shown anew three times before anyone is asked again.
+  state.loops = { place: place(state), entries: [], proposal: { seat: holder, times: 0 } };
+  ask(state, asked, { ...task({ k: 'custom', module: 'loops', name: 'draw' }), stage: 1 }, 'parallel');
+}
+
+/** After an action: asks about a draw when it was the third round of a loop that never ends. Whether it did. */
+export function offerDraw(state: GameState): boolean {
+  const track = state.loops;
+  const holder = state.turn.priority;
+  if (!track?.found?.endless || track.ask !== undefined || holder === null || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return false;
+  askDraw(state, holder, [...new Set(track.entries.slice(-track.found.period).flatMap((e) => e.said))], words(track.found.delta));
+  return true;
+}
+
 /** One player who wants to respond is enough: the others are not kept waiting for. */
 export function answered(state: GameState, seat: Seat, promptId: string, answer: Answer): void {
   const group = state.pending;
-  if (!group || answer.k !== 'yesNo' || !loopPrompt(group.prompts.find((p) => p.id === promptId))) return;
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + (answer.yes ? ' lets the loop run.' : ' wants to respond to the loop.') });
+  const body = group?.prompts.find((p) => p.id === promptId)?.body;
+  if (!group || answer.k !== 'yesNo' || body?.k !== 'yesNo' || !body.loop) return;
+  const said = body.loop.draw ? (answer.yes ? ' agrees to a draw.' : ' wants to stop the loop.') : answer.yes ? ' lets the loop run.' : ' wants to respond to the loop.';
+  emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + said });
   if (!answer.yes) group.answers = group.answers.map((a) => a ?? { k: 'yesNo', yes: true });
 }
 
@@ -327,6 +406,19 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
   const track = state.loops;
   const proposal = track?.proposal;
   if (track) delete track.proposal;
+  if (t.name === 'draw') {
+    // Fixed by hand meanwhile: play goes on, and it is noticed again if it still never ends.
+    if (!track || !proposal) return;
+    const stops = prompts[no]?.seat;
+    if (stops === undefined) {
+      // CR 104.4b: a draw for everyone still in the game.
+      finishGame(state, []);
+      return;
+    }
+    // Play goes on to their next chance to act, where nothing passes for them.
+    if (isPlaying(state, stops)) track.ask = stops;
+    return;
+  }
   if (!track || !proposal || !track.found || !isPlaying(state, proposal.seat) || state.turn.priority !== proposal.seat || prompts.some((p, i) => i !== no && !isPlaying(state, p.seat))) {
     emit(state, 'public', { k: 'note', text: 'The table changed, so the loop is not repeated.' });
     return;
@@ -346,8 +438,55 @@ export const loopUnderWay = (state: GameState): boolean => readyToRun(state) || 
 // Counting rounds instead of playing them
 // ---------------------------------------------------------------------------------------------
 
-/** Whether a round changes nothing but numbers kept on players and permanents, so that rounds can be counted. */
-const onlyNumbers = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => /^.(life|poison|pcounter|counter|damage)\|/.test(k));
+/** Whether a round changes only numbers, and tokens and mana that can be made many at once: rounds need not be played then. */
+const canLeap = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k));
+const makes = (delta: Record<string, number>): boolean => Object.keys(delta).some((k) => /^.(token|mana)\|/.test(k));
+
+/** How often a loop may be repeated from here. */
+function mostTimes(state: GameState, delta: Record<string, number>): number {
+  if (!canLeap(delta)) return MAX_PLAYED;
+  let most = MAX_LOOP_TIMES;
+  const sum = (what: RegExp): number => Object.entries(delta).reduce((n, [k, d]) => n + (what.test(k) ? d : 0), 0);
+  const tokens = sum(/^.token\|/);
+  if (tokens > 0) most = Math.min(most, Math.floor((MAX_BATTLEFIELD - state.zones.battlefield.length) / tokens));
+  for (const p of state.players) {
+    const mana = sum(new RegExp('^.mana\\|' + p.seat + '\\|'));
+    if (mana > 0) most = Math.min(most, Math.floor((MAX_POOL - p.pool.length) / mana));
+  }
+  return Math.max(0, most);
+}
+
+/**
+ * Makes the tokens and mana of so many rounds, each like the newest of its kind, which the last round
+ * made. False when a token cannot simply be made again: it is attached to or paired with something.
+ */
+function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, number>, rounds: number): boolean {
+  const log = state.turn.log;
+  for (const [key, d] of Object.entries(delta)) {
+    const [what, seat, type] = key.slice(1).split('|');
+    if (what === 'mana') {
+      const pool = state.players[Number(seat)]?.pool ?? [];
+      // The last d of that type are what one round made.
+      const units = pool.filter((u) => u.type === type).slice(-d);
+      for (let i = 0; i < rounds; i++) pool.push(...clone(units));
+    } else if (what === 'token') {
+      const like = state.zones.battlefield.map((id) => state.objects[id] as GameObject).reverse()
+        .find((o) => o.kind === 'token' && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card') === key);
+      if (!like || like.attachedTo !== null || like.paired || like.linked) return false;
+      const taken = idTaken(state);
+      const entered = log?.entered?.includes(like.id) ? log.entered : null;
+      const asEntered = log?.asEntered?.find((x) => x.id === like.id);
+      for (let i = 0; i < rounds * d; i++) {
+        const id = freshId(state, taken);
+        state.objects[id] = { ...clone(like), id, timestamp: stamp(state) };
+        state.zones.battlefield.push(id);
+        entered?.push(id);
+        if (asEntered) log?.asEntered?.push({ ...clone(asEntered), id });
+      }
+    }
+  }
+  return true;
+}
 
 /** A number of the state that moves by the same amount each round. */
 interface Climb { on: Record<string, unknown>; key: string; from: number; by: number; life: boolean }
@@ -388,12 +527,14 @@ function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Clim
 }
 
 /**
- * Takes up to want rounds at once: plays two to see what moves, adds the rest up, and plays two more.
+ * Takes up to want rounds at once: plays two to see what moves, adds or makes the rest, and plays two more.
  * Those not coming out the same (something on the table asks for 50 life, say) means it went too far,
  * and it tries fewer. full: a number got as high as it can be exact, so no more rounds can follow. null: it cannot be done here, or not enough is left to do; nothing was changed.
  */
 function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun, want: number): { state: GameState; rounds: number; full: boolean } | null {
-  if (!onlyNumbers(run.delta) || want < MIN_LEAP) return null;
+  const making = makes(run.delta);
+  const least = making ? MIN_MAKING : MIN_LEAP;
+  if (!canLeap(run.delta) || want < least) return null;
   const board = (s: GameState): Board => JSON.parse(boardOf(s, lib)) as Board;
   /** The table one ordinary round later, or null when the round was not like the ones before. */
   const next = (s: GameState): GameState | null => {
@@ -403,26 +544,26 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   const b = next(start);
   const c = b && next(b);
   if (!b || !c) return null;
-  const far = copyOf(c);
-  const moving = climbsOf(start, b, c, far);
-  const goTo = (rounds: number): void => {
-    for (const m of moving) m.on[m.key] = m.from + m.by * rounds;
+  /** The table so many rounds after c. */
+  const goTo = (rounds: number): GameState | null => {
+    const far = copyOf(c);
+    for (const m of climbsOf(start, b, c, far)) m.on[m.key] = m.from + m.by * rounds;
+    return making && !makeMore(far, lib, run.delta, rounds) ? null : far;
   };
-  // All that a round changes has to be among the numbers found, or counting would leave it out.
-  goTo(1);
-  if (!sameDelta(run.delta, deltaOf(board(c), board(far)))) return null;
+  // All that a round changes has to be among what was found, or counting would leave it out.
+  const one = goTo(1);
+  if (!one || !sameDelta(run.delta, deltaOf(board(c), board(one)))) return null;
   let most = want - 2 - LANDING;
   let exact = Infinity;
-  for (const m of moving) {
+  for (const m of climbsOf(start, b, c, copyOf(c))) {
     // Exact numbers only, and nobody's life is counted past zero: the round that ends it is played (CR 704.5a).
     exact = Math.min(exact, Math.floor((Number.MAX_SAFE_INTEGER - Math.abs(m.from)) / Math.abs(m.by)) - LANDING);
     if (m.life && m.by < 0 && m.from > 0) most = Math.min(most, Math.floor((m.from - 1) / -m.by) - LANDING);
   }
   const full = exact < most;
   most = Math.min(most, exact);
-  for (let rounds = most; rounds >= MIN_LEAP; rounds = Math.floor(rounds / 4)) {
-    goTo(rounds);
-    let end: GameState | null = far;
+  for (let rounds = most; rounds >= least - 2 - LANDING; rounds = Math.floor(rounds / 4)) {
+    let end = goTo(rounds);
     for (let i = 0; end && i < LANDING; i++) end = next(end);
     if (end) return { state: end, rounds: 2 + rounds + LANDING, full: full && rounds === most };
   }
@@ -469,7 +610,7 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   let played = going.played ?? 0;
   for (let work = 0; done < going.times && why === '' && work < WORK_AT_ONCE; work += going.round.length * (50 + state.zones.battlefield.length)) {
     // Asked for more than are played one by one: count them as soon as that can be done, and look again now and then.
-    if (going.times > MAX_PLAYED && played % MIN_LEAP === 0) {
+    if ((going.times > MAX_PLAYED || makes(going.delta)) && played % MIN_LEAP === 0) {
       const far = leap(state, lib, perform, going, going.times - done);
       if (far) {
         state = far.state;

@@ -10,7 +10,7 @@ import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
-import { findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
+import { MAX_BATTLEFIELD, findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
@@ -23,7 +23,7 @@ import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
 /** The most tokens one instruction makes, and the most permanents the engine will fill a battlefield to (docs section 7). */
 export const MAX_TOKENS = 100;
-export const MAX_BATTLEFIELD = 1000;
+export { MAX_BATTLEFIELD };
 
 // --- tokens ----------------------------------------------------------------------------------
 

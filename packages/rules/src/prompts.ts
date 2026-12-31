@@ -90,7 +90,7 @@ export type PromptBody =
   /** "You may ...". */
   /** pick: the answer is the player's own to give (a card played for free would be lost by a No they did not mean): a client offers no ready answer on its one-key button. */
   /** loop: whether another player's loop may be repeated (loops.ts); no is "I want to respond". Players are "Seat 1". */
-  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[] } }
+  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[]; /** The loop never ends: yes agrees that the game is a draw (CR 104.4b). */ draw?: true } }
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */

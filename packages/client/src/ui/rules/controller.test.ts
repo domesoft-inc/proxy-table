@@ -163,6 +163,29 @@ describe('the rules controller', () => {
     expect(f.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 8 });
   });
 
+  it('passes until something happens with an opponent\'s spell on the stack: sets the stop from the last event seen, then passes', async () => {
+    const spell = { id: 's1', kind: 'spell', controller: 1, source: { key: 'k', name: 'Dawn Recruit' }, text: '', targets: [], x: null, modes: [], confidence: 'understood', inProgress: false } as never;
+    const view = seatView({ v: 7, stack: [spell], players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] });
+    const until = { k: 'change' as const, sinceSeq: 13 };
+    const taken = { ...view, v: 8, players: [rulesPlayer(0, { stops: { ...STOPS, passUntil: until } }), rulesPlayer(1)] };
+    const press = () => {
+      const f = fakeRules(view);
+      f.receive({ t: 'rulesEvents', events: [ev(12, { k: 'cast', obj: 's1', controller: 1 })], lines: [] });
+      f.controller.passUntil('change');
+      expect(f.sent).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: until } }, v: 7 }]);
+      return f;
+    };
+    const f = press();
+    f.receive({ t: 'rulesView', view: taken, v: 8, undo: true });
+    await flush();
+    expect(f.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 8 });
+    // The room passed by itself already: no second pass.
+    const g = press();
+    g.receive({ t: 'rulesView', view: { ...taken, turn: { ...view.turn, priority: 1 } }, v: 8, undo: true });
+    await flush();
+    expect(g.sent).toHaveLength(1);
+  });
+
   it('does not pass on a table another seat changed first: the follow-up waits for its own action to be accepted', async () => {
     const view = seatView({ v: 7, players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] });
     const f = fakeRules(view);

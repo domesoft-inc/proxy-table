@@ -9,7 +9,7 @@ import type { LoopOffer } from './loops.js';
 import type { Seat } from './state.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
-import { basic, creature, scenario, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
+import { basic, creature, expectInvariants, scenario, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 const drainer = readCard('Ledger of Thirst', 'Enchantment', '{4}{B}', 'Whenever an opponent loses life, you gain that much life.');
@@ -314,10 +314,87 @@ describe('more repeats than anyone could play', () => {
     expect(t.lines.at(-1)).toMatch(/^The loop stopped after/);
   });
 
-  it('are not offered where each round makes something', () => {
-    const t = thrice(table({ battlefield: put(maker) }), 'Frog Kiln');
+  it('are only as many as cards can be moved, where each round draws one', () => {
+    const t = thrice(table({ battlefield: put(coin) }), 'Loud Page');
     expect(t.offer()!.max).toBe(500);
-    expect(t.d.refuse(0, { t: 'loop', id: t.offer()!.id, times: 501 })).toContain('Repeat it 1 to 500 times');
+  });
+
+  it('make tokens and mana in one step, like those that were made by hand', () => {
+    const kiln = readCard('Mana Kiln', 'Artifact', '{1}', '{0}: Create a 1/1 green Frog creature token. You gain 1 life.');
+    const t = thrice(table({ battlefield: put(kiln) }), 'Mana Kiln');
+    t.propose(400);
+    t.reply(1, true);
+    expect(t.lines.at(-1)).toBe('The loop was repeated 400 times.');
+    const frogs = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!).filter((o) => o.kind === 'token');
+    expect(frogs).toHaveLength(403);
+    expect(new Set(frogs.map((o) => o.id)).size).toBe(403);
+    expect(t.life()[0]).toBe(443);
+    expect(t.sc.state.turn.log!.tokensCreated![0]).toBe(403);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+});
+
+describe('a loop that never ends', () => {
+  // Every land is a creature and every token a land, and each land makes a token.
+  const mix = readCard('Moss and Root', 'Enchantment', '{3}{G}', 'All Forests and all Saprolings are 1/1 green Saproling creatures and Forest lands in addition to their other types.');
+  const mound = readCard('Root Heap', 'Creature — Fungus', '{3}{G}{G}', 'Whenever a land you control enters, create a 1/1 green Saproling creature token.', '3/3');
+  const sprout = (players: number, quiet = false) => {
+    const t = table({ battlefield: put(mix, mound), players, hands: [[basic('Forest')], ...Array.from({ length: players - 1 }, () => [])] });
+    if (quiet) for (const p of t.sc.state.players) p.stops = { ...p.stops, onOpponentStack: false };
+    return t;
+  };
+  const start = (t: ReturnType<typeof table>): void => void t.d.act(0, { t: 'playLand', obj: t.sc.state.zones.hand[0]!.find((id) => t.sc.state.objects[id]!.kind === 'card')! } as Action);
+  const asked = (t: ReturnType<typeof table>): boolean => t.sc.state.pending?.prompts[0]?.body.k === 'yesNo';
+  const spin = (t: ReturnType<typeof table>): number => {
+    let n = 0;
+    while (!asked(t) && n++ < 60) t.settle(1, 1);
+    return n;
+  };
+
+  it('asks everyone after the third round, and is a draw when all agree', () => {
+    const t = sprout(3);
+    start(t);
+    expect(spin(t)).toBeLessThan(20);
+    expect(t.sc.state.pending!.prompts.map((p) => p.seat)).toEqual([0, 1, 2]);
+    expect(t.offer()).toBeUndefined();
+    for (const seat of [0, 1]) t.reply(seat, true);
+    expect(t.sc.state.stage).toBe('playing');
+    t.reply(2, true);
+    expect(t.sc.state.result).toEqual({ winners: [], draw: true });
+    expect(t.sc.state.stage).toBe('over');
+  });
+
+  it('goes on for one who can stop it, and asks again only after three more rounds', () => {
+    const t = sprout(3);
+    start(t);
+    spin(t);
+    t.reply(1, false);
+    expect(t.sc.state.pending).toBeNull();
+    expect(t.sc.state.stage).toBe('playing');
+    expect(spin(t)).toBeGreaterThan(8);
+  });
+
+  it('is found too when everybody passes by themselves', () => {
+    const t = sprout(4, true);
+    start(t);
+    t.d.act(0, { t: 'setStops', stops: { ...t.sc.state.players[0]!.stops, passUntil: { k: 'endOfTurn', turn: t.sc.state.turn.number } } });
+    expect(asked(t)).toBe(true);
+    expect(t.sc.state.zones.battlefield.length).toBeLessThan(30);
+    // One who can stop it gets the chance, though their settings pass.
+    t.reply(2, false);
+    for (let i = 0; i < 6 && t.sc.state.turn.priority !== 2; i++) t.settle(1, 1);
+    expect(t.sc.state.turn.priority).toBe(2);
+    expect(t.sc.state.pending).toBeNull();
+  });
+
+  it('is none when it kills somebody, or when somebody chooses to go on', () => {
+    const drain = endless(24);
+    for (let i = 0; i < 8 && !drain.offer(); i++) drain.settle(1, 1);
+    expect(drain.offer()).toBeDefined();
+    const t = table({ battlefield: put(spark) });
+    for (let i = 0; i < 5; i++) t.use('Candle Mite');
+    expect(t.sc.state.pending).toBeNull();
+    expect(t.offer()).toBeDefined();
   });
 });
 

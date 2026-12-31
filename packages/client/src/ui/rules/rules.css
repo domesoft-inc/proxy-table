@@ -38,7 +38,7 @@
 .r-status .r-waiting.me.nag { padding: 0 8px; border-radius: 10px; background: var(--pt-gold); color: #2a1f00; animation: r-nag 1.2s ease-in-out infinite; }
 @keyframes r-nag { 50% { opacity: 0.6; } }
 .r-what { font-weight: 400; }
-.r-pool { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; }
+.r-pool { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; font-weight: 700; }
 .r-result { font-weight: 800; color: var(--pt-ok); }
 .r-watch { color: var(--pt-text-dim); font-style: italic; }
 .r-notice { padding: 4px 9px; border-radius: var(--pt-radius-sm); background: var(--pt-surface); border: 1px solid var(--pt-warn); color: var(--pt-warn); font-size: var(--pt-fs-sm); }
@@ -230,6 +230,7 @@
 .r-out { opacity: 0.55; }
 .r-flash.opp { animation: r-flash 0.8s ease-out 2; }
 .r-pstat { margin-left: 6px; font-size: 11px; color: var(--pt-gold); font-weight: 700; }
+.r-pstat.r-pool { padding: 0 7px; border: 1px solid var(--pt-gold); border-radius: 10px; font-size: var(--pt-fs-sm); line-height: 18px; color: var(--pt-text); cursor: help; }
 .r-pstat.out { color: var(--bad); }
 /* The monarch, the city's blessing, emblems: their words are in the tooltip. */
 .r-pstat.r-desig { cursor: help; }

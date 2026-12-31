@@ -68,10 +68,20 @@ searching your library is one window, and long games with music on use less memo
 - It stops by itself when a player is out or a round comes out differently, and **Undo** takes it all back
   unless hidden cards were shown.
 
+### Mana you have and mana you can make
+
+- **Floating** (rules games) is new under your life total: the mana you have made and not spent yet, with how
+  much of each color. It is lost when the step or phase ends, so check it before you pass.
+- **Can make** is what the old **Mana** number was for: what your untapped cards can still make. Floating mana
+  is no longer added to it.
+- **Opponents' floating mana** shows on their plate, by color, while they have any.
+- A lot of mana is shown as one symbol and a number, also in the box where you pay for a spell.
+
 ### Passing (rules games)
 
 - **Pass until your turn** and **Pass to end of turn** work again. They used to end at the first spell an
   opponent cast. Now you may respond, and after you pass the waiting goes on.
+- **Pass until something happens** now also works while an opponent's spell or ability is on the stack.
 
 ### Opening hands (rules games)
 

@@ -154,10 +154,17 @@ main.table:not(.rules-game) .me.seat-area.active .seat-plate,
 .plate-stats > .btn { margin-left: auto; color: var(--pt-text); }
 .p-counters { display: flex; flex-direction: column; gap: 3px; }
 .p-counters:empty { display: none; }
-.mana-bank { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; padding: 0 6px; border: 1px solid var(--pt-border); border-radius: 8px; font-weight: 700; font-size: var(--pt-fs-sm); line-height: 20px; }
+/* Mana in the pool stands out; what untapped cards could still make is quieter, under it. */
+.mana-pool { display: flex; align-items: center; column-gap: 5px; padding: 0 6px; border: 1px solid var(--pt-gold); border-radius: 8px; background: rgb(243 194 79 / 12%); font-weight: 800; font-size: var(--pt-fs-md); line-height: 22px; cursor: help; }
+.mana-pool[hidden] { display: none; }
+.mana-pool.empty { border-color: var(--pt-border); background: none; }
+.mana-pool-label { flex: none; color: var(--pt-gold); font-size: var(--pt-fs-sm); font-weight: 700; }
+.mana-pool.empty > .mana-pool-label, .mana-pool-none { color: var(--pt-text-dim); font-size: var(--pt-fs-sm); font-weight: 600; }
+.mana-bank { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; padding: 0 6px; border: 1px dashed var(--pt-border); border-radius: 8px; color: var(--pt-text-dim); font-weight: 600; font-size: var(--pt-fs-sm); line-height: 20px; }
 .mana-bank-label { color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
 .mana-bank-total { font-size: 1.25em; }
 .mana-bank-types { display: flex; flex-wrap: wrap; column-gap: 4px; margin-left: auto; }
+.mana-bank .pip { opacity: 0.75; }
 .mana-bank-type { display: inline-flex; align-items: center; gap: 2px; }
 .mana-bank.empty { opacity: 0.55; }
 

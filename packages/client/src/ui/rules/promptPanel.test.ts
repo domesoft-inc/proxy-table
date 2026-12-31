@@ -265,7 +265,7 @@ describe('the question panel', () => {
     const pips = p.root.elements().filter((el) => el.className.includes('pip') && (el.className.includes('owed') || el.className.includes('covered')));
     expect(pips.map((el) => [el.textContent, el.className.includes('covered')])).toEqual([['W', true], ['1', false], ['1', false]]);
     expect(p.root.find('pay window', (el) => el.className.includes('r-pay') && el.dataset.owed !== undefined).dataset.owed).toBe('2');
-    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW');
+    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW1');
     expect(p.root.textContent).toContain('taps the card marked Auto');
     expect(p.label()).toBe('Pay');
     p.primary();

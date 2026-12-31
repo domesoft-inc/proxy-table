@@ -513,16 +513,17 @@ export class RulesController {
     if (!view || me === null) return false;
     const stops = view.players[me]?.stops;
     if (!stops) return false;
-    const passUntil: StopPrefs['passUntil'] = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
+    const passUntil: NonNullable<StopPrefs['passUntil']> = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
     const sent = this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
     // The pass waits for the view that shows this setting taken, since it needs the new version.
     const asked = (v: SeatView): string | null => (v.turn.priority === me ? v.turn.number + v.turn.step + (v.stack[0]?.id ?? '') : null);
     const was = asked(view);
-    const wanted = JSON.stringify(passUntil);
+    // The room may put its own event number for one this client could not know.
+    const same = (p: StopPrefs['passUntil'] | undefined): boolean => p?.k === passUntil.k && (p.k === 'change' || passUntil.k === 'change' || p.turn === passUntil.turn);
     if (sent) {
       this.follow = {
         afterV: view.v,
-        accepted: (next, mine) => mine !== false && JSON.stringify(next.players[me]?.stops?.passUntil ?? null) === wanted,
+        accepted: (next, mine) => mine !== false && same(next.players[me]?.stops?.passUntil),
         next: (next) => (was !== null && asked(next) === was ? (next.myActions.find((h) => h.action.t === 'pass')?.action ?? null) : null),
         patient: true,
       };

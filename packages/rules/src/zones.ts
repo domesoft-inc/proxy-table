@@ -15,6 +15,7 @@ import { copiableValuesOf, isCopying } from './copyValues.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
+import { freshId, idTaken } from './freshIds.js';
 import { emit } from './events.js';
 import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
@@ -44,33 +45,6 @@ import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
 // ---------------------------------------------------------------------------------------------
 // Ids
 // ---------------------------------------------------------------------------------------------
-
-/**
- * Ids still known to anyone: the live objects and the ids the event ring remembers. A new id
- * avoids all of them, so an id seen once never comes back for another object (a card leaving a
- * hidden zone and one entering it can never be confused, CR 400.7).
- */
-function idTaken(state: GameState): (id: string) => boolean {
-  let recent: Set<string> | null = null;
-  return (id) => {
-    if (Object.hasOwn(state.objects, id)) return true;
-    if (recent === null) {
-      recent = new Set<string>();
-      for (const ev of state.events) {
-        const e = ev.e;
-        if (e.k === 'zone') {
-          recent.add(e.old);
-          if (e.new !== null) recent.add(e.new);
-        } else if ('obj' in e && typeof e.obj === 'string') recent.add(e.obj);
-      }
-    }
-    return recent.has(id);
-  };
-}
-
-function freshId(state: GameState, taken: (id: string) => boolean = idTaken(state)): ObjId {
-  return newId(state, 'o', taken);
-}
 
 // ---------------------------------------------------------------------------------------------
 // Visibility of a move
