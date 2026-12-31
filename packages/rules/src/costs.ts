@@ -27,7 +27,7 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -49,6 +49,7 @@ import { crewText, suggestCrew, totalPower } from './crew.js';
 // ---------------------------------------------------------------------------------------------
 
 /** CR 119.8: a player whose life total can't change can't pay life. */
+export const LIFE_BARRED = "Players can't pay life to cast spells or activate abilities.";
 const LIFE_LOCKED = "Your life total can't change, so you can't pay life.";
 
 /** Mana symbols as a generic amount and everything else, to add and take away from. */
@@ -547,6 +548,9 @@ const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: 
 
 const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap', toGraveyard: 'put into its owner\'s graveyard', counterOn: 'put counters on', reveal: 'reveal', toLibrary: 'put on top of your library' };
 
+/** The same cost paid as an effect resolves, or for a special action (CostIR free). */
+export const freed = (cost: CostIR): CostIR => (cost.free ? cost : { ...cost, parts: cost.parts.map((p) => (p.k === 'sacrifice' ? { ...p, free: true as const } : p)), free: true });
+
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
   if (part.opponents) return 'exile';
@@ -577,6 +581,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
   if (part.k === 'untapOther' && !obj.status.tapped) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
+  if (part.k === 'sacrifice' && !part.free && sacrificeBarred(state, lib, id)) return false;
   if (filter === null) return true;
   return fitsPart(state, lib, seat, filter, chars(state, lib, id), source);
 }
@@ -822,7 +827,7 @@ interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: numb
  */
 function checkPlan(
   state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[], plan: PaymentPlan, x: number | null,
-  forObj: ObjId | null, sourceTapped: ObjId | null,
+  forObj: ObjId | null, sourceTapped: ObjId | null, free = false,
 ): PlanCheck | Refusal {
   if (symbols.some((s) => s.kind === 'x') && x === null) return refuse('Announce X first.');
   if (plan.x !== null && x !== null && plan.x !== x) return refuse('The plan is for a different X.');
@@ -858,6 +863,7 @@ function checkPlan(
   // What the mana's own ability takes is gone before life is paid as a cost (CR 601.2g-h, 605.3b).
   if (plan.life > 0 && plan.life + tapLife + hurt > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (plan.life + tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
+  if (plan.life > 0 && !free && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
   const seen = new Set<number>();
   const target = payTargetOf(state, lib, forObj);
   for (const i of plan.fromPool) {
@@ -914,12 +920,13 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     plan = planPaymentWith(state, lib, seat, cost, { x, forObj }, { poolOnly: true });
     if (plan === null) return refuse('The mana in your pool cannot pay this cost.');
   }
-  const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null);
+  const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null, cost.free);
   if (!checked.ok) return checked;
   if (parts.energy > 0 && parts.energy + checked.tapEnergy > energyOf(state, seat)) return refuse(NO_ENERGY);
   const lifeTotal = checked.life + parts.life;
   if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife + (lifeTotal > 0 ? checked.hurt : 0) > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
+  if (lifeTotal > 0 && !cost.free && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
 
   // 2. Doing it.
   const paid: PaidRecord = emptyPaid();
@@ -1078,7 +1085,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   const several = choosingParts(cost, x ?? 0, { state, lib, seat }).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);
   if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
-  if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
+  if (life > 0 && (lifeLocked(state, lib, seat, 'lose', 'payment') || (!cost.free && lifeBarred(state, lib)))) return false;
   const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}) };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
 }
@@ -1095,12 +1102,16 @@ export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, co
  */
 export function partsProblem(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): string | null {
   const parts = cost.parts.filter((p) => p.k !== 'unread' && quantity(p.n, 0, { state, lib, seat }) !== null);
-  const can = (some: CostPart[]): boolean => canPayFor(state, lib, seat, { parts: some }, source, null, null);
+  const can = (some: CostPart[]): boolean => canPayFor(state, lib, seat, { parts: some, ...(cost.free ? { free: true as const } : {}) }, source, null, null);
   if (parts.length === 0 || can(parts)) return null;
   const bad = parts.filter((p) => !can([p]));
   const name = source === null || !findObject(state, source) ? 'it' : chars(state, lib, source).name;
   return 'You cannot pay this cost: ' + costText({ parts: bad.length > 0 ? bad : parts }).replace(/~/g, () => name) + '.';
 }
+
+/** Whether only a rule about casting and activating (RuleModIR payBan) keeps seat from paying the parts of this cost. */
+export const costBarred = (state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): boolean =>
+  lifeBarred(state, lib) && partsProblem(state, lib, seat, cost, source) !== null && partsProblem(state, lib, seat, freed(cost), source) === null;
 
 /** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */
 export function couldPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, obj: ObjId, x: number): boolean {
@@ -1408,7 +1419,7 @@ function finish(state: GameState, ctx: PayContext, paid: PaidRecord): void {
 
 /** The planner's proposal for a cost to attack or block (CR 508.1h, 509.1e): mana only, for nothing on the stack. */
 export function planDeclarationPayment(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, exclude: readonly ObjId[] = []): PaymentPlan | null {
-  return planPaymentWith(state, lib, seat, cost, { x: null, forObj: null }, { exclude: [...exclude] });
+  return planPaymentWith(state, lib, seat, freed(cost), { x: null, forObj: null }, { exclude: [...exclude] });
 }
 
 export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
@@ -1416,11 +1427,11 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
   if (prompt.body.declaring !== undefined) {
     // Taking the declaration back is always allowed; a payment must really pay (CR 508.1i, 509.1f).
     if (answer.back) return null;
-    const plan = answer.plan ?? planPaymentWith(state, lib, prompt.seat, prompt.body.cost, { x: null, forObj: null }, { poolOnly: true });
+    const plan = answer.plan ?? planPaymentWith(state, lib, prompt.seat, freed(prompt.body.cost), { x: null, forObj: null }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
     const busy = plan.taps.find((tap) => tappedForAttack(state).includes(tap.source));
     if (busy) return chars(state, lib, busy.source).name + TAPPED_FOR_ATTACK;
-    const checked = checkPlan(state, lib, prompt.seat, prompt.body.cost.mana ?? [], plan, null, null, null);
+    const checked = checkPlan(state, lib, prompt.seat, prompt.body.cost.mana ?? [], plan, null, null, null, true);
     return checked.ok ? null : checked.reason;
   }
   const obj = prompt.for === null ? undefined : findObject(state, prompt.for);
@@ -1434,6 +1445,6 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
     plan = planPaymentWith(state, lib, ctx.seat, cost, { x: ctx.x, forObj: ctx.obj }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
   }
-  const checked = checkPlan(state, lib, ctx.seat, cost.mana ?? [], plan, ctx.x, ctx.obj, cost.tap ? ctx.source : null);
+  const checked = checkPlan(state, lib, ctx.seat, cost.mana ?? [], plan, ctx.x, ctx.obj, cost.tap ? ctx.source : null, cost.free);
   return checked.ok ? null : checked.reason;
 };

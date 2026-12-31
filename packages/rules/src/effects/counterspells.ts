@@ -34,7 +34,7 @@ export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): 
 
 /** Whether a seat could pay a cost right now, without choosing anything (the quick check behind the question). */
 function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
-  return costs.canPay(run.state, run.lib, seat, cost, source);
+  return costs.canPay(run.state, run.lib, seat, costs.freed(cost), source);
 }
 
 /** How many choices of so many permanents to waterbend with are tried for one payment. */
@@ -52,6 +52,7 @@ function* choicesOf(ids: readonly ObjId[], k: number, from = 0): Generator<ObjId
  */
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
+  cost = costs.freed(cost);
   if (cost.waterbend) {
     // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures,
     // and before either whatever could give mana instead.
@@ -100,7 +101,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
 
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
 function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number; evidence?: ReturnType<typeof costs.evidenceBody> } | null {
-  for (const part of cost.parts) {
+  for (const part of costs.freed(cost).parts) {
     if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
     const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
     // "Collect evidence 4": as many as add up (CR 701.59a).

@@ -16,7 +16,7 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment, planTakes } from './costs.js';
+import { freed, payCost, planDeclarationPayment, planTakes } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
@@ -497,7 +497,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     if (cost === null) { declareThese(state, lib, held, chosen, heldEnlisted(task.memo)); return; }
     // The cost changed while it was asked (a fix): asked again. A payment that fails after all goes back to the declaration.
     if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held, chosen, heldEnlisted(task.memo)); return; }
-    if (!payCost(state, lib, prompt.seat, cost, null, { plan: answer.plan, x: null, chosen: [] }, null).ok) { again(); return; }
+    if (!payCost(state, lib, prompt.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: [] }, null).ok) { again(); return; }
     declareThese(state, lib, held, chosen, heldEnlisted(task.memo));
     return;
   }
@@ -846,7 +846,7 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
         // The cost changed while it was asked (a fix): asked again.
         if (costOrRecord(held.seat, held.blocks, remaining, stage + 2)) return;
         remaining = remaining.filter((s) => s !== held.seat);
-      } else if (cost === null || payCost(state, lib, held.seat, cost, null, { plan: answer.plan, x: null, chosen: [] }, null).ok) {
+      } else if (cost === null || payCost(state, lib, held.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: [] }, null).ok) {
         finishBlocks(state, lib, held.seat, held.blocks);
         remaining = remaining.filter((s) => s !== held.seat);
       }

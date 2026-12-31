@@ -34,7 +34,7 @@ import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { lifeBarred, activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -54,7 +54,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { assistPayers, assistTask, runAssist } from './assist.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
-import { eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
@@ -620,6 +620,8 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
   const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
   if (unpayable !== null) return unpayable;
+  const barred = eitherBarred(state, lib, seat, d);
+  if (barred !== null) return barred;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
   if ((face === obj.face || castAsPart(state, lib, obj)) && !targetsThere(turnedTo(state, lib, obj, face), lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
@@ -742,7 +744,7 @@ export const startActivate: CastingModule['startActivate'] = (state, lib, seat, 
   // CR 602.2b, 601.2h: a sacrifice, a discard or the like that cannot be made is known before anything is asked.
   // Or {0} is paid in its place (CR 118.9), when a rule in force lets them.
   const nothing = costs.nothingInstead(state, lib, seat, ability);
-  const unpayable = costs.partsProblem(state, lib, seat, (nothing ?? ability).cost, id);
+  const unpayable = costs.partsProblem(state, lib, seat, ability.special ? costs.freed((nothing ?? ability).cost) : (nothing ?? ability).cost, id);
   if (unpayable !== null) return no(unpayable);
   // {0} is better than an amount of mana whatever they want; with an {X} or something that is no mana in the cost they are asked.
   const asks = nothing !== null && !nothing.must && ((ability.cost.mana ?? []).some((s) => s.kind === 'x') || ability.cost.parts.length > nothing.cost.parts.length);
@@ -1115,6 +1117,12 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
+  const cost = summedCost(state, lib, obj, steps);
+  // A special action is no ability being activated (CR 116.2).
+  return obj.stack?.ability?.kind === 'activated' && obj.stack.ability.special ? costs.freed(cost) : cost;
+}
+
+function summedCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
   const total = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
   // CR 701.67a: what was tapped to waterbend is no longer paid with mana.
   const cost = obj.stack?.waterbent ? waterbendReduce(total, obj.stack.waterbent.length, obj.stack.x ?? 0).cost : total;
@@ -1786,9 +1794,16 @@ function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObje
   return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : spellBy(up, way));
 }
 
+/** "Sacrifice a creature or pay 3 life", and a rule in force bars every one of them (CR 101.2, 601.2h): why, or null. */
+function eitherBarred(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): string | null {
+  const ways = eitherOf(d);
+  return ways?.every((way) => costs.costBarred(state, lib, seat, way, null)) ? costs.partsProblem(state, lib, seat, ways[0] as CostIR, null) : null;
+}
+
 /** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
 const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
-  costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null);
+  costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null)
+  ?? (turnedDown(way) ? null : eitherBarred(state, lib, seat, chars(turnedTo(state, lib, card, face), lib, card.id)));
 
 /** Whether it cannot only because of which cards are in the caster's hand (costs.secretlyShort). */
 const wayShort = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): boolean =>
@@ -1807,6 +1822,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const isDown = turnedDown(way);
     // CR 708.4: cast face down it is a spell with none of the card's own words.
     const asCast = isDown ? asFaceDown(faceUp) : spellBy(faceUp, way);
+    if (eitherBarred(state, lib, seat, asCast) !== null) return false;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
     const own = ownAdditional(asCast, !timelyAnyway(state, lib, seat, asCast));
     const base = wayCost(way, info.manaCost);
@@ -1951,7 +1967,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, isEquip(a.ir))) return;
+        if (!costs.canPayAbility(state, lib, seat, a.ir.special ? costs.freed(withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin)) : withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, isEquip(a.ir))) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -2041,6 +2057,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > 0 && life > playerOf(state, seat).life;
   if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
+  else if (life > 0 && lifeBarred(state, lib)) add(costs.LIFE_BARRED);
   // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
   const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];
   for (const part of unpayable) add('You cannot pay its other cost: ' + costText({ parts: [part] }) + '.');

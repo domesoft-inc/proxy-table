@@ -291,6 +291,8 @@ export interface CostIR {
    * artifact or creature may be tapped instead. Once some have been tapped, what is left of it.
    */
   waterbend?: CostSymbol[];
+  /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
+  free?: true;
 }
 /** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b). */
 export type Alike = 'cardType' | 'color' | 'name' | 'names';
@@ -309,6 +311,8 @@ export type CostPart =
       from?: 'graveyard' | 'hand';
       /** On exile only, "the top creature card of your graveyard": the topmost one that fits; nothing is chosen (CR 404.2). */
       top?: true;
+      /** On sacrifice only: of a cost that is free (CostIR). */
+      free?: true;
       /** On toLibrary only: on the bottom, not on top. */
       bottom?: true;
       /** On toGraveyard only: a card in exile that an opponent owns, into that player's graveyard (CR 400.3). */
@@ -2453,6 +2457,8 @@ export type RuleModIR =
   | { k: 'keepsDamage'; affected: { filter: ObjectFilter } | Ref }
   /** "Spells and abilities your opponents control can't cause you to sacrifice permanents" (CR 101.2, 701.21): what: of which permanents. Paying a cost is the player's own doing. */
   | { k: 'cantCauseSacrifice'; what: ObjectFilter }
+  /** "Players can't pay life or sacrifice creatures to cast spells or activate abilities" (CR 118.3, 601.2h, 602.2b): mana abilities too; effects, special actions and costs to attack or block are not touched. */
+  | { k: 'payBan'; sacrifice: ObjectFilter }
   /** "If an opponent would search a library, that player searches the top four cards of that library instead" (CR 701.23, 614.1a): a player who searches sees and finds only those; what is shuffled after stays the whole library. */
   | { k: 'searchTop'; n: number }
   /** "Spells and abilities your opponents control can't cause their controller to search their library" (CR 701.23, 101.2). */

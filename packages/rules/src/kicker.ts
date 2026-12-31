@@ -16,7 +16,7 @@ import type { PaidKeyword } from './copyKeywords.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
-import { canPay, keywordCost, partsProblem } from './costs.js';
+import { canPay, costBarred, keywordCost, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
 import { splicedCosts, splicedNotes } from './splice.js';
@@ -282,8 +282,9 @@ export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
 }
 
 /** The costs of an "A or B" (or "A, B, or C") additional cost, the first such on the spell. */
-function eitherCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] | null {
-  for (const a of chars(state, lib, id).abilities) {
+const eitherCosts = (state: GameState, lib: CardLibrary, id: ObjId): CostIR[] | null => eitherOf(chars(state, lib, id));
+export function eitherOf(d: Derived): CostIR[] | null {
+  for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'additionalCost' && m.rule.or) return [m.rule.cost, m.rule.or, ...(m.rule.orToo ? [m.rule.orToo] : [])];
   }
@@ -303,14 +304,22 @@ export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
     if (state.pending !== null && t.stage > 0) state.pending = null;
     return;
   }
+  // "Players can't pay life ... to cast spells": a way that is barred is none (CR 101.2, 601.2b).
+  const offered = (ways: readonly CostIR[]): { c: CostIR; i: number }[] => {
+    const known = ways.map((c, i) => ({ c, i }));
+    const open = known.filter((o) => !costBarred(state, lib, obj.controller, o.c, id));
+    return open.length > 0 ? open : known;
+  };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
     const said = answer?.k === 'modes' ? answer.modes[0] ?? 0 : 0;
-    st.either = said < (eitherCosts(state, lib, id)?.length ?? 0) ? said : 0;
+    st.either = offered(eitherCosts(state, lib, id) ?? [])[said]?.i ?? 0;
     return;
   }
-  const both = eitherCosts(state, lib, id);
-  if (!both) return;
+  const all = eitherCosts(state, lib, id);
+  if (!all) return;
+  const both = offered(all).map((o) => o.c);
+  if (both.length === 1) { st.either = offered(all)[0]?.i ?? 0; return; }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing which additional cost to pay',
     body: { k: 'modes', min: 1, max: 1, texts: both.map((c) => 'Additional cost: ' + costText(c)) },
