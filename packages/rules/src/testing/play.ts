@@ -22,7 +22,7 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'room' | 'split' | 'adventure' | 'prepare' } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'flip' | 'room' | 'split' | 'adventure' | 'prepare' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
     name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',

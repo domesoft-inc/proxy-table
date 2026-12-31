@@ -13,6 +13,8 @@ import type { Ref, StepIR } from '../../ir.js';
 import type { Modification } from '../../state.js';
 import { exception, sizeException } from './copies.js';
 import { alt, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
+import { filterPhrase } from './filter.js';
+import { oneExiled } from './linked.js';
 import { objectRef } from './target.js';
 
 type Steps = StepIR[];
@@ -32,7 +34,7 @@ const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(s
 const untilEot = alt(lit('until end of turn'), lit('this turn'));
 
 const becomes: P<Copy> = map(
-  seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), objectRef, opt(untilEot), opt(exceptions)),
+  seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), alt(objectRef, oneExiled(filterPhrase)), opt(untilEot), opt(exceptions)),
   ([lead, what, , , of, tail, except]): Copy | null => {
     // One permanent, or each of a kind, and one thing to copy.
     const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);

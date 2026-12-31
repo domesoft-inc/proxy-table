@@ -23,7 +23,7 @@ export function rareText(w: TriggerIR, h: Words): string | null {
     case 'evolves': return 'Whenever ' + thing + ' evolves';
     case 'becomesRenowned': return 'When' + (f?.nameIsSelf ? ' ' : 'ever ') + thing + ' becomes renowned';
     case 'ringTempts': return m.chosen ? 'Whenever you choose a creature as your Ring-bearer' : null;
-    case 'draws': case 'cast': return w.nth !== undefined && w.turn === 'theirs' && !f ? 'Whenever ' + who + ' ' + (w.ev === 'cast' ? 'cast' : 'draw') + s + ' ' + their + ' ' + ordinalWord(w.nth) + (w.ev === 'cast' ? ' spell' : ' card') + ' during ' + their + ' turn' : null;
+    case 'draws': case 'cast': return m.spellOfTurn !== undefined ? 'Whenever the ' + ordinalWord(m.spellOfTurn) + ' spell of a turn is cast' : w.nth !== undefined && w.turn === 'theirs' && !f ? 'Whenever ' + who + ' ' + (w.ev === 'cast' ? 'cast' : 'draw') + s + ' ' + their + ' ' + ordinalWord(w.nth) + (w.ev === 'cast' ? ' spell' : ' card') + ' during ' + their + ' turn' : null;
     case 'attacks':
       if (m.onlyThere) return 'Whenever ' + thing + ' attacks a player, if no other creatures are attacking that player';
       if (many && w.defender === 'player' && !w.whose && !w.attackers && f?.controller === 'you') { const { controller: _c, ...kind } = f; return 'Whenever you attack a player with one or more ' + h.filterText(kind, true); }

@@ -407,7 +407,10 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
 }
 
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** An equip ability (CR 702.6a). */ equip?: boolean }
+
+/** Whether it is an equip ability. */
+export const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
@@ -416,7 +419,7 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
   if (!obj) return null;
   if (obj.stack && obj.stack.kind !== 'spell') {
     const ir = obj.stack.ability;
-    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x') };
+    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x'), equip: ir?.kind === 'activated' && isEquip(ir) };
   }
   return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj) };
 }
@@ -437,7 +440,7 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
   if (r.k === 'notSpells') return target.kind !== 'spell' || (r.from !== undefined && target.from !== r.from) || (target.d !== null && r.filter !== undefined && spendUnderstood(r.filter) && !matchesFilter(r.filter, target.d));
   if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
-  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
+  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter) && (!r.equip || target.equip === true);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
   return fits(r.filter);

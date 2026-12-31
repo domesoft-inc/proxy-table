@@ -208,7 +208,8 @@ export type EventBody =
   /** A spell or ability on the stack, cast or put there complete, has these targets (CR 115.1, 601.2c, 603.3d). */
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
   /** A permanent turned to its other face (CR 701.27). */
-  | { k: 'transform'; obj: ObjId }
+  /** flipped: a flip card's permanent was flipped, which is no transforming (CR 710.4, 701.27). */
+  | { k: 'transform'; obj: ObjId; flipped?: true }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
   | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */

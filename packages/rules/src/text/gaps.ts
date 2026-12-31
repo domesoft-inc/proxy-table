@@ -341,7 +341,7 @@ export const IR_GAPS: readonly IrGap[] = [
     id: 'random-and-choice',
     spell: true,
     what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a permanent other than a creature, or a card outside a hand and your graveyard, picked at random, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
-    example: 'Return X cards at random from your graveyard to your hand.',
+    example: 'Target opponent chosen at random loses 2 life.',
     survey: 11,
     compiledAs: 'partial or unread',
   },

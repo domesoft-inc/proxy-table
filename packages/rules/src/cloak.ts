@@ -15,6 +15,7 @@ import { partAlone } from './library.js';
 import { DISGUISED, MORPHED, faceDownKeywords } from './faceDown.js';
 import type { AbilityIR, CostIR } from './ir.js';
 import { dataSpan } from './ir.js';
+import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
 import type { Derived, GameObject, GameState, ObjId } from './state.js';
@@ -129,7 +130,7 @@ function twoSided(state: GameState, lib: CardLibrary, obj: GameObject): boolean 
   if (obj.pile?.some((p) => partTurns(state, lib, p))) return true;   // CR 731.2j
   const def = obj.card === null ? undefined : state.cards[obj.card]?.def;
   const faces = def === undefined ? undefined : getDef(lib, def);
-  return faces !== undefined && faces.faces.length > 1 && !faces.two;
+  return faces !== undefined && faces.faces.length > 1 && !faces.two && !isFlipCard(faces);
 }
 
 /** "Turn target face-down creature face up", "turn ~ face down": what is so already, or can't be, stays as it is (CR 708.2b). */

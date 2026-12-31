@@ -119,6 +119,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       // Fewer choices than the minimum: everything must be chosen.
       const min = Math.min(body.min, body.from.length);
       if (a.objs.length < min || a.objs.length > body.max) return 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      if (body.allOrNone && a.objs.length > 0 && a.objs.length < body.max) return 'Choose ' + body.max + ', or none.';
       if (body.atLeast) return shortProblem(body.atLeast, body.atLeast.values, a.objs);
       return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }

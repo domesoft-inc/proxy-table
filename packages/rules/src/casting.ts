@@ -32,7 +32,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
+import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -1602,8 +1602,11 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
         const to = sourceDerivedOf(state, lib, obj)?.attachedTo ?? null;
         return to && 'obj' in to && findObject(state, to.obj) ? chars(state, lib, to.obj) : null;
       }
-      const it = ref.t === 'it' ? obj.stack?.bindings.it : undefined;
-      return it && 'obj' in it && findObject(state, it.obj) ? chars(state, lib, it.obj) : null;
+      if (ref.t !== 'it' || !obj.stack) return null;
+      // What died is compared as it last was on the battlefield (CR 608.2h); "other than it" is about the card it is now.
+      const it = itOf(state, lib, obj.stack.bindings) ?? null;
+      const now = obj.stack.bindings.it;
+      return it && now && 'obj' in now && findObject(state, now.obj) ? { ...it, id: now.obj } : it;
     },
   };
 }
@@ -1924,7 +1927,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, isEquip(a.ir))) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,

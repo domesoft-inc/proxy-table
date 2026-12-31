@@ -442,7 +442,12 @@ export type StepIR =
       /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
       x?: Quantity;
       /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a). The card is "it" afterwards. */
-      exiles?: true; to?: 'library'; ifTopMatches?: true }
+      exiles?: true;
+      /** "... put it on top of its owner's library instead", "bottom", "on your choice of the top or bottom" (either), "into its owner's hand", "that card onto the battlefield under your control". */
+      to?: 'library' | 'bottom' | 'either' | 'hand' | 'battlefield';
+      /** With exiles or to: only a spell like this ("if an artifact or creature spell is countered this way"); any other goes to the graveyard. */
+      toOnly?: ObjectFilter;
+      ifTopMatches?: true }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'
@@ -509,6 +514,8 @@ export type StepIR =
       x?: Quantity;
       /** "Do this only once each turn": paying, not being asked (CR 603.2h). */
       once?: true;
+      /** "Tap target creature unless its controller pays {1}": with who 'controllerOfIt', of the one target of otherwise, not of anything named before (CR 118.12a). */
+      ofAimed?: true;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
       together?: true;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
@@ -578,8 +585,8 @@ export type StepIR =
    * player's card that lies face up in exile.
    */
   | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
-      /** "and mana of any type can be spent to cast it" (CR 609.4b). */
-      anyMana?: true;
+      /** "and mana of any type can be spent to cast it", or ('color') "you may spend mana as though it were mana of any color" (CR 609.4b). */
+      anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
@@ -591,6 +598,7 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** Of those, only the cards the player spoken of owns: "a card that player milled this way". */ whose?: 'thatPlayer';
       /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), as it resolves or is countered. */
       exile?: true;
       /**
@@ -739,6 +747,8 @@ export type StepIR =
   | { op: 'emblem'; abilities: AbilityIR[]; /** "Each opponent gets an emblem with ...": who gets one, and is "you" in it; you, when absent. */ who?: PlayerRef; whoRef?: Ref }
   /** CR 701.27. */
   | { op: 'transform'; what: Ref }
+  /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
+  | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
   | { op: 'turnFace'; what: Ref; up: boolean }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
@@ -896,7 +906,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity }
+  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
@@ -1007,7 +1017,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; /** "Target player shuffles up to three target cards from their graveyard into their library": the player, whose library is shuffled whatever is chosen (CR 701.24d). */ by?: Ref; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; /** Several permanents on top or on the bottom of their owners' libraries: each owner says in which order theirs lie (CR 401.4). */ ordered?: true; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; /** What it puts into a library is counted as 'tucked' (ResultOf). */ tally?: true; /** With 'bottom': "in a random order". */ random?: true; tapped?: true; transformed?: true; /** It enters flipped (CR 710.2, 110.5b). */ flipped?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "If a Hero enters this way, it enters with an additional +1/+1 counter on it" (CR 614.1c): the counters only when the one card moved fits. */
@@ -1139,6 +1149,8 @@ export type StepIR =
       by?: 'you';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
+      /** With upTo: "may put two" is two or none; whoever has fewer that fit may put all they have (CR 608.2d, 609.3). */
+      whole?: true;
       /**
        * Among objects whoever controls them ("tap up to two creatures", "choose a creature an opponent
        * controls", "exile a card from a graveyard"): filter.controller then says whose, as it is
@@ -1154,7 +1166,7 @@ export type StepIR =
       aside?: true;
       /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
       plus?: true;
-      /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. */
+      /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
       orYard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };
@@ -1588,9 +1600,11 @@ export interface ObjectFilter {
    */
   powerVs?: { cmp: Comparison; of: Ref; stat?: 'power' | 'toughness'; ofStat?: 'power' | 'toughness' };
   /** "a creature that dealt damage to it this turn": by the turn's log, to the permanent the reference names, as it last was (CR 120.3, 608.2h). */
-  dealtDamageTo?: Ref;
+  dealtDamageTo?: Ref; // {t: 'player', p: 'you'}: "that dealt damage to you this turn"; no other player.
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
+  /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
+  sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
   cardTypes?: true;
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
@@ -1900,7 +1914,9 @@ export type ConditionIR =
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
    */
-  | { c: 'couldNot' }
+  /** Somebody accepted what the instruction before offered to each of several players (StepIR pay each); not this: "if no one does". */
+  | { c: 'someoneDid' }
+  | { c: 'couldNot'; /** Said of another player, whom the instruction before told to do it. */ they?: true }
   /** "If you cast a creature spell this way", right after an instruction that let the player cast one (CR 608.2g). */
   | { c: 'castThisWay'; filter?: ObjectFilter }
   /** "If that card is still on top of your library": the cards set aside (Ref aside) are where they were left. */
@@ -1919,7 +1935,9 @@ export type ConditionIR =
       /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
-  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you'; n: [Comparison, number] }
+  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you' | 'object'; n: [Comparison, number];
+      /** With who 'object', "if a Dinosaur is dealt damage this way": a permanent like this was, by that instruction. */
+      filter?: ObjectFilter }
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */
   | { c: 'youCast';
       /** "If you cast it from your hand". */
@@ -2000,6 +2018,8 @@ export interface TriggerMore {
   onlyThere?: true;
   /** For ringTempts: only when a creature was chosen as the Ring-bearer (CR 701.54a). */
   chosen?: true;
+  /** For cast: "the fourth spell of a turn", whoever cast the others (CR 603.2h). */
+  spellOfTurn?: number;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }
@@ -2649,6 +2669,8 @@ export type CombatRuleIR =
   | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
+  /** "Target creature can't block ~ this turn": it can still block anything else (CR 509.1b). */
+  | { k: 'cantBlockIt'; whom: Ref }
   /** Some creature blocks it if able (CR 509.1c). */
   | { k: 'mustBeBlocked' }
   | { k: 'lure' }
@@ -2697,7 +2719,7 @@ export type SpendRestrictionIR =
   | { k: 'notSpells'; filter?: ObjectFilter; from?: 'hand' }
   /** "Only on costs that contain {X}": of a spell with {X} in its mana cost, or an ability with {X} in its activation cost. */
   | { k: 'xCosts' }
-  | { k: 'abilities'; filter?: ObjectFilter }
+  | { k: 'abilities'; filter?: ObjectFilter; /** "activate an equip ability" (CR 702.6a). */ equip?: true }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */
       anyAbility?: true;

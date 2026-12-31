@@ -466,7 +466,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': return null;
     case 'spentFrom': { const units = c.of === 'this' ? null : paidFor(state, c.of, ctx); return units && spentFrom(state, lib, units, c.filter, ctx.controller); }
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
@@ -882,6 +882,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
+      if (b.k === 'transform' && b.flipped) return [];
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
       return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : f] : [];
     }

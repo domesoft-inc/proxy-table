@@ -62,6 +62,9 @@ export function exiledOne(last: StepIR | undefined): boolean {
     && (last.what.req.filter?.zone ?? 'battlefield') === 'battlefield';
 }
 
+/** "Until your next turn, whenever a creature attacks you, ...": every time until then (CR 603.7b). */
+export const untilNextWhenever: P<TriggerIR> = map(seq(lit('until your next turn'), punct(','), trigger), ([, , when]) => when);
+
 /** "Until end of turn, whenever a player casts a spell, ...": a delayed trigger that lasts the turn (CR 603.7b). */
 export const untilEotWhenever: P<TriggerIR> = map(seq(alt(lit('until end of turn'), lit('this turn')), punct(','), trigger), ([, , when]) => when);
 

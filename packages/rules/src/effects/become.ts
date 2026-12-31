@@ -37,7 +37,9 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
     let modify = m.modify;
     if (m.choice && modify.k === 'setColors') modify = { ...modify, colors: [picked as Color] };
     else if (m.choice && (modify.k === 'setTypes' || modify.k === 'addTypes')) modify = { ...modify, subtypes: [m.choice.k === 'creatureType' ? typeWord(picked) : picked] };
-    if (modify.k === 'setPT' || modify.k === 'addPT') {
+    // "Each equal to its mana value" is the affected permanent's own, read by layers.ts for each of them, not that of the source.
+    const own = modify.k === 'setPT' && JSON.stringify(modify.power) === '{"stat":"manaValue","of":{"t":"self"}}';
+    if (!own && (modify.k === 'setPT' || modify.k === 'addPT')) {
       const p = modify.power === null ? null : quantity(run, modify.power);
       const t = modify.toughness === null ? null : quantity(run, modify.toughness);
       if ((modify.power !== null && p === null) || (modify.toughness !== null && t === null)) return MANUAL('Change the power and toughness (the engine could not work out the amount).');

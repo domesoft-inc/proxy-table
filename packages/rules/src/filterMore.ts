@@ -55,7 +55,7 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.nameOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.hasDealtDamage !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
-    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
+    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.sharesNameWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.manaValueYard !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
     || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.sameNameAsSource !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
@@ -290,6 +290,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const other = look(f.sharesTypeWith);
     if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t)) : shareCreatureType(d, other))) return false;
   }
+  if (f.sharesNameWith) {
+    const other = look(f.sharesNameWith);
+    if (!other || other.name === '' || other.name !== d.name) return false;
+  }
   // Marked damage too: the log is written only once the ability that dealt it has finished.
   if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
   if (f.hasDealtDamage) {
@@ -297,7 +301,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const log = readTurnLog(state);
     if (to === 'you' ? you === undefined || !((combat ? log?.combatDealtToPlayers : log?.dealtToPlayers)?.[d.id] ?? []).includes(you) : !dealtAny(state, d.id, combat === true)) return false;
   }
-  if (f.dealtDamageTo) {
+  // "That dealt damage to you this turn" (CR 120.3).
+  if (f.dealtDamageTo?.t === 'player') {
+    if (you === undefined || !(readTurnLog(state)?.dealtToPlayers?.[d.id] ?? []).includes(you)) return false;
+  } else if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;
     if (hurt === undefined || !(readTurnLog(state)?.damagedBy[hurt] ?? []).includes(d.id)) return false;

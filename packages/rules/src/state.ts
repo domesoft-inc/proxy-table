@@ -137,7 +137,12 @@ export interface CopiableValues {
   abilities: AbilityIR[];
   /** The prepare spell of a preparation card (CR 723.2b). */
   inset?: InsetSpell;
+  /** The lower half of a flip card (CR 710.1b): what counts instead once the permanent is flipped. */
+  lower?: LowerHalf;
 }
+
+/** The alternative characteristics of a flip card; its colors and mana cost are those of the card (CR 710.1c). */
+export type LowerHalf = Pick<CopiableValues, 'name' | 'supertypes' | 'types' | 'subtypes' | 'power' | 'toughness' | 'loyalty' | 'abilities'>;
 
 /** The spell in the inset frame of a preparation card (CR 723.2): what a copy of it is cast as. */
 export interface InsetSpell {
@@ -264,8 +269,8 @@ export interface PhysicalCard {
  */
 export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 
-/** Status of a permanent (CR 110.5). Flipped is not supported; phasedOut goes with the zone 'phased' (phasing.ts). */
-export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean }
+/** Status of a permanent (CR 110.5). flipped: the lower half of its flip card counts (CR 710.2), if what it is has one; phasedOut goes with the zone 'phased' (phasing.ts). */
+export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean; flipped?: true }
 
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
 export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true }
@@ -564,6 +569,8 @@ export interface StackData {
    * spell it copies had, so a view can show its picture. Absent on everything else.
    */
   copy?: { def: DefKey | null };
+  /** No copy at all: a spell still resolving whose own card it has put elsewhere (effects.ts goesOn). */
+  left?: true;
   /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
   castCopy?: true;
 }
@@ -1317,7 +1324,7 @@ export interface GameVerdict {
  */
 export interface CombatRuleEffect {
   id: string;
-  rule: Exclude<import('./ir.js').CombatRuleIR, { k: 'mustBlock' }> | { k: 'mustBlock'; whom: ObjId | null };
+  rule: Exclude<import('./ir.js').CombatRuleIR, { k: 'mustBlock' | 'cantBlockIt' }> | { k: 'mustBlock'; whom: ObjId | null } | { k: 'cantBlockIt'; whom: ObjId };
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;

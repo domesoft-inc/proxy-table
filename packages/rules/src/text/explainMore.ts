@@ -79,13 +79,14 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
-  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
+  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';
     const of = f.powerVs.of;
     const owner = of.t === 'self' ? "~'s" : of.t === 'enchanted' ? "enchanted creature's" : of.t === 'equipped' ? "equipped creature's" : 'its';
     out.push('with ' + stat + ' ' + (THAN[f.powerVs.cmp] ?? '') + ' ' + owner + ' ' + (f.powerVs.ofStat ?? stat));
   }
+  if (f.sharesNameWith) out.push('with the same name as ' + refText(f.sharesNameWith));
   if (f.sharesTypeWith) out.push('that shares a ' + (f.cardTypes ? 'card' : 'creature') + ' type with ' + (f.sharesTypeWith.t === 'bound' && f.sharesTypeWith.name === 'sacrificed' ? 'the sacrificed ' + (f.cardTypes ? 'permanent' : 'creature') : refText(f.sharesTypeWith)));
   if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');

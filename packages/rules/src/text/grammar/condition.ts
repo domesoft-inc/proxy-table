@@ -10,7 +10,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord, keywordName } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
-import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
+import { anyCounterOnIt, kindCounterOnIt, lifeVersus } from './conditionMore.js';
 import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { voteCondition } from './voting.js';
@@ -141,12 +141,15 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 
 /** "it's an Equipment", "that creature has flying", "it has two or more +1/+1 counters on it": only inside an effect. */
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "Exile target card from an opponent's graveyard. If no cards are in that graveyard, ...": the card's owner's (CR 404.2).
+  map(alt(lit('no cards are in that graveyard'), lit('there are no cards in that graveyard')), (): ConditionIR => ({ c: 'compare', a: { cards: 'graveyard', of: 'ownerOfIt' }, cmp: '<=', b: 0 })),
   // "Return target permanent to its owner's hand. If it was an artifact, ...": as it was before it moved (CR 608.2h).
   (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter, was: true }))(t, i, c); },
   // "If its power is 4 or greater", "if its power is greater than each other creature's power" (itsStats.ts).
   itsStats,
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
+  kindCounterOnIt,
   // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
   map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
     ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
@@ -171,7 +174,12 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // (The comma must follow: "If they don't have flying, ..." is another sentence.)
   map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
+  // "That player sacrifices a creature of their choice. If the player can't, ...", "... discards a card at random. If the player does, ...".
+  map(seq(alt(lit("the player can't"), lit("that player can't"), lit("they can't")), ahead(punct(','))), () => ({ c: 'couldNot' as const, they: true as const })),
+  map(seq(alt(lit('the player does'), lit('that player does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'couldNot' as const, they: true as const } })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
+  // "Counter target spell unless its controller pays {2}. If they do, ..." (CR 118.12a, 608.2c): compile.ts checks that such a payment came before.
+  map(seq(alt(lit('they do'), lit('that player does'), lit('its controller does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'unpaid' as const } })),
   // "it's a commander or legendary creature": a commander (CR 903.3), or else what the rest says.
   map(seq(word("it's", 'its'), lit('a commander or'), opt(word('a', 'an')), filterPhrase), ([, , , f]) => (f.plural ? null : {
     c: 'any' as const,
@@ -179,12 +187,16 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   })),
   // "If a nonland card was discarded this way", "if excess damage was dealt this way": what the instruction before did (thisWay.ts).
   conditionThisWay,
+  // "Return target nonland permanent to its owner's hand. If you controlled that permanent, ...": as it last was there (CR 608.2h).
+  map(seq(lit('you controlled'), alt(map(word('it'), () => IT), itWords)), ([, what]) => ({ c: 'is' as const, what, filter: { controller: 'you' as const } })),
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), atLeast, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
+  // "If that permanent had mana value 3 or less": as it last was (CR 608.2h).
+  map(seq(alt(map(lit('it had'), () => IT), map(seq(itWords, word('had')), ([r]) => r)), lit('mana value'), number, cmpWords), ([what, , n, c]) => ({ c: 'is' as const, what, filter: { manaValue: [c, n] } })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), hasA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
 );
 
@@ -416,6 +428,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "A card exiled with it has flying".
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  // "~ is enchanted by two or more Auras" (CR 303.4).
+  map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),

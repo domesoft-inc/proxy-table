@@ -11,7 +11,7 @@ import { objectRef, target, severalTargets } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -20,6 +20,7 @@ const howPart: P<How> = alt<P<How>[]>(
   map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
   map(word('transformed'), () => ({ transformed: true as const })),
+  map(word('flipped'), () => ({ flipped: true as const })),
   map(word('attacking'), () => ({ attacking: true as const })),
   map(lit('under your control'), () => ({ under: 'you' as const })),
   map(alt(lit("under its owner's control"), lit("under their owner's control"), lit("under their owners' control")), () => ({ under: 'owner' as const })),
@@ -46,7 +47,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 /** The fields in one fixed order, so the same words give the same IR. */
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
-  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
+  ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}), ...(h.flipped ? { flipped: true as const } : {}),
   ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
@@ -122,9 +123,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),
   map(lit('x is the mana value of that card'), (): Steps => [{ op: 'xOfExiled' }]),
   map(lit("exile the top card of each player's library with a collection counter on it"), (): Steps => [{ op: 'collectTops', counter: 'collection' }]),
-  // "Put all creatures on the bottom of their owners' libraries" (CR 401.4).
-  map(seq(word('put'), ahead(word('all')), objectRef, lit('on'), alt(map(word('top'), () => 'top' as const), map(lit('the bottom'), () => 'bottom' as const)), lit("of their owners' libraries")), ([, , what, , pos]): Steps | null =>
-    (what.t !== 'each' || (what.filter.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'move', what, to: 'library', pos, ordered: true }])),
   map(seq(lit('otherwise'), punct(','), lit('you may put a face-up exiled card they own into their graveyard')), (): Steps => [{ op: 'exiledToGrave' }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
   // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
@@ -136,10 +134,19 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   ]),
   // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
   map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
-  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   // "Shuffle ~ and your graveyard into your library": one shuffle for all of them; ~ goes to its owner's library wherever it is (CR 400.3, 701.24).
   map(seq(lit('shuffle ~ and your graveyard into'), alt(lit('your library'), lit("their owner's library"), lit("their owners' libraries"), lit("its owner's library"))), (): Steps =>
     [{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: { zone: 'graveyard', controller: 'you' } }] } }]),
+  // "Shuffle ~ and target creature into their owners' libraries", "put ~ and target creature on top of their owners' libraries, then
+  // those players shuffle": each into its own owner's, and each of those is shuffled once (CR 400.3, 701.24).
+  map(alt(
+    map(seq(lit('shuffle ~ and'), objectRef, lit("into their owners' libraries")), ([, what]) => what),
+    map(seq(lit('put ~ and'), objectRef, lit("on top of their owners' libraries"), punct(','), lit('then those players shuffle'), opt(lit('their libraries'))), ([, what]) => what),
+  ), (what): Steps | null => {
+    // "~ and each creature blocking or blocked by it": by ~, the one thing named before.
+    const other: Ref = what.t === 'each' && what.filter.inCombatWith?.t === 'it' ? { ...what, filter: { ...what.filter, inCombatWith: { t: 'self' } } } : what;
+    return (what.t === 'target' && what.req.what === 'object') || what.t === 'each' ? [{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, other] } }] : null;
+  }),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // Said of a commander, which could be elsewhere: "return target commander you own from the battlefield to your hand".
@@ -223,7 +230,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
-  map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
-  map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),
-  map(seq(word('put'), objectRef, lit("on the bottom of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
+  // CR 401.4: of several, whoever owns them says how they lie, whether "in any order" is written or not (effects/tuck.ts).
+  map(seq(word('put'), objectRef, alt(map(lit('on top of'), () => 'top' as const), map(lit('on the bottom of'), () => 'bottom' as const)), alt(map(lit('your library'), () => 'your' as const), map(alt(lit("its owner's library"), lit("their owner's library"), lit("their owners' libraries")), () => 'owner' as const)), opt(alt(map(lit('in a random order'), () => 'random' as const), map(lit('in any order'), () => 'any' as const)))), ([, what, pos, whose, how]): Steps | null =>
+    (whose === 'your' && !yourYard(what) ? null : [{ op: 'move', what, to: 'library', pos, ...(how === 'random' ? { random: true as const } : {}) }])),
 );

@@ -2,6 +2,7 @@
 // into your hand" speak of after a look, a reveal or an exile from the top of a library (CR 608.2c).
 // The instruction that showed them keeps them in the memo (Memo.aside, Memo.hits); a card that has
 // moved since is a new object (CR 400.7), so what is still found under its id is still where it was left.
+import { ordersOf, tuck } from './tuck.js';
 import { allChars, chars } from '../characteristics.js';
 import type { TotalStat } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
@@ -38,6 +39,10 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
     memo.them = moveAll(run, ids, step.to, 'effect');
     return 'next';
   }
+  const said = memo.tuck;
+  if (step.to === 'bottom' && said === undefined && ordersOf(run, ids).length > 0) return [{ op: '_order', ids, pos: 'bottom' }, step];
+  delete memo.tuck;
+  if (said) { memo.them = tuck(run, [...said.filter((id) => ids.includes(id)), ...ids.filter((id) => !said.includes(id))], 'bottom'); return 'next'; }
   const moved: ObjId[] = [];
   const owners = new Map(ids.map((id) => [id, getObject(state, id).owner]));
   for (const seat of new Set(owners.values())) {

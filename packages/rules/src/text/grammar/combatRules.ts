@@ -201,6 +201,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),
     map(seq(alt(word('blocks', 'block'), lit('must block')), whom, turnOrCombat, lit('if able')), ([, w, combat]) =>
       (lead === undefined && what.t !== 'self' ? [step(what, { k: 'mustBlock', whom: w }, 'untilEOT', combat)] : null)),
+    // CR 509.1b: "target creature can't block ~ this turn"; it may still block another.
+    map(seq(lit("can't block"), whom, turnOrCombat), ([, w, combat]) =>
+      // "Creatures without defender can't block ~ this turn": also one that comes later, so it is said of ~ (CR 611.2c).
+      (lead !== undefined || what.t === 'self' ? null : what.t === 'each' ? [step(w, { k: 'cantBeBlockedBy', by: what.filter }, 'untilEOT', combat)] : [step(what, { k: 'cantBlockIt', whom: w }, 'untilEOT', combat)])),
     map(seq(lit('must be blocked'), turnOrCombat, lit('if able')), ([, combat]) => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT', combat)] : null)),
     // "Each combat this turn": every one there is, as "this turn" says.
     map(lit('must be blocked each combat this turn if able'), () => (lead === undefined ? [step(what, { k: 'mustBeBlocked' }, 'untilEOT')] : null)),
@@ -277,7 +281,7 @@ export const combatSentences: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "This damage can't be prevented" (CR 615.12), said of the damage of the sentence before. */
-export const noPrevention: P<unknown> = lit("this damage can't be prevented");
+export const noPrevention: P<unknown> = lit("(this|the) damage can't be prevented");
 
 /** Marks the damage instruction a "can't be prevented" sentence follows; null when it is not clear which damage is meant. */
 export function unpreventable(steps: readonly StepIR[]): StepIR[] | null {

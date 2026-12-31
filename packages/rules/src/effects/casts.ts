@@ -54,7 +54,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   const lasts = tiedDur(step.dur);
   if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
-    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
+    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;
   return 'next';
@@ -95,6 +95,8 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
   let ids = objectsOf(run, step.what);
+  // "For each player, you may cast a card that player milled this way": a milled card went to its owner's graveyard (CR 400.3).
+  if (step.whose) { const theirs = players(run, step.whose)[0]; ids = ids.filter((id) => findObject(state, id)?.owner === theirs); }
   // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed): "copy the exiled card", as long as it is there.
   if (step.copy && step.what.t === 'result' && memo.res?.ran.exiled === undefined) ids = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(state, b.obj)?.zone === 'exile' ? [b.obj] : []));
   // "Choose one of them at random" (CR 608.2d): settled before anything is asked, so the question speaks of that one.
