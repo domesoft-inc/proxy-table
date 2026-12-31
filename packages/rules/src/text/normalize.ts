@@ -232,7 +232,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = [], poo
   if (base.split(/\s+/).length >= 2) {
     for (const cand of [words[0], words[words.length - 1]]) {
       // A word of three letters may be any word of the rules, but none with an accent is.
-      if (!cand || cand.length < (/[^A-Za-z'-]/.test(cand) ? 3 : 4)) continue;
+      // ("Vel" for "Vel the Quiet": a word before "the" may be the name, however short; replaceSelf looks where it stands.)
+      if (!cand || cand.length < (/[^A-Za-z'-]/.test(cand) || base.startsWith(cand + ' the ') ? 3 : 4)) continue;
       const lower = cand.toLowerCase();
       if (NEVER_SHORT.has(lower) || own.has(lower) || exact.has(cand)) continue;
       short.add(cand);
@@ -326,6 +327,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       const src = rest[rest.length - 1] as string;
       const lineStart = at === 0 || src[at - 1] === '\n';
       if (lineStart && src[at + hit.length] === ':') return hit;
+      // "For each creature you control, ..." on For the Keep: a word this short is the card only inside a sentence.
+      if (/^[A-Z][a-z]{2}$/.test(hit) && !/[a-z] $/.test(src.slice(0, at))) return hit;
       if (keywordThere(src, at, hit) || saysOther(src, at, hit, names, false)) return hit;
       // "Enchanted permanent is a Sol Ring" on Ember Ring: another card's name.
       const other = /\bis an? ([A-Z][\w'-]*) $/.exec(src.slice(Math.max(0, at - 40), at));
