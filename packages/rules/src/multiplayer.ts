@@ -14,7 +14,7 @@ import * as combat from './combat.js';
 import type { MultiplayerModule, Outcome } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, LossReason, ObjId, Seat } from './state.js';
+import type { GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
 import {
   findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
 } from './state.js';
@@ -68,10 +68,24 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
 /** A new start in place of losing: hand, graveyard and every permanent the seat owns go into the library. */
 function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   const ids = [...zoneList(state, 'hand', seat), ...zoneList(state, 'graveyard', seat), ...objectsIn(state, 'battlefield').filter((o) => o.owner === seat).map((o) => o.id)];
-  zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'library', 'effect', { commanderChoiceMade: true })));
-  zones.shuffleLibrary(state, lib, seat);
+  playerOf(state, seat).drewFromEmpty = false;
+  const depth = state.agenda.length;
+  const waiting = state.pending !== null;
+  const moves = zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'library', 'effect')));
+  if (moves.every((m) => m.k !== 'deferred')) { goOn(state, lib, seat); return; }
+  // Their commander is among them and they are asked where it goes (CR 903.9b): the shuffle and the rest wait beneath that.
+  state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, { k: 'custom', module: 'multiplayer', name: 'startOver', stage: 0, memo: { seat } });
+}
+
+/** The task that shuffles and draws once the cards of a player who starts over are where they go. */
+export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
+  const seat = t.k === 'custom' ? t.memo.seat : undefined;
+  if (typeof seat === 'number' && isPlaying(state, seat)) goOn(state, lib, seat);
+}
+
+function goOn(state: GameState, lib: CardLibrary, seat: Seat): void {
   const p = playerOf(state, seat);
-  p.drewFromEmpty = false;
+  zones.shuffleLibrary(state, lib, seat);
   emit(state, 'public', { k: 'note', text: 'A player starts over instead of losing the game.' });
   drawCards(state, lib, seat, 7);
   // The total is set by gaining or losing the difference, which a rule may forbid (CR 119.5, 119.7).

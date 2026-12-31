@@ -311,3 +311,22 @@ describe('damage an Aura sends on to the creature (CR 614.9, 616.1)', () => {
     expect(after([fog])).toStrictEqual([0, 0]);
   });
 });
+
+describe('starting over with a commander (CR 903.9b)', () => {
+  const again = thing('Again', 'Artifact', 'If you would lose the game, instead shuffle your hand, your graveyard, and all permanents you own into your library, then draw seven cards and your life total becomes 20.');
+  const zap = spell('Zap', 'Target player loses 5 life.');
+  const chief = asCommander(being('Chief', 'Ogre', '3/3'));
+  const over = (auto: boolean, move: boolean): unknown[] => {
+    const t = playTable({ libraries: [lands(), lands(12)], hands: [[zap], []], battlefield: [[], [again, chief, ox('Ox')]] });
+    t.sc.state.players[1]!.life = 3;
+    t.sc.state.players[1]!.stops.autoCommanderToCommand = auto;
+    t.cast(0, 'Test Zap', both(aimAt([1]), (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move } : undefined)));
+    const at = t.sc.find('Test Chief').zone;
+    return [t.asked.some((p) => p.body.k === 'commanderToCommand'), at === 'command' ? at : 'deck', t.life(1), t.hand(1).length, t.sc.state.zones.library[1]!.length, t.sc.state.players[1]!.status];
+  };
+  it('its owner chooses whether it goes to the command zone, before the shuffle and the draw (G15)', () => {
+    expect(over(true, true)).toStrictEqual([false, 'command', 20, 7, 7, 'playing']);
+    expect(over(false, true)).toStrictEqual([true, 'command', 20, 7, 7, 'playing']);
+    expect(over(false, false)).toStrictEqual([true, 'deck', 20, 7, 8, 'playing']);
+  });
+});
