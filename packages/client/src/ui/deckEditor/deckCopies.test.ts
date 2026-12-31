@@ -61,4 +61,12 @@ describe('in the desktop app', () => {
     await exportAll(ctx);
     expect(toasts).toEqual(['Exported 2 decks to D:\\Out.']);
   });
+
+  it('exports decks whose long names begin alike, each to a file of its own', async () => {
+    const { ctx, state } = makeCtx();
+    for (const end of ['one', 'two', 'three']) await state.decks.save({ ...emptyDeck('x'.repeat(100) + end, 1), entries: [{ zone: 'main', count: 1, name: 'Plains', set: '', num: '' }] });
+    await exportAll(ctx);
+    expect(new Set(app.exported).size).toBe(3);
+    expect(app.exported.every((name) => name.endsWith('.cod'))).toBe(true);
+  });
 });

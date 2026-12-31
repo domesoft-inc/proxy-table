@@ -114,8 +114,15 @@ async function tauriDisk(local: boolean, at: (path: string) => string, careful =
       const parent = at(path).replace(/[\\/][^\\/]*$/, '').replace(/^([a-z]:)$/i, '$1\\');
       await fs.mkdir(parent, { ...base, recursive: true });
       if (!careful) return fs.writeFile(at(path), bytes, base);
-      await fs.writeFile(at(`${path}.tmp`), bytes, base);
-      await fs.rename(at(`${path}.tmp`), at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
+      // A name nobody has: a file of the player's own may be called "<name>.tmp".
+      const beside = at(`${path}.${Math.random().toString(36).slice(2, 10)}.tmp`);
+      try {
+        await fs.writeFile(beside, bytes, base);
+        await fs.rename(beside, at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
+      } catch (error) {
+        await fs.remove(beside, base).catch(() => {});
+        throw error;
+      }
     },
     async remove(path) {
       try {

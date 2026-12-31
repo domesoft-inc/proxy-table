@@ -145,3 +145,9 @@ export function codFileName(deckName: string, extension = 'cod'): string {
     .slice(0, 80);
   return (safe === '' ? 'deck' : safe) + '.' + extension;
 }
+
+/** The `n`th file of that name, "Name (2).cod": a long name gives way, or the number would be cut off again. */
+export function numberedCodName(file: string, n: number): string {
+  const suffix = ` (${n})`;
+  return codFileName(file.replace(/\.cod$/i, '').slice(0, 80 - suffix.length).trimEnd() + suffix);
+}

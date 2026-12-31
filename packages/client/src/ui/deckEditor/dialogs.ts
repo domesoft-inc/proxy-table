@@ -10,7 +10,7 @@ import { TEXT_FORMATS, bookOf, deckAsCod, deckAsText, matchCards, nameFromFile, 
 import { chosenDeckFolder } from '../../desktop/deckCopies.js';
 import { cardBox, closePopover, colorPips, menu, plural, select, type EditorCtx } from './kit.js';
 import { entryKey, replaceCard, replaceEntries, removeEntry } from './model.js';
-import { codFileName } from '@proxytable/shared';
+import { codFileName, numberedCodName } from '@proxytable/shared';
 
 export const WHERE_DECKS_LIVE = isDesktopApp()
   ? 'Your decks are saved in the app, on this computer.'
@@ -431,8 +431,9 @@ export async function exportAll(ctx: DialogDeps): Promise<void> {
   for (const info of await state.decks.list()) {
     const deck = await state.decks.load(info.id);
     if (!deck) continue;
-    let name = codFileName(deck.name);
-    for (let i = 2; used.has(name.toLowerCase()); i++) name = codFileName(deck.name + ' (' + i + ')');
+    const first = codFileName(deck.name);
+    let name = first;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = numberedCodName(first, i);
     used.add(name.toLowerCase());
     files.push({ name, text: deckAsCod(deck) });
   }

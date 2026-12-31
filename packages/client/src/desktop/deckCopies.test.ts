@@ -6,7 +6,7 @@ import { chooseDeckFolder, keepDeckCopies, stopDeckCopies } from './deckFolder.j
 import { memoryDisk } from './disk.js';
 import { putAll } from './exportDecks.js';
 
-const shell = vi.hoisted(() => ({ files: new Map<string, string>(), calls: 0, pick: null as string | null }));
+const shell = vi.hoisted(() => ({ files: new Map<string, string>(), calls: 0, pick: null as string | null, slow: false }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => shell.pick }));
 vi.mock('@tauri-apps/api/path', () => ({ documentDir: async () => 'C:\\Users\\Ann\\Documents' }));
 vi.mock('@tauri-apps/plugin-fs', () => {
@@ -15,7 +15,11 @@ vi.mock('@tauri-apps/plugin-fs', () => {
     readDir: (dir: string) => use([...shell.files.keys()].filter((f) => f.startsWith(dir + '\\')).map((f) => ({ name: f.slice(dir.length + 1), isDirectory: false }))),
     exists: (path: string) => use(shell.files.has(path)),
     readTextFile: (path: string) => use(shell.files.get(path)!),
-    writeTextFile: (path: string, text: string) => use(void shell.files.set(path, text)),
+    writeTextFile: async (path: string, text: string) => {
+      // There at once, and said to be written only later, as on a slow drive.
+      await use(void shell.files.set(path, text));
+      if (shell.slow) await new Promise((resolve) => setTimeout(resolve, 40));
+    },
     remove: (path: string) => use(void shell.files.delete(path)),
   };
 });
@@ -98,10 +102,39 @@ describe('copies of decks', () => {
     expect([...shell.files.keys()]).toEqual(['D:\\Same\\Harbor.cod']);
   });
 
+  it('are brought up to date when the same folder is picked again', async () => {
+    const mine = createMemoryStore();
+    await createMyDecks(mine).save(deck('Harbor'));
+    shell.pick = 'D:\\Same';
+    await chooseDeckFolder(mine);
+    await settled();
+    shell.files.clear();
+    await chooseDeckFolder(mine);
+    expect([...shell.files.keys()]).toEqual(['D:\\Same\\Harbor.cod']);
+  });
+
+  it('are not made twice when they are stopped and started again during a write', async () => {
+    const mine = createMemoryStore();
+    const decks = createMyDecks(mine);
+    await decks.save(deck('Harbor'));
+    shell.pick = 'D:\\Slow';
+    shell.slow = true;
+    await chooseDeckFolder(mine);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await stopDeckCopies(mine);
+    await chooseDeckFolder(mine);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    shell.slow = false;
+    expect([...shell.files.keys()]).toEqual(['D:\\Slow\\Harbor.cod']);
+    expect(await decks.list()).toHaveLength(1);
+  });
+
   it('are never kept in a Cockatrice folder', async () => {
-    shell.pick = 'C:\\Users\\Ann\\AppData\\Local\\Cockatrice\\Cockatrice\\decks';
-    await expect(chooseDeckFolder(store)).rejects.toThrow('Cockatrice');
-    expect(chosenDeckFolder()).toBeNull();
+    for (const pick of ['C:\\Users\\Ann\\AppData\\Local\\Cockatrice\\Cockatrice\\decks', 'D:\\Cockatrice Portable\\data\\decks', 'D:/games/cockatrice-2.10/decks']) {
+      shell.pick = pick;
+      await expect(chooseDeckFolder(store)).rejects.toThrow('Cockatrice');
+      expect(chosenDeckFolder()).toBeNull();
+    }
     expect(shell.calls).toBe(0);
   });
 });

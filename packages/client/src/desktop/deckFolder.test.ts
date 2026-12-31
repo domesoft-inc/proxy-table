@@ -283,6 +283,57 @@ describe('the folder for deck copies', () => {
     });
   });
 
+  it('knows the decks in a folder they were exported to, and makes no second ones of them', async () => {
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const [harbor, hearth] = [named('Harbor'), named('Hearth')];
+    for (const d of [harbor, hearth]) await decks.save(d);
+    const exported = { 'Harbor.cod': writeCod(storedToDeckList(harbor)), 'my hearth.cod': writeCod(storedToDeckList(hearth)) };
+    const at = folder(exported);
+    const both = deckFolder(at, store);
+    await both.scan();
+    await both.fill();
+    await both.scan();
+    expect((await decks.list()).map((d) => d.name).sort()).toEqual(['Harbor', 'Hearth']);
+    expect(Object.fromEntries(at.files)).toEqual(exported);
+    // They are still the player's own files: neither written over nor removed.
+    await both.save({ ...harbor, comments: 'later' });
+    await both.remove(hearth.id);
+    expect(at.files.get('Harbor.cod')).toBe(exported['Harbor.cod']);
+    expect([...at.files.keys()].sort()).toEqual(['Harbor (2).cod', 'Harbor.cod', 'my hearth.cod']);
+  });
+
+  it('writes the other decks when one cannot be written, and says so', async () => {
+    const at = folder();
+    const store = memoryStore();
+    for (const name of ['Harbor', 'Hearth', 'Mill']) await createMyDecks(store).save(named(name));
+    const write = at.write;
+    at.write = async (name, text) => {
+      if (name === 'Hearth.cod') throw new Error('denied');
+      return write(name, text);
+    };
+    await expect(deckFolder(at, store).fill()).rejects.toThrow('denied');
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Mill.cod']);
+  });
+
+  it('makes up for a copy it missed once the folder is back', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const list = at.list;
+    at.list = async () => {
+      throw new Error('no such drive');
+    };
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await expect(both.save(deck)).rejects.toThrow('no such drive');
+    await expect(both.scan()).rejects.toThrow('no such drive');
+    at.list = list;
+    await both.scan();
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+  });
+
   it('gives a file to every deck that has none', async () => {
     const at = folder();
     const store = memoryStore();
