@@ -34,22 +34,29 @@ for (const [name, as] of [
 ]) CR.set(name, CR.get(as));
 
 /** Keyword abilities, beside those of RULES_702 that are none of their own. */
-const ABILITIES = [...new Set([...CR].filter(([name, cr]) => cr.startsWith('702.') && !['Landcycling', 'Visit', 'Space sculptor', 'Infinity'].includes(name)).map(([name]) => name)), 'Double team'];
+const ABILITIES = [...new Set([...CR].filter(([name, cr]) => cr.startsWith('702.') && !['Landcycling', 'Visit', 'Space sculptor', 'Infinity'].includes(name)).map(([name]) => name)), 'Double team',
+  // The group's own.
+  'Syphon', 'Dragonforce'];
 
 /** Those that name a quality: "protection from white", "affinity for artifacts", "enchant creature". */
 const WITH_QUALITY = new Set(['Protection', 'Hexproof from', 'Enchant', 'Affinity', 'Champion', 'Craft', 'Splice', 'Equip', 'Partner with', 'Gift', 'Emerge']);
 /** Those no ordinary sentence uses for anything else; the others count in a sentence only as something had or gained. */
 const ONLY_KEYWORDS = new Set(
-  'Flying|Haste|Hexproof|Hexproof from|Indestructible|Lifelink|Deathtouch|Vigilance|Trample|Menace|First strike|Double strike|Shroud|Prowess|Cycling|Flashback|Kicker|Multikicker|Cascade|Convoke|Infect|Toxic|Banding|Ninjutsu|Annihilator|Intimidate|Horsemanship|Changeling|Morph|Megamorph|Unearth|Buyback|Split second|Myriad|Exalted|Undying|Cumulative upkeep|Landwalk|Legendary landwalk|Nonbasic landwalk|Forestwalk|Islandwalk|Mountainwalk|Plainswalk|Swampwalk|Desertwalk|Typecycling|Basic landcycling|Plainscycling|Islandcycling|Swampcycling|Mountaincycling|Forestcycling|Wizardcycling|Slivercycling|Halflingcycling|Protection from'.split('|'),
+  'Flying|Haste|Hexproof|Hexproof from|Indestructible|Lifelink|Deathtouch|Vigilance|Trample|Menace|First strike|Double strike|Shroud|Prowess|Cycling|Flashback|Kicker|Multikicker|Cascade|Convoke|Infect|Toxic|Banding|Ninjutsu|Annihilator|Intimidate|Horsemanship|Changeling|Morph|Megamorph|Unearth|Buyback|Split second|Myriad|Exalted|Undying|Cumulative upkeep|Landwalk|Legendary landwalk|Nonbasic landwalk|Forestwalk|Islandwalk|Mountainwalk|Plainswalk|Swampwalk|Desertwalk|Typecycling|Basic landcycling|Plainscycling|Islandcycling|Swampcycling|Mountaincycling|Forestcycling|Wizardcycling|Slivercycling|Halflingcycling|Protection from|Syphon|Dragonforce'.split('|'),
 );
 /** Those whose sentence differs from card to card in more than a cost or a number. */
-const VARIES = new Set(['Embalm', 'Eternalize', 'Amplify', 'Assist', 'Compleated', 'Prowl', 'Station', 'Gift', 'Craft', 'Partner with', 'Protection', 'Hexproof from', 'Entwine', 'Emerge']);
+const VARIES = new Set(['Embalm', 'Eternalize', 'Amplify', 'Assist', 'Compleated', 'Prowl', 'Station', 'Gift', 'Craft', 'Partner with', 'Protection', 'Hexproof from', 'Entwine', 'Emerge', 'Syphon', 'Dragonforce']);
 /** Ways a card writes an ability besides its name. */
 const ALSO = {
   Typecycling: '(?:\\w+ )?[A-Za-z]+cycling', Landwalk: '(?:\\w+ )?landwalk', Offering: '[A-Za-z]+ offering', Phasing: 'phasing|phase(?:s|d)? (?:out|in)',
   'Umbra armor': 'umbra armor|totem armor', Suspend: 'suspend(?:ed)?', Plot: 'plot(?:ted)?', Foretell: 'foret(?:ell|old)', Partner: 'partner(?! with|—)',
   Flashback: 'flashback', 'Level up': 'level up', 'Friends forever': "partner—[A-Za-z&' ]+|friends forever", Kicker: 'kicker|kicked', Changeling: 'changeling', Exploit: 'exploits?', Saddle: 'saddled?', Crew: 'crews?|crewed',
   'Double agenda': 'double agenda', Evoke: 'evoked?', Station: 'station', Protection: 'protection(?= from)', Hexproof: 'hexproof(?! from)', Gift: "gift(?= an? )|gift was promised",
+};
+/** What a sentence says of a keyword without its name, and of nothing else: "phases out", "cycle a card". */
+const SAID = {
+  Phasing: 'phase(?:s|d)? (?:out|in)', Suspend: 'suspended', Plot: 'plotted', Foretell: 'foretold|foretell(?= (?:a|an|this|~|it)\\b)', Crew: 'crews?(?= (?:a )?Vehicles?)|crewed', Saddle: 'saddled|saddles?(?= (?:a )?Mounts?)',
+  Bargain: 'bargained', Mutate: 'mutates', Evoke: 'evoked', Renown: 'renowned', Exploit: 'exploits? (?:a|another) creature', Craft: 'used to craft', Cycling: 'cycle[sd]?(?= (?:a|an|another|this|~|or)\\b)',
 };
 
 const AS_PRINTED = new Set(['Typecycling', 'Landwalk', 'Offering', 'Friends forever']);
@@ -64,7 +71,7 @@ const ACTIONS = {
   Scry: ['scr(?:y|ies)', 'n'], Surveil: ['surveils?', 'n'], Adapt: ['adapts?(?= [\\dX])', 'n'], Support: ['supports?(?= [\\dX])', 'n'], Vote: ['votes?|voting'], 'Time travel': ['time travels?'],
   Goad: ['goad(?:s|ed)?'], Transform: ['transform(?:s|ed)?'], Convert: ['convert(?:s|ed)?'], 'Empower Jace': ['empowers? Jace', 'n'], Mill: ['mill(?:s|ed)?'], Learn: ['learns?'], Connive: ['connives?', 'n'],
   'Venture into the dungeon': ['ventures? into the dungeon'], Regenerate: ['regenerate(?:s|d)?'], Food: ['Foods?', '', 'exact'], Discover: ['discovers?(?= [\\dX])', 'n'], Explore: ['explores?'], Treasure: ['Treasures?', '', 'exact'],
-  Fateseal: ['fateseals?', 'n'], Manifest: ['manifest(?:s|ed)?(?! dread)'], 'Manifest dread': ['manifests? dread'], Populate: ['populates?'], Detain: ['detain(?:s|ed)?'], Investigate: ['investigates?'], Monstrosity: ['monstrosity', 'n'],
+  Fateseal: ['fateseals?', 'n'], Manifest: ['manifest(?:s|ed)?(?! dread)'], 'Manifest dread': ['manifests? dread'], Populate: ['populates?'], Detain: ['detain(?:s|ed)?'], Investigate: ['investigates?'], Monstrosity: ['monstrosity|monstrous', 'n'],
   Clash: ['clash(?:es)?(?= with)'], Incubate: ['incubates?', 'n'], Proliferate: ['proliferates?'], Meld: ['melds?'], Fight: ['fights?'], Bolster: ['bolsters?', 'n'], Cloak: ['cloaks?(?= )'], Suspect: ['suspect(?:s|ed)?'],
   'Collect evidence': ['collect(?:s|ed)? evidence', 'n'], Role: ['Roles?(?: tokens?)?', '', 'exact'], Forage: ['forages?'], Endure: ['endures?', 'n'], Prepared: ['(?:un)?prepared'], Exert: ['exert(?:s|ed)?'], Harness: ['harness(?:ed)?'],
   Waterbend: ['waterbends?', 'cost'], Airbend: ['airbends?'], Earthbend: ['earthbends?', 'n'], Blight: ['blights?(?= [\\dX])', 'n'], Assimilate: ['assimilates?'], Behold: ['beholds?|beheld'], 'Face a dilemma': ['faces? a dilemma'],
@@ -85,10 +92,11 @@ export const OURS = {
   Assist: 'Another player can help pay the generic mana in this spell\'s cost.',
   Behold: 'Choose a permanent you control of the named kind, or reveal a card of that kind from your hand.',
   Compleated: 'A Phyrexian mana symbol can be paid with its color or with 2 life. For each one paid with life, this planeswalker enters with two fewer loyalty counters.',
-  Conjure: 'Create a real card out of nothing and put it where the effect says. It stays a card for the rest of the game.',
+  Conjure: 'Create a new card (not a token) in the named zone.',
   Convert: 'Turn this double-faced card over to its other face.',
   Craft: 'Pay the cost, exile this permanent, and exile the named materials from among permanents you control and cards in your graveyard: Return this card transformed under its owner\'s control. Craft only as a sorcery.',
   Devotion: 'Your devotion to a color is the number of mana symbols of that color in the mana costs of permanents you control.',
+  Dragonforce: 'Choose one mode and pay its additional cost. If you control a Dragon or a Dragonborn, you don\'t pay that cost.',
   Embalm: '<cost>, Exile this card from your graveyard: Create a token that\'s a copy of it, except it\'s white, it\'s a Zombie in addition to its other types, and it has no mana cost. Embalm only as a sorcery.',
   Energy: '{E} is an energy counter. You keep the ones you get, and pay {E} by removing one from yourself.',
   Eternalize: '<cost>, Exile this card from your graveyard: Create a token that\'s a copy of it, except it\'s a 4/4, it\'s black, it\'s a Zombie in addition to its other types, and it has no mana cost. Eternalize only as a sorcery.',
@@ -107,6 +115,7 @@ export const OURS = {
   'Rad counter': 'At the beginning of your first main phase, mill a card for each rad counter you have. For each nonland card milled this way, you lose 1 life and one rad counter.',
   Role: 'An Aura token that enchants a creature and gives it what that Role says. If you put another Role you control on the same creature, the older one goes to the graveyard.',
   Solved: 'This ability works only once this Case is solved.',
+  Syphon: 'Whenever this creature deals combat damage, put a +1/+1 counter on it. For each creature dealt combat damage by this creature this way, put a -1/-1 counter on that creature.',
   'The Ring tempts you': 'Choose a creature you control as your Ring-bearer: it\'s legendary and can\'t be blocked by creatures with greater power. The second, third and fourth time, your Ring gains another ability.',
   Transform: 'Turn this double-faced card over to its other face.',
   Typecycling: '<cost>, Discard this card: Search your library for a card of the named kind, reveal it, put it into your hand, then shuffle.',
@@ -226,7 +235,7 @@ export function buildDictionary(cards, lib, ours = OURS) {
       if (length !== l.rest.replace(/\.$/, '').length && length !== l.rest.length) continue;
       seen.push({ text: TRIM[name] ? l.reminder.replace(TRIM[name], '') : l.reminder, param, kind: l.kind });
     }
-    add({ name, kind: 'ability', ...(CR.has(name) ? { cr: CR.get(name) } : {}), ...(takes.length > 0 ? { takes } : {}), ...(ALSO[name] ? { find: ALSO[name] } : {}), ...(ONLY_KEYWORDS.has(name) ? {} : { word: true }), ...(AS_PRINTED.has(name) ? { asPrinted: true } : {}), ...(VARIES.has(name) ? { varies: true } : {}) }, seen);
+    add({ name, kind: 'ability', ...(CR.has(name) ? { cr: CR.get(name) } : {}), ...(takes.length > 0 ? { takes } : {}), ...(ALSO[name] ? { find: ALSO[name] } : {}), ...(SAID[name] ? { said: SAID[name] } : {}), ...(ONLY_KEYWORDS.has(name) ? {} : { word: true }), ...(AS_PRINTED.has(name) ? { asPrinted: true } : {}), ...(VARIES.has(name) ? { varies: true } : {}) }, seen);
   }
 
   // Reminder text inside a line, with the sentence before it.

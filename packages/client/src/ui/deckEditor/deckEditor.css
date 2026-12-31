@@ -204,7 +204,8 @@
 .de-props { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; font-size: var(--pt-fs-sm); }
 .de-props dt { color: var(--pt-text-dim); }
 .de-props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.de-info-keywords:not(:empty) { padding: 8px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); background: var(--pt-surface); }
+/* The boxes of the enlarged card (keywordPanel.css), in the panel. */
+.de-info-keywords:not(:empty) { display: grid; gap: 6px; }
 .de-rules-text { padding: 8px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); background: var(--pt-bg); white-space: pre-line; overflow-wrap: anywhere; }
 .de-related { font-size: var(--pt-fs-sm); }
 .de-unknown { color: var(--pt-warn); font-weight: 700; }

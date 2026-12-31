@@ -42,8 +42,13 @@ const squash = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, '');
 const sentenceStart = /(?:^|[.:"—•]\s*|, )$/;
 /** An ability word or a name before an ability: "Landfall—", "Tower of Glass—". */
 const LABEL = /^[A-Z][\w'!]*(?: (?:[A-Z][\w'!]*|of|the|a|an|and|to|in|for|from|with))*—/;
-/** What comes before a keyword that is had, gained or lost: "gains ", "with flying and ", "+1/+1 and has ". */
-const HAD = /\b(?:has|have|had|having|gains?|gaining|with|without|loses?|losing|gained)\b([^.:"]*)$/i;
+/** What comes before a keyword that is had, gained or lost, from the last such word on: "gains ", "with flying and ", "+1/+1 and has ". */
+const HAD = /^.*\b(?:has|have|had|having|gains?|gaining|with|without|loses?|losing|gained)\b([^.:"]*)$/i;
+
+/** The keywords there are counters of (CR 122.1b) among those that are also ordinary words. */
+const COUNTERS = new Set(['Reach', 'Shadow', 'Decayed']);
+/** Between two keywords of a list: "flying, ", "a reach counter or a ". */
+const BETWEEN = /^(?: counters?)?(?:[,;] (?:(?:and|or) )?| and | or )(?:an? )?$/;
 
 /** The words that never are the name of an invented keyword; the rules engine's reader keeps a list like it (text/compile.ts). */
 const PLAIN_WORDS = /\b(?:you|your|target|each|draw|add|create|deals?|gains?|loses?|gets?|has|have|the|a|an|of|to|from|when|whenever|at|if|may|can't|cast|tap|untap|destroy|exile|return|put|sacrifice|discard|choose|flip|equipped|enchanted|pay|remove|level)\b/i;
@@ -51,7 +56,7 @@ const INVENTED = /^([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})((?: (?:\d+
 const DEFINED = /^([A-Z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*)?): (\S.*)$/;
 
 export class KeywordFinder {
-  private readonly entries: { entry: HelpEntry; start: RegExp; inside: RegExp }[];
+  private readonly entries: { entry: HelpEntry; start: RegExp; inside: RegExp; said: RegExp | null }[];
   private readonly byId = new Map<string, HelpEntry>();
   constructor(entries: readonly HelpEntry[]) {
     // The longer name first: "hexproof from" before "hexproof", "manifest dread" before "manifest";
@@ -61,7 +66,7 @@ export class KeywordFinder {
       const find = entry.find ?? escaped(entry.name);
       const flags = entry.exact ? '' : 'i';
       const name = entry.asPrinted || !entry.find ? find : `${find}|${escaped(entry.name)}`;
-      return { entry, start: new RegExp(`^(?:${name})(?![A-Za-z'])`, flags), inside: new RegExp(`(?<![A-Za-z'-])(?:${find})(?![A-Za-z']|-[a-z])`, `${flags}g`) };
+      return { entry, start: new RegExp(`^(?:${name})(?![A-Za-z'])`, flags), inside: new RegExp(`(?<![A-Za-z'-])(?:${find})(?![A-Za-z']|-[a-z])`, `${flags}g`), said: entry.said ? new RegExp(`(?<![A-Za-z'-])(?:${entry.said})(?![A-Za-z'])`, 'gi') : null };
     });
     for (const entry of entries) this.byId.set(squash(entry.name), entry);
   }
@@ -70,7 +75,7 @@ export class KeywordFinder {
     return this.byId.has(squash(name)) || this.entries.some(({ entry, start }) => entry.kind === 'ability' && start.exec(name)?.[0].length === name.length);
   }
 
-  /** The keywords of a card, in the order its text has them, then those it has been given. */
+  /** The keywords a card has, in the order its text has them; then those it was given; then those it only speaks of. */
   find(card: CardText, given?: Given): Help[] {
     const kind = kindOf(card.typeLine);
     const found = this.lines(card).flatMap((line) => this.inLine(line));
@@ -79,18 +84,22 @@ export class KeywordFinder {
     // One entry once, unless the card has it with two costs or numbers. Where it is only spoken of
     // ("whenever you pay a kicker cost"), the one with a cost says more;
     // "kicked" on a card with multikicker speaks of that.
-    for (const f of found) {
+    const show = (f: Found): void => {
       const bare = Object.keys(f.param).length === 0;
       const name = f.entry.name.toLowerCase();
-      if (bare && !f.own && found.some((g) => (g.entry === f.entry ? g !== f && (g.own || Object.keys(g.param).length > 0) : g.own && g.entry.name.toLowerCase().endsWith(name)))) continue;
+      if (bare && !f.own && found.some((g) => (g.entry === f.entry ? g !== f && (g.own || Object.keys(g.param).length > 0) : g.own && g.entry.name.toLowerCase().endsWith(name)))) return;
       add(explain(f, f.own ? kind : undefined));
-    }
+    };
+    for (const f of found) if (f.own) show(f);
+    const got = new Set<HelpEntry>();
     for (const id of given?.ids ?? []) {
       const entry = this.byId.get(squash(id));
-      if (!entry || found.some((f) => f.entry === entry)) continue;
+      if (!entry || found.some((f) => f.own && f.entry === entry)) continue;
+      got.add(entry);
       const said = given!.texts.flatMap((t) => this.inLine(plainText(t))).find((f) => f.entry === entry);
       add(explain(said ?? { entry, param: {}, written: entry.name, own: true }, kindOf(given!.typeLine)));
     }
+    for (const f of found) if (!f.own && !(got.has(f.entry) && Object.keys(f.param).length === 0)) show(f);
     return out;
   }
 
@@ -166,33 +175,46 @@ export class KeywordFinder {
       const at = m.index + 1;
       for (const f of this.list(m[1]!)?.found ?? []) hits.push({ ...f, own: false, at, end: at + m[1]!.length });
     }
-    for (const { entry, inside } of this.entries) {
+    const free = (at: number, end: number): boolean => !hits.some((h) => at < h.end && end > h.at);
+    const doubtful: typeof hits = [];
+    for (const { entry, inside, said } of this.entries) {
+      for (const m of said ? line.matchAll(said) : []) {
+        const end = m.index + m[0].length;
+        if (free(m.index, end)) hits.push({ entry, param: {}, written: m[0], own: false, at: m.index, end });
+      }
       for (const m of line.matchAll(inside)) {
         const at = m.index;
         const end = at + m[0].length;
-        if (hits.some((h) => at < h.end && end > h.at)) continue;
+        if (!free(at, end)) continue;
         const before = line.slice(0, at);
         // A capital in the middle of a sentence is a name.
         if (!entry.exact && /^[A-Z]/.test(m[0]) && !sentenceStart.test(before) && !entry.asPrinted) continue;
         if (/^ counters?\b/.test(line.slice(end)) && entry.kind === 'action') continue;
-        if (entry.word && !this.isHad(before, line.slice(end))) continue;
         const { param, length } = readParam(line.slice(end), entry.takes, false);
-        hits.push({ entry, param, written: m[0], own: false, at, end: end + length });
+        const hit = { entry, param, written: m[0], own: false, at, end: end + length };
+        (entry.word && !this.isHad(entry, before, line.slice(end)) ? doubtful : hits).push(hit);
       }
     }
+    // An ordinary word in a list with a sure keyword is one as well: "flying, trample, or shadow".
+    const beside = (d: (typeof hits)[number]): boolean =>
+      free(d.at, d.end) && hits.some((h) => h.entry.kind === 'ability' && BETWEEN.test(h.end <= d.at ? line.slice(h.end, d.at) : line.slice(d.end, h.at)));
+    for (let i = doubtful.findIndex(beside); i >= 0; i = doubtful.findIndex(beside)) hits.push(...doubtful.splice(i, 1));
     return hits.sort((a, b) => a.at - b.at);
   }
 
   /** Whether what stands before and after a word that is also ordinary English makes it a keyword: "gains reach", "flying and ward {1}". */
-  private isHad(before: string, after: string): boolean {
-    if (/^ (?:counters?|or (?:less|greater))\b/.test(after)) return false;
+  private isHad(entry: HelpEntry, before: string, after: string): boolean {
+    if (/^ counters?\b/.test(after)) return COUNTERS.has(entry.name);
+    if (/^ (?:or (?:less|greater))\b/.test(after)) return false;
+    // Behind a quoted ability: '... gets +1/+1" and equip {2}'.
+    if (/^ \{/.test(after) && entry.takes?.includes('cost')) return true;
     // "ward {2} costs", "equip abilities", "the flash cost".
     if (/^ (?:cost|abilit(?:y|ies))\b/.test(after)) return true;
     const had = HAD.exec(before);
     if (!had) return false;
     return had[1]!.split(/, (?:and |or )?| and | or |^ | $/).every((part) => {
       const word = part.trim();
-      return word === '' || word === 'your choice of' || word === 'both' || /^[+-][\dX]+\/[+-][\dX]+$/.test(word) || this.first(word) !== null;
+      return word === '' || word === 'your choice of' || word === 'both' || /^[+-][\dX]+\/[+-][\dX]+$/.test(word) || this.list(word) !== null;
     });
   }
 }

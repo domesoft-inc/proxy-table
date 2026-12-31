@@ -26,7 +26,7 @@ const show = (card: CardView, panel = new KeywordPanel(), rules?: unknown): Fake
   panel.show(ui(rules), card, large, small, viewport);
   return panels()[0];
 };
-/** As if every entry were 100 high and the "more" line 20. */
+/** As if every box were 100 high and the "more" line 20. */
 const tall = (el: HTMLElement): number => Array.from(el.childNodes).reduce((sum, c) => sum + ((c as HTMLElement).className === 'kw-help-more' ? 20 : 100), 0);
 
 describe('where the panel goes', () => {
@@ -36,7 +36,7 @@ describe('where the panel goes', () => {
   };
 
   it('is beside the enlarged card, away from the small one', () => {
-    expect(placeKeywords(large, small, viewport)).toEqual({ left: 712 + 320 + 8, width: 256 });
+    expect(placeKeywords(large, small, viewport)).toEqual({ left: 712 + 320 + 8, width: 211 });
     // The enlarged card on the left of the small one: further left.
     const at = placeKeywords({ ...large, left: 1000 }, { ...small, left: 1400 }, viewport)!;
     expect(at.left + at.width).toBe(1000 - 8);
@@ -49,7 +49,7 @@ describe('where the panel goes', () => {
 
   it('is beside the copy above a card in the hand', () => {
     expect(placeKeywords({ ...large, left: 490 }, { ...small, top: 750 }, viewport)!.left).toBe(490 + 320 + 8);
-    expect(placeKeywords({ ...large, left: 1272 }, { ...small, left: 1490, top: 750 }, viewport)!.left).toBe(1272 - 8 - 256);
+    expect(placeKeywords({ ...large, left: 1272 }, { ...small, left: 1490, top: 750 }, viewport)!.left).toBe(1272 - 8 - 211);
   });
 
   it('is never off the screen, and is left out where there is no room', () => {
@@ -68,9 +68,10 @@ describe('the keyword panel', () => {
   it('names each keyword with what it means under it, symbols drawn, and takes nothing from the pointer\'s card', () => {
     const el = show(cardView('Lantern Moth'))!;
     expect(names(el)).toEqual(['Flying', 'Ward 2', 'Scry 2']);
+    expect(el.childNodes.map((c) => (c as FakeElement).className)).toEqual(['kw-help-entry', 'kw-help-entry', 'kw-help-entry']);
     expect(el.elements().filter((e) => e.classList.contains('pip')).map((e) => e.textContent)).toEqual(['2', '2']);
     expect(el.textContent).toContain('except by creatures with flying or reach');
-    expect(el.style).toMatchObject({ left: '1040px', top: '146px', width: '256px' });
+    expect(el.style).toMatchObject({ left: '1040px', top: '146px', width: '211px' });
   });
 
   it('is not there for a card without keywords, a card nobody knows, or a hidden card', () => {
@@ -84,6 +85,7 @@ describe('the keyword panel', () => {
     const panel = new KeywordPanel('', tall);
     panel.show(ui(), cardView('Lantern Moth'), { ...large, top: 8 }, small, { width: 1600, height: 250 });
     expect(names(panels()[0]!)).toEqual(['Flying', 'Ward 2']);
+    expect((panels()[0]!.childNodes.at(-1) as FakeElement).className).toBe('kw-help-more');
     expect(panels()[0]!.textContent).toMatch(/\+1 more$/);
     // All three fit here, once the panel is moved up from the card's top.
     panel.show(ui(), cardView('Lantern Moth'), { ...large, top: 200 }, small, { width: 1600, height: 400 });

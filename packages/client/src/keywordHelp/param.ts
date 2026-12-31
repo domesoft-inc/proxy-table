@@ -38,6 +38,8 @@ export interface HelpEntry {
   exact?: true;
   /** Also an ordinary word ("reach", "escape"): inside a sentence it counts only as something had or gained. */
   word?: true;
+  /** Forms no ordinary sentence uses, found anywhere in one: "phases out", "cycle a card". For an entry that is a `word`. */
+  said?: string;
   /** Named in the panel as the card writes it ("Goblincycling", "Fox offering"). */
   asPrinted?: true;
   /** Cards explain it each in their own way: the reminder text on the card itself goes first. */

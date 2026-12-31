@@ -56,6 +56,48 @@ describe('the keywords of a card', () => {
     expect(titles('Creatures you control have "Toxic 2" and trample.')).toEqual(['Toxic 2', 'Trample']);
   });
 
+  it('are found where a card only speaks of them, with none of its own', () => {
+    const says: [string, string[]][] = [
+      ['Target creature gains haste until end of turn.', ['Haste']],
+      ['Creatures you control have flying and lifelink.', ['Flying', 'Lifelink']],
+      ['This creature can block creatures with shadow.', ['Shadow']],
+      ['Create a 1/1 white Moth creature token with flying.', ['Flying']],
+      ['It gains your choice of flying, first strike, or lifelink until end of turn.', ['Flying', 'First strike', 'Lifelink']],
+      ['Choose flying, trample, or shadow.', ['Flying', 'Trample', 'Shadow']],
+      ['Moths with a counter on them have ward {1}.', ['Ward {1}']],
+      ['You may cast spells with odd costs as though they had flash.', ['Flash']],
+      ['Put a deathtouch counter on it.', ['Deathtouch']],
+      ['Put a reach counter on it.', ['Reach']],
+      ['Put your choice of a menace counter or an exalted counter on it.', ['Menace', 'Exalted']],
+      ['Create a token with "Equipped creature gets +1/+1" and equip {2}.', ['Equip {2}']],
+      ['When this creature enters, you become the monarch.', ['Monarch']],
+      ['When this creature enters, you take the initiative.', ['Initiative']],
+      ['Whenever a Moth dies, the Ring tempts you.', ['The Ring tempts you']],
+      ['Target creature you control phases out.', ['Phasing']],
+      ['Whenever you cycle or discard a card, draw a card.', ['Cycling']],
+      ['Whenever this creature crews a Vehicle, draw a card.', ['Crew']],
+      ['If the exiled card is suspended, draw a card.', ['Suspend']],
+    ];
+    for (const [text, expected] of says) expect(titles(text), text).toEqual(expected);
+  });
+
+  it('include the group\'s own that the dictionary explains, in the card\'s words where it has some', () => {
+    expect(only('Syphon')).toContain('put a -1/-1 counter on that creature');
+    expect(only('Syphon (It drinks.)')).toBe('It drinks.');
+  });
+
+  it('come after the card\'s own and what it was given, each once', () => {
+    const text = 'Other Moths you control have flying and haste.\nWhen this creature enters, scry 1.\nVigilance, flying';
+    expect(titles(text)).toEqual(['Vigilance', 'Flying', 'Haste', 'Scry 1']);
+    expect(help(text, undefined, { ids: ['flying', 'haste', 'reach'], texts: [], typeLine: 'creature moth' }).map((h) => h.title)).toEqual(['Vigilance', 'Flying', 'Haste', 'Reach', 'Scry 1']);
+  });
+
+  it('are not seen in ordinary words, whatever stands near them', () => {
+    for (const text of ['A flash of light. Newsflash: draw.', 'Players have protection.', 'Remove a fuse counter from it.', 'Creatures with flying can\'t escape.', 'Cards that share a cycle. Draw a card.', 'Your life total can\'t reach 40.']) {
+      expect(titles(text).filter((t) => t !== 'Flying'), text).toEqual([]);
+    }
+  });
+
   it('are not found inside other words, as ordinary words, in the card\'s own name or in reminder text', () => {
     expect(titles('Breach the gate. Unwarded doors flyingly open.')).toEqual([]);
     expect(titles('If you reach 40 life, players can\'t escape. Put a storm counter on it.')).toEqual([]);

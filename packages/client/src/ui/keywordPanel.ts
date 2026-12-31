@@ -1,5 +1,5 @@
-// The keyword panel: beside an enlarged card, each keyword the card has with a line on what it means
-// (keywordHelp/). It is drawn like the enlarged card, over the page and without pointer events, and
+// The keyword boxes: beside an enlarged card, a small box for each keyword on it with a line on what it
+// means (keywordHelp/). It is drawn like the enlarged card, over the page and without pointer events, and
 // says only what is on the card shown there: for a hidden card there is none. The dictionary is
 // fetched when the first panel is wanted, not when the app starts.
 import './keywordPanel.css';
@@ -60,7 +60,7 @@ const entryEl = (help: Help): HTMLElement => h('div.kw-help-entry', null, h('str
  * the other side, past that card. null where the window has no room at all.
  */
 export function placeKeywords(preview: Box, anchor: Box, viewport: { width: number; height: number }): { left: number; width: number } | null {
-  const wanted = Math.round(Math.min(300, Math.max(220, preview.width * 0.8)));
+  const wanted = Math.round(Math.min(280, Math.max(200, preview.width * 0.66)));
   const end = preview.left + preview.width;
   // A card in the hand has its copy above it: then the small card is on neither side.
   const above = anchor.left < end && anchor.left + anchor.width > preview.left;
