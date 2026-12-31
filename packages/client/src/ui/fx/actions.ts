@@ -2,7 +2,7 @@
 // Cards move with `translate` and `scale`, which leave a tapped card's rotation alone.
 import { terrainOf, tintOf } from './idle.js';
 import { bit, burst, centre, delta, flashOn, fly, lunge, px, ring, run, screenShake, shake, slash, sound, wait, type Point } from './kit.js';
-export { burst, lunge, ring, screenShake, shake, stage, wait, type Stage } from './kit.js';
+export { burst, lunge, ring, screenShake, shake, stage, unseen, wait, type Stage } from './kit.js';
 export { bounce, flying } from './looks/flying.js';
 export { hasteAttack, hasteEnter } from './looks/haste.js';
 export { menace } from './looks/menace.js';

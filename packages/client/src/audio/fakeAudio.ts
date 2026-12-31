@@ -10,6 +10,8 @@ export interface Played {
 
 export interface FakeAudio {
   played: Played[];
+  /** The options each context was made with. */
+  options: (AudioContextOptions | undefined)[];
   /** What a click does in a browser: lets every context run, and wakes the ones that asked. */
   unlock(): void;
 }
@@ -18,20 +20,27 @@ export interface FakeAudio {
 export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
   let locked = options.locked === true;
   const played: Played[] = [];
+  const asked: (AudioContextOptions | undefined)[] = [];
   const wake = new Set<() => void>();
 
   class Context {
     // A new context is never running at once, not even where sound is allowed: it has to start up.
     state: 'suspended' | 'running' = 'suspended';
-    currentTime = 0;
+    private since: number | null = null;
+    /** Runs on with the test's clock, timers or no timers, as the sound card does. */
+    get currentTime(): number {
+      return this.since === null ? 0 : (Date.now() - this.since) / 1000;
+    }
     destination = {};
     private asked: (() => void)[] = [];
-    constructor() {
+    constructor(options?: AudioContextOptions) {
+      asked.push(options);
       wake.add(() => this.run());
       if (!locked) queueMicrotask(() => this.run());
     }
     private run(): void {
       this.state = 'running';
+      this.since ??= Date.now();
       for (const done of this.asked.splice(0)) done();
     }
     resume(): Promise<void> {
@@ -62,6 +71,7 @@ export function fakeAudio(options: { locked?: boolean } = {}): FakeAudio {
   vi.stubGlobal('AudioContext', Context);
   return {
     played,
+    options: asked,
     unlock() {
       locked = false;
       for (const run of wake) run();
