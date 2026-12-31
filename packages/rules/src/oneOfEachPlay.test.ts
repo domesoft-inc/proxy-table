@@ -2,6 +2,7 @@
 // them: played with invented cards (CR 608.2c, 115.1).
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { explainAbility } from './text/explain.js';
 import { fight, playTable, readCard, type Chooser } from './testing/play.js';
 
 const relic = readCard('Test Relic', 'Artifact', '{1}', '');
@@ -32,6 +33,7 @@ it('the player who was the target loses the more life', () => {
 
 it('"for each {E} paid this way"', () => {
   const spike = readCard('Test Spike', 'Instant', '{U}', 'Choose target spell. You get {E}{E}, then you may pay any amount of {E}. Counter that spell unless its controller pays {1} for each {E} paid this way.');
+  expect(spike.extra.map((a) => explainAbility(a)).join('')).toContain('pays {1} for each {E} paid this way');
   const song = readCard('Test Song', 'Instant', '{G}', 'You gain 3 life.');
   const life = (pool: string, paid: number): number => {
     const t = playTable({ hands: [[song], [spike]], pools: ['G' + pool, 'U'] });
