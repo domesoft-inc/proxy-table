@@ -103,7 +103,7 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature dealt damage this way dies this turn, ...": a delayed trigger in the words of a condition (CR 603.7).
   map(seq(word('a', 'that', 'the'), word('creature', 'permanent'), lit('dealt damage'), THIS_WAY, lit('dies this turn')), ([, w]) =>
     ({ c: 'result' as const, of: 'died' as const, filter: { ...(w === 'creature' ? { types: ['creature' as const] } : {}), name: DIES_THIS_TURN } })),
-  map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ c: 'result' as const, of: 'died' as const }, n.f))),
+  map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : { c: 'result' as const, of: 'died' as const, filter: sortFilter({ ...(n.f ?? {}), zone: 'battlefield' as const }) })),
   map(seq(alt(word('it'), seq(word('that'), word('creature', 'permanent'))), word('dies', 'died'), THIS_WAY), () => ({ c: 'result' as const, of: 'died' as const, filter: { name: THAT_ONE } })),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
@@ -296,6 +296,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
       const f = node.filter as ObjectFilter | undefined;
+      // "Died", not "put into a graveyard": said apart only of an instruction that discards too (CR 700.4).
+      if (kind === 'died' && f?.zone === 'battlefield' && before[0]?.op !== 'discardOrSacrifice') { const { zone: _z, ...rest } = f; if (Object.keys(rest).length === 0) delete node.filter; else node.filter = rest; }
       const one = f?.name === THAT_ONE;
       if (f?.name === DIES_THIS_TURN) return null;
       if (one) { const { name: _n, ...rest } = f as ObjectFilter; if (Object.keys(rest).length === 0) delete node.filter; else node.filter = rest; }
@@ -326,7 +328,7 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
         const dmg = seen.get('dealt')?.steps ?? [];
         const turn = c.filter?.name === DIES_THIS_TURN;
         const only = dmg.length === 1 ? dmg[0] : undefined;
-        const { name: _n, ...rest } = c.filter ?? {};
+        const { name: _n, zone: _z, ...rest } = c.filter ?? {};
         const plain = !c.n && !c.paid && !s.otherwise && !JSON.stringify(s.then).includes('"t":"target"') && !JSON.stringify(s.then).includes('"op":"manual"');
         if (only && only.op === 'damage' && singleObject(only) && plain) {
           const then = fresh(s.then) as EffectIR;

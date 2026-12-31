@@ -54,13 +54,15 @@ function listedSacrifice(cost: CostIR): CostIR {
 /** The effects inside one instruction, in the order they are carried out; abilities it hands out are not its own. */
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
+const EITHER = [['then', 'otherwise'], ['ifYouDo', 'ifYouDont']] as const;
+
 /**
  * Whether every number an instruction speaks of was made by an instruction before it (in reading
  * order, branches included), and every divided amount is one the engine asks to be divided: an
  * instruction of the ability itself, on a target, with a number or X to divide.
  */
 function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
-  const have = new Set<string>(given);
+  let have = new Set<string>(given);
   let ok = true;
   const visit = (steps: readonly StepIR[], top: boolean): void => {
     for (const s of steps) {
@@ -68,7 +70,8 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
       for (const name of [ROLLED, CHOSEN_VALUE, FLIPS_WON, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
       // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
-      for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)"/g)) if (!have.has(m[1] as string)) ok = false;
+      for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)(?::[a-z]+)?"/g)) if (!have.has(m[1] as string)) ok = false;
+      if (own.includes('"bound":"votesCast:') && !have.has('voted')) ok = false;
       // "For each even result", "if you rolled 6 exactly seven times": of several dice.
       if (/"bound":"rolled(?:Even|Odd|:\d+)"/.test(own) && !have.has('dice')) ok = false;
       // "Of the chosen quality": only of the choice between odd and even.
@@ -84,7 +87,19 @@ function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
       if (s.op === 'chooseValue') { have.add(CHOSEN_VALUE); if (s.options?.join() === 'odd,even') have.add('odd'); else have.delete('odd'); }
       if (s.op === 'clash') have.add(CLASH_WON);
       if (s.op === 'flip') have.add(FLIPS_WON);
-      for (const key of INNER) { const inner = rec[key] as EffectIR | undefined; if (inner) visit(inner.steps, false); }
+      // Of two branches only one is carried out: each starts from what there was, and what both leave stays (CR 608.2c).
+      const apart = EITHER.find(([a, b]) => rec[a] !== undefined && rec[b] !== undefined);
+      for (const key of INNER) {
+        const inner = rec[key] as EffectIR | undefined;
+        if (!inner || key === apart?.[1]) continue;
+        const before = new Set(have);
+        visit(inner.steps, false);
+        if (key !== apart?.[0]) continue;
+        const one = have;
+        have = before;
+        visit((rec[apart[1]] as EffectIR).steps, false);
+        have = new Set([...have].filter((x) => one.has(x)));
+      }
       // A mode is on the same footing as the instructions around the list (CR 700.2).
       if (s.op === 'modal') for (const m of s.modes) visit(m.steps, top);
     }

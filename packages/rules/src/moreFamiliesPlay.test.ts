@@ -153,6 +153,8 @@ describe('a phase after another (CR 500.8)', () => {
     const t = playTable({ hands: [[basic('Forest')], []], battlefield: [[camp, placed(elk, { tapped: true })], [placed(bear, { tapped: true })]] });
     play(t, 'Forest');
     advance(t, (s) => s.turn.step === 'beginCombat');
+    // A trigger of that step, so it is on the stack first (CR 603.7).
+    t.settle();
     expect([t.sc.state.turn.step, t.sc.find('Test Elk').status.tapped, t.sc.find('Test Bear').status.tapped]).toStrictEqual(['beginCombat', false, true]);
   });
 });

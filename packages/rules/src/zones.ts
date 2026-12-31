@@ -284,7 +284,9 @@ function rememberValues(state: GameState, obj: GameObject, values: CopiableValue
   const left: Record<ObjId, TokenDef> = { ...(state.leftValues ?? {}) };
   left[obj.id] = { values: clone(values) as CopiableValues, def: obj.tokenDef ? obj.tokenDef.def : obj.card !== null ? state.cards[obj.card]?.def ?? null : null };
   const keys = Object.keys(left);
-  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT_VALUES))) delete left[k];
+  // Not what an ability on the stack came from, which may still make a copy of it however many left with it.
+  const sources = new Set(zoneList(state, 'stack').map((id) => findObject(state, id)?.stack?.source));
+  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT_VALUES))) if (!sources.has(k)) delete left[k];
   state.leftValues = left;
 }
 

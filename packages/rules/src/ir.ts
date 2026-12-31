@@ -401,6 +401,8 @@ export type StepIR =
       rest?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
       greatest?: 'power' | 'manaValue';
+      /** With greatest: "among permanents they control", not only among what may be given up. */
+      greatestOf?: ObjectFilter;
       /** "A tenth of the creatures they control, rounded up": one in so many of those each of them controls (CR 107.1a), whatever n says. */
       share?: { of: number; up: boolean };
       /** Sacrificing by the exploit ability (CR 702.110b): with something to sacrifice, ~ exploits it if it is still on the battlefield. */
@@ -955,7 +957,9 @@ export type StepIR =
    * "that player" in it. cond: only those of whom it holds as the instruction begins. did: only those
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
-  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean; body: EffectIR }
+  | { op: 'eachDoes'; who: 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+      /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
+      act?: DoneByEach; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
@@ -993,7 +997,7 @@ export type StepIR =
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };
       /** "with the greatest mana value among creatures they control": only among those tied for it (of a group). */
-      greatest?: 'power' | 'manaValue';
+      greatest?: 'power' | 'manaValue'; /** With greatest: "among permanents they control", not only among what may be chosen. */ greatestOf?: ObjectFilter;
       /** "Choose a creature at random": the seeded generator chooses (CR 706.2 is of dice; this is no decision of a player's). */
       random?: true }
   /**
@@ -1144,7 +1148,7 @@ export type Ref =
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "each creature with the most votes or tied for most votes": what the vote before chose (CR 701.38). */
-  | { t: 'voted' }
+  | { t: 'voted'; /** Only those of them that are this ("each creature" of a vote for permanents). */ only?: ObjectFilter }
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
   /** "An Equipment that was attached to ~", after ~ left the battlefield: what was attached to the source as it left and is still there (CR 603.10a, 608.2h). */
@@ -1180,6 +1184,8 @@ export type TotalStat = 'power' | 'toughness' | 'manaValue';
  * What an instruction of the resolving effect really did to objects, for "this way" (CR 608.2c,
  * 609.3): never what it attempted. died: destroyed or sacrificed and put into a graveyard (CR 700.4).
  */
+/** What an eachDoes had players do that a later one names. */
+export type DoneByEach = 'discarded' | 'sacrificed';
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'
@@ -2064,6 +2070,8 @@ export type RuleModIR =
       instead?: CostIR;
       /** "If you cast a spell this way, that artifact enters tapped", "... it gains haste until end of turn". */
       then?: 'tapped' | 'haste';
+      /** With then: only of a spell of this description ("If you cast an artifact spell this way"). */
+      thenOf?: ObjectFilter;
       /** "If you do, it gains ...": what the spell or the land gains for good. */
       gains?: AbilityIR[];
       /** "During each of your turns, you may play a land and cast a permanent spell of each permanent type": with play; each permanent type once a turn, of a spell with several the one its caster names. */

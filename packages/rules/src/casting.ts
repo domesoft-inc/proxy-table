@@ -36,6 +36,7 @@ import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSourc
 import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
+import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
@@ -973,8 +974,6 @@ export function namedReqs(state: GameState, lib: CardLibrary, obj: GameObject, r
   return name === '' ? reqs : reqs.map((req) => (req.text.includes('~') ? { ...req, text: req.text.replace(/~( (?='s))?/g, () => name) } : req));
 }
 
-/** What a mode says that needs a target there is not: it cannot be chosen (CR 700.2a, 700.2b). */
-export const NO_TARGET_NOTE = ' (nothing to target)';
 
 /** Whether enough of these modes could be chosen now: not one that needs a target there is not, nor one already used up (CR 700.2b, 603.3c). */
 export function enoughModes(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): boolean {

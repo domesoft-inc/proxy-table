@@ -7,7 +7,7 @@
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
-import { allChars, chars, controlledBy } from './characteristics.js';
+import { chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
 import { emit } from './events.js';
@@ -21,7 +21,6 @@ import { countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
-import { matchesObjectFilter } from './layers.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
 import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
@@ -211,16 +210,14 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   t.extraPhase = { resume };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
-  const group = extra.untapEach;
-  const each = group ? allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, group.filter, d, group.you, null)).map((d) => d.id) : [];
-  for (const id of [...(extra.untap ?? []), ...each]) {
+  for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
     if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
     else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });
   }
-  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
+  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2', extra.begins);
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -247,14 +244,15 @@ function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat
 /**
  * Begins a step, or passes it by when the active player skips it (CR 500.11, 614.10): a skipped
  * step or phase has no turn-based actions, nothing triggers "at the beginning of" it and nobody
- * gets priority in it; the game goes on with what would follow.
+ * gets priority in it; the game goes on with what would follow. begins: what triggers as it begins.
  */
-function goTo(state: GameState, lib: CardLibrary, step: Step): void {
+function goTo(state: GameState, lib: CardLibrary, step: Step, begins?: ExtraTurnRider): void {
   const t = state.turn;
   const what = SKIPPED_AT[step];
   const by = what !== undefined && isPlaying(state, t.active) ? skipping(state, lib, t.active, what) : null;
   if (what === undefined || by === null) {
     if (step === 'upkeep') markEcho(state, lib, t.active);
+    if (begins) delay(state, begins, step);
     enterStep(state, step);
     return;
   }
@@ -282,6 +280,14 @@ function markEcho(state: GameState, lib: CardLibrary, seat: Seat): void {
     if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= since && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = state.turn.number;
   }
   delete p.lastUpkeep;
+}
+
+/** Makes the delayed trigger that waits for this turn's next step of that name (CR 603.7). */
+function delay(state: GameState, rider: ExtraTurnRider, step: Step): void {
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
+    ...rider, when: { ev: 'step', step, whose: 'each' }, once: true, duration: 'untilEOT',
+  });
 }
 
 /** Begins a step: nobody has priority until its turn-based actions are done (CR 117.3a). */
@@ -367,10 +373,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   if (rider) {
     // "At the beginning of that turn's end step" (CR 603.7): it waits for this turn's end step
     // only, and is gone with the turn when the end step never comes (CR 725.1e).
-    state.delayed.push({
-      id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
-      ...rider, when: { ev: 'step', step: 'end', whose: 'each' }, once: true, duration: 'untilEOT',
-    });
+    delay(state, rider, 'end');
   }
   goTo(state, lib, 'untap');
 }

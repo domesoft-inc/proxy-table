@@ -16,6 +16,7 @@ import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
 import { discardedTogether, searchedTogether } from './cards.js';
 import { sacrificedTogether } from './zones.js';
+import { actOf } from '../text/settleInTurn.js';
 import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
 import { doneAs, resultLog } from './results.js';
@@ -50,7 +51,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const { state, lib, memo } = run;
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
-  const doers = memo.doers ?? [];
+  const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
   const seats = players(run, step.who).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
   const before = run.st.bindings.player ?? null;
@@ -74,11 +75,15 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     }
     memo.scr = null;
   }
+  // "Each player who doesn't ... Each player who does ...": both speak of the same offer, so the first leaves word of it as it was.
+  const start: QStep = { op: '_inTurn', at: 'start', ...(did !== undefined && !first ? { retold: true as const } : {}) };
+  const act = actOf(step);
+  const end: QStep = { op: '_inTurn', at: 'end', ...(act ? { act } : {}) };
   // A search is hidden: all of them make it at once (CR 101.4a).
   const hunt = first ? (first.ifYouDo || first.whenYouDo || first.ifYouDont ? [] : first.body.steps) : step.body.steps;
   const alone = first ? step.body.steps.length === 1 : true;
   if (seats.length > 1 && alone && searchedTogether(hunt[0]) && (hunt.length === 1 || (hunt.length === 2 && hunt[1]?.op === 'shuffle' && hunt[1].who === 'thatPlayer'))) {
-    return [{ op: '_inTurn', at: 'start' }, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
+    return [start, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, end];
   }
   // Which card each gives up is hidden too until all have chosen, and then all are discarded at once; so
   // are permanents sacrificed. What each does after it speaks of the player alone, not of what they gave up.
@@ -86,14 +91,14 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   if (seats.length > 1 && alone && (discardedTogether(lead) || sacrificedTogether(lead)) && !/"t":"(it|result|aside|oneOf)"|"result"|"samePut"/.test(JSON.stringify(rest))) {
     const those = first ? seats.filter((_s, i) => said[i]) : seats;
     return [
-      { op: '_inTurn', at: 'start' }, lead.op === 'playerSacrifices' ? { op: '_sacrificeTogether', seats: those, step: lead } : { op: '_discardTogether', seats: those, step: lead },
+      start, lead.op === 'playerSacrifices' ? { op: '_sacrificeTogether', seats: those, step: lead } : { op: '_discardTogether', seats: those, step: lead },
       ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...rest, { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
-      { op: '_inTurn', at: 'end' },
+      end,
     ];
   }
-  const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
+  const out: QStep[] = [start];
   seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));
-  out.push({ op: '_player', binding: before }, { op: '_inTurn', at: 'end' });
+  out.push({ op: '_player', binding: before }, end);
   return out;
 }
 
@@ -101,21 +106,24 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
   const { memo } = run;
   const log = resultLog(run);
   if (step.at === 'start') {
-    memo.doers = [];
+    if (step.retold) memo.retold = true; else memo.doers = [];
     memo.turnsFrom = log.seq;
     memo.turnsThem = [];
   } else if (step.at === 'done') {
     memo.turnsThem = [...new Set([...(memo.turnsThem ?? []), ...memo.them])];
   } else if (step.at === 'did') {
     const b = run.st.bindings.player;
-    if (b && 'player' in b) memo.doers = [...(memo.doers ?? []), b.player as Seat];
+    if (b && 'player' in b && !memo.retold) memo.doers = [...(memo.doers ?? []), b.player as Seat];
   } else {
+    if (step.act && !memo.retold) memo.doersOf = { ...memo.doersOf, [step.act]: memo.doers ?? [] };
+    delete memo.retold;
     // "Those creatures", "they": what every one of them chose or made, not only the last player.
     if (memo.turnsThem && memo.turnsThem.length > 0) memo.them = memo.turnsThem;
     delete memo.turnsThem;
     // What each did in their turn was done by one instruction of the card.
     const from = memo.turnsFrom ?? log.seq;
     for (const o of log.objs) if (o.at > from) o.at = log.ran[o.of] ?? o.at;
+    delete memo.turnsFrom;
   }
   return 'next';
 }

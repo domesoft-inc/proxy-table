@@ -440,12 +440,13 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
     return allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx)).length;
   }
   if ('total' in q) {
-    const each = allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx))
+    // "Among creatures you control and creature cards in your graveyard": of both groups.
+    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => allChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
       .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
-  if ('colorsAmong' in q) return new Set(allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
+  if ('colorsAmong' in q) return new Set(allChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
     return src ? src.counters[q.kind] ?? 0 : null;

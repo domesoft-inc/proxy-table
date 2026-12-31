@@ -126,7 +126,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */
-  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free: free || step.instead !== undefined, ...(step.only || step.mv ? { below: Infinity } : {}) })?.filter((face) => allowed(id, face)) ?? null);
+  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free: free || step.instead !== undefined, below: Infinity })?.filter((face) => allowed(id, face)) ?? null);
   const castable = (id: ObjId): boolean => { const of = parts(id); return of ? of.length > 0 : allowed(id, step.transformed ? 'back' : 'front') && castNowProblem(state, lib, run.you, id, { free: free || step.instead !== undefined, ...faces }) === null; };
   const cands = named.mine.filter((id) => land(id) !== undefined || castable(id));
   /** The name of the face that would be cast. */

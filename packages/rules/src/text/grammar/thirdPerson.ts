@@ -72,15 +72,16 @@ export const discardsHand: P<Steps> = map(seq(player, word('discards'), lit('the
   (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : p === 'eachPlayer' || p === 'eachOpponent' ? [{ op: 'discard', who: p, n: 0, all: true }] : null));
 
 type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
-type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest' | 'share'>;
+type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest' | 'greatestOf' | 'share'>;
 const SHARES: Readonly<Record<string, number>> = { half: 2, third: 3, quarter: 4, fourth: 4, fifth: 5, tenth: 10 };
 
 /** What one player gives up: "a land", "two creatures", "all legendary creatures", each with an optional "they control". */
 export const given: P<Given> = alt<P<Given>[]>(
   // "a creature with the greatest power among creatures they control": one of those tied for it.
   map(seq(count, filterPhrase, alt(lit('with the greatest power among creatures they control'), lit('with the greatest power among creatures that player controls'))), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
-  map(seq(count, filterPhrase, alt(lit('with the greatest mana value among creatures they control'), lit('with the greatest mana value among permanents they control'))), ([n, f]): Given | null =>
-    (JSON.stringify(f.f) === '{"types":["creature"]}' ? { filter: f.f, n, greatest: 'manaValue' } : null)),
+  // "... among permanents they control": one that is no creature may have the greatest, and then no creature has it.
+  map(seq(count, filterPhrase, lit('with the greatest mana value among'), word('creatures', 'permanents'), lit('they control')), ([n, f, , among]): Given | null =>
+    (JSON.stringify(f.f) === '{"types":["creature"]}' ? { filter: f.f, n, greatest: 'manaValue', ...(among === 'permanents' ? { greatestOf: {} } : {}) } : null)),
   // "half the creatures they control of their choice, rounded up", "a tenth of ..." (CR 107.1a).
   map(seq(alt(word('half'), map(seq(word('a'), word('third', 'quarter', 'fourth', 'fifth', 'tenth')), ([, w]) => w)), opt(word('of')), word('the'), filterPhrase, opt(lit('they control')), opt(lit('of their choice')), punct(','), word('rounded'), word('up', 'down')), ([w, , , f, , , , , way]): Given | null =>
     (f.plural ? { filter: f.f, n: 0, share: { of: SHARES[w] as number, up: way === 'up' } } : null)),
@@ -116,7 +117,7 @@ export const playerSacrifices: P<Steps> = map(
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.share ? { share: g.share } : {}) });
+      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
     }
     return out;
   },

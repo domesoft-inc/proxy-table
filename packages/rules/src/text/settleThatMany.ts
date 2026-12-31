@@ -47,7 +47,9 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
   if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
   // "... is put into a graveyard, if it had one or more counters on it, you may put that number of ...": the counters it had (CR 603.10a).
   if (body.kind === 'triggered' && body.ifCond?.c === 'compare' && typeof body.ifCond.a === 'object' && 'countersOn' in body.ifCond.a && body.ifCond.a.countersOn.t === 'it' && body.when.ev !== 'countersPut') {
-    return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(body.ifCond.a))) as EffectIR };
+    // Of what the event was about, whatever the instructions have spoken of since (a token just created).
+    const had = { ...body.ifCond.a, countersOn: { t: 'bound', name: body.when.ev === 'dies' || body.when.ev === 'leaves' ? 'itLki' : 'it' } };
+    return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(had))) as EffectIR };
   }
   if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some(carriesAmount)) return body;
   // "if ... you control a prime number of lands, ... put that many +1/+1 counters on it": as many as there are of what the condition counted.

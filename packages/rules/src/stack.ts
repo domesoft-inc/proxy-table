@@ -12,6 +12,7 @@ import { ascendAsResolving } from './blessing.js';
 import { modeLists } from './modes.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
+import { matchesObjectFilter } from './layers.js';
 import { condition, itOf, playerOfEvent, stillAttacking } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
 import { dataSpan, keywordAbility, worksIn } from './ir.js';
@@ -288,7 +289,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
-    const then = obj.stack?.way?.then;
+    // "If you cast an artifact spell this way": of the others nothing is said.
+    const thenOf = obj.stack?.way?.thenOf;
+    const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
     const gains = obj.stack?.way?.gains;
     const warped = obj.stack?.way?.tag === WARP_TAG;
     const giftTo = obj.stack?.giftTo ?? null;

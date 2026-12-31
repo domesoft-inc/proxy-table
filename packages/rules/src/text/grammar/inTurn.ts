@@ -6,7 +6,7 @@
 //    opponent who doesn't loses 2 life", "~ deals 5 damage to each opponent who discarded their hand this way".
 // The words are read as told to "that player" (effect.ts chain asks this only for a clause that nothing
 // else reads). text/settleInTurn.ts keeps "who does" to where an instruction before offered something.
-import type { ConditionIR, StepIR } from '../../ir.js';
+import type { ConditionIR, DoneByEach, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
@@ -14,7 +14,7 @@ import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { saidOfPlayer } from './otherPlayers.js';
 
 type EachDoes = Extract<StepIR, { op: 'eachDoes' }>;
-interface Who { who: EachDoes['who']; cond?: ConditionIR; did?: boolean }
+interface Who { who: EachDoes['who']; cond?: ConditionIR; did?: boolean; act?: DoneByEach }
 
 const everyone: P<EachDoes['who']> = alt<P<EachDoes['who']>[]>(
   // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours.
@@ -22,12 +22,14 @@ const everyone: P<EachDoes['who']> = alt<P<EachDoes['who']>[]>(
   map(alt(lit('each opponent'), lit('each other player'), lit('each of your opponents')), () => 'eachOpponent' as const),
   map(lit('each player'), () => 'eachPlayer' as const),);
 /** "who discarded a card this way", "who does", "who can't": did what the instruction before offered, or not. */
-const didIt: P<boolean> = alt<P<boolean>[]>(
-  map(alt(word('does', 'did'), seq(word('discarded'), alt(lit('a card'), lit('their hand')), lit('this way')), seq(word('sacrificed'), word('a', 'an'), word('creature', 'permanent', 'land', 'artifact'), lit('this way'))), () => true),
-  map(alt(word("doesn't", "didn't", "can't"), lit('(does|did) not')), () => false),
+const didIt: P<Pick<Who, 'did' | 'act'>> = alt<P<Pick<Who, 'did' | 'act'>>[]>(
+  map(word('does', 'did'), () => ({ did: true })),
+  map(seq(word('discarded'), alt(lit('a card'), lit('their hand')), lit('this way')), () => ({ did: true, act: 'discarded' as const })),
+  map(seq(word('sacrificed'), word('a', 'an'), word('creature', 'permanent', 'land', 'artifact'), lit('this way')), () => ({ did: true, act: 'sacrificed' as const })),
+  map(alt(word("doesn't", "didn't", "can't"), lit('(does|did) not')), () => ({ did: false })),
 );
 /** "each opponent who controls an artifact": which of them. */
-const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), alt<P<Omit<Who, 'who'>>[]>(map(didIt, (did) => ({ did })), map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
+const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), alt<P<Omit<Who, 'who'>>[]>(didIt, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
 /** "for each opponent who doesn't, ...". */
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 
@@ -58,7 +60,7 @@ export function inTurn(toks: readonly Token[], i: number, c: ParseCtx, read: (to
     const steps = read(body);
     // Nothing in it is targeted or announced: those are chosen once for the whole effect (CR 601.2c).
     if (!steps || steps.length === 0 || /"t":"target"|"op":"(modal|eachDoes)"/.test(JSON.stringify(steps))) return null;
-    return [{ op: 'eachDoes', who: w.who, ...(w.cond ? { cond: w.cond } : {}), ...(w.did === undefined ? {} : { did: w.did }), body: { steps: may ? [{ op: 'may', who: 'thatPlayer', body: { steps } }] : steps } }];
+    return [{ op: 'eachDoes', who: w.who, ...(w.cond ? { cond: w.cond } : {}), ...(w.did === undefined ? {} : { did: w.did }), ...(w.act ? { act: w.act } : {}), body: { steps: may ? [{ op: 'may', who: 'thatPlayer', body: { steps } }] : steps } }];
   };
   const told = forWhom(toks, i, c);
   if (told) return make(told.v, false, toks.slice(told.i));

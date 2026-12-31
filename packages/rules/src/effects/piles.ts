@@ -2,14 +2,11 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
+import { PILE_TITLE, SEPARATE_TITLE } from '../promptTitles.js';
 import type { ObjId } from '../state.js';
 import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, moveAll, players } from './context.js';
-
-/** The titles the computer player knows these questions by (bot/mind.ts). */
-export const SEPARATE_TITLE = 'separating cards into two piles';
-export const PILE_TITLE = 'choosing one of two piles';
 
 interface Scratch { from: ObjId[]; first?: ObjId[] }
 

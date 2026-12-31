@@ -71,6 +71,8 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
   const log = resultLog(run);
   log.seq += 1;
   for (const k of kinds) {
+    // Each of several players in their turn (inTurn.ts): one drawing after the other is one "this way".
+    const sameTurns = run.memo.turnsFrom !== undefined && (log.ran[k] ?? -1) > run.memo.turnsFrom;
     log.ran[k] = log.seq;
     if (k === 'destroyed' || k === 'sacrificed') log.ran.died = log.seq;
     if (k === 'lifeGained') log.lifeGained = 0;
@@ -78,7 +80,7 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
     if (k === 'countersRemoved') log.countersRemoved = 0;
     if (k === 'countersPut') log.countersPut = 0;
     if (k === 'drew') syncTurnLog(run.state, run.lib);
-    if (k === 'drew') log.drawnBefore = [...(turnLog(run.state).cardsDrawn ?? [])];
+    if (k === 'drew' && !sameTurns) log.drawnBefore = [...(turnLog(run.state).cardsDrawn ?? [])];
     if (k === 'damage') log.damage = [];
   }
 }
@@ -191,8 +193,8 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
     // Only what the latest instruction of that kind did.
     const latest = run.memo.res?.ran[of] ?? -1;
     const all = (run.memo.res?.objs ?? []).filter((x) => x.at === latest).map((x) => settled(run, x));
-    // CR 700.4: died is "was put into a graveyard from the battlefield".
-    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed' || x.of === 'discarded') && x.to === 'graveyard')
+    // CR 700.4: died is "was put into a graveyard from the battlefield"; zone: not what was discarded by the same instruction.
+    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed' || (x.of === 'discarded' && filter?.zone !== 'battlefield')) && x.to === 'graveyard')
       : all.filter((x) => x.of === of && (was === true || MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
     // A commander whose owner has not answered yet: nobody knows where it went.
     if (!was && all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;

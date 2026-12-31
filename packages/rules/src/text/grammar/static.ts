@@ -7,7 +7,7 @@ import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, Replace
 import { keywordAbility } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { castSpellRules, castStatics, thenThisWay } from './casts.js';
+import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { yardPlays } from './yardPlay.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
@@ -258,7 +258,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(opt(whileFirst), lit('you may cast'), filterPhrase, lit('from the top of your library'), opt(lazy(() => thenThisWay))), ([cond, , f, , then]) => {
     const { zone, ...cards } = f.f;
     if (!f.plural || (zone !== undefined && zone !== 'stack') || cards.controller !== undefined) return null;
-    return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? { then } : {}) })], ...(cond ? { cond } : {}) };
+    return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? thenOfCards(cards, then) : {}) })], ...(cond ? { cond } : {}) };
   }),
   ...yardPlays,   // "you may play a land and cast a permanent spell of each permanent type from your graveyard" (grammar/yardPlay.ts)
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
@@ -401,7 +401,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(

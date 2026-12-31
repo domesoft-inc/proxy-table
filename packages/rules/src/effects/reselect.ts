@@ -6,14 +6,12 @@ import { controllerOf, chars } from '../characteristics.js';
 import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
+import { RESELECT_TITLE } from '../promptTitles.js';
 import type { ObjId, Target } from '../state.js';
 import { findObject, getObject, hasType, objectsIn, opponentsOf } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, objectsOf } from './context.js';
-
-/** What the prompt is called; the computer player knows the question by it (bot/mind.ts). */
-export const RESELECT_TITLE = 'choosing what a creature attacks';
 
 /** CR 508.7c: an opponent of the creature's controller, a planeswalker such a player controls or a battle one protects. */
 function choices(run: Run, attacker: ObjId): Target[] {

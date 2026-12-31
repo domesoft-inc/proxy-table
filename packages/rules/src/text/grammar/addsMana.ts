@@ -11,4 +11,10 @@ const OF_LIBRARY = /"op":"(?:draw|mill|search|impulse|surveil|shuffleInto|reveal
 /** Whether an instruction moves a card to or from a library: the ability is then no mana ability (CR 605.1a). A trigger set up by the mana's being spent is another ability. */
 export const movesLibrary = (s: StepIR): boolean => OF_LIBRARY.test(JSON.stringify(s, (k, v: unknown) => (k === 'whenSpent' || notItsOwn(k, v) ? undefined : k === 'what' && typeof v === 'object' ? undefined : v)) ?? '');
 
+/** Cards of a library looked at or revealed, and then put somewhere else: "Look at the top card of your library. Put it into your hand." */
+const TAKES_FROM_IT = /"op":"look"[^{}]*"zone":"library".*"op":"(?:move|returnToHand|exile)"/;
+const ownOnly = (k: string, v: unknown): unknown => (k === 'whenSpent' || notItsOwn(k, v) ? undefined : v);
+/** Whether the instructions together move a card to or from a library. */
+export const moveLibrary = (steps: readonly StepIR[]): boolean => steps.some(movesLibrary) || TAKES_FROM_IT.test(JSON.stringify(steps, ownOnly));
+
 export const addsMana = (s: StepIR): boolean => (JSON.stringify(s, (k, v: unknown) => (notItsOwn(k, v) ? undefined : v)) ?? '').includes('"op":"addMana"');

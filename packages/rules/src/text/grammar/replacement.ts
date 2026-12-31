@@ -236,8 +236,9 @@ const preventForCounters: P<Rep> = map(
 /** "If equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on it.", also said of ~ itself (CR 615.1, 615.5). */
 const preventForItsCounters: P<Rep> = map(
   seq(alt(map(alt(lit('if equipped creature would be dealt damage'), lit('if enchanted creature would be dealt damage')), () => ({ toAttached: true as const })), map(alt(lit('if ~ would be dealt damage'), lit('if damage would be dealt to ~')), () => ({ what: 'self' as const }))),
-    comma, lit('prevent that damage and put that many +1/+1 counters on'), alt(word('it'), lit('that creature'), lit('~'))),
-  ([match]): Rep => ({ event: 'damage', match, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
+    comma, lit('prevent that damage and put that many +1/+1 counters on'), alt(word('it'), lit('that creature'), map(lit('~'), () => 'self' as const))),
+  // (On the Equipment itself, for damage to the creature it is on: not what this does.)
+  ([match, , , on]): Rep | null => (on === 'self' && 'toAttached' in match ? null : { event: 'damage', match, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
 
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
 /** "Creatures entering or dying don't cause abilities to trigger", "... to trigger" of an opponent's permanents. */

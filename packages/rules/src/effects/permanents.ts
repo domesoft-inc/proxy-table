@@ -18,6 +18,7 @@ import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
+import { mayEnchant } from '../sba.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
@@ -271,7 +272,7 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   const open = step.pick === undefined ? null : step[step.pick];
   if (open) {
     const other = open === step.what ? to : what;
-    const from = objectsOf(run, open).filter((id) => id !== other);
+    const from = objectsOf(run, open).filter((id) => id !== other && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
     if (other !== undefined && !answers && from.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
@@ -307,19 +308,25 @@ export function turnOver(run: Run, id: ObjId): void {
   zones.loyaltyAfterTransform(run.state, run.lib, id);
 }
 
+/** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */
+function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
+  const d = chars(state, lib, what);
+  const h = chars(state, lib, to);
+  if (protectedFrom(state, h, d)) return false;
+  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
+  return !d.subtypes.includes('Aura') || mayEnchant(d, h);
+}
+
 /**
  * Attaches an Aura, Equipment or Fortification to a permanent (CR 701.3). Nothing happens when
- * the rules forbid it: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c).
+ * the rules forbid it (mayAttach).
  * The attachment gets a new timestamp (CR 613.7e).
  */
 export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
   const obj = findObject(state, what);
   const host = findObject(state, to);
   if (!obj || !host || obj.zone !== 'battlefield' || host.zone !== 'battlefield' || what === to) return false;
-  const d = chars(state, lib, what);
-  const h = chars(state, lib, to);
-  if (protectedFrom(state, h, d)) return false;
-  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
+  if (!mayAttach(state, lib, what, to)) return false;
   if (obj.attachedTo && 'obj' in obj.attachedTo && obj.attachedTo.obj === to) return true;   // CR 701.3b
   // Moving it would unattach it from where it is (CR 701.3d), which a rule may say can't happen (CR 101.2).
   if (heldOn(state, lib, obj)) return false;

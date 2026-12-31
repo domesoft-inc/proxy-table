@@ -83,7 +83,7 @@ const NONLAND: ObjectFilter = { not: { types: ['land'] } };
  * control" and for "it" when the event was about a creature you control (settleMore.ts looks).
  * Anything else ("target creature") is left by hand.
  */
-/** What the triggering event was about, whatever the effect has spoken of since. */
+/** What the triggering event was about, unless the effect has spoken of another creature since (text/settleSubject.ts). */
 const EVENT_IT: Ref = { t: 'bound', name: 'it' };
 const conniver: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
@@ -111,7 +111,7 @@ const connive: P<Steps> = alt<P<Steps>[]>(
 
 /** "It explores", "target creature you control explores" (CR 701.44a): its controller does everything there is to do. */
 const explore: P<Steps> = map(seq(alt(conniver, target), word('explores', 'explore')), ([what]): Steps | null =>
-  (what.t === 'target' && what.req.what !== 'object' ? null : [{ op: 'explore', what: what.t === 'bound' ? { t: 'it' } : what }]));
+  (what.t === 'target' && what.req.what !== 'object' ? null : [{ op: 'explore', what }]));
 
 /**
  * "Detain target creature an opponent controls" (CR 701.35a): until the next turn of the

@@ -23,9 +23,14 @@ function ofEvent(text: string): PlayerRef | 'open' {
 
 /** null: the engine has no way to say who the others are, so the line is left to the players. */
 export function settleOthers(body: AbilityBody, text: string): AbilityBody | null {
-  if (!('effect' in body) || !/\beach other player\b/i.test(text) || /\b(?:each opponent|your opponents)\b/i.test(text)) return body;
+  if (!('effect' in body) || !/\beach other player\b/i.test(text)) return body;
+  // Both words in one text: which group is which goes by their order, as each stands once for each time it is said.
+  const said = [...text.matchAll(/\b(?:each other player|each opponent|your opponents)\b/gi)].map((m) => m[0].toLowerCase() === 'each other player');
+  const mixed = said.includes(false);
+  let nth = 0;
   let last: PlayerRef | 'open' = body.kind === 'triggered' ? ofEvent(text) : 'you';
   let lost = false;
+  let changed = false;
   const other = (op: unknown): PlayerRef => {
     if (last === 'you') return 'eachOpponent';
     const now = last === 'open' ? undefined : BUT[last];
@@ -39,11 +44,13 @@ export function settleOthers(body: AbilityBody, text: string): AbilityBody | nul
     const rec = v as Rec;
     const own = rec.op ?? op;
     const key = rec.t === 'player' ? 'p' : rec.op === 'token' ? 'under' : 'who' in rec && typeof rec.op === 'string' ? 'who' : null;
-    const said = key === null ? undefined : rec[key] as PlayerRef | undefined;
-    const now = said === 'eachOpponent' ? other(own) : said;
-    if (typeof said === 'string' && !MANY.has(said)) last = said;
+    const named = key === null ? undefined : rec[key] as PlayerRef | undefined;
+    const now = named === 'eachOpponent' ? (mixed && said[nth++] === false ? named : other(own)) : named;
+    if (now !== named) changed = true;
+    if (typeof named === 'string' && !MANY.has(named)) last = named;
     return Object.fromEntries(Object.entries(rec).map(([k, x]) => [k, k === key && now !== undefined ? now : k === 'abilities' || k === 'spec' ? x : walk(x, own)]));
   };
   const effect = walk(body.effect);
+  if (mixed && nth !== said.length && (changed || lost)) return null;
   return lost ? null : { ...body, effect } as AbilityBody;
 }

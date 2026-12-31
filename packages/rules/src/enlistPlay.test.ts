@@ -1,7 +1,7 @@
 // Enlist (CR 702.154): a creature that stays home is tapped as the attack is declared, and adds its power.
 import { describe, expect, it } from 'vitest';
 import { decide, newMemory } from './bot/index.js';
-import { ENLIST_TITLE } from './enlist.js';
+import { ENLIST_TITLE } from './promptTitles.js';
 import { basic, creature, placed } from './testing/scenario.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { fight, playTable, readCard, readings, written } from './testing/play.js';
