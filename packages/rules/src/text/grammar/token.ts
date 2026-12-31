@@ -10,7 +10,7 @@ import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander'];
@@ -107,7 +107,7 @@ const supertype: P<Supertype> = map(word('legendary', 'snow'), (w) => w as Super
 /** A described token: [legendary] P/T colours subtypes types token(s) [named N] [with ...]. */
 const described: P<TokenSpec> = map(
   // (No colour word: the token has no colour, CR 105.2c, 111.4.)
-  seq(opt(supertype), pt, opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes))(t, i, c), many(tokenType), tokenWord, nameAndAbilities),
+  seq(opt(supertype), pt, opt(colorList), many(subtype), many(tokenType), tokenWord, nameAndAbilities),
   ([sup, [p, tg], said, subs, types, , { name, abilities }]) => {
     const colors = said ?? [];
     // "a 1/1 white Soldier token": a token with power and toughness is a creature (CR 111.4).
@@ -122,7 +122,7 @@ const described: P<TokenSpec> = map(
 
 /** 'A green and white Elemental creature token with "This token's power and toughness are each equal to ..."': the quoted ability says its size (CR 604.3, 111.3). */
 const sizedByItself: P<TokenSpec> = map(
-  seq(opt(supertype), opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes), undefined, 1)(t, i, c), many(tokenType, undefined, 1), tokenWord, nameAndAbilities),
+  seq(opt(supertype), opt(colorList), many(subtype, undefined, 1), many(tokenType, undefined, 1), tokenWord, nameAndAbilities),
   ([sup, said, subs, types, , { name, abilities }]) => {
     const sized = (abilities ?? []).some((a) => a.kind === 'static' && a.conf === 'understood' && !a.cond && a.mods.some((m) => !('rule' in m) && m.layer === '7a' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'setPT'));
     if (!sized || !types.includes('creature')) return null;
@@ -138,7 +138,7 @@ const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'ar
  * needs a subtype, and a predefined one (Treasure, Food) is left to its own rule (CR 111.10).
  */
 const plain: P<TokenSpec> = map(
-  seq(opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes), undefined, 1)(t, i, c), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
+  seq(opt(colorList), many(subtype, undefined, 1), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
   ([colors, subs, types, , more]) => {
     if (types.length > 1 || subs.some((s) => PREDEFINED_TOKENS.includes(s.subtype))) return null;
     const spec: TokenSpec = { ...(more.name !== undefined ? { name: more.name } : {}), colors: colors ?? [], supertypes: [], types, subtypes: subs.map((s) => s.subtype), abilities: more.abilities ?? [] };
@@ -151,7 +151,7 @@ const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
-export const amass: P<StepIR[]> = map(seq(word('amass'), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c), count), ([, { subtype: type }, n]): StepIR[] => {
+export const amass: P<StepIR[]> = map(seq(word('amass'), subtype, count), ([, { subtype: type }, n]): StepIR[] => {
   const armies: ObjectFilter = { types: ['creature'], subtypes: ['Army'] };
   return [
     { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...armies, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: [type, 'Army'], power: 0, toughness: 0, abilities: [] }, n: 1 }] } },
