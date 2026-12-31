@@ -20,6 +20,9 @@ import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
 import { forEachVote, votesAmount } from './voting.js';
 
+/** A kind of thing that is devoured: one type or one subtype. */
+export const devourable = (f: ObjectFilter): boolean => (Object.keys(f).length === 1 && ((f.types?.length === 1) !== (f.subtypes?.length === 1)));
+
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
   seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))),
@@ -165,6 +168,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
+  map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
   map(lit('the number of times ~ has mutated'), () => ({ bound: 'timesMutated' })),   // CR 702.140d
   map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
@@ -247,6 +251,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each color among permanents you control" (CR 105.2); "for each kind of counter on it" (CR 122.1).
   map(seq(lit('for each color among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('for each kind of counter on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '**' })),
+  // "for each creature it devoured" (CR 702.82b).
+  map(seq(lit('for each'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (!f.plural && devourable(f.f) ? { devoured: f.f } : null)),
   map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(lit('for each'), counterKind, lit('counter you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).

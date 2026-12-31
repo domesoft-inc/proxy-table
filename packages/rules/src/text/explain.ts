@@ -286,6 +286,7 @@ export function quantityText(q: Quantity): string {
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion] + (q.also ? ' and ' + COLOR_NAMES[q.also] : '');
   if ('kindsAmong' in q) return 'the number of ' + KIND_NAMES[q.kind] + 's among ' + filterText(q.kindsAmong, true);
   if ('party' in q) return 'the number of creatures in your party';
+  if ('devoured' in q) return 'the number of ' + filterText(q.devoured, true) + ' it devoured';
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
@@ -1858,6 +1859,7 @@ export function conditionText(c: ConditionIR): string {
     case 'opponentPoisoned': return 'an opponent has ' + c.poison + ' or more poison counters';
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
+      if (typeof c.a === 'object' && 'devoured' in c.a && c.cmp === '>=' && c.b === 1) return 'it devoured ' + article(filterText(c.a.devoured));
       {
         const board = boardFactText(c, filterText);
         if (board !== null) return board;
@@ -2374,6 +2376,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'suspend' && a.x !== undefined) return name + ' X—' + costText(a.cost as CostIR) + ". X can't be 0";
   if (a.kw === 'suspend' || a.kw === 'impending' || a.kw === 'awaken') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
+  if (a.kw === 'devour' && (a.x !== undefined || a.filter)) return a.x !== undefined ? 'Devour X, where X is the number of creatures devoured this way' : 'Devour ' + filterText(a.filter as ObjectFilter) + ' ' + a.n;
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'tribute' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido') && a.n !== undefined) return name + ' ' + a.n;
   if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);

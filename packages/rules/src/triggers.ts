@@ -40,6 +40,7 @@ import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
+import { howManyDevoured } from './creatureTypes.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { commanderColors } from './commander.js';
@@ -251,6 +252,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller, q.here);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
+  if ('devoured' in q) return howManyDevoured((ctx.source === null ? undefined : findObject(state, ctx.source)?.devoured) ?? ctx.lki?.devoured, q.devoured);
   if ('bound' in q && q.bound === 'timesMutated') return (ctx.source === null ? undefined : findObject(state, ctx.source)?.mutated) ?? ctx.lki?.mutated ?? 0;
   if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
   if ('spent' in q && q.of === 'source' && q.spent === 'any' && !q.from) {

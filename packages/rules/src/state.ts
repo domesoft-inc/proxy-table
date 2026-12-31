@@ -204,6 +204,8 @@ export interface Derived {
   leftAttacking?: true;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
+  /** What it devoured (GameObject.devoured). */
+  devoured?: Eaten[];
   /** And the player it was attacking, when it was a player. */
   leftAttacked?: Seat;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
@@ -382,6 +384,8 @@ export interface GameObject {
   nth?: number;
   /** How many times it has mutated (CR 702.140d). */
   mutated?: number;
+  /** What it devoured as it entered, as each was then (CR 702.82b). */
+  devoured?: Eaten[];
   /** A card that was part of a merged permanent with others until all left the battlefield: what the other cards became, which are found with it (CR 731.3c). */
   together?: ObjId[];
   /** For a card in exile: the creature it haunts (CR 702.55b, effects/haunt.ts). Absent otherwise. */
@@ -391,6 +395,9 @@ export interface GameObject {
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }
+
+/** Something devoured (CR 702.82): what is asked of it later. */
+export interface Eaten { types: string[]; subtypes: string[]; /** Every creature type (CR 702.73a). */ everyCreatureType: boolean }
 
 /** One part of a merged permanent (CR 731.2): the card, token or copy it is by itself. nth: the order the parts came in, for the order of their abilities. marks: designations that belong to the card (cast prototyped). */
 export interface MergedPart {

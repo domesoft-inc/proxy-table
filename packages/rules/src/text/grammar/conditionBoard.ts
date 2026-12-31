@@ -112,6 +112,7 @@ const whatItWas: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** Every condition of this file about what the event was about; eventConditions.ts lists it. */
 export const eventFacts: P<ConditionIR> = alt<P<ConditionIR>[]>(
   spentOnIt, howItCame, whatItWas,
+  map(lit('it devoured a creature'), () => ({ c: 'compare' as const, a: { devoured: { types: ['creature' as const] } }, cmp: '>=' as const, b: 1 })),   // CR 702.82b
   map(alt(lit('its additional cost was paid'), lit("~ 's additional cost was paid")), () => ({ c: 'extraPaid' as const })),
   map(alt(lit("it's not their turn"), lit("it isn't their turn"), lit('it is not their turn')), () => not({ c: 'forPlayer', who: 'thatPlayer', cond: { c: 'theirTurn' } })),
   map(seq(lit('that player'), didnt, deed, thisTurn), ([, , what]) => (what === 'landPlayed' || what === 'attack' ? null : not(did(what, 'thatPlayer')))),

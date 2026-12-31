@@ -65,6 +65,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
+  [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
   // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.
@@ -106,6 +107,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^Bargain(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may sacrifice an artifact, enchantment, or token.'],
   [/\b(~|this spell) was bargained\b/gi, "$1's additional cost was paid"],
   [/\bit was bargained\b/g, "its additional cost was paid"],
+  [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],

@@ -15,7 +15,7 @@ import { cost } from './cost.js';
 import { costText } from '../explain.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
-import { amount, whereX } from './quantity.js';
+import { amount, devourable, whereX } from './quantity.js';
 import { objectRef, target } from './target.js';
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
@@ -28,6 +28,7 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(word('flanking'), () => ({ kw: 'flanking' as const })),
   map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
   map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
+  map(seq(word('devour'), atLeastOne), ([, n]) => ({ kw: 'devour' as const, n })),
   map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
   map(word('training', 'decayed', 'ingest', 'provoke'), (kw) => ({ kw: kw as 'training' | 'decayed' | 'ingest' | 'provoke' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
@@ -53,8 +54,11 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('job select'), () => ({ kw: 'jobSelect' as const })),
   map(seq(word('harmonize', 'escalate'), dash, cost), ([kw, , c]) => ({ kw: kw as 'harmonize' | 'escalate', cost: c })),
   map(seq(word('impending'), atLeastOne, dash, cost), ([, n, , c]) => ({ kw: 'impending' as const, n, cost: c })),
-  // ("Devour land 3" sacrifices something else, CR 702.82c, and is not read.)
-  map(seq(word('devour', 'dredge', 'tribute'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge' | 'tribute', n })),
+  // "Devour land 3" (CR 702.82c): a kind of permanent by its type or subtype, and nothing more said of it.
+  map(seq(word('devour'), filterPhrase, atLeastOne), ([, f, n]) => (devourable(f.f) ? { kw: 'devour' as const, n, filter: f.f } : null)),
+  // "Devour X, where X is the number of creatures devoured this way" (CR 702.82a).
+  map(seq(lit('devour x'), punct(','), lit('where x is the number of creatures devoured this way')), () => ({ kw: 'devour' as const, x: { devoured: { types: ['creature' as const] } } })),
+  map(seq(word('dredge', 'tribute'), atLeastOne), ([kw, n]) => ({ kw: kw as 'dredge' | 'tribute', n })),
   map(word('haunt'), () => ({ kw: 'haunt' as const })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
@@ -267,6 +271,7 @@ export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // CR 702.33f: one of its kicker costs.
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked with its'), cost, word('kicker')), ([, , c]) => ({ c: 'kicked' as const, by: costText(c) })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
+  map(lit('~ devoured a creature'), () => ({ c: 'compare' as const, a: { devoured: { types: ['creature' as const] } }, cmp: '>=' as const, b: 1 })),   // CR 702.82b
   map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), lit('additional cost was paid')), () => ({ c: 'extraPaid' as const })),
   map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), alt(lit("additional cost wasn't paid"), lit('additional cost was not paid'))), () => ({ c: 'not' as const, cond: { c: 'extraPaid' as const } })),
   map(lit('the gift was promised'), () => ({ c: 'gifted' as const })),

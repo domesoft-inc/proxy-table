@@ -97,3 +97,7 @@ export function shareCreatureType(a: Typed, b: Typed): boolean {
   if (allB) return mine.length > 0;
   return theirs.some((s) => mine.includes(s));
 }
+
+/** How many of what it devoured are of that kind (CR 702.82b). */
+export const howManyDevoured = (eaten: readonly (Typed & { types: readonly string[] })[] | undefined, f: { types?: readonly string[]; subtypes?: readonly string[] }): number =>
+  (eaten ?? []).filter((x) => (f.types ?? []).some((t) => x.types.includes(t)) || (f.subtypes ?? []).some((t) => isOfSubtype(x, t))).length;

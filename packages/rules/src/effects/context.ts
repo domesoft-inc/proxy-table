@@ -26,6 +26,7 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
+import { howManyDevoured } from '../creatureTypes.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -753,6 +754,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q) return null;
+  if ('devoured' in q) return howManyDevoured((run.self !== null ? findObject(run.state, run.self)?.devoured : undefined) ?? run.st.sourceLki?.devoured, q.devoured);
   const b = run.st.bindings[q.bound];
   // How often its source has mutated, or had when it left (CR 608.2h).
   if (!b && q.bound === 'timesMutated') return (run.self !== null ? findObject(run.state, run.self)?.mutated : undefined) ?? run.st.sourceLki?.mutated ?? 0;

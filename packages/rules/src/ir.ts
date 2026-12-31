@@ -1581,6 +1581,8 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** What the source devoured as it entered (CR 702.82b-c), of a kind: "for each creature it devoured". */
+  | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
