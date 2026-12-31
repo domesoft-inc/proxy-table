@@ -125,7 +125,7 @@ export class Room {
   /** Who has pressed Ready, and each player's level, by the connection, since seats move. */
   private readonly readied = new Set<Peer>();
   private readonly levels = new WeakMap<Peer, number>();
-  /** How evil each player says their deck is; only of those who share it. */
+  /** How evil each player says their deck is; only of those who share it, and of every computer player, as the host's app says. */
   private readonly evils = new WeakMap<Peer, number>();
   private botOptions: BotOptions = { personalities: true, chat: true, cosmetics: true };
   /** The group's own lines for the computer players, as the host's app sent them. */
@@ -256,10 +256,12 @@ export class Room {
           if (give.reset === true) {
             bot.given = null;
             bot.wears = false;
+            this.setEvil(seat, null);
           }
         } else {
           bot.given = give;
           bot.wears = wears;
+          this.setEvil(seat, m.evil);
           this.startIfAllReady(null);
         }
         return null;

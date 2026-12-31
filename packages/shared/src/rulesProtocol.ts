@@ -109,7 +109,8 @@ export type BotMsg =
   | ({ t: 'bot'; op: 'options' } & Partial<BotOptions>)
   /** The group's own lines for this game, in the form of bot-lines.txt (botLines.ts). */
   | { t: 'bot'; op: 'lines'; text: string }
-  | { t: 'bot'; op: 'give'; seat: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
+  /** evil: how evil the deck in msg is, 0 to 100, which the waiting room is always shown; an older server ignores it. */
+  | { t: 'bot'; op: 'give'; seat: number; evil?: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
   | { t: 'bot'; op: 'remove'; seat: number };
 
 export interface BotOptions {

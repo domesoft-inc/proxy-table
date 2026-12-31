@@ -20,7 +20,7 @@ export function summaryEvil(summary: DeckSummary, commanders: readonly CardRef[]
   return evilOfDeck(summary.distinct.map(({ ref }) => ({ card: index.findCard(ref), count: copies.get(ref.name) ?? 0, commander: leads.has(ref.name) })));
 }
 
-/** "Corrupted Menace · 63.42 Evil Score". */
+/** "Dread Sovereign · 63.42 Evil Score". */
 export function evilTag(score: number): HTMLElement {
   const tag = h('span.ptl-tag.evil');
   setEvil(tag, score);

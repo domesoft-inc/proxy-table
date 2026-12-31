@@ -10,6 +10,8 @@ import { botLinesForGame, hasBotLines } from './botLines.js';
 import { h, setText } from './dom.js';
 import { heading } from './lobbyKit.js';
 import { deckChoice, type DeckSelection } from './lobbyModel.js';
+import { loadEvil } from '../data/evilList.js';
+import { summaryEvil } from './evilShare.js';
 
 
 export { BOT_NAME };
@@ -27,7 +29,8 @@ export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex
   const give = (msg: Extract<BotMsg, { op: 'give' }>['msg']): BotMsg => ({ t: 'bot', op: 'give', seat, msg });
   return [
     ...chunkCards(deckCardData({ cards, commanders }, index).cards).map((chunk, i) => give({ t: 'rulesCards', cards: chunk, ...(i === 0 ? { reset: true } : {}) })),
-    give({ t: 'deck', cards, commanders }),
+    // Everyone may know how evil a computer player's deck is, whatever the host shares of their own.
+    { t: 'bot', op: 'give', seat, evil: summaryEvil(deck.summary, deck.commanders, index).score, msg: { t: 'deck', cards, commanders } },
   ];
 }
 
@@ -106,6 +109,8 @@ function keepOptions(options: Partial<BotOptions>): void {
 
 export function createBotPanel(options: BotPanelOptions): BotPanel {
   const { index, send } = options;
+  // For the score that goes with each deck: there by the time the host has picked one.
+  void loadEvil();
   const findMat = options.mat ?? ((who: string) => ownMat(who, index, Math.random));
   /** Decks offered and turned down since this page opened: not offered again straight away, and not kept as played. */
   const passed: string[] = [];
@@ -211,7 +216,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       looking = true;
       // Let the words be drawn first: going through thirty thousand cards takes a moment.
       await new Promise((done) => setTimeout(done, 30));
-      const found = await find(name).catch(() => null);
+      const [found] = await Promise.all([find(name).catch(() => null), loadEvil()]);
       // While he looked the host gave him another deck, or sent him away: this one is not his.
       if (closed) return;
       looking = false;

@@ -202,20 +202,20 @@ export interface DeckEvil {
 /** From which score on a deck is called what. */
 export const TITLES: readonly (readonly [from: number, title: string])[] = [
   [0, 'Pure of Heart'],
-  [3, 'Mostly Innocent'],
-  [10, 'Slightly Tainted'],
-  [20, 'Suspiciously Smiling'],
-  [30, 'Wicked Little Thing'],
-  [40, 'Hexed Houseguest'],
-  [50, 'Corrupted Menace'],
-  [60, 'Dreaded Rules Lawyer'],
-  [70, 'Abyssal Party Pooper'],
-  [78, 'Lich of the Endless Turn'],
-  [85, 'Evil Incarnate, Banned from Game Night'],
+  [3, 'Touched by Shadow'],
+  [10, 'Tainted Soul'],
+  [20, 'Whisperer of Curses'],
+  [30, 'Bearer of the Hex'],
+  [40, 'Reaper of Hope'],
+  [50, 'Corrupted Tyrant'],
+  [60, 'Dread Sovereign'],
+  [70, 'Abyssal Warlord'],
+  [78, 'Lich of the Endless Night'],
+  [85, 'Evil Incarnate'],
 ];
 export const titleOf = (score: number): string => TITLES.filter(([from]) => score >= from).at(-1)![1];
 
-const CARD_TITLES = ['Harmless', 'Cheeky', 'Pesky', 'Mischievous', 'Sly', 'Wicked', 'Sinister', 'Vile', 'Dreadful', 'Abyssal', 'Evil Incarnate'] as const;
+const CARD_TITLES = ['Harmless', 'Tainted', 'Shadowed', 'Cursed', 'Corrupted', 'Wicked', 'Sinister', 'Vile', 'Dreadful', 'Abyssal', 'Evil Incarnate'] as const;
 /** What a card is called, by its whole-number score. */
 export const titleOfCard = (shown: number): string => CARD_TITLES[Math.max(0, Math.min(10, shown))]!;
 

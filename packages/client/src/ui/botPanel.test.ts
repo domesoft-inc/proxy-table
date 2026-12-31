@@ -6,6 +6,7 @@ import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { deckIndex, makeView, playerSummary, settle, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
 import { recentDecks, type OwnDeck } from './botDecks.js';
 import { BOT_NAME, createBotPanel, type BotMatMsg } from './botPanel.js';
+import { summaryEvil } from './evilShare.js';
 import { selectDeck, type DeckSelection } from './lobbyModel.js';
 import { createRoomList } from './roomList.js';
 
@@ -78,6 +79,18 @@ describe('the computer player box', () => {
     await searched();
     expect(say()).toContain('Playing deck number 2');
     expect(given(sent)).toHaveLength(first * 2);
+  });
+
+  it('says how evil each deck it gives him is, whatever the host shares of their own', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, root, sent } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
+    p.update(view(['Ann', BOT_NAME]), [bot(1)], true);
+    await searched();
+    byClass(root, 'ptl-bot-copy').click();
+    const decks = given(sent).filter((m) => m.msg.t === 'deck');
+    expect(decks.length).toBe(2);
+    const { score } = summaryEvil(deck.summary, deck.commanders, index);
+    expect(decks.map((m) => m.evil)).toEqual([score, score]);
   });
 
   it('tells the room the choices saved here, and nothing else that was written with them', () => {

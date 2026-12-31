@@ -25,7 +25,7 @@ searching your library is one window, and long games with music on use less memo
 ### Evil score
 
 - **How annoying is your deck to play against?** Every deck now has an evil score from 0.00 to 100.00, from
-  **Pure of Heart** to **Evil Incarnate, Banned from Game Night**. It is only for fun: any deck can be played.
+  **Pure of Heart** to **Evil Incarnate**. It is only for fun: any deck can be played.
 - **Long turns, misery and denial count the most:** extra turns, mass discard and sacrifice, stealing cards,
   destroying lands and stopping others from casting. A plain removal spell or counterspell counts a little.
 - **Your deck's title and score** stand above its cards in the deck editor and follow every change you make.
@@ -33,7 +33,8 @@ searching your library is one window, and long games with music on use less memo
 - **Every card has a score from 0.00 to 10.00**, with a title and the reasons. Point at a card in the deck
   editor and look under its picture. Homemade cards are scored too, from their text.
 - **In the waiting room** you see the score of each deck you can choose. Only you see it, until you tick **Show
-  my deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**.
+  my deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**. Computer players
+  always show theirs.
 - The scores are estimates. If a card's score looks wrong, tell us which one.
 
 ### Faster big games

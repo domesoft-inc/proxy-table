@@ -843,7 +843,8 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
   under its picture in the deck editor. It is an estimate from the card text; for well-known cards it also
   counts how much players everywhere mind them. A commander counts more than other cards. You also
   see it on each deck you can choose in the waiting room. The others see yours only if you tick **Show my
-  deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**.
+  deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**. A computer player's
+  score is always shown to everyone.
 - **Casting odds:** in the deck editor, **Deck Analytics**, **Odds** shows the chance of being able
   to cast your commander by each turn, and the cards you are least likely to cast on time. It
   counts lands only, not mana rocks or creatures.

@@ -133,3 +133,25 @@ describe("a computer player's deck", () => {
     expect(worn(ann, start)).toBe(0);
   });
 });
+
+describe('how evil a computer player\'s deck is', () => {
+  it('is told to the room with its deck, changes with it, and goes when its cards are cleared', () => {
+    const room = rulesRegistry(1).reg.create('EVIL', 'rules')!;
+    const ann = new Person(room, 'Ann');
+    const cards = { t: 'rulesCards', cards: rulesCards('S1'), reset: true };
+    const give = (msg: object, evil?: number) => ann.bot({ op: 'give', seat: 1, msg, ...(evil === undefined ? {} : { evil }) });
+    ann.bot({ op: 'add' });
+    give(cards);
+    expect(ann.info.evil).toEqual([]);
+    expect(give(rulesDeck('S1'), 41.237)).toBeNull();
+    expect(ann.info.evil).toEqual([[1, 41.24]]);
+    give(rulesDeck('S1'), 7);
+    expect(ann.info.evil).toEqual([[1, 7]]);
+    // An older app of the host's does not say.
+    give(rulesDeck('S1'));
+    expect(ann.info.evil).toEqual([]);
+    give(rulesDeck('S1'), 7);
+    give(cards);
+    expect(ann.info.evil).toEqual([]);
+  });
+});
