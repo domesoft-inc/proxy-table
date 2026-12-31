@@ -1134,7 +1134,39 @@ const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (
   && 'n' in s && JSON.stringify(s.n)?.includes('"thatPlayer"') === true);
 
 /** One clause; the longest reading wins. */
-export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r; };
+export const clause: P<Steps> = (t, i, c) => { const r = anyClause(t, i, c); return r && ownAmounts(r.v) ? null : r && exceptFor(t, r.i, c) ? withoutThose(r, exceptFor(t, r.i, c)) : r; };
+/** "... except for artifacts, lands, and Phyrexians", "... except for creatures you control with flying", "... except for ~". */
+const EXCEPT = lit('except for');
+const SELF = lit('~');
+const exceptFor: P<ObjectFilter[] | '~'> = (t, i, c) => {
+  const at = EXCEPT(t, i, c)?.i;
+  if (at === undefined) return null;
+  const isWord = (k: number, w: string): boolean => { const x = t[k]; return x?.k === 'word' && x.w === w; };
+  const isPunct = (k: number, w: string): boolean => { const x = t[k]; return x?.k === 'punct' && x.p === w; };
+  let to = at;
+  while (to < t.length && !isPunct(to, '.')) to++;
+  if (to === at + 1 && SELF(t, at, c)) return { v: '~', i: to };
+  const kinds: ObjectFilter[] = [];
+  for (let from = at, k = at; k <= to; k++) {
+    if (k < to && !isPunct(k, ',') && !isWord(k, 'and')) continue;
+    if (k > from) {
+      const r = filterPhrase(t.slice(from, k), 0, c);
+      if (!r || r.i !== k - from || (r.v.f.zone ?? 'battlefield') !== 'battlefield' || r.v.f.other !== undefined || (!r.v.plural && r.v.f.subtypes === undefined) || isWord(k - 1, 'card') || isWord(k - 1, 'cards')) return null;
+      kinds.push(r.v.f);
+    } else if (k === to || !isWord(k, 'and')) return null;
+    from = k + 1;
+  }
+  return { v: kinds, i: to };
+};
+/** An instruction to a whole group on the battlefield, of which these are left out; anything else is not read. */
+function withoutThose(r: { v: Steps; i: number }, x: { v: ObjectFilter[] | '~'; i: number } | null): { v: Steps; i: number } | null {
+  const [s, ...more] = r.v;
+  if (!x || !s || more.length > 0 || (s.op !== 'destroy' && s.op !== 'returnToHand' && s.op !== 'exile' && s.op !== 'damage')) return null;
+  const all = s.op === 'damage' ? s.to : s.what;
+  if (all.t !== 'each' || all.of !== undefined || all.filter.not !== undefined || (all.filter.zone ?? 'battlefield') !== 'battlefield' || (x.v === '~' && all.filter.other !== undefined)) return null;
+  const filter = sortFilter({ ...all.filter, ...(x.v === '~' ? { other: true as const } : { not: x.v.length === 1 ? x.v[0] as ObjectFilter : { anyOf: x.v } }) });
+  return { v: [{ ...s, [s.op === 'damage' ? 'to' : 'what']: { ...all, filter } } as StepIR], i: x.i };
+}
 LATER.clause = clause;
 const anyClause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
@@ -1941,7 +1973,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (extra && extra.i === e && lastStep?.op === 'move' && (extra.v.countersIf === undefined || (lastStep.what.t === 'target' && lastStep.what.req.max === 1))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...extra.v }]; return; }
     const more = entersWithMore(t, s, c);
     if (more && more.i === e) { const put = entersSo(out.steps, more.v); if (put) { out.steps = put; return; } }
-    if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
+    if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("those (creatures|permanents) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "If no one does, destroy all creatures. Creatures destroyed this way can't be regenerated.": of the destruction in the "if".
     if (lastStep?.op === 'if' && whole(lit("creatures destroyed this way can't be regenerated"))) {
       const amended = amend(out.steps, (l) => (l.op === 'destroy' && !l.noRegenerate ? { ...l, noRegenerate: true } : null));
