@@ -103,6 +103,13 @@ describe('the app loads its cards through the shell', () => {
     await loadAppCards(folder().disk, () => {});
     expect(await store.get('parsed:cards.xml')).toBeUndefined();
   });
+
+  it('also when what the page had saved cannot be dropped', async () => {
+    store.del = () => {
+      throw new Error('the database cannot be opened');
+    };
+    expect(everything(await loadAppCards(folder().disk, () => {}))).toStrictEqual(everything(await byPage()));
+  });
 });
 
 it('the shell is not asked for a data folder one further down', async () => {

@@ -244,7 +244,7 @@ export async function loadIndex(
       return null;
     }
     // What an earlier version, or a start without the shell, saved of this file is of no more use.
-    void store.del(savedParseKey(source.path)).catch(() => undefined);
+    void Promise.resolve().then(() => store.del(savedParseKey(source.path))).catch(() => undefined);
     if (cards.length === 0) warnings.push(`${source.path} contains no cards.`);
     return cards;
   }
