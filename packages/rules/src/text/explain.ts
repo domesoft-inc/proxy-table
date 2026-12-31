@@ -215,6 +215,7 @@ function refText(r: Ref): string {
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike ? ' and all other ' + filterText(r.alike, true) + ' with the same name as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
     case 'each': if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + ' controls';
+      if (r.of?.t === 'target' && r.filter.zone === 'graveyard' && Object.keys(r.filter).length > 1) return 'each ' + filterText({ ...r.filter, zone: undefined } as ObjectFilter) + ' card in ' + r.of.req.text + "'s graveyard";
       return r.of?.t === 'target' ? r.of.req.text + (r.filter.zone === 'library' ? "'s library" : "'s graveyard") : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
     case 'enchanted': return 'enchanted ' + (r.noun ?? 'creature');
     case 'equipped': return 'equipped creature';
@@ -646,6 +647,8 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   // Several choices counted "for each" are said as the card says it, and read back as a combination.
   else if (s.combination && !(Array.isArray(s.choices) && amountTail(s.n).startsWith(' for each'))) body = manaAmount(s.n) + ' mana in any combination of ' + (s.choices === 'anyColor' ? 'colors' : s.choices.map(manaGroup).join(' and/or '));
   else if (s.choices === 'anyColor') body = s.n === 1 ? 'one mana of any color' : manaAmount(s.n) + ' mana of any one color';
+  // One kind for all of it, however much: "add X {G} or X {W}".
+  else if (s.choices.length > 1 && s.choices.every((c) => c.length === 1) && !isNum(s.n)) body = list(s.choices.map((c) => manaAmount(s.n) + ' ' + manaGroup(c)), 'or');
   else {
     const groups = list(s.choices.map(manaGroup), 'or');
     const eq = equalTo(s.n);
@@ -1116,7 +1119,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'eachDoes': {
       // "Defending player loses 1 life for each creature they control": one player, told of as the card tells it.
       if (!s.who.startsWith('each') && s.who !== 'attackingOpponent') {
-        const whom = PLAYER_WORDS[s.who];
+        const many = s.whoRef?.t === 'target' && s.whoRef.req.max > 1;
+        const whom = many ? 'each of ' + (s.whoRef as Extract<Ref, { t: 'target' }>).req.text : PLAYER_WORDS[s.who];
         return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls in a graveyard', 'in their graveyard').replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
       }
       const whom = s.who.startsWith('eachBut') ? PLAYER_WORDS[s.who] : 'each ' + (s.who === 'attackingOpponent' ? 'opponent attacking that player' : s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.act ? ' who ' + s.act + ' something this way' : s.did ? ' who does' : " who doesn't");

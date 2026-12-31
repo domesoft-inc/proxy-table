@@ -12,18 +12,18 @@
 //  - A colour said together with "in addition to its other types" could be meant either way: not read.
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, BecomeMod, Duration, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
+import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
 import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lazy, lit, longest, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import type { KeywordRead } from './keyword.js';
 import { betweenNon } from './filter.js';
 import { keywordItems, keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
-import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, singular, subtype, subtypeWord } from './vocab.js';
+import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, keywordName, PLAIN_KEYWORDS, singular, subtype, subtypeWord } from './vocab.js';
 
 type Steps = StepIR[];
 type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
@@ -195,7 +195,9 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 // ---------------------------------------------------------------------------------------------
 
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]);
-const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
+/** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
+const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'protection' || k === 'ward') ? ks : null));
+const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
 /** "lose hexproof and shroud and can't have hexproof or shroud" (CR 113.11): the same keywords twice, or it is not read. */
 const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), opt(lit('or gain')), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , , no]) =>
   (ks.length === no.length && ks.every((k) => no.includes(k)) ? [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks, barred: true as const } }] : null));

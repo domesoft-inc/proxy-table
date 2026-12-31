@@ -324,6 +324,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "If you put an artifact onto the battlefield this way": the one card that was put there.
   [/(\byou may put an? [^.\n]*? card from your hand onto the battlefield\. If )you put (an? [a-z]+) onto the battlefield this way,/gi, "$1it's $2,"],
   [/^(Counter target [^.\n]*\. If )it was a legendary spell,/gm, '$1that spell was legendary,'],
+  [/\ball other permanents except for lands and tokens\b/g, 'all other nonland, nontoken permanents'],
   // The object after the place: "return to your hand all creature cards in your graveyard that were put there from the battlefield this turn".
   [/\b([Rr]eturn) to your hand (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $2 to your hand'],
   [/\b([Rr]eturn) to the battlefield( tapped)? (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $3 to the battlefield$2'],
