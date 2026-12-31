@@ -571,7 +571,7 @@ describe('what the reader takes and what it leaves (grammar/replacement.ts)', ()
     // Two kinds in one line do not make a pair.
     ['If one or more +1/+1 counters would be put on a creature you control, twice that many charge counters are put on it instead.', false],
     // Other destinations, and what the sentence does not finish.
-    ['If a creature you control would die, return it to its owner\'s hand instead.', false],
+    ['If a creature you control would die, return it to your opponent\'s hand instead.', false],
     ['If a creature you control would die, instead return it to the battlefield transformed.', false],
     ['If you would draw a card, draw a card instead.', false],
     ['If you would gain life, you gain that much life plus X instead.', false],

@@ -36,7 +36,7 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
 import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
@@ -1383,7 +1383,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
   // causes: the permanents whose entering, attacking or dying made the ability trigger (CR 603.2d).
   // there: the permanents that lend theirs, those of now unless told otherwise.
-  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies' | 'cast') => readonly Derived[], there: () => readonly Derived[] = () => board): void => {
+  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: CauseEv, you: Seat) => readonly Derived[], there: () => readonly Derived[] = () => board): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
@@ -1435,9 +1435,18 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return { ...out, amount: { n } };
   };
 
+  /** The facts that are about a permanent leaving the battlefield (CR 603.6c); a sacrifice is a thing its player does. */
+  const LEAVING: readonly TriggerIR['ev'][] = ['leaves', 'dies', 'exiled', 'putIntoGraveyard'];
   /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
-  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies' | 'cast'): readonly Derived[] => {
-    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && of.e.k === 'zone' && of.e.to === 'graveyard' && (f.ev === 'leaves' || (f.ev === 'putIntoGraveyard' && of.e.from === 'battlefield'))));
+  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: CauseEv, you: Seat): readonly Derived[] => {
+    // "If you gaining life causes ...": of a player, not of an object; the one who gained it is who the effect speaks of.
+    if (ev === 'youGainLife') { const own = ctx.source === null ? null : ctx.lki ?? find(ctx.source); return fact.ev === 'gainsLife' && fact.player === you && own ? [own] : []; }
+    // Combat damage to a player, told of what dealt it or of the player (CR 510.2).
+    if (ev === 'combatDamage') {
+      const dealers = [e, ...(when.oneOrMore ? events : [])].flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (x === e || factsOf(x, find, around).some((f) => f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib))) ? [x.e.src] : []));
+      return fact.ev === 'dealsDamage' || fact.ev === 'dealtDamage' ? [...new Set(dealers)].flatMap((id) => find(id) ?? []) : [];
+    }
+    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'leaves' && of.e.k === 'zone' && of.e.from === 'battlefield' && of.e.to !== 'battlefield' && LEAVING.includes(f.ev)) || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && of.e.k === 'zone' && of.e.to === 'graveyard' && (f.ev === 'leaves' || (f.ev === 'putIntoGraveyard' && of.e.from === 'battlefield'))));
     if (!same(fact, e)) return [];
     const out = [fact.subject as Derived];
     if (when.oneOrMore) for (const x of events) for (const f of factsOf(x, find, around)) if (same(f, x) && triggerMatches(state, when, f, ctx, lib)) out.push(f.subject as Derived);

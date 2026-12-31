@@ -16,10 +16,11 @@ import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
+import { lifeLostTo, countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
+import { chosenFor } from './chosen.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
@@ -60,6 +61,10 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !matchBody(state, m.source, hit.src, src.controller, src.id))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
       if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
+      if (m.chosenSide) {
+        const seat = chosenFor(state, src.id, src).player;
+        if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;
+      }
       if (m.toAttached && !(target !== null && src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === target.id)) continue;
       if (m.orYou && 'player' in hit.to) { if (hit.to.player !== src.controller) continue; }
       else if (m.what !== undefined) {
@@ -237,7 +242,8 @@ function redirectedBy(state: GameState, lib: CardLibrary, board: readonly Derive
  */
 function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan; from: number[]; used: Map<string, number> } {
   // CR 615.12: "damage can't be prevented".
-  const { hits: parts, from, used } = partsRedirected(state, lib, board, byId, damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given, combat);
+  const sure = damageUnpreventable(state, lib, combat);
+  const { hits: parts, from, used } = partsRedirected(state, lib, board, byId, given.map((h): Hit => (sure(h.src) ? { ...h, unpreventable: true } : h)), combat);
   const hits = redirectedByAura(state, lib, board, byId, parts.map((h) => redirected(state, lib, board, byId, h, combat)),
     (h) => !h.unpreventable && prevention(state, lib, board, h, 'obj' in h.to ? byId.get(h.to.obj) ?? null : null, combat).all);
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
@@ -434,8 +440,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
           emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
         }
       } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'damage', force)) {
-        p.life -= n;   // CR 120.3a
-        emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'damage' });
+        const lost = lifeLostTo(force, seat, p.life, n);
+        p.life -= lost;   // CR 120.3a
+        if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage' });
       }
       if (card !== null) p.commanderDamage[card] = (p.commanderDamage[card] ?? 0) + n;   // CR 903.10a
       const toxic = combat ? toxicOf(src) : 0;
@@ -453,7 +460,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id) });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
-      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) putCounters(state, lib, obj.id, '-1/-1', n, src.controller, 0, src.id); }   // CR 120.3d: that player puts them there.
+      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) putCounters(state, lib, obj.id, '-1/-1', n, src.controller, 0, src.id, true); }   // CR 120.3d: that player puts them there.
       else obj.damage += n;   // CR 120.3e
       if (hasDeathtouch(src.keywords)) obj.deathtouched = true;   // CR 702.2b, for sba.ts
     }

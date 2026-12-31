@@ -446,12 +446,9 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   return 'next';
 }
 
-/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
-export function lifeToCreatures(run: Run): Out {
+/** Each of these players gains or loses this much, by which their life total comes to what was said (CR 119.5). */
+function changeTo(run: Run, wanted: readonly { seat: Seat; n: number }[]): void {
   const { state, lib } = run;
-  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
-  // Counted for everybody first: it is one instruction (CR 608.2f).
-  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
   for (const { seat, n } of wanted) {
     if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
     if (n > 0) gainLife(state, lib, seat, n);
@@ -460,5 +457,22 @@ export function lifeToCreatures(run: Run): Out {
       emit(state, 'public', { k: 'life', seat, delta: n, cause: 'loss' });
     }
   }
+}
+
+/** "Target player's life total becomes 10" (CR 119.5): worked out for everyone first, as one instruction. */
+export function lifeBecomes(run: Run, step: StepOf<'lifeBecomes'>): Out {
+  const to = quantity(run, step.n);
+  if (to === null) return MANUAL('Change the life totals (the engine could not work out the amount).');
+  changeTo(run, players(run, step.who, step.whoRef).flatMap((seat) => { const p = run.state.players[seat]; return p && isPlaying(run.state, seat) ? [{ seat, n: Math.floor(to) - p.life }] : []; }));
+  return 'next';
+}
+
+/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
+export function lifeToCreatures(run: Run): Out {
+  const { state, lib } = run;
+  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
+  // Counted for everybody first: it is one instruction (CR 608.2f).
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  changeTo(run, wanted);
   return 'next';
 }

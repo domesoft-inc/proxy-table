@@ -39,7 +39,7 @@ const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
 /** " to an opponent or a permanent an opponent controls": whom the damage would be dealt to. */
 export function damageTo(r: ReplacementIR, w: ReplaceWords): string {
   const m = r.match;
-  return m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+  return m.chosenSide ? ' to the chosen player or a permanent they control' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
     : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) : ' to a permanent or player';
 }
 

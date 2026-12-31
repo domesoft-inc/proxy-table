@@ -3,6 +3,7 @@
 // (spans aside) for everything the compiler produces. "~" stands for the card.
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
+import { replacementNewer } from './explainReplaceMore.js';
 import { replaceStep, damageTo, replacementMore, sourceText } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
@@ -810,6 +811,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'regenerate': return one(s.cant ? refText(s.what) + " can't be regenerated this turn" : 'regenerate ' + refText(s.what));
     case 'keepOnly': return one(s.kinds === 'permanentTypes' ? 'each opponent chooses a permanent they control of each permanent type and sacrifices the rest'
       : 'for each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way');
+    case 'lifeBecomes': {
+      const them = s.who === 'you' ? 'your' : (s.whoRef?.t === 'target' ? s.whoRef.req.text : PLAYER_WORDS[s.who]) + "'s";
+      return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
+    }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
     case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
     case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
@@ -2033,7 +2038,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'playerCant': if (r.what === 'ignoreHexproof') return HEXPROOF_SEEN; if (r.overLands) return "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"; return GROUP_WORDS[r.who as 'you'] === undefined ? PLAYER_WORDS[r.who] + ' ' + playerCantText(r, true) : GROUP_WORDS[r.who as 'you'] + ' ' + playerCantText(r, false);
     case 'objectCant': return objectCantText(r);
     case 'damageAsWither': return 'All damage is dealt as though its source had wither';
-    case 'damageUnpreventable': return "Damage can't be prevented";
+    case 'damageUnpreventable': return (r.combat ? 'Combat damage' : 'Damage') + (r.source === undefined ? '' : ' that would be dealt by ' + (r.source === 'self' ? '~' : filterText(r.source, true))) + " can't be prevented";
     case 'damageAsInfect': return 'All damage is dealt to ' + (r.who === 'you' ? 'you' : 'players') + ' as though its source had infect';
     case 'keepsMana': if (r.colorless) return 'If ' + (r.who === 'you' ? 'you' : 'a player') + ' would lose unspent mana, that mana becomes colorless instead'; return (r.who === 'you' ? 'You' : 'Players') + " don't lose unspent " + (r.color ? { W: 'white ', U: 'blue ', B: 'black ', R: 'red ', G: 'green ' }[r.color] : '') + 'mana as steps and phases end';
     case 'lifeCantChange':
@@ -2192,7 +2197,7 @@ function plainReplacementText(r: ReplacementIR): string {
   if (r.apply.k === 'redirect') return 'All damage that would be dealt to you ' + (r.match.orYou ? 'and other permanents you control ' : '') + 'is dealt to ' + (r.apply.to === 'self' ? '~' : 'enchanted creature') + ' instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
-  const more = replacementMore(r, REPLACE_WORDS);
+  const more = replacementNewer(r, REPLACE_WORDS, (e) => effectText(e)) ?? replacementMore(r, REPLACE_WORDS);
   if (more !== null) return more;
   // "Prevent all combat damage that would be dealt to ~" (CR 615).
   if (r.apply.k === 'takesCounters') return 'As ~ enters, remove all counters from all permanents. ~ enters with a +1/+1 counter on it for each counter removed this way';

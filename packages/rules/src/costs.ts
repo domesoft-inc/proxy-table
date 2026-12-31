@@ -783,7 +783,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (parts.exert) exert(state, seat, source as ObjId);
-  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
+  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat, 0, undefined, true);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   const named = parts.objects.flatMap((o) => (o.part.random ? [] : o.objs));
   for (const { part, objs: said } of parts.objects) {
@@ -801,7 +801,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }
-    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat); continue; }
+    if (part.k === 'counterOn') { for (const id of objs) if (part.counter) putCounters(state, lib, id, part.counter.kind, part.counter.n, seat, 0, undefined, true); continue; }
     if (part.k === 'returnToHand') {
       const was = state.turn.combat?.attackers.find((a) => objs.includes(a.id))?.target;
       if (was) paid.attacked = clone(was);

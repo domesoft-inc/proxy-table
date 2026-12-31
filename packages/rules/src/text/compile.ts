@@ -457,7 +457,7 @@ function numberEffect(effect: EffectIR): EffectIR {
     // "Target player gets a poison counter": the player is a target here too.
     if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
-      case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
+      case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'lifeBecomes': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
       case 'if': {
         if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
@@ -1495,6 +1495,8 @@ function readStatic(toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
  *    the second about the same permanent when it names none.
  */
 function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
+  // "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead": for as long as that holds.
+  if (/^if [^,.]+, damage that would reduce your life total /i.test(text)) return readStatic(lex(text.replace(/^if /i, 'As long as ')), c);
   for (let u = 1; u < toks.length; u++) {
     const cond = unless(toks, u, c);
     if (!cond || !end(toks, cond.i, c)) continue;
@@ -1537,6 +1539,7 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
   if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [has, a.cond] } : has };
   // Not an "if" of the trigger, which would be asked again as it resolves (CR 603.4): once triggered it no longer needs the Class (CR 113.7a).
   if (a.kind === 'triggered') return a.conf === 'understood' ? { kind: 'static', cond: has, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+  if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.match.what !== 'self' && a.rep.event !== 'enter') return { ...a, rep: { ...a.rep, unless: a.rep.unless ? { c: 'any', conds: [{ c: 'not', cond: has }, a.rep.unless] } : { c: 'not', cond: has } } };
   return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
 }
 

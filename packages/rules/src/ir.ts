@@ -850,6 +850,8 @@ export type StepIR =
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
   | { op: 'lifeToCreatures' }
+  /** "Target player's life total becomes 10": each gains or loses the difference (CR 119.5). */
+  | { op: 'lifeBecomes'; who: PlayerRef; whoRef?: Ref; n: Quantity }
   /** Each of those players keeps one of each kind, chosen by them or by you, and sacrifices the rest (CR 701.21). */
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   /** Any number of permanents and players with counters get one more of each kind they have. */
@@ -1400,6 +1402,10 @@ export interface ObjectFilter {
   powerIs?: { cmp: Comparison; n: Quantity };
   /** "with power of the chosen quality", after "choose odd or even" (effects/chance.ts chooseValue: 0 odd, 1 even). Zero is even. */
   parity?: { stat: 'power' | 'toughness' | 'manaValue' };
+  /** "with an odd mana value". Zero is even. */
+  manaValueIs?: 'odd' | 'even';
+  /** "dealt damage by ~ this turn" (CR 120.3): by the source, as the turn's log and what happened since have it. */
+  damagedBySource?: true;
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
@@ -2202,7 +2208,7 @@ export type RuleModIR =
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
   | { k: 'damageAsWither'; who: 'eachPlayer' }
   /** "Damage can't be prevented" (CR 615.12): no prevention effect and no protection stops any. */
-  | { k: 'damageUnpreventable'; who: 'eachPlayer' }
+  | { k: 'damageUnpreventable'; who: 'eachPlayer'; /** "Combat damage can't be prevented." */ combat?: true; /** "Damage that would be dealt by creatures you control can't be prevented." */ source?: ObjectFilter | 'self' }
   /**
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
@@ -2212,6 +2218,8 @@ export type RuleModIR =
       /** "If you would lose unspent mana, that mana becomes colorless instead": it stays, but as colorless mana. */
       colorless?: true }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true;
+      /** "Damage that would reduce your life total to less than 1 reduces it to 1 instead" (CR 614.1a): nothing else is held back. */
+      floor?: number;
       /** "Damage doesn't cause you to lose life": only the loss damage would cause (CR 120.3a). */
       damageOnly?: true }
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
@@ -2428,6 +2436,9 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
   | 'proliferate';
 
 /** Which events of that kind it applies to. Every field given must hold. */
+/** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */
+export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'combatDamage' | 'youGainLife';
+
 export interface EventFilter {
   /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
   discardedBy?: 'opponent';
@@ -2450,7 +2461,11 @@ export interface EventFilter {
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
   /** Trigger doubling: only abilities that such a permanent entering, attacking or dying caused to trigger (CR 603.2d). */
-  cause?: { /** cast: "you casting or copying an instant or sorcery spell". */ ev: 'enters' | 'attacks' | 'dies' | 'cast'; /** Another of them ("entering or dying don't cause abilities to trigger", CR 603.2g). */ orEv?: 'enters' | 'dies'; what: ObjectFilter };
+  cause?: { /** cast: "you casting or copying an instant or sorcery spell". */ ev: CauseEv; /** Another of them ("entering or dying don't cause abilities to trigger", CR 603.2g; "entering or leaving the battlefield"). */ orEv?: 'enters' | 'dies' | 'leaves'; what: ObjectFilter };
+  /** Entering: only what was not cast ("and it wasn't cast"). */
+  notCast?: true;
+  /** Counters: only those an effect puts, not a cost, a turn-based action or what damage does (CR 609.1, 122.6). */
+  effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */
@@ -2459,6 +2474,8 @@ export interface EventFilter {
   theirSide?: true;
   /** Damage, with what: or to this permanent's controller ("to you or a permanent you control"). */
   orYou?: true;
+  /** Damage: "to the chosen player or a permanent they control": the player chosen for this permanent (chosen.ts). */
+  chosenSide?: true;
   /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
   toAttached?: true;
   /** Counters: only counters of this kind ("+1/+1"). */
@@ -2493,7 +2510,11 @@ export type ReplacementOutcome =
       /** "Reveal ~ and shuffle it into its owner's library instead" (CR 701.24): with to 'library'. */
       shuffle?: true;
       /** "... instead exile it and you gain 2 life". */
-      life?: number }
+      life?: number;
+      /** With to 'library': on top of it or on the bottom (absent: as the move said). */
+      pos?: 'top' | 'bottom';
+      /** "When you do, create a token": a reflexive ability of the effect's controller (CR 603.12). Its instructions never speak of what was moved. */
+      then?: EffectIR }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
   | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string;   // CR 615
       /** With n 'all': "prevent all but 1 of that damage". */
@@ -2523,6 +2544,8 @@ export type ReplacementOutcome =
       except?: Color }
   /** "If it would die, instead return it to the battlefield tapped": it comes back as a new object and never was in a graveyard (CR 614.6, 400.7). */
   | { k: 'returnInstead'; tapped?: true; counters?: { kind: string; n: number } }
+  /** "If ~ would enter, sacrifice two untapped lands instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard" (CR 614.12; enterInstead.ts). */
+  | { k: 'payToEnter'; act: 'sacrifice' | 'discard'; n: number; filter: ObjectFilter; may?: true }
   /** "If you would draw a card, you may untap a permanent instead" (CR 121.6, 614.1a): asked for each draw while a tapped permanent fits filter. */
   | { k: 'untapInstead'; filter: ObjectFilter }
   /** Draws: "instead that player skips that draw and you draw a card": the controller of the effect draws in their place (CR 614.11). */

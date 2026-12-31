@@ -422,11 +422,13 @@ export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Sea
 }
 
 /** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */
-export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
-  getObject(state, moved.obj).face = face;
+export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId | null {
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat, ...(face === 'back' ? { face } : {}) }));
   const player = state.players[seat];
+  // It was played all the same, whatever is settled first (enterInstead.ts); zones.ts says so once it is where it goes.
+  if (moved.k === 'deferred') { if (player) player.landsPlayed += 1; return null; }
+  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
+  if (moved.to === 'battlefield') getObject(state, moved.obj).face = face;
   if (player) player.landsPlayed += 1;
   emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
   return moved.obj;
@@ -723,7 +725,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const by = info === null ? null : landPermission(state, lib, seat, from, faceChars(state, lib, from, face, info).d);
   const land = putPlayedLand(state, lib, seat, id, face);
   // "Once during each of your turns, you may play a land from your graveyard. If you do, it gains ..." (castWays.ts).
-  if (by) { usePermission(state, by); if (by.gains) gainsFrom(state, getObject(state, land), by.gains); }
+  if (by) { usePermission(state, by); if (by.gains && land !== null) gainsFrom(state, getObject(state, land), by.gains); }
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };
@@ -938,8 +940,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
+          // "If you would put counters", "if counters would be put": a cost puts them too, but it is no effect (CR 606.4, 614.1a).
+          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat, true), plus);
           source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
           emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }

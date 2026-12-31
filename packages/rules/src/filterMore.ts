@@ -16,6 +16,7 @@ import { chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { opponentsOf, readTurnLog } from './state.js';
+import { eventsSince } from './events.js';
 import { foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 
@@ -40,12 +41,19 @@ export interface FilterEnv {
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
   cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
 
+/** What dealt damage to this permanent this turn (CR 120.3): the turn's log, and the damage it has not counted yet (it dies of it before anything triggers). */
+function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
+  const log = readTurnLog(state);
+  const since = eventsSince(state, Math.max(state.triggerCursor, log?.noted ?? 0));
+  return [...(log?.damagedBy[id] ?? []), ...since.flatMap(({ e }) => (e.k === 'damage' && 'obj' in e.to && e.to.obj === id ? [e.src] : []))];
+}
+
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
   return f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
     || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -166,6 +174,8 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = d[f.parity.stat];
     if (chosen === null || n === null || (n % 2 === 0 ? 1 : 0) !== chosen) return false;
   }
+  if (f.manaValueIs && (d.manaValue % 2 === 0) !== (f.manaValueIs === 'even')) return false;
+  if (f.damagedBySource && (source === null || !damagedSoFar(state, d.id).includes(source))) return false;
   if (f.powerIs) {
     const n = env?.amount?.(f.powerIs.n) ?? null;
     if (n === null || d.power === null || !compare(d.power, f.powerIs.cmp, n)) return false;

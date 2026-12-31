@@ -213,7 +213,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as it resolves, once its cost is paid (CR 605.3b, 608.2h).
     const own = typeof step.n === 'object' && (('countersOn' in step.n && step.n.countersOn.t === 'self') || ('stat' in step.n && step.n.of.t === 'self'));
-    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
+    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind, undefined, undefined, true).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
     const paid = own ? costPaid(d, info) : d;
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(paid.counters, step.n.kind) : null;
     // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
@@ -579,7 +579,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   }
   if (info.exert) exert(state, seat, id);
   if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
-  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
+  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat, 0, undefined, true);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
   let mine = units;

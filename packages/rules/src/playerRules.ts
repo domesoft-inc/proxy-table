@@ -203,7 +203,7 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
   for (const f of force) {
     const r = f.rule;
     if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat)) return true;
-    if (r.k !== 'lifeCantChange' || !names(f, r.who, seat)) continue;
+    if (r.k !== 'lifeCantChange' || r.floor !== undefined || !names(f, r.who, seat)) continue;
     if (r.only !== undefined && r.only !== dir) continue;
     // "Can't be reduced by sources other than combat damage": combat damage gets through, and a
     // cost paid in life is its player's own doing, not a source's.
@@ -212,6 +212,13 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
     return true;
   }
   return false;
+}
+
+/** How much of n damage really comes off the seat's life total: none of it below what "reduces it to 1 instead" says. */
+export function lifeLostTo(force: InForce[], seat: Seat, life: number, n: number): number {
+  const floors = force.flatMap((f) => (f.rule.k === 'lifeCantChange' && f.rule.floor !== undefined && names(f, f.rule.who, seat) ? [f.rule.floor] : []));
+  const floor = Math.max(...floors);
+  return floors.length === 0 || life - n >= floor ? n : Math.max(0, life - floor);
 }
 
 /** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
@@ -224,8 +231,11 @@ export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
 export const damagedAsWither = (force: InForce[]): boolean => force.some((f) => f.rule.k === 'damageAsWither');
-/** Whether no damage can be prevented now (CR 615.12). */
-export const damageUnpreventable = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'damageUnpreventable');
+/** Which damage can't be prevented now (CR 615.12): asked of what would deal it, and whether it is combat damage. */
+export function damageUnpreventable(state: GameState, lib: CardLibrary, combat: boolean): (src: Derived) => boolean {
+  const said = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'damageUnpreventable' && (!f.rule.combat || combat) ? [{ f, source: f.rule.source }] : []));
+  return (src) => said.some(({ f, source }) => source === undefined || (source === 'self' ? f.source === src.id : matchBody(state, source, src, f.controller, f.source)));
+}
 export const damagedAsInfect = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'damageAsInfect' && names(f, f.rule.who, seat));
 
 /**

@@ -217,7 +217,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (face !== undefined && asLand !== false) {
     const put = putPlayedLand(state, lib, run.you, chosen, face);
     if (step.any) { memo.sub = 0; memo.scr = null; return castNow(run, step, null); }
-    memo.them = [put];
+    memo.them = put === null ? [] : [put];
     return 'next';
   }
   const of = part === undefined ? parts(chosen) : null;

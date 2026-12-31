@@ -17,6 +17,7 @@ import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITL
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
+import { PRICE_TITLE } from '../enterInstead.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -730,6 +731,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
   if (p.title === SOURCE_TITLE) return null;
+  // What it costs for a card to enter: the engine proposes that he pays (enterInstead.ts).
+  if (p.title === PRICE_TITLE) return null;
   // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
   if (p.title === STAY_TAPPED_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
