@@ -465,12 +465,12 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
   // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
   if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
-  if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
+  if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
   if (banned !== null) return banned;
-  if (ability.timing === 'sorcery' || ability.loyalty !== undefined) {
+  if ((ability.timing === 'sorcery' && !costs.atAnyTime(state, lib, seat, ability)) || ability.loyalty !== undefined) {
     // CR 602.5d, 606.3.
     const timing = sorcerySpeedProblem(state, seat, 'activate that');
     if (timing !== null) return timing;
@@ -719,17 +719,22 @@ export const startActivate: CastingModule['startActivate'] = (state, lib, seat, 
   const source = chars(state, lib, id);
   const ability = source.abilities[index]?.ir as AbilityOf<'activated'>;
   // CR 602.2b, 601.2h: a sacrifice, a discard or the like that cannot be made is known before anything is asked.
-  const unpayable = costs.partsProblem(state, lib, seat, ability.cost, id);
+  // Or {0} is paid in its place (CR 118.9), when a rule in force lets them.
+  const nothing = costs.nothingInstead(state, lib, seat, ability);
+  const unpayable = costs.partsProblem(state, lib, seat, (nothing ?? ability).cost, id);
   if (unpayable !== null) return no(unpayable);
+  // {0} is better than an amount of mana whatever they want; with an {X} or something that is no mana in the cost they are asked.
+  const asks = nothing !== null && !nothing.must && ((ability.cost.mana ?? []).some((s) => s.kind === 'x') || ability.cost.parts.length > nothing.cost.parts.length);
 
   const checkpoint = clone(state);
   // CR 602.2a: the ability is created on the stack, independent of its source (CR 113.7a).
   const made = zones.createStackAbility(state, lib, {
-    kind: 'activated', controller: seat, source: id, ability: clone(ability), abilityIndex: index,
+    kind: 'activated', controller: seat, source: id, ability: clone(nothing && !asks ? { ...ability, cost: nothing.cost } : ability), abilityIndex: index,
     text: ability.span.text, confidence: ability.conf, bindings: {}, sourceLki: null,
   });
   state.casting = { obj: made, seat, checkpoint };
   pushTask(state, task({ k: 'cast', obj: made, sub: 'modes' }));
+  if (asks) pushTask(state, { k: 'custom', module: 'casting', name: 'nothing', stage: 0, memo: { obj: made } });
   return { ok: true };
 };
 
@@ -755,6 +760,20 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 /** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
 const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
   waterbend: runWaterbend,
+  // "You may pay {0} rather than pay the equip cost ...", of a cost they might rather pay (CR 118.9, 601.2b).
+  nothing: (state, lib, t) => {
+    const ability = findObject(state, String(t.memo.obj))?.stack?.ability;
+    const nothing = ability?.kind === 'activated' && state.casting ? costs.nothingInstead(state, lib, state.casting.seat, ability) : null;
+    if (t.stage === 0) {
+      if (ability?.kind !== 'activated' || !nothing || !state.casting) return;
+      ask(state, makePrompt(state, {
+        seat: state.casting.seat, for: String(t.memo.obj), title: 'choosing what to pay',
+        body: { k: 'yesNo', text: 'Pay {0} rather than ' + costText({ ...ability.cost, parts: ability.cost.parts.filter((p) => p.k !== 'discard' || !p.cycling) }) + '?' }, default: { k: 'yesNo', yes: true },
+      }), { ...t, stage: 1 });
+      return;
+    }
+    if (takeAnswer(state, 'yesNo').yes && ability?.kind === 'activated' && nothing) ability.cost = nothing.cost;
+  },
   way: runWay,         // castWays.ts: which way it is cast
   // A card that could have been cast face down: what it is on the stack is settled, so the rest is asked of that (faceDown.ts).
   turned: (state, lib, t) => {
@@ -960,6 +979,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).
         usePermission(state, st.way);
       } else {
+        const sort = st.ability?.kind === 'activated' ? costs.countedSort(st.ability) : null;
+        if (sort !== null) costs.noteSort(state, seat, sort);
         const source = st.source === null ? undefined : findObject(state, st.source);
         const limited = st.ability?.kind === 'activated' && (st.ability.limit === 'oncePerTurn' || st.ability.loyalty !== undefined);
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.

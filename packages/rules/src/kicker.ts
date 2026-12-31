@@ -16,7 +16,7 @@ import type { PaidKeyword } from './copyKeywords.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
-import { canPay, partsProblem } from './costs.js';
+import { canPay, keywordCost, partsProblem } from './costs.js';
 import { cannotPayPrompt } from './castWays.js';
 import { costText } from './text/explain.js';
 import { splicedCosts, splicedNotes } from './splice.js';
@@ -24,7 +24,7 @@ import { splicedCosts, splicedNotes } from './splice.js';
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
   const out: CostIR[] = [];
-  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.cost);
+  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.kw === 'buyback' ? keywordCost(state, lib, findObject(state, id)?.controller ?? 0, 'buyback', a.ir.cost).cost : a.ir.cost);
   return out;
 }
 

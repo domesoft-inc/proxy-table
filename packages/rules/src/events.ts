@@ -140,6 +140,8 @@ export type EventBody =
   /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
   /** Cards were exiled to collect evidence (CR 701.59a). */
   | { k: 'evidence'; seat: Seat }
+  /** A player foretold a card (CR 702.143c): which card is not said. */
+  | { k: 'foretold'; seat: Seat }
   | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
   | { k: 'tap' | 'untap'; obj: ObjId }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */

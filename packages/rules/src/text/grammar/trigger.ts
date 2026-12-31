@@ -294,6 +294,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
   map(seq(whoseWord, word('collect', 'collects'), word('evidence')), ([w]) => ({ ev: 'collectsEvidence' as const, whose: w })),
+  map(seq(whoseWord, lit('(foretell|foretells) a card')), ([w]) => ({ ev: 'foretells' as const, whose: w })),   // CR 702.143c
   map(seq(whoseWord, lit('waterbend'), punct(','), lit('earthbend'), punct(','), lit('firebend'), punct(','), lit('or airbend')), ([w]) => ({ ev: 'bends' as const, whose: w })),
   map(seq(whoseWord, lit('scry or surveil')), ([w]) => ({ ev: 'scries' as const, whose: w })),
   map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),

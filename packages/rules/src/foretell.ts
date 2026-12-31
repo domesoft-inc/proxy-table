@@ -14,6 +14,7 @@ import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, Seat, ZoneName } from './state.js';
+import { noteSort } from './costs.js';
 import { findObject, makeMoveRequest } from './state.js';
 import { quantity as amountAround } from './triggers.js';
 import * as zones from './zones.js';
@@ -37,8 +38,8 @@ export function foretellAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[]
 }
 
 /** Why seat cannot foretell a card of their hand now, or null; casting.activateProblem has checked priority, the zone and whose it is. */
-export const foretellProblem = (state: GameState, seat: Seat): string | null =>
-  (state.turn.active === seat ? null : 'You can foretell a card only during your own turn.');
+export const foretellProblem = (state: GameState, seat: Seat, anyTurn: boolean): string | null =>
+  (state.turn.active === seat || anyTurn ? null : 'You can foretell a card only during your own turn.');
 
 /** The cost is paid: the card is exiled face down. */
 export function foretell(state: GameState, lib: CardLibrary, card: GameObject, seat: Seat): void {
@@ -46,7 +47,8 @@ export function foretell(state: GameState, lib: CardLibrary, card: GameObject, s
   const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
   if (!now || now.zone !== 'exile') return;
   now.designations = [FORETOLD];
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' foretells a card.' });
+  noteSort(state, seat, 'foretell');
+  emit(state, 'public', { k: 'foretold', seat });
 }
 
 /** How the spell obj is, or the permanent it became, had been cast (ConditionIR castHow). */

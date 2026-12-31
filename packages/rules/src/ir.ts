@@ -1980,7 +1980,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'foretells' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -2205,6 +2205,11 @@ export interface TriggerIR {
 export type StaticIR =
   | { layer: Layer; affected: { filter: ObjectFilter } | Ref; modify: Modification }
   | { rule: RuleModIR };
+
+/** The sorts of activated ability, and of special action written as one, that a cost change can name. */
+export type AbilitySort = 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'unlock' | 'plot' | 'foretell' | 'morph';
+/** The keywords with a cost paid as a spell is cast that a cost change can name (RuleModIR keywordLess). */
+export type PricedKeyword = 'flashback' | 'buyback' | 'dash' | 'blitz';
 
 /**
  * Rule-changing effects (CR 613.11): they change what players and objects may do, not what
@@ -2496,7 +2501,19 @@ export type RuleModIR =
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
   | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
-    sort?: 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu'; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
+    sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
+  /**
+   * "Flashback costs you pay cost {2} less" (CR 118.7, 601.2f): the cost of that keyword, as such a spell is cast; the rest of what it costs stands.
+   * more: that much more. who: only those that player pays; absent, whoever does.
+   */
+  | { k: 'keywordLess'; kw: PricedKeyword; n: Quantity; more?: true; who?: 'you' | 'opponents' }
+  /**
+   * "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn" (CR 118.9): for its controller.
+   * first: only the first of the turn, or of each of their own turns. must: it costs {0}, and nothing else can be paid.
+   */
+  | { k: 'payNothing'; sort: 'equip' | 'cycling' | 'foretell'; first?: 'turn' | 'yourTurn'; must?: true }
+  /** "You may activate equip abilities any time you could cast an instant" (CR 602.5d), "foretelling cards can be done on any player's turn" (CR 702.143a): for its controller. */
+  | { k: 'anyTime'; sort: 'equip' | 'foretell' }
   /**
    * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the

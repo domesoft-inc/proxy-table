@@ -752,6 +752,10 @@ function insteadText(s: Extract<StepIR, { op: 'if' }>): string | null {
 /** "Cycling abilities you activate cost {2} less to activate". */
 function abilitiesLessText(r: Extract<RuleModIR, { k: 'abilitiesLess' }>): string {
   const [sources, aimed] = [r.sources, r.aimed];
+  const cost = '{' + (isNum(r.n) ? r.n : 'X') + '} ' + (r.more ? 'more' : 'less') + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n));
+  if (r.sort === 'plot' || r.sort === 'foretell') return (r.sort === 'plot' ? 'Plotting' : 'Foretelling') + ' cards from your hand costs ' + cost;
+  if (r.sort === 'unlock') return 'Unlock costs you pay cost ' + cost;
+  if (r.sort === 'morph') return (r.everyone ? 'All morph costs cost ' : 'Morph costs you pay cost ') + cost;
   const own = !sources && !r.who && !r.everyone;
   const spared = r.notMana && (r.everyone || r.more);
   const what = r.sort ? r.sort.charAt(0).toUpperCase() + r.sort.slice(1) + ' abilities' : sources || r.everyone ? 'Activated abilities' : 'Abilities';
@@ -1757,6 +1761,7 @@ function plainTriggerText(w: TriggerIR): string {
       return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.aimed ? ' with one or more targets' : '') + (w.targets ? ' that targets ' + aFilter(w.targets) : '') + (w.targeting ? ' that targets ' + (w.targeting.nameIsSelf ? '~' : article(filterText(w.targeting))) : '') + (w.notOwned ? " they don't own" : '') + (w.notFromHand ? ' from anywhere other than ' + (w.whose === 'your' ? 'your' : 'their') + ' hand' : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
     case 'collectsEvidence': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'collect evidence' : 'collects evidence');
+    case 'foretells': return 'Whenever ' + whoseP + (w.whose === 'your' ? ' foretell' : ' foretells') + ' a card';
     case 'bends': return 'Whenever ' + whoseP + ' waterbend, earthbend, firebend, or airbend';
     case 'scries': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'scry or surveil' : 'scries or surveils');
     case 'proliferates': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'proliferate' : 'proliferates');
@@ -2266,6 +2271,13 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? (r.or.parts.length === 0 ? ' or pay ' : ' or ') + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
     case 'abilitiesLess': return abilitiesLessText(r);
+    case 'keywordLess': return r.kw.charAt(0).toUpperCase() + r.kw.slice(1) + ' costs' + (r.who === 'you' ? ' you pay' : r.who === 'opponents' ? ' your opponents pay' : '') + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} ' + (r.more ? 'more' : 'less') + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n));
+    case 'payNothing': {
+      if (r.sort === 'foretell') return 'The first card you foretell each turn costs {0} to foretell';
+      const what = r.sort === 'equip' ? 'equip ability you activate' : 'card you cycle';
+      return 'You may pay {0} rather than pay ' + (r.first ? 'the ' + r.sort + ' cost of the first ' + what + (r.first === 'yourTurn' ? ' during each of your turns' : ' each turn') : r.sort + ' costs');
+    }
+    case 'anyTime': return r.sort === 'equip' ? 'You may activate equip abilities any time you could cast an instant' : "Foretelling cards from your hand can be done on any player's turn";
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
     case 'spellsHave': {
       const one = r.nth !== undefined || r.next === true;

@@ -28,7 +28,7 @@ import { couldMutate } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
-import { canPay, candidatesFor, secretlyShort, sorceryNow } from './costs.js';
+import { canPay, candidatesFor, keywordCost, secretlyShort, sorceryNow } from './costs.js';
 import type { AbilityIR, AbilityOf, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
@@ -345,6 +345,12 @@ const inSentence = (cost: CostIR): string => (cost.parts.length === 0 ? costText
 /** Whether a way is "without paying its mana cost" (CR 118.9). */
 export const freeWay = (way: CastWay | null): boolean => way !== null && (way.cost === 'free' || (way.cost === 'alt' && way.alt !== undefined && way.alt.mana === undefined && way.alt.parts.length === 0));
 
+/** What a rule in force makes a keyword's cost (costs.ts keywordCost), as the way to cast it. */
+function pricedWay(state: GameState, lib: CardLibrary, seat: Seat, kw: string, cost: CostIR, p: Permission): WayOption {
+  const now = keywordCost(state, lib, seat, kw, cost);
+  return altWay(kw, now.cost, now.less ? { ...p, less: [...(p.less ?? []), ...now.less] } : p);
+}
+
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
   const free = cost.mana === undefined && cost.parts.length === 0;
@@ -387,7 +393,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       // Flashback, escape, mayhem, retrace: each is its own permission and its own cost.
       for (const a of [...abilities, ...grantedYardKeywords(state, lib, obj)]) {
         const cost = yardCost(state, obj, a, noManaCost ? null : manaCost);
-        if (cost !== null && a.kind === 'keyword') out.push(altWay(a.kw, cost, {}));
+        if (cost !== null && a.kind === 'keyword') out.push(pricedWay(state, lib, seat, a.kw, cost, {}));
       }
     }
     // CR 702.143a: a foretold card, for its foretell cost.
@@ -431,7 +437,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     if (p.using) {
       // "You may cast ~ from your graveyard using its blitz ability": for that cost and no other (CR 118.9a).
-      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(altWay(a.kw, a.cost, p));
+      for (const a of abilities) if (a.kind === 'keyword' && a.kw === p.using && a.cost && (a.kw !== 'mutate' || couldMutate(state, lib, seat, obj))) out.push(pricedWay(state, lib, seat, a.kw, a.cost, p));
       continue;
     }
     if (!noManaCost) {
@@ -471,7 +477,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         out.push(...emergeWays(state, lib, seat, a, obj.id, p));
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
         // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
-        out.push(altWay(a.kw, a.cost, p));
+        out.push(pricedWay(state, lib, seat, a.kw, a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'mutate' && a.cost) {
         // CR 702.140a: only with a non-Human creature of its owner to target (mutate.ts).
         if (d.face !== 'back' && couldMutate(state, lib, seat, obj)) out.push(altWay('mutate', a.cost, p));
@@ -480,7 +486,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (abilities.some((x) => x.kind === 'spell' && x.overload)) out.push(altWay(OVERLOAD_TAG, a.cost, p));
       } else if (a.kind === 'keyword' && (a.kw === 'cleave' || a.kw === 'awaken') && a.cost) {
         // CR 702.148a, 702.113a: an alternative cost that changes what the spell does.
-        out.push(altWay(a.kw, a.cost, p));
+        out.push(pricedWay(state, lib, seat, a.kw, a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'warp' && a.cost && zone === 'hand') {
         // CR 702.185a: from hand, for its warp cost instead.
         out.push(altWay('warp', a.cost, p));

@@ -939,6 +939,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
   aimedAbilities?: { seat: Seat; at: Derived[] }[];
+  /** How many equip and cycling abilities each seat activated, and cards it foretold (costs.ts noteSort). */
+  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell', number[]>>;
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];

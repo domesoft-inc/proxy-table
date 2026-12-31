@@ -73,7 +73,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `priority.ts` | `advance`, the only driver: agenda, turn-based actions, the SBA/trigger loop, auto-pass by stops (silent), the loop guard. `moveOn` is the one place a round of passes becomes "resolve the top" or "end the step" | 117, 733 |
 | `stack.ts` | Stack objects, resolve top, target recheck on resolution (fizzle, 608.2b), intervening "if" recheck, countering, Auras entering attached, flashback exile, manual items; effects are carried out by `effects.ts` | 405, 608, 701.6 |
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
-| `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile, cards revealed or beheld; what makes abilities cost less (`abilitiesLess`, 601.2f) | 118, 107.3 (X) |
+| `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile, cards revealed or beheld; what makes abilities, special actions and the costs of keywords less or more (`abilitiesLess`, `keywordLess`, 601.2f), or {0} in their place (`payNothing`, 118.9) | 118, 107.3 (X) |
 | `mana.ts` | Mana pool with restrictions, mana abilities outside the stack, emptying between steps | 106, 605 |
 | `manaRider.ts` | What a mana ability does besides adding mana, carried out at once (through `effectsRunner.ts`, the door to `effects.ts`) | 605.1a, 605.3b |
 | `atOnce.ts` | What happens in the place of damage or of a draw, or besides damage that is prevented, carried out at once without the stack (`ReplacementIR` `then`, `instead`) | 614.6, 614.11, 615.5 |
