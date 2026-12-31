@@ -340,7 +340,11 @@ export function noteModes(state: GameState, st: StackData): void {
 // ---------------------------------------------------------------------------------------------
 
 /** Whether a number is a prime one. */
-export const isPrime = (n: number): boolean => n >= 2 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
+export function isPrime(n: number): boolean {
+  // Without a list of the divisors: after a loop (loops.ts) a number can have sixteen digits.
+  for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
+  return n >= 2;
+}
 
 /** What a caller knows about the game around a condition. */
 export interface FactEnv {

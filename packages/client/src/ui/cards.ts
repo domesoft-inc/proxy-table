@@ -1,6 +1,7 @@
 // Card elements on the table: built once per card and place, updated in place on each render (so
 // images never reload), with click-to-tap, drag and drop, and the right-click menu.
 import type { CardView, Zone } from '@proxytable/shared';
+import { bigNumber } from './bigNumber.js';
 import { cardArt, cardBack } from './cardFace.js';
 import { dress, playEntrance } from '../cosmetics/worn.js';
 import { motionLevel } from './motion.js';
@@ -81,7 +82,8 @@ function startAttach(iid: string, name: string): void {
 /** A counter badge short enough for a small card: "+2/+2" for two +1/+1 counters, "3 charge" otherwise. */
 export function counterLabel(kind: string, n: number): string {
   const pt = /^([+-])1\/([+-])1$/.exec(kind);
-  return pt && n > 0 ? `${pt[1]}${n}/${pt[2]}${n}` : `${n} ${kind}`;
+  const many = bigNumber(n);
+  return pt && n > 0 ? `${pt[1]}${many}/${pt[2]}${many}` : `${many} ${kind}`;
 }
 
 /**

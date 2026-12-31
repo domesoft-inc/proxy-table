@@ -653,8 +653,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
   The first two go on after an opponent's spell: you may respond, and once you pass the waiting continues.
   Playing something yourself ends them.
-- **Repeat this loop…** appears when you have played the same loop three times by hand. Press it, type how many
-  times to repeat it (up to 500), and the others are shown the loop and what it does each time. When everyone
+- **Infinite loop detected** pops up when you have played the same loop three times by hand. Type how many
+  times to repeat it, and the others are shown the loop and what it does each time. You can go up to
+  9,007,199,254,740,991 for loops that change life, counters or damage. A loop that makes tokens, mana or
+  cards goes up to 500, because each round has to be played. You can keep playing with the pop-up open;
+  **Not now** shrinks it to the **Repeat this loop…** button. When everyone
   chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond**, nothing is repeated:
   the loop goes on only until that player can act. It stops early when a player is out or something comes
   out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the

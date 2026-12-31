@@ -5,6 +5,10 @@
 // so that they can. The repeating plays the recorded actions again through the ordinary rules, and
 // ends at the first thing that is not as it was: it never answers a question nobody has seen.
 //
+// Past MAX_PLAYED repeats nobody could play each round: a loop that only moves numbers (life, counters,
+// damage) then has most of its rounds counted instead of played (leap), with rounds played before and
+// after to see that they still come out the same.
+//
 // Object ids are new each round, so an action is remembered by what its objects are (role), and the
 // table by counts of what is on it (board).
 import { ask, isWaiting, makePrompt, openPrompts, pushTask, takeAnswers } from './agenda.js';
@@ -24,8 +28,13 @@ import { canSee } from './view.js';
 /** Rounds played by hand before the shortcut is offered, and the most actions one round may take. */
 const ROUNDS = 3;
 const MAX_PERIOD = 40;
-/** The most repeats of one shortcut. */
-export const MAX_LOOP_TIMES = 500;
+/** The most rounds that are played one by one: all a loop may have that makes things (tokens, mana, cards in hand). */
+export const MAX_PLAYED = 500;
+/** The most repeats of a loop that only moves numbers: the last whole number that is exact here and in JSON (2^53 - 1). */
+export const MAX_LOOP_TIMES = Number.MAX_SAFE_INTEGER;
+/** Rounds played after a leap to see that nothing changed on the way, and the fewest rounds worth a leap. */
+const LANDING = 2;
+const MIN_LEAP = 100;
 /** How much is played in one go, so that a server is never held up for long: actions, weighed by the size of the battlefield. */
 const WORK_AT_ONCE = 5000;
 
@@ -36,6 +45,7 @@ export interface LoopOffer {
   /** Public log lines of one round, with players as "Seat 1", and what one round changes. */
   steps: string[];
   changes: string[];
+  /** MAX_LOOP_TIMES, or MAX_PLAYED when every round has to be played. */
   max: number;
 }
 
@@ -271,7 +281,7 @@ export function loopOffer(state: GameState, seat: Seat): LoopOffer | null {
   const found = track?.found;
   if (!track || !found || track.place !== place(state) || found.seat !== seat || state.turn.priority !== seat || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return null;
   const round = track.entries.slice(-found.period);
-  return { id: found.id, steps: [...new Set(round.flatMap((e) => e.said))], changes: words(found.delta), max: MAX_LOOP_TIMES };
+  return { id: found.id, steps: [...new Set(round.flatMap((e) => e.said))], changes: words(found.delta), max: onlyNumbers(found.delta) ? MAX_LOOP_TIMES : MAX_PLAYED };
 }
 
 /** Whether the seat asked to respond to a loop, and has not had its chance yet: no setting passes for it. */
@@ -281,12 +291,14 @@ export const mustBeAsked = (state: GameState, seat: Seat): boolean => state.loop
 // Agreeing (CR 733.2a, 732.2b)
 // ---------------------------------------------------------------------------------------------
 
-const times = (n: number): string => (n === 1 ? 'once' : n + ' times');
+/** 1234567 as 1,234,567. */
+const digits = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+const times = (n: number): string => (n === 1 ? 'once' : digits(n) + ' times');
 
 export function propose(state: GameState, seat: Seat, action: ActionOf<'loop'>): Outcome {
   const offer = loopOffer(state, seat);
   if (!offer || offer.id !== action.id) return { ok: false, reason: 'There is no loop of yours to repeat right now.', fix: null };
-  if (!Number.isInteger(action.times) || action.times < 1 || action.times > offer.max) return { ok: false, reason: 'Repeat it 1 to ' + offer.max + ' times.', fix: null };
+  if (!Number.isInteger(action.times) || action.times < 1 || action.times > offer.max) return { ok: false, reason: 'Repeat it 1 to ' + digits(offer.max) + ' times.', fix: null };
   const changes = offer.changes.join(', ');
   emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' wants to repeat a loop ' + times(action.times) + (changes ? '. Each time: ' + changes : '') + '.' });
   const text = 'A loop, to be repeated ' + times(action.times) + ': ' + offer.steps.join(' ') + (changes ? ' Each time: ' + changes + '.' : '') + ' Yes lets it run. No stops it so that you can respond.';
@@ -331,6 +343,93 @@ export const readyToRun = (state: GameState): boolean => state.loops?.run !== un
 export const loopUnderWay = (state: GameState): boolean => readyToRun(state) || (state.pending?.prompts.some(loopPrompt) ?? false);
 
 // ---------------------------------------------------------------------------------------------
+// Counting rounds instead of playing them
+// ---------------------------------------------------------------------------------------------
+
+/** Whether a round changes nothing but numbers kept on players and permanents, so that rounds can be counted. */
+const onlyNumbers = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => /^.(life|poison|pcounter|counter|damage)\|/.test(k));
+
+/** A number of the state that moves by the same amount each round. */
+interface Climb { on: Record<string, unknown>; key: string; from: number; by: number; life: boolean }
+
+/** Finds the numbers that moved equally from a to b and from b to c. on: the same place in the copy they are to be changed in. */
+function climbs(a: unknown, b: unknown, c: unknown, on: unknown, out: Climb[]): void {
+  const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+  if (!plain(a) || !plain(b) || !plain(c) || !plain(on)) return;
+  // A list that grows is a list of what happened, not a count for each seat.
+  if (Array.isArray(c) && (!Array.isArray(a) || !Array.isArray(b) || a.length !== c.length || b.length !== c.length)) return;
+  for (const key of Object.keys(c)) {
+    const [x, y, z] = [a[key], b[key], c[key]];
+    if (typeof z !== 'number') climbs(x, y, z, on[key], out);
+    else if (typeof x === 'number' && typeof y === 'number' && z !== y && z - y === y - x) out.push({ on, key, from: z, by: z - y, life: false });
+  }
+}
+
+/** Every number of the table that a round moves: on players and permanents, and what the turn has counted (life gained this turn). */
+function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Climb[] {
+  const out: Climb[] = [];
+  for (const [i, p] of on.players.entries()) {
+    const [x, y, z] = [a.players[i], b.players[i], c.players[i]];
+    if (!x || !y || !z) continue;
+    if (z.life !== y.life && z.life - y.life === y.life - x.life) out.push({ on: p as unknown as Record<string, unknown>, key: 'life', from: z.life, by: z.life - y.life, life: true });
+    climbs({ poison: x.poison }, { poison: y.poison }, { poison: z.poison }, p, out);
+    climbs(x.counters, y.counters, z.counters, p.counters, out);
+  }
+  for (const id of on.zones.battlefield) {
+    const [x, y, z, o] = [a.objects[id], b.objects[id], c.objects[id], on.objects[id]];
+    if (!x || !y || !z || !o) continue;
+    climbs(x.counters, y.counters, z.counters, o.counters, out);
+    climbs({ damage: x.damage }, { damage: y.damage }, { damage: z.damage }, o, out);
+  }
+  // turn and noted are places in the game, not amounts; the lists of what happened stay as they are.
+  const log = Object.fromEntries(Object.entries(c.turn.log ?? {}).filter(([k]) => k !== 'turn' && k !== 'noted'));
+  climbs(a.turn.log, b.turn.log, log, on.turn.log, out);
+  return out;
+}
+
+/**
+ * Takes up to want rounds at once: plays two to see what moves, adds the rest up, and plays two more.
+ * Those not coming out the same (something on the table asks for 50 life, say) means it went too far,
+ * and it tries fewer. full: a number got as high as it can be exact, so no more rounds can follow. null: it cannot be done here, or not enough is left to do; nothing was changed.
+ */
+function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun, want: number): { state: GameState; rounds: number; full: boolean } | null {
+  if (!onlyNumbers(run.delta) || want < MIN_LEAP) return null;
+  const board = (s: GameState): Board => JSON.parse(boardOf(s, lib)) as Board;
+  /** The table one ordinary round later, or null when the round was not like the ones before. */
+  const next = (s: GameState): GameState | null => {
+    const after = copyOf(s);
+    return playRound(after, lib, perform, run, null) === null && sameDelta(run.delta, deltaOf(board(s), board(after))) ? after : null;
+  };
+  const b = next(start);
+  const c = b && next(b);
+  if (!b || !c) return null;
+  const far = copyOf(c);
+  const moving = climbsOf(start, b, c, far);
+  const goTo = (rounds: number): void => {
+    for (const m of moving) m.on[m.key] = m.from + m.by * rounds;
+  };
+  // All that a round changes has to be among the numbers found, or counting would leave it out.
+  goTo(1);
+  if (!sameDelta(run.delta, deltaOf(board(c), board(far)))) return null;
+  let most = want - 2 - LANDING;
+  let exact = Infinity;
+  for (const m of moving) {
+    // Exact numbers only, and nobody's life is counted past zero: the round that ends it is played (CR 704.5a).
+    exact = Math.min(exact, Math.floor((Number.MAX_SAFE_INTEGER - Math.abs(m.from)) / Math.abs(m.by)) - LANDING);
+    if (m.life && m.by < 0 && m.from > 0) most = Math.min(most, Math.floor((m.from - 1) / -m.by) - LANDING);
+  }
+  const full = exact < most;
+  most = Math.min(most, exact);
+  for (let rounds = most; rounds >= MIN_LEAP; rounds = Math.floor(rounds / 4)) {
+    goTo(rounds);
+    let end: GameState | null = far;
+    for (let i = 0; end && i < LANDING; i++) end = next(end);
+    if (end) return { state: end, rounds: 2 + rounds + LANDING, full: full && rounds === most };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Carrying it out (CR 733.2c)
 // ---------------------------------------------------------------------------------------------
 
@@ -366,7 +465,25 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
 
   let why = '';
   let done = going.done;
+  /** Rounds played one by one since the last that were counted. */
+  let played = going.played ?? 0;
   for (let work = 0; done < going.times && why === '' && work < WORK_AT_ONCE; work += going.round.length * (50 + state.zones.battlefield.length)) {
+    // Asked for more than are played one by one: count them as soon as that can be done, and look again now and then.
+    if (going.times > MAX_PLAYED && played % MIN_LEAP === 0) {
+      const far = leap(state, lib, perform, going, going.times - done);
+      if (far) {
+        state = far.state;
+        done += far.rounds;
+        played = 0;
+        if (far.full) why = 'a number is as high as the game can count';
+        continue;
+      }
+    }
+    if (played >= MAX_PLAYED) {
+      why = 'the rest cannot be counted, only played one by one';
+      break;
+    }
+    played += 1;
     const safe = copyOf(state);
     const before = JSON.parse(boardOf(state, lib)) as Board;
     const r = playRound(state, lib, perform, going, null);
@@ -384,11 +501,11 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
     }
   }
   if (why === '' && done < going.times) {
-    state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), run: { ...going, done } };
+    state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), run: { ...going, done, played } };
     return { state, events: told };
   }
   notice(state);
-  const text = why === '' ? 'The loop was repeated ' + times(done) + '.' : 'The loop stopped after ' + done + ' of ' + going.times + ' repeats: ' + why + '.';
+  const text = why === '' ? 'The loop was repeated ' + times(done) + '.' : 'The loop stopped after ' + digits(done) + ' of ' + digits(going.times) + ' repeats: ' + why + '.';
   told.push(emit(state, 'public', { k: 'note', text }));
   return { state, events: told };
 }

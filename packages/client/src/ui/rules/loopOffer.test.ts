@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { fakeRules, mountRulesView, prompt, seatView } from '../../testing/rulesKit.js';
 import { useFakeDom } from '../../testing/tableKit.js';
-import { LoopOfferChip } from './loopOffer.js';
+import { LoopOfferChip, typedTimes } from './loopOffer.js';
 
 useFakeDom();
 const tables: { close(): void }[] = [];
@@ -23,23 +23,44 @@ function chip() {
 }
 
 describe('the offer to repeat a loop', () => {
-  it('is a chip that opens to the loop, in the players\' names, and sends the number typed', () => {
+  it('pops up by itself with the loop, in the players\' names, and sends the number typed', () => {
     const { f, el } = chip();
     expect(el.hidden).toBe(false);
-    press(el, 'Repeat this loop…');
+    expect(el.textContent).toContain('Infinite loop detected');
+    expect(el.textContent).toContain('Would you like to repeat this loop?');
     expect(el.textContent).toContain('Ann activates Candle Mite.');
     expect(el.textContent).toContain('Each time: Ann gains 1 life.');
     const input = el.find('the number', (x) => x.tagName.toLowerCase() === 'input');
-    input.value = '501';
-    press(el, 'Repeat it');
+    for (const bad of ['', '0', '501', '-3', 'many']) {
+      input.value = bad;
+      press(el, 'Repeat it');
+    }
     expect(f.sent).toEqual([]);
+    expect(el.textContent).toContain('Type a whole number from 1 to 500.');
     input.value = '40';
     press(el, 'Repeat it');
     expect(f.sent).toEqual([{ t: 'rules', action: { t: 'loop', id: 'abc', times: 40 }, v: 5 }]);
   });
 
+  it('folds to a chip that opens it again, and stays folded for that loop', () => {
+    const { c, el } = chip();
+    press(el, 'Not now');
+    expect(el.textContent).not.toContain('Infinite loop detected');
+    // The offer goes and comes back as others get to act.
+    c.update(seatView({ v: 6 }), names);
+    c.update(at({ v: 7 }), names);
+    expect(el.textContent).not.toContain('Infinite loop detected');
+    press(el, 'Repeat this loop…');
+    expect(el.textContent).toContain('Infinite loop detected');
+  });
+
+  it('takes a number with commas or spaces', () => {
+    expect(['1,000,000', '9 007', '12', '1.5', ''].map(typedTimes)).toEqual([1_000_000, 9007, 12, null, null]);
+  });
+
   it('once put away stays away for that loop until the next turn', () => {
     const { c, el } = chip();
+    press(el, 'Not now');
     press(el, '×');
     expect(el.hidden).toBe(true);
     c.update(at({ v: 6 }), names);

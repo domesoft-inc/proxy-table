@@ -230,7 +230,7 @@ describe('repeating a loop', () => {
   it('refuses a number that is none, a loop that is gone and a loop of another player', () => {
     const t = four();
     const id = t.offer()!.id;
-    for (const times of [0, -1, 1.5, 1e9]) expect(t.d.refuse(0, { t: 'loop', id, times })).toContain('Repeat it 1 to');
+    for (const times of [0, -1, 1.5, 2 ** 53, Infinity]) expect(t.d.refuse(0, { t: 'loop', id, times })).toContain('Repeat it 1 to');
     expect(t.d.refuse(0, { t: 'loop', id: 'x', times: 2 })).toContain('no loop of yours');
     expect(t.d.refuse(1, { t: 'loop', id, times: 2 })).toContain('no loop of yours');
   });
@@ -242,6 +242,82 @@ describe('repeating a loop', () => {
     for (const seat of [1, 2, 3]) t.reply(seat, true);
     expect(t.life()[0]).toBe(20);
     expect(t.lines.at(-1)).toBe('The table changed, so the loop is not repeated.');
+  });
+});
+
+describe('more repeats than anyone could play', () => {
+  const HUGE = Number.MAX_SAFE_INTEGER;
+  const thrice = (t: ReturnType<typeof table>, ...names: string[]) => {
+    for (let i = 0; i < 3; i++) for (const name of names) t.use(name);
+    return t;
+  };
+
+  it('come out exactly as many, in the life total and in what the turn counts', () => {
+    const t = thrice(table({ battlefield: put(spark) }), 'Candle Mite');
+    expect(t.offer()!.max).toBe(HUGE);
+    t.propose(1_000_000_000_000);
+    t.reply(1, true);
+    expect(t.life()[0]).toBe(1_000_000_000_043);
+    expect(t.sc.state.turn.log!.lifeGained[0]).toBe(1_000_000_000_003);
+    expect(t.lines.at(-1)).toBe('The loop was repeated 1,000,000,000,000 times.');
+    // The table goes on as before.
+    t.use('Candle Mite');
+    expect(t.life()[0]).toBe(1_000_000_000_044);
+  });
+
+  it('are the same as playing each round, on both sides of where counting begins', () => {
+    for (const times of [499, 500, 501, 604, 605, 700]) {
+      const t = thrice(table({ battlefield: put(maker, eater, spark) }), 'Frog Kiln', 'Frog Oven', 'Candle Mite');
+      t.propose(times);
+      t.reply(1, true);
+      expect(t.sc.state.players.map((p) => p.life)[0]).toBe(43 + Math.min(times, 36));
+    }
+    const t = thrice(table({ battlefield: put(maker, eater), life: [40, 2000] }), 'Frog Kiln', 'Frog Oven');
+    t.propose(1500);
+    t.reply(1, true);
+    expect(t.life()).toEqual([40, 497]);
+    expect(t.sc.state.turn.log!.creaturesDied[0]).toBe(1503);
+  });
+
+  it('add up counters on a permanent', () => {
+    const t = thrice(table({ battlefield: put(readCard('Growing Newt', 'Creature — Newt', '{G}', '{0}: Put a +1/+1 counter on ~.', '1/1')) }), 'Growing Newt');
+    t.propose(5_000_000);
+    t.reply(1, true);
+    expect(t.sc.state.objects[t.sc.id('Growing Newt')]!.counters['+1/+1']).toBe(5_000_003);
+  });
+
+  it('stop at the round that ends a player, however many were asked for', () => {
+    const t = thrice(table({ battlefield: put(poker), players: 3, life: [40, 100_000, 40] }), 'Needle Mite');
+    t.propose(HUGE);
+    t.reply(1, true);
+    t.reply(2, true);
+    expect(t.life()).toEqual([40, 0, 40]);
+    expect(t.lines.at(-1)).toMatch(/^The loop stopped after 99,997 of 9,007,199,254,740,991 repeats: Bob is out/);
+  });
+
+  it('stop when a number is as high as it can be exact', () => {
+    const t = thrice(table({ battlefield: put(spark) }), 'Candle Mite');
+    t.propose(HUGE);
+    t.reply(1, true);
+    expect(t.life()[0]).toBe(HUGE);
+    expect(t.lines.at(-1)).toContain('a number is as high as the game can count');
+  });
+
+  it('do not leap over the point where the table starts to do something else', () => {
+    // From 1000 life on each gain also makes the opponent lose life.
+    const late = readCard('Late Bell', 'Enchantment', '{1}', 'Whenever you gain life, if you have 1000 or more life, target opponent loses 1 life.');
+    const t = thrice(table({ battlefield: put(spark, late) }), 'Candle Mite');
+    t.propose(1_000_000);
+    t.reply(1, true);
+    expect(t.life()[0]).toBe(1000);
+    expect(t.life()[1]).toBe(40);
+    expect(t.lines.at(-1)).toMatch(/^The loop stopped after/);
+  });
+
+  it('are not offered where each round makes something', () => {
+    const t = thrice(table({ battlefield: put(maker) }), 'Frog Kiln');
+    expect(t.offer()!.max).toBe(500);
+    expect(t.d.refuse(0, { t: 'loop', id: t.offer()!.id, times: 501 })).toContain('Repeat it 1 to 500 times');
   });
 });
 

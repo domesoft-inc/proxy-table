@@ -1,6 +1,7 @@
 // The loop shortcut (rules/src/loops.ts): once the player has played the same loop three times by
-// hand the dock offers to repeat it as many times as they type. It is only a chip: it can be ignored,
-// or put away for that loop until the turn is over. The others are asked in the usual pop-up.
+// hand a pop-up offers to repeat it as many times as they type. It never blocks the game: passing and
+// playing go on under it, "Not now" folds it to a chip in the dock, and the chip can be put away for
+// that loop until the turn is over. The others are asked in the usual pop-up.
 import type { Answer, PromptBody, SeatView } from '@proxytable/rules';
 import { h, setChildren } from '../dom.js';
 import type { RulesController } from './controller.js';
@@ -17,10 +18,18 @@ const describeLoop = (names: Names, steps: readonly string[], changes: readonly 
   ...(changes.length > 0 ? [h('p.r-loop-each', null, 'Each time: ' + withSeatNames(names, changes.join(', ')) + '.')] : []),
 ];
 
+const whole = (n: number): string => n.toLocaleString('en-US');
+
+/** What was typed as a number, with or without commas or spaces between the digits; null when it is none. */
+export function typedTimes(text: string): number | null {
+  const digits = text.replace(/[,\s]/g, '');
+  return /^\d+$/.test(digits) ? Number(digits) : null;
+}
+
 /** What another player is shown of the loop, with the two answers they have. */
 export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement): HTMLElement[] {
   return [
-    h('p', null, seatName(names, loop.by) + ' wants to repeat this loop ' + (loop.times === 1 ? 'once' : loop.times + ' times') + ':'),
+    h('p', null, seatName(names, loop.by) + ' wants to repeat this loop ' + (loop.times === 1 ? 'once' : whole(loop.times) + ' times') + ':'),
     ...describeLoop(names, loop.steps, loop.changes),
     h('p.r-loop-each', null, 'To cast something or use an ability, respond: the loop stops at your next chance to act.'),
     h('div.r-prompt-actions', null, option('Let it run', { k: 'yesNo', yes: true }), option('Respond', { k: 'yesNo', yes: false })),
@@ -30,7 +39,8 @@ export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody,
 export class LoopOfferChip {
   readonly element = h('div.r-loop');
   private shown = '';
-  private open = false;
+  /** Loops whose pop-up the player folded to the chip this turn. */
+  private folded = new Set<string>();
   /** Loops the player put away this turn. */
   private away: { turn: number; ids: Set<string> } = { turn: -1, ids: new Set() };
 
@@ -40,23 +50,26 @@ export class LoopOfferChip {
 
   /** Draws again only when the offer changes, so that a number being typed stays. */
   update(view: SeatView, names: Names): void {
-    if (this.away.turn !== view.turn.number) this.away = { turn: view.turn.number, ids: new Set() };
+    if (this.away.turn !== view.turn.number) {
+      this.away = { turn: view.turn.number, ids: new Set() };
+      this.folded.clear();
+    }
     const offer = view.loop && !this.away.ids.has(view.loop.id) ? view.loop : null;
-    const key = offer ? JSON.stringify([offer, this.open]) : '';
+    const open = offer !== null && !this.folded.has(offer.id);
+    const key = offer ? JSON.stringify([offer, open]) : '';
     if (key === this.shown) return;
     this.shown = key;
     this.element.hidden = offer === null;
     if (!offer) {
-      // Closed when the loop is over or proposed; while it is only another player's turn to pass there is nothing to press.
-      this.open = false;
       setChildren(this.element, []);
       return;
     }
-    const again = (open: boolean): void => {
-      this.open = open;
+    const again = (show: boolean): void => {
+      if (show) this.folded.delete(offer.id);
+      else this.folded.add(offer.id);
       this.update(view, names);
     };
-    if (!this.open) {
+    if (!open) {
       const dismiss = (): void => {
         this.away.ids.add(offer.id);
         this.update(view, names);
@@ -68,24 +81,30 @@ export class LoopOfferChip {
       ]);
       return;
     }
-    const number = h('input', { type: 'number', value: '10', ariaLabel: 'How many times' }) as HTMLInputElement;
-    number.min = '1';
-    number.max = String(offer.max);
+    // Not a number field: those take no commas, and the wheel changes them by accident.
+    const number = h('input', { type: 'text', inputMode: 'numeric', placeholder: '1,000', ariaLabel: 'How many times' }) as HTMLInputElement;
+    const wrong = h('p.r-loop-wrong', { role: 'alert', hidden: true }, 'Type a whole number from 1 to ' + whole(offer.max) + '.');
     const send = (): void => {
-      const times = Math.floor(Number(number.value));
-      if (!(times >= 1 && times <= offer.max)) return this.rules().tell('Type a number from 1 to ' + offer.max + '.');
-      this.rules().act({ t: 'loop', id: offer.id, times }, { el: this.element });
+      const times = typedTimes(number.value);
+      wrong.hidden = times !== null && times >= 1 && times <= offer.max;
+      if (times !== null && wrong.hidden) this.rules().act({ t: 'loop', id: offer.id, times }, { el: this.element });
     };
     number.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Enter') send();
     });
+    // The number is not focused by itself: the pop-up comes unasked, and a Space meant to pass would land in it.
     setChildren(this.element, [
-      ...describeLoop(names, offer.steps, offer.changes),
-      h('div.r-loop-times', null, number, h('span', null, 'times (at most ' + offer.max + ')')),
-      h('div.r-prompt-actions', null,
-        h('button.btn.accent.small', { type: 'button', onclick: send }, 'Repeat it'),
-        h('button.btn.small', { type: 'button', onclick: () => again(false) }, 'Not now')),
+      h('section.r-prompt.r-loop-ask', { role: 'dialog', ariaLabel: 'Infinite loop detected', dataset: { enter: '' } },
+        h('div.r-prompt-head', null, h('span.r-prompt-title', null, 'Infinite loop detected')),
+        h('div.r-prompt-body', null,
+          h('p', null, 'Would you like to repeat this loop?'),
+          ...describeLoop(names, offer.steps, offer.changes),
+          h('div.r-loop-times', null, h('span', null, 'Repeat it'), number, h('span', null, 'times')),
+          wrong,
+          h('p.r-loop-each', null, 'Up to ' + whole(offer.max) + '.' + (offer.max < Number.MAX_SAFE_INTEGER ? ' This loop makes tokens, mana or cards, so every round has to be played.' : '')),
+          h('div.r-prompt-actions.r-popup-actions', null,
+            h('button.btn.accent', { type: 'button', onclick: send }, 'Repeat it'),
+            h('button.btn', { type: 'button', onclick: () => again(false) }, 'Not now')))),
     ]);
-    number.focus?.();
   }
 }

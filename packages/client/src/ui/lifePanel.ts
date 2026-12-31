@@ -1,6 +1,7 @@
 // The viewer's own seat plate: name, life total with its − and + buttons, hand and library counts and
 // player counters. Built once and updated in place, so fast clicks on − and + are all counted.
 import type { PlayerSummary } from '@proxytable/shared';
+import { bigNumber } from './bigNumber.js';
 import { manaBank } from './castable.js';
 import { h, setChildren, setText, symbolEl } from './dom.js';
 import { counterControl, counterRow, openMenu, type MenuEntry } from './menus.js';
@@ -100,7 +101,8 @@ export class LifePanel {
     this.turn.hidden = this.ui().view.turn?.activeSeat !== me.seat;
     // The plate is narrow: while it is the viewer's turn the turn tag takes the seat number's place.
     this.seat.hidden = !this.turn.hidden;
-    setText(this.value, String(me.life));
+    setText(this.value, bigNumber(me.life));
+    this.value.title = me.life.toLocaleString('en-US');
     this.shield.show(this.ui().rules?.view?.players[me.seat]?.keptAliveBy);
     this.flash(me.life);
     setText(this.handCount, String(me.handCount));

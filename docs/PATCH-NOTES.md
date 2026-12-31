@@ -58,8 +58,11 @@ searching your library is one window, and long games with music on use less memo
 
 ### Endless combos (rules games)
 
-- **Show it three times, then say how often.** When you have played the same loop three times, **Repeat this
-  loop…** appears beside your buttons. Type a number up to 500 instead of clicking through every round.
+- **Show it three times, then say how often.** When you have played the same loop three times, **Infinite loop
+  detected** pops up and asks how many times to repeat it. Loops that change life, counters or damage go up
+  to 9,007,199,254,740,991. Loops that make tokens, mana or cards go up to 500, because each round has to be
+  played. **Not now** shrinks the pop-up to a button.
+- **Very large numbers are shortened** on the table (1.5M). Point at a life total to see all of it.
 - **Everyone gets a say first.** The others see the loop and what each round does, and choose **Let it run** or
   **Respond**. One **Respond** is enough to stop it so that they can act.
 - It stops by itself when a player is out or a round comes out differently, and **Undo** takes it all back

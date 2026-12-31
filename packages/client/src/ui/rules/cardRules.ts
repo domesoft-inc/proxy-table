@@ -1,6 +1,7 @@
 // Cards in a rules game: what the engine says about each one (P/T, damage, combat, attachments,
 // summoning sickness) as badges, the glow for what can be played or picked, a click that does the
 // card's action, and the right-click menu with its actions and fixes (for any card, anyone's).
+import { bigNumber } from '../bigNumber.js';
 import { fxMenace, fxRefused } from '../fx/live.js';
 import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from './basics.js';
@@ -84,14 +85,14 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
-      out.push(h('span.badge.r-pt', { class: changed ? 'changed' : '', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')' }, r.pt[0] + '/' + r.pt[1]));
+      out.push(h('span.badge.r-pt', { class: changed ? 'changed' : '', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')' }, bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1])));
     }
     if (r.loyalty !== null && r.types.includes('planeswalker')) out.push(h('span.badge.r-loyalty', { title: 'Loyalty' }, '◆' + (obj.counters.loyalty ?? r.loyalty)));
     if (r.types.includes('battle')) {
       out.push(h('span.badge.r-defense', { title: 'Defense: each damage takes one away' }, '⛨' + (obj.counters.defense ?? 0)));
       if (obj.protector !== undefined) out.push(h('span.badge.r-protector', { title: 'This player protects it: they block for it and cannot attack it' }, 'protected by ' + seatName(names, obj.protector)));
     }
-    if (r.damage > 0) out.push(h('span.badge.r-damage', { title: 'Damage marked this turn' }, r.damage + ' dmg'));
+    if (r.damage > 0) out.push(h('span.badge.r-damage', { title: 'Damage marked this turn' }, bigNumber(r.damage) + ' dmg'));
     if (r.sick) out.push(h('span.badge.r-sick', { title: 'Summoning sick: it cannot attack or use {T} this turn' }, 'sick'));
     if (r.attacking) out.push(h('span.badge.r-attack', { title: 'Attacking' }, '⚔ ' + targetName(names, r.attacking)));
     if (r.blocking.length > 0) out.push(h('span.badge.r-block', { title: 'Blocking' }, '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ')));
