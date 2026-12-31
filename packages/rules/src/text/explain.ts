@@ -1553,8 +1553,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'turnFace': return one('turn ' + refText(s.what) + ' face ' + (s.up ? 'up' : 'down'));
     case 'peek': return one('look at ' + refText(s.what));
     case 'cloak': if (s.dread) return one(s.who === 'you' ? 'manifest dread' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests dread');
-      if (s.manifest) return one(s.who === 'you' ? 'manifest the top card of your library' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top card of their library');
-      return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
+      {
+        const many = s.n === undefined ? 'card' : isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards');
+        const some = s.n === undefined ? 'a card' : many;
+        if (s.whoRef && s.hand) return one((s.whoRef.t === 'target' ? s.whoRef.req.text : 'that player') + ' each manifest ' + some + ' from their hands');
+        if (s.hand) return one((s.manifest ? 'manifest ' : 'cloak ') + some + ' from your hand');
+        if (s.manifest && !s.mine && s.who !== 'you') return one((s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top ' + many + ' of their library');
+        return one((s.manifest ? 'manifest' : 'cloak') + ' the top ' + many + ' of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : s.who === 'thatPlayer' ? 'that player' : 'target player') + "'s") + ' library');
+      }
     case 'meld': return one('exile them, then meld them into ~');
     case 'emblem': return one(who(s.who ?? 'you', 'get', 'gets') + ' an emblem with "' + (s.abilities.length === 2 ? s.abilities.map((a) => a.span.text).join('" and "') : s.abilities.map((a) => a.span.text).join(' ')) + '"');
     case 'loseGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' lose' : ' loses') + ' the game');

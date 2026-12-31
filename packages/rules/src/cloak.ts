@@ -7,7 +7,8 @@
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
 import type { Out, Run, StepOf } from './effects/context.js';
-import { askFor, chosenOf, moveAll, objectsOf, players, showTo, topOf } from './effects/context.js';
+import { MANUAL, askFor, chosenOf, moveAll, objectsOf, players, quantity, showTo, topOf, whole } from './effects/context.js';
+import { began, noteHere } from './effects/results.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
 import { partTurns } from './merged.js';
@@ -18,8 +19,8 @@ import { dataSpan } from './ir.js';
 import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
-import type { Derived, GameObject, GameState, ObjId } from './state.js';
-import { getObject, stamp } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
+import { getObject, stamp, zoneList } from './state.js';
 import { chars } from './characteristics.js';
 import { staticEffects } from './statics.js';
 import { costText } from './text/explain.js';
@@ -36,12 +37,43 @@ const MARKS: readonly string[] = [CLOAKED, MANIFESTED, MORPHED, DISGUISED];
 export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null = null): Out {
   if (step.dread) return manifestDread(run, step, answers);
   const { state, memo } = run;
-  const seat = players(run, step.who, step.whoRef)[0];
-  const moved = seat === undefined ? [] : moveAll(run, topOf(state, seat, 1), 'battlefield', 'effect', { controller: step.manifest ? seat : run.you, faceDown: true });
-  for (const id of moved) getObject(state, id).designations = [step.manifest ? MANIFESTED : CLOAKED];
-  if (moved.length > 0 && step.manifest) emit(state, 'public', { k: 'note', text: 'Seat ' + ((seat ?? run.you) + 1) + ' manifests the top card of their library: a face-down 2/2 creature.' });
-  else if (moved.length > 0) emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' cloaks the top card of a library: a face-down 2/2 creature with ward {2}.' });
-  memo.them = moved;
+  const seats = players(run, step.who, step.whoRef);
+  const n = step.n === undefined ? 1 : whole(quantity(run, step.n));
+  if (n === null) return MANUAL('Put the cards onto the battlefield face down (the engine could not work out how many).');
+  // CR 101.4a: cards of a hand are chosen in secret, all at once; a hand no larger goes whole.
+  const held = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat)];
+  const asking = step.hand ? seats.filter((seat) => held(seat).length > n && n > 0) : [];
+  if (asking.length > 0 && !answers) {
+    return askFor(run, asking.map((seat) => makePrompt(state, {
+      seat, title: step.manifest ? 'choosing what to manifest' : 'choosing what to cloak', private: true,
+      body: { k: 'chooseObjects', from: held(seat), min: n, max: n, text: 'Choose ' + (n === 1 ? 'a card' : n + ' cards') + ' to put onto the battlefield face down as a 2/2 creature.' },
+      default: { k: 'chooseObjects', objs: held(seat).slice(0, n) },
+    })), 'parallel');
+  }
+  const all: ObjId[] = [];
+  began(run, 'entered');
+  for (const seat of seats) {
+    const controller = step.manifest && !step.mine ? seat : run.you;
+    let cards = topOf(state, seat, n);
+    if (step.hand) {
+      const hand = held(seat);
+      const chosen = [...new Set(chosenOf(answers ?? [], asking.indexOf(seat)))].filter((id) => hand.includes(id));
+      cards = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, n);
+    }
+    // CR 701.40e, 701.58e: one at a time.
+    const moved = cards.flatMap((id) => {
+      const [now] = moveAll(run, [id], 'battlefield', 'effect', { controller, faceDown: true });
+      if (now === undefined) return [];
+      getObject(state, now).designations = [step.manifest ? MANIFESTED : CLOAKED];
+      noteHere(run, 'entered', now);
+      return [now];
+    });
+    all.push(...moved);
+    if (moved.length === 0) continue;
+    const what = step.hand ? (moved.length === 1 ? 'a card' : moved.length + ' cards') + ' from ' + (controller === seat ? 'their' : 'a') + ' hand' : 'the top ' + (moved.length === 1 ? 'card' : moved.length + ' cards') + ' of ' + (step.manifest && controller === seat ? 'their' : 'a') + ' library';
+    emit(state, 'public', { k: 'note', text: 'Seat ' + (controller + 1) + (step.manifest ? ' manifests ' : ' cloaks ') + what + ': ' + (moved.length === 1 ? 'a face-down 2/2 creature' : 'face-down 2/2 creatures') + (step.manifest ? '.' : ' with ward {2}.') });
+  }
+  memo.them = all;
   return 'next';
 }
 

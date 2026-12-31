@@ -793,15 +793,29 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
 
-/** "cloak the top card of target player's library" (CR 701.58). */
-const cloak: P<Steps> = map(seq(lit('cloak the top card of'), alt<P<PlayerRef>[]>(
-  map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
-)), ([, who]) => one({ op: 'cloak', who }));
-/** "its controller manifests the top card of their library", "manifest the top card of your library" (CR 701.40). */
-const manifest: P<Steps> = alt<P<Steps>[]>(
-  map(lit('manifest the top card of your library'), () => one({ op: 'cloak', who: 'you', manifest: true })),
+/** Whose library: "target player's", "that player's". */
+const someLibrary = alt<P<PlayerRef>[]>(
+  map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const), map(lit("that player's library"), () => 'thatPlayer' as const),
+);
+/**
+ * "Cloak the top card of target player's library" (CR 701.58), "manifest the top card of that player's library" (CR 701.40):
+ * you get the creature. "Manifest the top two cards of your library", "manifest a card from your hand", "manifest a number of
+ * cards from the top of your library equal to ...". "Its controller manifests the top card of their library": that player gets it.
+ */
+const cloak: P<Steps> = alt<P<Steps>[]>(
+  map(seq(opt(word('you')), word('cloak', 'manifest'), alt<P<{ n: Quantity; who: PlayerRef; hand?: true }>[]>(
+    map(seq(lit('the top card of'), someLibrary), ([, who]) => ({ n: 1, who })),
+    map(seq(lit('the top'), amount, lit('cards of'), someLibrary), ([, n, , who]) => ({ n, who })),
+    map(seq(lit('a number of cards from the top of your library'), equalTo), ([, n]) => ({ n, who: 'you' as const })),
+    map(seq(alt(map(lit('a card'), () => 1 as Quantity), map(seq(amount, word('cards')), ([n]) => n)), lit('from your hand')), ([n]) => ({ n, who: 'you' as const, hand: true as const })),
+  )), ([, verb, { n, who, hand }]): Steps => one({ op: 'cloak', who, ...(verb === 'manifest' ? { manifest: true as const, ...(who === 'you' ? {} : { mine: true as const }) } : {}), ...(n === 1 ? {} : { n }), ...(hand ? { hand } : {}) })),
   map(seq(alt(map(lit('its controller'), () => 'controllerOfIt' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('manifests the top card of their library')), ([who]) => one({ op: 'cloak', who, manifest: true })),
 );
+/** "Up to two target players each manifest two cards from their hands. For each card manifested this way, you draw a card." */
+const manifestHands: P<Steps> = map(seq(lit('up to'), number, lit('target players each manifest'), amount, lit('cards from their hands'), lazy(() => breakWord), lit('for each card manifested this way'), opt(punct(',')), lit('you draw a card')), ([, max, , n]): Steps => [
+  { op: 'cloak', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 0, max, text: 'up to ' + max + ' target players' } }, manifest: true, hand: true, n },
+  { op: 'draw', who: 'you', n: { result: 'entered' } },
+]);
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
 const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
 /** "Flip this creature", "flip it" (CR 710.4). */
@@ -1047,7 +1061,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(lazy(() => copyAimed), eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(lazy(() => copyAimed), lazy(() => manifestHands), eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1264,7 +1278,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,
   ...turnClauses,
-  cloak, manifest, meld,
+  cloak, meld,
   ...actionClauses,   // bolster, manifest dread, suspect (keywordDeeds.ts)
   ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).

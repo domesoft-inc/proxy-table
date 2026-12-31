@@ -793,6 +793,12 @@ export type StepIR =
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
       manifest?: true;
+      /** So many cards, one at a time (CR 701.40e). */
+      n?: Quantity;
+      /** Cards that player chooses from their hand, not the top of the library. */
+      hand?: true;
+      /** "Manifest the top card of that player's library": whose library it is and who gets the creature are two players. */
+      mine?: true;
       /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
       dread?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
