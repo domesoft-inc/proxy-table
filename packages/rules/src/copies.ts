@@ -24,7 +24,7 @@ import type { AbilityIR, TargetReq } from './ir.js';
 import { withExceptions } from './exceptions.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, hasBack, printedValues } from './library.js';
+import { findDef, hasBack, isRoom, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -131,10 +131,15 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   const d = chars(state, lib, obj.id);
   if (!isPermanentSpell(d)) return false;
   const def: TokenDef = { values: clone(obj.copyOf), def: obj.stack.copy?.def ?? null };
+  // CR 709.5e, 608.3f: the copy of a Room spell is a Room with both doors, the one of the half that was cast unlocked.
+  const card = def.def === null ? undefined : findDef(lib, def.def);
+  const door: 0 | 1 | null = card && isRoom(card) ? (obj.face === 'back' ? 1 : 0) : null;
+  if (card && door !== null) def.values.room = card.key;
   const target = d.subtypes.includes('Aura') ? obj.stack.targets[0]?.[0] ?? null : null;
   const kicked = wasKicked(obj);
   const gifted = wasGifted(obj);
-  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj })[0];
+  const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true, spell: obj, ...(door === null ? {} : { door }) })[0];
+  if (made !== undefined && door !== null) emit(state, 'public', { k: 'unlocked', obj: made, door });
   const token = made === undefined ? undefined : findObject(state, made);
   if (token && target !== null && ('player' in target || findObject(state, target.obj)?.zone === 'battlefield')) {
     token.attachedTo = clone(target);

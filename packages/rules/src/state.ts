@@ -120,6 +120,8 @@ export interface CopiableValues {
   except?: Modification[];
   /** The card these are a Room's values of (CR 709.5): a copy unlocks its own doors. */
   room?: string;
+  /** With room: the name a copy effect says it keeps, whatever doors are unlocked (CR 707.9b). */
+  ownName?: string;
   name: string;
   manaCost: CostSymbol[];
   colors: Color[];
@@ -1295,6 +1297,8 @@ export interface MoveRequest {
   bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
+  /** On the battlefield: the door of a Room that is unlocked as it enters (CR 709.5e). */
+  door?: 0 | 1;
   /** Counters it enters with. */
   counters: Record<string, number>;
   attachTo: Target | null;

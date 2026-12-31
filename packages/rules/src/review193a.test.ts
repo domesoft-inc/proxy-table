@@ -238,3 +238,62 @@ describe('additional costs paid once and costs paid any number of times (CR 601.
     expect([had - t.sc.state.players[0]!.pool.length, t.sc.state.zones.battlefield.length]).toStrictEqual([4, 2]);
   });
 });
+
+describe('Rooms that are copied, or copies (CR 709.5, 707.2, 707.9b)', () => {
+  const hall = readRoom('Attic // Cellar', '{1} // {2}', 'You have no maximum hand size.', 'When you unlock this door, you gain 3 life.');
+  const door = (t: PlayTable, id: string): void => {
+    t.d.act(0, { t: 'activate', obj: id, ability: chars(t.sc.state, t.sc.lib, id).abilities.findIndex((a) => a.ir.kind === 'activated') });
+    t.settle();
+  };
+  it('a copy that keeps its own name keeps it as doors are unlocked (G8)', () => {
+    const veil = readCard('Test Veil', 'Enchantment', '{0}', 'You may have ~ enter as a copy of any enchantment on the battlefield, except its name is ~.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[hall, veil], []] });
+    t.cast(0, 'Attic // Cellar');
+    const room = t.sc.state.zones.battlefield[0]!;
+    t.cast(0, 'Test Veil', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [room] } : undefined));
+    const copy = t.sc.state.zones.battlefield[1]!;
+    const name = (): string => chars(t.sc.state, t.sc.lib, copy).name;
+    expect(name()).toBe('Test Veil');
+    door(t, copy);
+    expect([name(), t.sc.state.objects[copy]!.unlocked]).toStrictEqual(['Test Veil', [0]]);
+  });
+  it('the copy of a Room spell becomes a Room with the door that was cast unlocked (G9)', () => {
+    const twin = spell('Twin', 'Copy target spell you control.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[hall, twin], []] });
+    const id = t.put(0, 'Attic // Cellar');
+    t.cast(0, 'Test Twin', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    const token = t.sc.state.zones.battlefield.find((x) => t.sc.state.objects[x]!.kind === 'token')!;
+    const see2 = (): string => chars(t.sc.state, t.sc.lib, token).name;
+    expect([see2(), t.life(0)]).toStrictEqual(['Attic', 40]);
+    door(t, token);
+    expect([see2(), t.life(0)]).toStrictEqual(['Attic // Cellar', 43]);
+  });
+  it('the door that was cast is unlocked as the Room enters, so what it asks then is asked (G22, CR 709.5e, 614.12)', () => {
+    const tinted = readRoom('Studio // Cellar', '{1} // {2}', 'As ~ enters, choose a color.\nCreatures you control of the chosen color get +1/+1.', 'You have no maximum hand size.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[tinted], []] });
+    t.cast(0, 'Studio // Cellar');
+    expect(t.asked.some((p) => /color/.test(JSON.stringify(p.body)))).toBe(true);
+  });
+});
+
+describe('two replacement effects on where a spell goes as it resolves (CR 616.1, 702.27a, 702.88a)', () => {
+  it('its controller says whether rebound or buyback applies (G23)', () => {
+    const chant = readCard('Test Chant', 'Sorcery', '{1}', 'Buyback {2}\nYou gain 1 life.\nRebound');
+    const zone = (buy: boolean, want: RegExp): string => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[chant], []] });
+      t.cast(0, 'Test Chant', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: buy } : p.body.k === 'replacement' ? { k: 'replacement', choice: p.body.options.findIndex((o) => want.test(o)) } : undefined));
+      return t.sc.find('Test Chant').zone;
+    };
+    expect([zone(true, /buyback/i), zone(true, /rebound/i), zone(false, /x/)]).toStrictEqual(['hand', 'exile', 'exile']);
+  });
+});
+
+describe('targets that share a type, when one has left (CR 608.2b, 608.2h)', () => {
+  it('the other is judged by what the one that left was (G24)', () => {
+    const pass2 = spell('Tunnel', "Two target creatures you control that share a creature type gain flying until end of turn.");
+    const t = playTable({ libraries: [lands(), lands()], hands: [[pass2, spell('Doom', 'Destroy target creature.')], []], battlefield: [[being('Elf', 'Elf Scout', '1/1'), being('Monk', 'Elf Monk', '1/1'), ox('Ox')], []] });
+    t.put(0, 'Test Tunnel', aimAt(['Test Elf', 'Test Monk']));
+    t.cast(0, 'Test Doom', aimAt(['Test Monk']));
+    expect([see(t, 'Test Elf').keywords.includes('flying'), t.sc.find('Test Tunnel').zone]).toStrictEqual([true, 'graveyard']);
+  });
+});

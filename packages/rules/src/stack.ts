@@ -25,7 +25,9 @@ import type { CardLibrary } from './library.js';
 import { getDef, isRoom, printedValues } from './library.js';
 import { flashedBack, grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
-import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
+import type { GameObject, GameState, MoveCause, ObjId, Seat, Target, TaskOf } from './state.js';
+import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { lastSeen } from './effects/context.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
@@ -40,7 +42,7 @@ import { castMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
-import { amountPlan, counterEffects } from './replace.js';
+import { amountPlan, counterEffects, orderPrompt } from './replace.js';
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -66,6 +68,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       }
     }
   }
+  // Rebound and buyback both say where the spell goes: its controller has said which applies (CR 616.1).
+  const applied = t.phase === 'finish' && t.stage > 0 ? takeAnswer(state, 'replacement').choice : null;
   if (!obj || obj.zone !== 'stack' || obj.stack === null) {
     // It left the stack some other way (a fix, its controller leaving): nothing resolves.
     givePriority(state, state.turn.active);
@@ -146,12 +150,31 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         givePriority(state, seat);
         return;
       }
-      leaveStackResolved(state, lib, obj);
+      if (applied === null && st.buybackAt !== undefined && rebounds(state, lib, obj) && !flashedBack(state, lib, obj) && !exiledInstead(obj)) {
+        ask(state, orderPrompt(state, { seat: obj.controller, options: ['Buyback: return it to its owner\'s hand', 'Rebound: exile it, to cast it again at the next upkeep'] }, obj.id), { ...t, stage: 1 });
+        return;
+      }
+      leaveStackResolved(state, lib, obj, applied === 0);
       // CR 117.3b: the active player receives priority after a spell or ability resolves.
       givePriority(state, state.turn.active);
       return;
   }
 };
+
+/** The types of the targets that must share one, with those of one that has left as it last was there (CR 608.2h). */
+function withTheGone(state: GameState, req: TargetReq, chosen: readonly Target[]): Record<string, string[]> {
+  const kinds: Record<string, string[]> = { ...req.kinds };
+  for (const t of chosen) {
+    const was = 'obj' in t && kinds[t.obj] === undefined && findObject(state, t.obj) === undefined ? lastSeen(state, t.obj) : null;
+    if (!was) continue;
+    const its = req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
+    // What has every creature type has these too ('*': division.ts).
+    const every = req.share === 'creatureType' && everyCreatureType(was);
+    if (req.share === 'creatureType') for (const [id, list] of Object.entries(kinds)) if (list.includes('*')) kinds[id] = [...new Set([...list, ...its])];
+    kinds[was.id] = every ? [...new Set([...its, ...Object.values(kinds).flat(), '*'])] : its;
+  }
+  return kinds;
+}
 
 /** The places in the list of targets whose targets had to share a type and no longer do (CR 608.2b). */
 function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: readonly TargetReq[]): Set<number> {
@@ -162,7 +185,7 @@ function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: rea
   asked.forEach((req, i) => {
     if (!req.share) return;
     const from = req.shareWithPrevious ? i - 1 : i;
-    const pair = { ...req, apart: false, groups: [] };
+    const pair = { ...req, kinds: withTheGone(state, req, chosen.slice(from, i + 1).flat()), apart: false, groups: [] };
     const problem = apartProblem(from < i ? [{ ...pair, share: undefined }, pair] as TargetReq[] : [pair as TargetReq], chosen.slice(from, i + 1));
     if (problem !== null) for (let k = from; k <= i; k++) out.add(k);
   });
@@ -237,8 +260,8 @@ function noteFinalChapter(state: GameState, lib: CardLibrary, obj: GameObject): 
   if (last > 0 && ability.when.chapters?.includes(last)) emit(state, 'public', { k: 'chapterResolved', saga });
 }
 
-/** The last part of resolving (CR 608.2n, 608.3): where the object goes. */
-function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject): void {
+/** The last part of resolving (CR 608.2n, 608.3): where the object goes. toHand: its controller had buyback apply before rebound (CR 616.1). */
+function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject, toHand = false): void {
   const id = obj.id;
   const there = new Set(state.zones.battlefield);
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
@@ -297,12 +320,15 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
+    // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
+    const roomCard = cardOf(state, obj);
+    const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
     // CR 712.10: it enters with the face up that was up on the stack.
-    if (now && face === 'back') now.face = face;
+    if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
     if (now && kicked) markKicked(now);
     if (now && paid) markPaidExtra(now);
@@ -328,14 +354,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
     if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && warped) warpedEnters(state, now);
-    // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
-    const roomCard = now ? cardOf(state, now) : undefined;
-    if (now && roomCard && isRoom(getDef(lib, roomCard.def))) {
-      const door = face === 'back' ? 1 : 0;
-      now.face = 'front';
-      now.unlocked = [door];
-      emit(state, 'public', { k: 'unlocked', obj: now.id, door });
-    }
+    if (now && door !== null) emit(state, 'public', { k: 'unlocked', obj: now.id, door });
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
     if (now && giftTo !== null) {
@@ -350,7 +369,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
     // with flashback is exiled instead; CR 702.88a: so is one with rebound cast from the hand.
-    const again = rebounds(state, lib, obj);
+    const again = !toHand && rebounds(state, lib, obj);
     const caster = obj.controller;
     if (insetResolved(state, lib, obj)) {
       emit(state, 'public', { k: 'resolve', obj: id });

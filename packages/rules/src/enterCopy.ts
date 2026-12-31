@@ -73,7 +73,7 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
   const seen = of ? copiableValuesOf(state, lib, of) : null;
   const own = printedName(state, lib, obj);
   let values = seen === null ? null : withExceptions(seen, c.except ?? []);
-  if (values !== null && c.keepName && own !== null) values = { ...values, name: own };   // CR 707.9b
+  if (values !== null && c.keepName && own !== null) values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };   // CR 707.9b
   if (values === null || !seen) {
     emit(state, 'public', { k: 'note', text: (own ?? 'It') + ' enters as a copy, but the engine cannot tell of what: set what it is by hand.' });
     return [];

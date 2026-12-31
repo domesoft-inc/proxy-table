@@ -237,6 +237,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (onBattlefield) {
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;
+      if (req.door !== undefined) created.unlocked = [req.door];
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
       const target = req.attachTo;
@@ -565,6 +566,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
+    if (opts.door !== undefined) obj.unlocked = [opts.door];
     if (cast?.times !== undefined && cast.times > 0) obj.paidTimes = cast.times;
     if (cast?.timesEach !== undefined) obj.paidEach = clone(cast.timesEach);
     if (typeof cast?.x === 'number') obj.announcedX = cast.x;

@@ -345,7 +345,8 @@ export function faceValues(face: FaceDef): CopiableValues {
 /** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
 export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
   if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
-  const doors = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+  const doors: CopiableValues = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+  if (kept.ownName !== undefined) { doors.name = kept.ownName; doors.ownName = kept.ownName; }
   if (!kept.except) return doors;
   return { ...(withExceptions(doors, kept.except) ?? doors), except: kept.except };
 }
