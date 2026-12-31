@@ -98,8 +98,11 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
   if (f.attachedTo) {
-    const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
-    if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+    const hostOf = (x: Printed | undefined): ObjId | null => (x && x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo ? x.obj.attachedTo.obj : null);
+    const host = hostOf(p);
+    // "Equipped creature gets +1/+0 for each Equipment attached to it".
+    if (f.attachedTo === 'host') { if (host === null || hostOf(all?.find((x) => x.obj.id === source)) !== host) return false; }
+    else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;

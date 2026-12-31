@@ -518,6 +518,9 @@ const phasesOut: P<Steps> = alt(
   map(seq(alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), itRef), word('and'), target, lit('phase out')), ([a, , b]): Steps => [{ op: 'phaseOut', what: a }, { op: 'phaseOut', what: b }]),
 );
 
+/** "Destroy all Auras and Equipment attached to target creature": the creature is the target, what is on it is not (CR 115.1). */
+const strips: P<Steps> = map(seq(word('destroy'), word('all'), filterPhrase, lit('attached to'), target), ([, , f, , to]): Steps | null =>
+  (!f.plural || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
 const unattachAll: P<Steps> = alt(
   map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
   map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),
@@ -1031,7 +1034,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
+  becomesTreasure, zoneMoves, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

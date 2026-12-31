@@ -94,6 +94,8 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
   if (to === 'self') return host === source;
+  if (to === 'that') return env?.look?.({ t: 'it' })?.id === host;
+  if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
   const known = env?.all?.find((x) => x.id === host);
   if (known) return known.types.includes('creature');
   const o = state.objects[host];

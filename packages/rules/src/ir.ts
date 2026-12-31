@@ -1457,8 +1457,9 @@ export interface ObjectFilter {
   attachedBy?: 'you' | 'itsController';
   /** "with a Communicator attached to it": with attached, a permanent of this subtype and no other. */
   attachedKind?: string;
-  /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing. */
-  attachedTo?: 'self' | 'creature' | 'it';
+  /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
+   * instruction before was about; 'host': to what the source is attached to itself. */
+  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
   /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
   goaded?: true;
   /** "with {X} in its mana cost" (CR 107.3). */
