@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, fight, playTable, read, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
+const readRoom = (name: string, cost: string, left: string, right: string): CardSpec => read(written(name, 'Enchantment — Room', cost, left + '\n\n---\n\n' + right, { layout: 'split' }));
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const give = (seat: Seat): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
@@ -207,5 +208,33 @@ describe('the loyalty a planeswalker enters with is counters put on it (CR 306.5
     t.cast(0, 'Test Copier', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [id] } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
     const loyal = t.sc.state.zones.battlefield.map((x) => t.sc.state.objects[x]!.counters.loyalty).filter((n) => n !== undefined);
     expect(loyal).toStrictEqual([3, 6, 6]);
+  });
+});
+
+describe('additional costs paid once and costs paid any number of times (CR 601.2b, 702.27a, 702.33c)', () => {
+  const answers = (buy: boolean, times: number): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: buy } : p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: times } : undefined);
+  it('buyback and multikicker are told apart (G6)', () => {
+    const echo = readCard('Test Song', 'Sorcery', '{1}', 'Buyback {3}\nMultikicker {2}\nYou gain 1 life. If this spell was kicked, draw a card.');
+    const play = (buy: boolean, times: number): unknown[] => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[echo], []] });
+      const had = t.sc.state.players[0]!.pool.length;
+      t.cast(0, 'Test Song', answers(buy, times));
+      return [had - t.sc.state.players[0]!.pool.length, t.sc.find('Test Song').zone, t.names(t.hand(0)).filter((n) => n === 'Plains').length];
+    };
+    expect([play(false, 0), play(true, 0), play(false, 1), play(true, 1)]).toStrictEqual([[1, 'graveyard', 0], [4, 'hand', 0], [3, 'graveyard', 1], [6, 'hand', 1]]);
+  });
+  it('sacrificing to pay less leaves the spell its other cost of that kind (G7)', () => {
+    const horde = readCard('Test Horde', 'Creature — Rat', '{4}', 'Squad {2}\nAs an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way.', '1/1');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[horde], []], battlefield: [[ox('Ox'), ox('Cow')], []] });
+    const had = t.sc.state.players[0]!.pool.length;
+    const asked: string[] = [];
+    t.cast(0, 'Test Horde', (p) => {
+      if (p.body.k !== 'chooseNumber') return undefined;
+      asked.push(p.body.text);
+      return { k: 'chooseNumber', n: /^Squad/.test(p.body.text) ? 1 : 2 };
+    });
+    expect(asked.length).toBe(2);
+    // Four, and two for the squad, less two for the creatures given up; one token for the one time.
+    expect([had - t.sc.state.players[0]!.pool.length, t.sc.state.zones.battlefield.length]).toStrictEqual([4, 2]);
   });
 });

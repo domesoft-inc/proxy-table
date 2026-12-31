@@ -87,10 +87,16 @@ const ofParts = (cost: CostIR): CostIR => ({ parts: cost.parts });
 /** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
   const less = chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'sacrificeForLess'));
-  if (less) return [{ kw: 'sacrificeForLess', name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }];
-  return chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
-    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : []));
+  const given: { cost: CostIR; kw: string; name: string }[] = less ? [{ kw: FOR_LESS, name: 'Sacrifice', cost: { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { not: { types: ['land'] } } }, n: 1 }] } }] : [];
+  return given.concat(chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
+    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : [])));
 }
+
+/** "You may sacrifice any number of ...; this spell costs {1} less for each", among the costs paid any number of times. */
+const FOR_LESS = 'sacrificeForLess';
+
+/** How many permanents the caster gives up to pay less, apart from what else is paid any number of times. */
+export const givenForLess = (st: StackData | null | undefined): number => (st?.timesEach ? st.timesEach.filter((x) => x.kw === FOR_LESS).reduce((n, x) => n + x.n, 0) : st?.times ?? 0);
 
 /** How often each of those costs was paid, in their order: kept one by one only for a spell with several. */
 const timesOf = (st: StackData | null | undefined): number[] => (st?.timesEach ? st.timesEach.map((x) => x.n) : [st?.times ?? 0]);
@@ -102,6 +108,8 @@ export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: 
 }
 
 const MULTIKICKER = 'Multikicker';
+/** In StackData.kicked: kicked by multikicker, whose cost is not among those kickerCosts lists. */
+const BY_TIMES = -1;
 
 /** The most times offered; mana that is not there is refused when the cost is paid, since it can still be made (CR 601.2g). */
 const MOST_TIMES = 20;
@@ -156,12 +164,15 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   if (t.stage === 0) return;
   const kicks = ways.flatMap((w, i) => (w.name === MULTIKICKER ? [paid[i] ?? 0] : []));
   // "The number of times it was kicked" speaks of multikicker alone (CR 702.33c).
-  const n = (kicks.length > 0 ? kicks : paid).reduce((a, b) => a + b, 0);
+  // What was sacrificed to pay less is no time another cost was paid.
+  const others = ways.some((w) => w.kw !== FOR_LESS) ? paid.filter((_n, i) => ways[i]?.kw !== FOR_LESS) : paid;
+  const n = (kicks.length > 0 ? kicks : others).reduce((a, b) => a + b, 0);
   if (n > 0) st.times = n;
   else delete st.times;
   if (ways.length > 1) st.timesEach = ways.map((w, i) => ({ kw: w.kw, n: paid[i] ?? 0 }));
   // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
-  if (kicks.length > 0) st.kicked = n > 0 ? [0] : [];
+  // It is marked beside the costs chosen by runKicker, a buyback among them, which stand as they are.
+  if (kicks.length > 0) st.kicked = [...(st.kicked ?? []).filter((i) => i !== BY_TIMES), ...(n > 0 ? [BY_TIMES] : [])];
 }
 
 /** The task that asks whether a gift is promised, and to whom (CR 702.174a). */

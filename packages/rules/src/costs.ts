@@ -31,7 +31,7 @@ import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
-import { kickerNotes } from './kicker.js';
+import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
@@ -173,7 +173,7 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   const d = chars(state, lib, spell);
   const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
   // CR 601.2f: {1} less for each permanent the caster said they will sacrifice.
-  const times = sacrificesForLess(d) ? obj.stack?.times ?? 0 : 0;
+  const times = sacrificesForLess(d) ? givenForLess(obj.stack) : 0;
   return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
 }
 
