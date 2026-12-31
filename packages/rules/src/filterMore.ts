@@ -278,7 +278,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   // Marked damage too: the log is written only once the ability that dealt it has finished.
   if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
-  if (f.dealtDamageTo) {
+  // "That dealt damage to you this turn" (CR 120.3).
+  if (f.dealtDamageTo?.t === 'player') {
+    if (you === undefined || !(readTurnLog(state)?.dealtToPlayers?.[d.id] ?? []).includes(you)) return false;
+  } else if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;
     if (hurt === undefined || !(readTurnLog(state)?.damagedBy[hurt] ?? []).includes(d.id)) return false;

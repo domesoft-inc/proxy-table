@@ -84,7 +84,13 @@ const inAddition: P<'types' | 'colorsAndTypes' | 'still'> = alt(
   map(lit('in addition to (its|their) other colors and types'), () => 'colorsAndTypes' as const),
   map(besidesTypes, () => 'types' as const),
 );
-const withBase: P<[number, number]> = map(seq(lit('with base power and toughness'), basePT), ([, pt]) => pt);
+/** Of each of the things that become it, its own (layers.ts works it out). */
+const OWN_MANA_VALUE: Quantity = { stat: 'manaValue', of: { t: 'self' } };
+const withBase: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(
+  map(seq(lit('with base power and toughness'), basePT), ([, pt]) => pt),
+  // "an artifact creature with power and toughness each equal to its mana value".
+  map(seq(word('with'), opt(word('base')), lit('power and toughness each equal to (its|their) mana value')), () => [OWN_MANA_VALUE, OWN_MANA_VALUE]),
+);
 const withKeywords: P<KeywordRead[]> = map(seq(word('with'), keywordItems), ([, ks]) => ks);
 const allTypes = alt(lit('and all creature types'), lit('with all creature types'));
 /** "that's still a land", in the same sentence (CR 205.1b). */
@@ -195,10 +201,7 @@ const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList,
   (ks.length === no.length && ks.every((k) => no.includes(k)) ? [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks, barred: true as const } }] : null));
 const setPT = (power: Quantity | null, toughness: Quantity | null): BecomeMod[] => [{ layer: '7b', modify: { k: 'setPT', power, toughness } }];
 const hasBase: P<BecomeMod[]> = alt(
-  map(seq(word('has', 'have'), lit('base power and base toughness each equal to (its|their) mana value')), () => {
-    const own: Quantity = { stat: 'manaValue', of: { t: 'self' } };
-    return setPT(own, own);
-  }),
+  map(seq(word('has', 'have'), lit('base power and base toughness each equal to (its|their) mana value')), () => setPT(OWN_MANA_VALUE, OWN_MANA_VALUE)),
   map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t)),
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),

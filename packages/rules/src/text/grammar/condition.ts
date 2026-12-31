@@ -179,6 +179,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   })),
   // "If a nonland card was discarded this way", "if excess damage was dealt this way": what the instruction before did (thisWay.ts).
   conditionThisWay,
+  // "Return target nonland permanent to its owner's hand. If you controlled that permanent, ...": as it last was there (CR 608.2h).
+  map(seq(lit('you controlled'), alt(map(word('it'), () => IT), itWords)), ([, what]) => ({ c: 'is' as const, what, filter: { controller: 'you' as const } })),
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
