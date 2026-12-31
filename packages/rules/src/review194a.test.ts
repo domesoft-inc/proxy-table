@@ -452,3 +452,15 @@ describe('a permanent that is phased out, moved to the battlefield by hand', () 
     expect([now?.zone, now?.controller, now?.status.tapped, now?.counters]).toStrictEqual(['battlefield', 1, true, { '+1/+1': 2 }]);
   });
 });
+
+describe('what is devoured goes before the devourer is there (CR 702.82a, 614.12)', () => {
+  const run = (text: string) => {
+    const t = playTable({ battlefield: [[ox('Snack')], []], hands: [[being('Maw', 'Fungus', '1/1', 'Devour 2\n' + text, '{0}')], []] });
+    t.cast(0, 'Test Maw', (p) => (p.title === 'choosing creatures to devour' && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined));
+    return [t.sc.find('Test Snack').zone, countersOf(t, 'Test Maw')];
+  };
+  it('its own replacement effect and its own rule are not about them', () => {
+    expect(run('If a creature would die, exile it instead.')).toStrictEqual(['graveyard', 2]);
+    expect(run("Creatures you control can't be sacrificed.")).toStrictEqual(['graveyard', 2]);
+  });
+});

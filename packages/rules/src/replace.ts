@@ -546,7 +546,7 @@ const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement'
  * has been put there already (enterCopy.ts), and does not count itself; and what enters at the same moment is
  * put there one after the other, and does not see the rest as there (CR 614.12, 603.6a).
  */
-const without = (state: GameState, ids: readonly ObjId[]): GameState => (state.zones.battlefield.some((x) => ids.includes(x)) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => !ids.includes(x)) } } : state);
+export const without = (state: GameState, ids: readonly ObjId[]): GameState => (state.zones.battlefield.some((x) => ids.includes(x)) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => !ids.includes(x)) } } : state);
 
 /** What entered in the moves of that number (events.ts), those of one moment. */
 export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
