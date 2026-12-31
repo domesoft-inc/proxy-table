@@ -117,6 +117,23 @@ export function planSync(manifest: Manifest, local: LocalFiles): SyncPlan {
   return plan;
 }
 
+/** From this many files on, losing more than half of what the sync brought is not taken for ordinary upkeep. */
+const MANY = 10;
+
+/**
+ * Whether a list would take away so much that it is more likely broken than meant: every file the sync
+ * brought, or, from `MANY` on, more than half of them. Those stay until the player says yes. The shell
+ * has the same rule (`removes_too_much` in sync.rs).
+ */
+export function removesTooMuch(remove: number, held: number): boolean {
+  return remove > 0 && (remove >= held || (remove >= MANY && remove * 2 > held));
+}
+
+/** The question for the player before that many files are removed. */
+export function removalQuestion(remove: number, held: number): string {
+  return `The group's card folder no longer lists ${remove === held ? (held === 1 ? 'the one card file' : `any of the ${held} card files`) : `${remove} of the ${held} card files`} it gave this computer.`;
+}
+
 /** Where a file of the shared folder is downloaded from (works for pictures and set files alike). */
 export function downloadUrl(id: string): string {
   return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;

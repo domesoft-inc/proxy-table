@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadUrl, parseManifest, planSummary, planSync, safeName, type Manifest } from './cardSync.js';
+import { downloadUrl, parseManifest, planSummary, planSync, removalQuestion, removesTooMuch, safeName, type Manifest } from './cardSync.js';
 
 const ID = (n: number): string => `file-id-${String(n).padStart(4, '0')}`;
 const MD5 = (c: string): string => c.repeat(32);
@@ -114,5 +114,17 @@ describe('the stock card lists', () => {
     expect(among.download.map((d) => d.path)).toEqual(['cards.xml', 'tokens.xml']);
     const beside = planSync({ version: 1, sets: {}, extra: [f('Cards.xml', 1), f('hosts.txt', 3)] }, { 'cards.xml': { md5: f('', 1).md5 } });
     expect(beside).toMatchObject({ download: [], remove: [], unchanged: 1 });
+  });
+});
+
+describe('removesTooMuch', () => {
+  it('tells a broken list from upkeep, as the shell does (sync_tests.rs has the same cases)', () => {
+    const cases: [number, number, boolean][] = [[0, 0, false], [0, 50, false], [1, 1, true], [3, 3, true], [2, 3, false], [9, 12, false], [10, 20, false], [10, 19, true], [11, 21, true], [400, 1000, false], [501, 1000, true]];
+    for (const [remove, held, much] of cases) expect(removesTooMuch(remove, held), `${remove} of ${held}`).toBe(much);
+  });
+
+  it('is put to the player in numbers', () => {
+    expect(removalQuestion(501, 1000)).toBe("The group's card folder no longer lists 501 of the 1000 card files it gave this computer.");
+    expect(removalQuestion(1, 1)).toBe("The group's card folder no longer lists the one card file it gave this computer.");
   });
 });

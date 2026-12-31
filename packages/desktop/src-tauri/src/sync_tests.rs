@@ -166,7 +166,11 @@ fn drive() -> Server {
 }
 
 fn sync(temp: &Temp, list: &Arc<Manifest>, server: &Server) -> Result<Outcome, String> {
-  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), server.net(), Cancel::new(), Box::new(|_| {})))
+  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), 0, server.net(), Cancel::new(), Box::new(|_| {})))
+}
+
+fn sync_agreed(temp: &Temp, list: &Arc<Manifest>, may_remove: usize, server: &Server) -> Outcome {
+  tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), may_remove, server.net(), Cancel::new(), Box::new(|_| {}))).unwrap()
 }
 
 fn look(temp: &Temp, list: &Arc<Manifest>) -> Compared {
@@ -285,7 +289,7 @@ fn a_first_run_fetches_everything_and_the_next_asks_for_nothing() {
   let (temp, server) = (Temp::new(), drive());
   let told = Arc::new(Mutex::new(Vec::new()));
   let seen = told.clone();
-  let result = tauri::async_runtime::block_on(run(temp.0.join("library"), both(), server.net(), Cancel::new(), Box::new(move |p| lock(&seen).push(p)))).unwrap();
+  let result = tauri::async_runtime::block_on(run(temp.0.join("library"), both(), 0, server.net(), Cancel::new(), Box::new(move |p| lock(&seen).push(p)))).unwrap();
   assert_eq!((result.downloaded, result.removed, result.failed.len(), result.state.len()), (3, 0, 0, 3));
   assert_eq!(temp.files(), ["library/customsets/Alpha.xml", "library/pics/CUSTOM/Alpha/Ash Wolf.png", "library/pics/CUSTOM/Alpha/Brine's Edge.jpg", "library/sync-state.json"]);
   let told = lock(&told);
@@ -312,6 +316,42 @@ fn a_changed_file_is_fetched_a_deleted_one_removed_and_the_players_own_left_alon
   assert_eq!((result.downloaded, result.removed, result.failed.len()), (1, 1, 0));
   assert_eq!(temp.get(WOLF_AT).unwrap(), b"a better wolf");
   assert_eq!(temp.files(), [ALPHA_AT, "customsets/Mine.xml", "decks/Mine.cod", WOLF_AT, "pics/CUSTOM/Alpha/My scan.png", "pics/CUSTOM/Mine/a.png"]);
+}
+
+#[test]
+fn a_list_that_takes_away_too_much_is_told_from_upkeep() {
+  // The same cases as in cardSync.test.ts.
+  for (remove, held, much) in [(0, 0, false), (0, 50, false), (1, 1, true), (3, 3, true), (2, 3, false), (9, 12, false), (10, 20, false), (10, 19, true), (11, 21, true), (400, 1000, false), (501, 1000, true)] {
+    assert_eq!(removes_too_much(remove, held), much, "{remove} of {held}");
+  }
+}
+
+#[test]
+fn an_empty_list_removes_nothing_until_the_player_agrees() {
+  let (temp, server) = (Temp::new(), drive());
+  temp.put("pics/CUSTOM/Alpha/My scan.png", b"mine");
+  sync(&temp, &both(), &server).unwrap();
+  let had = (temp.files(), temp.index());
+  let empty = Arc::new(parse_manifest(br#"{"version":1,"sets":{}}"#).unwrap());
+  // Agreeing to lose fewer is not agreeing to this.
+  for may_remove in [0, 2] {
+    let result = sync_agreed(&temp, &empty, may_remove, &server);
+    assert_eq!((result.downloaded, result.removed), (0, 0));
+    assert_eq!((temp.files(), temp.index()), had);
+  }
+  assert_eq!(sync_agreed(&temp, &empty, 3, &server).removed, 3);
+  assert_eq!(temp.files(), ["pics/CUSTOM/Alpha/My scan.png"]);
+}
+
+#[test]
+fn files_are_still_fetched_when_too_many_would_be_removed() {
+  let (temp, server) = (Temp::new(), drive());
+  let gone: Vec<_> = (0..12).map(|n| format!("pics/CUSTOM/Alpha/Old {n}.png")).collect();
+  let record: BTreeMap<_, _> = gone.iter().map(|path| (path, serde_json::json!({ "md5": sum(b"old") }))).collect();
+  gone.iter().for_each(|path| temp.put(path, b"old"));
+  temp.put(STATE_FILE, &serde_json::to_vec(&record).unwrap());
+  let result = sync(&temp, &both(), &server).unwrap();
+  assert_eq!((result.downloaded, result.removed, temp.files().len(), result.state.len()), (3, 0, 15, 15));
 }
 
 #[test]
@@ -483,7 +523,7 @@ fn stopping_leaves_no_half_file_and_keeps_what_had_landed() {
     std::thread::sleep(Duration::from_millis(50));
     watched.set();
   });
-  let result = tauri::async_runtime::block_on(run(temp.0.clone(), both(), net, cancel, tell));
+  let result = tauri::async_runtime::block_on(run(temp.0.clone(), both(), 0, net, cancel, tell));
   look_on.join().unwrap();
   assert_eq!(result.unwrap_err(), CANCELLED);
   assert!(started.elapsed() < Duration::from_secs(10));
@@ -555,7 +595,7 @@ fn first_sync_of_a_realistic_size() {
   let tell = Box::new(move |_| {
     count.fetch_add(1, Ordering::Relaxed);
   });
-  let result = tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), server.net(), Cancel::new(), tell)).unwrap();
+  let result = tauri::async_runtime::block_on(run(temp.0.clone(), list.clone(), 0, server.net(), Cancel::new(), tell)).unwrap();
   let took = started.elapsed();
   assert_eq!((result.downloaded, result.failed.len()), (3031, 0));
   println!("peak memory after: {}", peak_memory());

@@ -8,7 +8,7 @@ import type { SyncProgress, SyncState } from './syncRun.js';
 const world = vi.hoisted(() => ({
   disk: null as unknown as ReturnType<typeof memoryDisk>,
   /** The shell's answer to each command. */
-  shell: {} as Record<string, (args: { onProgress: { onmessage(p: unknown): void } }) => unknown>,
+  shell: {} as Record<string, (args: { mayRemove: number; onProgress: { onmessage(p: unknown): void } }) => unknown>,
   asked: [] as { command: string; url: string; folder: string | null }[],
   /** Files the page itself fetched, by address. */
   fetched: [] as string[],
@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
     onmessage = () => {};
   },
-  invoke: async (command: string, args: { url: string; folder: string | null; onProgress: { onmessage(p: unknown): void } }) => {
+  invoke: async (command: string, args: { url: string; folder: string | null; mayRemove: number; onProgress: { onmessage(p: unknown): void } }) => {
     world.asked.push({ command, url: args.url, folder: args.folder });
     const answer = world.shell[command];
     if (!answer) throw new Error(`Command ${command} not found`);
@@ -125,6 +125,62 @@ describe('the start screen in the app', () => {
   });
 });
 
+describe('a list that would remove everything', () => {
+  const empty = (): Manifest => ({ version: 1, sets: {}, extra: [] });
+  const agreed: number[] = [];
+  beforeEach(() => {
+    agreed.length = 0;
+    world.disk = makeDisk({ [XML]: world.files['id-alpha-00']!, [WOLF]: world.files['id-wolf-000']!, [STATE_FILE]: bytes(JSON.stringify(right())) });
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => empty() }));
+  });
+  const withShell = (): void => {
+    world.shell.sync_check = () => ({ manifest: empty(), state: right() });
+    world.shell.sync_run = ({ mayRemove }) => (agreed.push(mayRemove), { downloaded: 0, removed: mayRemove, failed: [], state: {} });
+  };
+  const asked = async (): Promise<void> => {
+    await vi.waitFor(() => expect(root.button('Keep them').hidden).toBe(false));
+    expect(root.textContent).toContain("The group's card folder no longer lists any of the 2 card files it gave this computer.");
+  };
+
+  it.each([true, false])('is a question at the start, and "Keep them" loads the cards with nothing removed (shell: %s)', async (shell) => {
+    if (shell) withShell();
+    const loaded = prepareLibrary(asElement(root));
+    await asked();
+    root.button('Keep them').click();
+    await loaded;
+    expect(agreed).toEqual([]);
+    expect(world.disk.files.has(WOLF)).toBe(true);
+  });
+
+  it('is carried out by the shell once the player agrees, up to the number they saw', async () => {
+    withShell();
+    const loaded = prepareLibrary(asElement(root));
+    await asked();
+    root.button('Remove them').click();
+    await loaded;
+    expect(agreed).toEqual([2]);
+  });
+
+  it('is carried out by the page once the player agrees, when the shell cannot', async () => {
+    const loaded = prepareLibrary(asElement(root));
+    await asked();
+    root.button('Remove them').click();
+    await loaded;
+    expect([...world.disk.files.keys()]).toEqual([STATE_FILE]);
+  });
+
+  it.each([true, false])('is a question on a re-scan too (answer: %s)', async (answer) => {
+    withShell();
+    const index = { byName: new Map(), listDecks: async () => [] } as unknown as CardIndex;
+    const questions: string[] = [];
+    const rescan = desktopRescan({ disk: async () => world.disk, shell: shellSync, manifest: async () => empty(), load: async () => index });
+    const result = await rescan(index, { say: () => {}, ask: async (question) => (questions.push(question), answer) });
+    expect(questions).toEqual(["The group's card folder no longer lists any of the 2 card files it gave this computer. Remove them from this computer too?"]);
+    expect(agreed).toEqual(answer ? [2] : []);
+    expect(result!.lines).toEqual(answer ? ['1 picture removed: Ash Wolf'] : ["Kept 2 card files that the group's card folder no longer lists."]);
+  });
+});
+
 describe('re-scanning with the shell', () => {
   it('says which pictures came, and fetches none in the page', async () => {
     world.shell.sync_check = () => ({ manifest: manifest(), state: before() });
@@ -153,7 +209,7 @@ describe('outside the app', () => {
   it('the shell is never asked', async () => {
     vi.unstubAllGlobals();
     expect(await shellSync.check()).toBeNull();
-    expect(await shellSync.run(() => {})).toBeNull();
+    expect(await shellSync.run(() => {}, 0)).toBeNull();
     expect(world.asked).toEqual([]);
   });
 });

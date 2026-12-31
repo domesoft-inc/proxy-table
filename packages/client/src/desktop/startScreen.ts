@@ -10,7 +10,7 @@ import { loadFromFolder, type FolderOptions } from '../ui/folderScreen.js';
 import { brand } from '../ui/lobbyKit.js';
 import { setBotLinesSource } from '../ui/botLines.js';
 import { loadAppCards } from './cardLists.js';
-import { downloadUrl, parseManifest, planSummary, planSync, type Manifest } from './cardSync.js';
+import { downloadUrl, parseManifest, planSummary, planSync, removalQuestion, removesTooMuch, type Manifest } from './cardSync.js';
 import { MANIFEST_URL } from './config.js';
 import { appDisk, type Disk } from './disk.js';
 import { hostCard } from './hostCard.js';
@@ -95,7 +95,9 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     const place = h('p.ptl-hint', { hidden: true }, 'Cards are kept in ', where, ' ', move, ' ', home);
     const input = h('input', { type: 'file', hidden: true, multiple: true });
     input.setAttribute('webkitdirectory', '');
-    const buttons = [download, migrate, skip, retry, other];
+    const keep = h('button.ptl-btn.primary.big', { type: 'button', hidden: true }, 'Keep them');
+    const remove = h('button.ptl-btn', { type: 'button', hidden: true }, 'Remove them');
+    const buttons = [keep, remove, download, migrate, skip, retry, other];
     // The folder can be changed while the screen is waiting for the player, never in the middle of a download.
     const show = (...shown: HTMLButtonElement[]): void => {
       buttons.forEach((b) => (b.hidden = !shown.includes(b)));
@@ -130,7 +132,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
           line,
           barBox,
           detail,
-          h('div.ptl-actions.stack', null, download, migrate, skip, retry, other),
+          h('div.ptl-actions.stack', null, keep, remove, download, migrate, skip, retry, other),
           place,
           status,
           input,
@@ -141,6 +143,8 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     let disk: Disk;
     let state: SyncState = {};
     let manifest: Manifest | null = null;
+    /** How many files the player agreed to lose, by the list as last checked. */
+    let mayRemove = 0;
 
     const load = async (): Promise<void> => {
       show();
@@ -162,7 +166,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       const plan = planSync(manifest, state);
       say('Downloading cards…', `0 of ${plan.download.length}`);
       progress(0, 1);
-      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync }, (p) => {
+      const result = await bringDown(plan, state, { manifest, disk, shell: shellSync, mayRemove }, (p) => {
         progress(p.bytesDone, p.bytesTotal);
         setText(detail, `${p.done} of ${p.total} · ${megabytes(p.bytesDone)} of ${megabytes(p.bytesTotal)}`);
       });
@@ -201,7 +205,19 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         return offerRetry('check', other);
       }
       await rememberHosts(manifest);
+      mayRemove = 0;
+      const [gone, held] = [planSync(manifest, state).remove.length, Object.keys(state).length];
+      if (!removesTooMuch(gone, held)) return proceed(true);
+      say(removalQuestion(gone, held), 'That may be a mistake in the shared folder. If you keep them, you are asked again next time.');
+      show(keep, remove);
+    };
+
+    /** After the check, and the player's answer about removing files where one was needed. */
+    const proceed = async (removing: boolean): Promise<void> => {
+      if (!manifest) return;
+      const hasCards = Object.keys(state).length > 0;
       const plan = planSync(manifest, state);
+      if (!removing) plan.remove = [];
       if (plan.download.length === 0 && plan.remove.length === 0) return load();
       if (hasCards && plan.bytes <= ASK_ABOVE_BYTES) return run();
       say(planSummary(plan), hasCards ? 'You can play with the cards you have and download these later.' : 'This is a one-time download. If Cockatrice on this computer already has these cards, they can be copied from its folder instead, and only what differs is downloaded.');
@@ -219,6 +235,11 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     home.addEventListener('click', () => {
       rememberLibrary(null);
       void check();
+    });
+    keep.addEventListener('click', () => void proceed(false));
+    remove.addEventListener('click', () => {
+      mayRemove = manifest ? planSync(manifest, state).remove.length : 0;
+      void proceed(true);
     });
     download.addEventListener('click', () => void run());
     skip.addEventListener('click', () => void load());

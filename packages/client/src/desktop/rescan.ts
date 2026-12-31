@@ -4,7 +4,7 @@
 import type { CardIndex } from '../data/cardIndex.js';
 import { changeLines, diffCards, diffMaps, snapshotFolder, UP_TO_DATE, type Diff, type Rescan, type RescanUi } from '../data/rescan.js';
 import type { DirHandleLike } from '../fs/cockatriceFolder.js';
-import { planSummary, planSync, type Manifest, type SyncPlan } from './cardSync.js';
+import { planSummary, planSync, removalQuestion, removesTooMuch, type Manifest, type SyncPlan } from './cardSync.js';
 import { dirHandle, type Disk } from './disk.js';
 import { become, bringDown, type ShellSync } from './shellSync.js';
 import { readState, type SyncState } from './syncRun.js';
@@ -47,15 +47,26 @@ async function bringUpToDate(deps: DesktopRescanDeps, disk: Disk, state: SyncSta
     return [`Could not check the group's card folder (${describe(error)}). Only the cards on this computer were read again.`];
   }
   if (plan.download.length === 0 && plan.remove.length === 0) return [];
+  const kept: string[] = [];
+  let mayRemove = 0;
+  const [gone, held] = [plan.remove.length, Object.keys(state).length];
+  if (removesTooMuch(gone, held)) {
+    if (await ui.ask(`${removalQuestion(gone, held)} Remove ${gone === 1 ? 'it' : 'them'} from this computer too?`, 'Remove')) mayRemove = gone;
+    else {
+      kept.push(`Kept ${gone} card file${gone === 1 ? '' : 's'} that the group's card folder no longer lists.`);
+      plan.remove = [];
+      if (plan.download.length === 0) return kept;
+    }
+  }
   if (plan.bytes > ASK_ABOVE_BYTES && !(await ui.ask(`${planSummary(plan)} Download now?`, 'Download'))) {
-    return ['Not downloaded for now. Press Re-scan cards again when you are ready.'];
+    return [...kept, 'Not downloaded for now. Press Re-scan cards again when you are ready.'];
   }
   ui.say('Downloading cards…', 0);
-  const result = await bringDown(plan, state, { ...deps, manifest, disk }, (p) =>
+  const result = await bringDown(plan, state, { ...deps, manifest, disk, mayRemove }, (p) =>
     ui.say(`Downloading cards… ${p.done} of ${p.total}`, p.bytesTotal === 0 ? 1 : p.bytesDone / p.bytesTotal),
   );
-  if (result.failed.length === 0) return [];
-  return [`${result.failed.length} of ${plan.download.length} could not be downloaded. Press Re-scan cards to try them again. First: ${result.failed[0]}`];
+  if (result.failed.length === 0) return kept;
+  return [...kept, `${result.failed.length} of ${plan.download.length} could not be downloaded. Press Re-scan cards to try them again. First: ${result.failed[0]}`];
 }
 
 export function desktopRescan(deps: DesktopRescanDeps): Rescan {

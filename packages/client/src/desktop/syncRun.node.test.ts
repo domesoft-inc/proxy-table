@@ -71,6 +71,23 @@ describe('applyPlan', () => {
     expect(disk.files.has('pics/CUSTOM/Alpha/My own scan.png')).toBe(true);
   });
 
+  it('removes nothing by an empty list until the player agrees, and never a file of their own', async () => {
+    const disk = memoryDisk({ 'pics/CUSTOM/Alpha/My own scan.png': bytes('not from the folder') });
+    const state = await readState(disk);
+    await applyPlan(planSync(manifest(), state), state, { disk, fetch: drive().fetch });
+    const plan = planSync({ version: 1, sets: {} }, state);
+    expect(plan.remove).toHaveLength(3);
+    const had = [...disk.files.keys()];
+    // Agreeing to lose fewer is not agreeing to this.
+    for (const mayRemove of [undefined, 0, 2]) {
+      expect((await applyPlan(plan, state, { disk, ...(mayRemove === undefined ? {} : { mayRemove }) })).removed).toBe(0);
+      expect([...disk.files.keys()]).toEqual(had);
+      expect(Object.keys(await readState(disk))).toHaveLength(3);
+    }
+    expect((await applyPlan(plan, state, { disk, mayRemove: 3 })).removed).toBe(3);
+    expect([...disk.files.keys()].sort()).toEqual(['pics/CUSTOM/Alpha/My own scan.png', STATE_FILE]);
+  });
+
   it('keeps nothing whose content is not what the folder lists, tries twice, and says which failed', async () => {
     const disk = memoryDisk();
     const state = await readState(disk);

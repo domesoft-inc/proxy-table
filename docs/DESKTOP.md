@@ -144,6 +144,10 @@ removed. The shell also notes each file's size and time, and reads a file again 
 changed. A synced file that was changed or damaged on this computer is fetched again; files of the
 player's own are left alone unless the shared folder has one of the same name.
 
+A list that would remove every synced file, or ten or more that are over half of them, is more likely
+broken than meant. The player is then asked, and until they agree nothing is removed; new files are
+still fetched (`removesTooMuch` in `cardSync.ts`, `removes_too_much` in `sync.rs`).
+
 ## Trying a change
 
 Most of the app is the client, and most client work needs no desktop build:

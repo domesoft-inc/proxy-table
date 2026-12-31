@@ -1,7 +1,7 @@
 // Carries out a sync plan (cardSync.ts): fetches what is new or changed into the app's card folder,
 // removes what the shared folder no longer has, and keeps a record of what was fetched so the next
 // start only asks for the differences. Only files this record names are ever removed.
-import { downloadUrl, type LocalFiles, type SyncPlan } from './cardSync.js';
+import { downloadUrl, removesTooMuch, type LocalFiles, type SyncPlan } from './cardSync.js';
 import type { Disk } from './disk.js';
 import { md5 } from './md5.js';
 
@@ -77,23 +77,28 @@ export async function fetchRange(url: string, from: number, to: number): Promise
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/** Does what the plan says. `state` is updated as files land, and saved along the way. */
+/**
+ * Does what the plan says. `state` is updated as files land, and saved along the way. `mayRemove` is how
+ * many files the player agreed to lose: a plan that removes too much, and more than that, removes none.
+ */
 export async function applyPlan(
   plan: SyncPlan,
   state: SyncState,
-  deps: { disk: Disk; fetch?: (url: string) => Promise<Uint8Array> },
+  deps: { disk: Disk; fetch?: (url: string) => Promise<Uint8Array>; mayRemove?: number },
   onProgress: (progress: SyncProgress) => void = () => {},
 ): Promise<SyncResult> {
   const { disk } = deps;
   const get = deps.fetch ?? fetchBytes;
   const result: SyncResult = { downloaded: 0, removed: 0, failed: [] };
   const progress: SyncProgress = { done: 0, total: plan.download.length, bytesDone: 0, bytesTotal: plan.bytes };
-  for (const path of plan.remove) {
+  const { length: gone } = plan.remove;
+  const remove = removesTooMuch(gone, Object.keys(state).length) && gone > (deps.mayRemove ?? 0) ? [] : plan.remove;
+  for (const path of remove) {
     await disk.remove(path);
     delete state[path];
     result.removed++;
   }
-  if (plan.remove.length > 0) await writeState(disk, state);
+  if (remove.length > 0) await writeState(disk, state);
   const queue = [...plan.download];
   let unsaved = 0;
   let saving: Promise<void> = Promise.resolve();

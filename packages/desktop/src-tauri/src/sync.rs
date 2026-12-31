@@ -397,6 +397,16 @@ fn on_a_drive(path: &Path) -> bool {
   plain && path.is_absolute()
 }
 
+/// From this many files on, losing more than half of what the sync brought is not taken for ordinary upkeep.
+const MANY: usize = 10;
+
+/// Whether a list would take away so much that it is more likely broken than meant: every file the sync
+/// brought, or, from `MANY` on, more than half of them. The same rule as `removesTooMuch` in cardSync.ts,
+/// where the player is asked.
+fn removes_too_much(remove: usize, held: usize) -> bool {
+  remove > 0 && (remove >= held || (remove >= MANY && remove > held / 2))
+}
+
 struct Compared {
   download: Vec<Want>,
   /// Files the record names that the list no longer has. Nothing else is ever removed.
@@ -773,12 +783,17 @@ async fn check(path: PathBuf, manifest: Arc<Manifest>, cancel: Cancel) -> Result
   .await
 }
 
-async fn run(path: PathBuf, manifest: Arc<Manifest>, net: Arc<Net>, cancel: Cancel, tell: Box<dyn Fn(Progress) + Send + Sync>) -> Result<Outcome, String> {
+/// `may_remove` is how many files the player agreed to lose: a list that removes too much, and more than
+/// that, removes none.
+async fn run(path: PathBuf, manifest: Arc<Manifest>, may_remove: usize, net: Arc<Net>, cancel: Cancel, tell: Box<dyn Fn(Progress) + Send + Sync>) -> Result<Outcome, String> {
   let stop = cancel.clone();
   let (folder, plan, removed) = blocking(move || {
     fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     let folder = Folder::open(&path)?.ok_or("the card folder could not be made")?;
     let mut plan = compare(&folder, &manifest, &folder.read_index(), &stop)?;
+    if removes_too_much(plan.remove.len(), plan.index.len()) && plan.remove.len() > may_remove {
+      plan.remove.clear();
+    }
     let mut removed = 0;
     for path in &plan.remove {
       let (dir, name) = split(path);
@@ -897,9 +912,9 @@ pub async fn sync_check(window: WebviewWindow, sync: State<'_, CardSync>, url: S
   Ok(Checked { manifest, state })
 }
 
-/// Brings the card folder up to date with the list as last read.
+/// Brings the card folder up to date with the list as last read. `may_remove`: see `run`.
 #[tauri::command]
-pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: String, folder: Option<String>, on_progress: Channel<Progress>) -> Result<Outcome, String> {
+pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: String, folder: Option<String>, may_remove: usize, on_progress: Channel<Progress>) -> Result<Outcome, String> {
   let path = card_folder(&window, folder)?;
   let cancel = sync.begin(&window);
   let mut list = sync.list.lock().await;
@@ -915,7 +930,7 @@ pub async fn sync_run(window: WebviewWindow, sync: State<'_, CardSync>, url: Str
   let tell = Box::new(move |progress| {
     let _ = on_progress.send(progress);
   });
-  run(path, manifest, net, cancel, tell).await
+  run(path, manifest, may_remove, net, cancel, tell).await
 }
 
 #[cfg(test)]
