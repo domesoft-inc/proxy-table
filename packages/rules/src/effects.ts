@@ -86,7 +86,7 @@ import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { vote } from './effects/vote.js';
 import { auraInYard } from './auraYard.js';
-import { cloak } from './cloak.js';
+import { cloak, peek, turnFace } from './cloak.js';
 import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
 
@@ -354,7 +354,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   changeTarget, newTargets, revealCards,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
-  suspend, castSuspended, gainSuspend, timeTravel, haunt, cipher,
+  suspend, castSuspended, gainSuspend, timeTravel, haunt, cipher, turnFace, peek,
   cloak, meld,
 };
 

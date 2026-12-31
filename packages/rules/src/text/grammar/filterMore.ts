@@ -25,6 +25,7 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };
+  if (tk.w === 'face-down' || tk.w === 'face-up') return { faceDown: tk.w === 'face-down' };
   if (tk.w === 'monocolored') return { colorCount: ['=', 1] };
   return null;
 }

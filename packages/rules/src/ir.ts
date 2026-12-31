@@ -691,6 +691,10 @@ export type StepIR =
   | { op: 'emblem'; abilities: AbilityIR[] }
   /** CR 701.27. */
   | { op: 'transform'; what: Ref }
+  /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
+  | { op: 'turnFace'; what: Ref; up: boolean }
+  /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
+  | { op: 'peek'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
@@ -1466,6 +1470,8 @@ export interface ObjectFilter {
   attachedTo?: 'self' | 'creature' | 'it';
   /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
   goaded?: true;
+  /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
+  faceDown?: boolean;
   /** "with {X} in its mana cost" (CR 107.3). */
   xCost?: true;
   /** "with a bounty counter on it", "with three or more +1/+1 counters on it" (CR 122.1); kind '*' is a counter of any kind; at least one when n is absent. */
@@ -2337,6 +2343,8 @@ export type RuleModIR =
   | { k: 'cardsHave'; zone: 'hand' | 'graveyard'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
+  /** "You may look at face-down creatures you don't control any time" (CR 708.5): the controller of the rule sees them, nobody else (castWays.ts seenFaceDown). */
+  | { k: 'lookAtFaceDown' }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
   | { k: 'revealTop'; who: PlayerRef }
   /**

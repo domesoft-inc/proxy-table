@@ -1313,7 +1313,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'speedUp': return one('your speed increases by 1');
     case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
-    case 'cloak': if (s.dread) return one('manifest dread');
+    case 'turnFace': return one('turn ' + refText(s.what) + ' face ' + (s.up ? 'up' : 'down'));
+    case 'peek': return one('look at ' + refText(s.what));
+    case 'cloak': if (s.dread) return one(s.who === 'you' ? 'manifest dread' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests dread');
       if (s.manifest) return one(s.who === 'you' ? 'manifest the top card of your library' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top card of their library');
       return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
     case 'meld': return one('exile them, then meld them into ~');
@@ -2100,6 +2102,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
     case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
     case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
+    case 'lookAtFaceDown': return "You may look at face-down creatures you don't control any time";
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'altCost':
       if (r.cost.mana === undefined || r.cost.parts.length > 0) {

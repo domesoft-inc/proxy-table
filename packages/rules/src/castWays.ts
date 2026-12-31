@@ -95,6 +95,14 @@ export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | nu
   return out;
 }
 
+/** The face-down creatures of others that a rule lets this seat look at ("you may look at face-down creatures you don't control any time", CR 708.5): for the controller of the permanent that says so, and for nobody else. */
+export function seenFaceDown(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
+  if (seat === null || nowhere(state) || !objectsIn(state, 'battlefield').some((o) => o.status.faceDown)) return [];
+  const board = ruleBoard(state, lib);
+  if (!board.mods.some((m) => m.rule.k === 'lookAtFaceDown' && m.src.controller === seat)) return [];
+  return board.all.filter((d) => d.faceDown && d.types.includes('creature') && d.controller !== seat).map((d) => d.id);
+}
+
 /** Whether seat may know which card this card of a hidden zone is (CR 401.2, 401.5, 701.20). */
 function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean {
   return obj.revealedTo === 'all' || obj.revealedTo.includes(seat) || seenTopCards(state, lib, seat).includes(obj.id);

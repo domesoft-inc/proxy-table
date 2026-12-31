@@ -19,7 +19,7 @@ import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { ActionHint, ObjectRulesView, ObjectView, PlayerView, ReadingView, StackItemView, TokenPrint, ViewModule } from './contracts.js';
-import { seenTopCards } from './castWays.js';
+import { seenFaceDown, seenTopCards } from './castWays.js';
 import { legalActions, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import { visibleTo } from './events.js';
@@ -121,7 +121,7 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
-  const top = seenTopCards(state, lib, viewer);
+  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
   for (const obj of Object.values(state.objects)) if (!canSee(state, obj, viewer) && !top.includes(obj.id)) hidden.add(obj.id);
   const out: GameEvent[] = [];
   for (const ev of events) {
@@ -220,7 +220,7 @@ function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): 
 const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
-  const top = seenTopCards(state, lib, viewer);
+  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
   const sees = (obj: GameObject): boolean => canSee(state, obj, viewer) || top.includes(obj.id);
   const myActions: ActionHint[] = viewer === null ? [] : clone(legalActions(state, lib, viewer));
   const usable = new Set<string>();

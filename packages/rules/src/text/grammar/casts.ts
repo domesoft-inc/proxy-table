@@ -149,6 +149,8 @@ export const castStatics: P<StaticRead>[] = [
   // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
   map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
   // CR 401.5.
+  // "You may look at (the top card of your library and at) face-down creatures you don't control any time" (CR 708.5).
+  map(seq(lit('you may look at'), opt(lit('the top card of your library and at')), lit('face-down creatures'), alt(lit("you don't control"), lit('your opponents control')), lit('any time')), ([, top]) => ({ mods: [...(top !== undefined ? [rule({ k: 'lookAtTop', who: 'you' })] : []), rule({ k: 'lookAtFaceDown' })] })),
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
   map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
   // Only a spell cast from where spells are cast from (the hand, CR 601.2a): the description takes a
