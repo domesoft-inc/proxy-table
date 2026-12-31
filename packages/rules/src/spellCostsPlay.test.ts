@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
-import { countNamed, playTable, readCard, type PlayTable } from './testing/play.js';
+import { both, countersOf, countNamed, pick, playedWhole, playTable, readCard, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
+import { placed } from './testing/scenario.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const elf = readCard('Test Elf', 'Creature — Elf', '{G}', '', '1/1');
@@ -109,6 +110,38 @@ describe('something given up for less', () => {
     t.cast(0, 'Test Rally', answers(() => t, { n: 2 }));
     expect(was - pool(t)).toBe(2);
     expect([t.sc.find('Test Elf'), t.sc.find('Test Ox'), t.sc.find('Test Fish')].map((o) => o.status.tapped)).toEqual([true, true, false]);
+  });
+});
+
+describe('artifacts and creatures given up for less, those of the turn counted too', () => {
+  const pirate = readCard('Test Raider', 'Creature — Giant', '{6}{R}', "As an additional cost to cast this spell, you may sacrifice any number of artifacts and/or creatures. This spell costs {2} less to cast for each permanent sacrificed this way and {2} less to cast for each other artifact or creature you've sacrificed this turn.", '7/5');
+  const altar = readCard('Test Altar', 'Enchantment', '{1}', 'Sacrifice a permanent: You gain 1 life.');
+  const gear = readCard('Test Gear', 'Artifact Creature — Construct', '{1}', '', '1/1');
+  const plain = readCard('Test Plain', 'Land', '', '');
+  const coin = readCard('Test Coin', 'Artifact', '{1}', '{T}, Sacrifice ~: Add one mana of any color.');
+
+  // One that is both counts once, a land not at all; what is given up for the spell itself is not counted twice (CR 601.2f, 601.2h).
+  it.each([[[], 0, 7], [['Test Gear'], 0, 5], [['Test Gear', 'Test Plain'], 0, 5], [[], 1, 5], [['Test Gear'], 1, 3], [['Test Gear'], 3, 1]] as [string[], number, number][])('%j before and %i for it: %i mana', (before, n, mana) => {
+    const t = playedWhole({ hands: [[pirate], []], battlefield: [[altar, gear, plain, elf, ox, fish], []] });
+    for (const name of before) t.activate(0, 'Test Altar', 0, pick(name));
+    const was = pool(t);
+    t.cast(0, 'Test Raider', both((p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined), pick(...['Test Elf', 'Test Ox', 'Test Fish'].slice(0, n))));
+    expect(was - pool(t)).toBe(mana);
+    expect(countNamed(t, 'Test Raider')).toBe(1);
+    expect(t.sc.state.zones.graveyard[0]!.length).toBe(before.length + n);
+  });
+  it('what is sacrificed for the mana itself takes nothing off: the cost stands by then (CR 601.2f-h)', () => {
+    const t = playedWhole({ hands: [[pirate], []], battlefield: [Array.from({ length: 8 }, () => coin), []], pools: ['', ''] });
+    t.cast(0, 'Test Raider');
+    expect(countNamed(t, 'Test Raider')).toBe(1);
+    expect(countNamed(t, 'Test Coin')).toBe(1);
+  });
+  it('counters taken off creatures, {2} less for each, with an ability word in front', () => {
+    const titan = readCard('Test Titan', 'Creature — Beast', '{4}{G}', 'Wild Growth — As an additional cost to cast this spell, you may remove any number of +1/+1 counters from among creatures you control. This spell costs {2} less to cast for each counter removed this way.', '5/5');
+    const t = playedWhole({ hands: [[titan], []], battlefield: [[placed(ox, { counters: { '+1/+1': 3 } })], []] });
+    const was = pool(t);
+    t.cast(0, 'Test Titan', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : undefined));
+    expect([was - pool(t), countersOf(t, 'Test Ox')]).toEqual([1, 1]);
   });
 });
 

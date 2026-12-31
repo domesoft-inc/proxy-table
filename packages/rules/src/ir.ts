@@ -1857,6 +1857,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** artifactOrCreatureSacrificed: artifacts and creatures the player sacrificed, one that is both once (CR 701.21). */
+  | 'artifactOrCreatureSacrificed'
   /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
   | 'creatureAttacked'
   /** creatureCardBuried: creature cards put into graveyards from anywhere, tokens not among them (CR 404.1, 111.7). */

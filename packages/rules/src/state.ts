@@ -956,7 +956,7 @@ export interface TurnLog {
   countersOnCreatures?: number[];
   /** The players each seat attacked (CR 508.1), each once. */
   playersAttacked?: Seat[][];
-  /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
+  /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all, 'artifact|creature' those that were either. */
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
   damageToPlayers?: number[][];
@@ -1089,6 +1089,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'surveilled' || what === 'scriedOrSurveilled') return seats.reduce((n, s) => n + (log.surveilled?.[s] ?? 0) + (what === 'surveilled' ? 0 : log.scried?.[s] ?? 0), 0);
   if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
+  if (what === 'artifactOrCreatureSacrificed') return happenedCount(state, 'sacrificed', seats, 'artifact|creature');
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
   if (what === 'noncombatTaken') return seats.reduce((n, s) => n + (log.noncombatTaken?.[s] ?? 0), 0);
