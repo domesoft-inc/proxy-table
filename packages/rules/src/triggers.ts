@@ -433,7 +433,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'playerChosen': return null;
     case 'extraPaid': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
-    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
+    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source), c.by);
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'sinceLastUpkeep': return ctx.source === null ? null : sinceLastUpkeep(state, findObject(state, ctx.source));
     case 'targeted': case 'controllerPoisoned': return null;

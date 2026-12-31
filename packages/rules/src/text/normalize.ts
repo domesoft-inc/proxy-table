@@ -277,6 +277,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
       if (lineStart && lineEnd) return hit;
+      // "Umbra armor" on a card named Bear Umbra: the keyword (CR 702.89).
+      if (lineStart && /^(?:Umbra|Totem)$/.test(hit) && /^ armor\b/.test(src.slice(at + hit.length))) return hit;
       // A word of the name that is also what things are called ("for each Whelp you control", "a 1/1
       // red Whelp creature token" on Whelp Tender) is that kind of thing where it stands as one: after
       // a word that counts or picks, or before the noun it describes. A card names itself bare (CR 201.5).

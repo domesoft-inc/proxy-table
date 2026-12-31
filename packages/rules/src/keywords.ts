@@ -136,6 +136,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   mobilize: info('mobilize', 'Mobilize', '702.181', 4, 'number'),
   firebending: info('firebending', 'Firebending', '702.189', 4, 'number'),
   hideaway: info('hideaway', 'Hideaway', '702.75', 4, 'number'),
+  umbraArmor: info('umbraArmor', 'Umbra armor', '702.89', 4),
+  forMirrodin: info('forMirrodin', 'For Mirrodin!', '702.163', 4),
   // The group's own: no rule of the Comprehensive Rules to cite.
   syphon: info('syphon', 'Syphon', 'custom', 4),
 };

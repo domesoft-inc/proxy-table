@@ -1339,6 +1339,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps } }] };
     return null;
   }
+  // "If ~ was kicked, it enters with two +1/+1 counters on it and with haste" (CR 702.33e): the ability it has as long as it is that permanent.
+  const kickedIn = kickedEntry(text, c);
+  if (kickedIn) return { bodies: kickedIn };
   // Replacement: enters tapped / with counters (CR 614.1c).
   const rep = whole(entersReplacement)(toks, 0, c);
   if (rep) return { bodies: rep.v.map((r) => ({ kind: 'replacement' as const, rep: r })) };
@@ -1380,6 +1383,21 @@ function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
+}
+
+/** "If ~ was kicked [with its {G} kicker], it enters with ... [and with <keywords or a quoted ability>]" (CR 702.33e-f, 614.1c). */
+function kickedEntry(text: string, c: ParseCtx): AbilityBody[] | null {
+  const m = /^(if (~ was kicked(?: with its ((?:\{[^}]+\})+) kicker)?), it )(enters with .+?)(?:(?<=counters? on it) and with (.+?))?\.?$/i.exec(text);
+  if (!m) return null;
+  const cond = whole(condition)(lex(m[2] as string), 0, c)?.v;
+  const rep = whole(entersReplacement)(lex('~ ' + (m[4] as string) + '.'), 0, c)?.v;
+  if (cond?.c !== 'kicked' || !rep || !rep.every((r) => r.event === 'enter' && r.match.what === 'self' && r.apply.k === 'entersWithCounters')) return null;
+  const with_ = m[5] === undefined ? null : whole(staticAbility)(lex('~ has ' + m[5] + '.'), 0, c)?.v;
+  if (with_ !== null && (!with_ || with_.cond || with_.zone)) return null;
+  return [
+    ...rep.map((r): AbilityBody => ({ kind: 'replacement', rep: { ...r, kicked: cond.by ?? '' } })),
+    ...(with_ ? [{ kind: 'static' as const, mods: with_.mods, cond }] : []),
+  ];
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */
@@ -1591,11 +1609,19 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
   const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
+  // CR 702.124m: a rule of deck construction, like "Choose a Background".
+  if (/^doctor's companion\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'doctorsCompanion', conf: 'understood', span }];
   // A permanent that may lead a deck though it is no legendary creature (CR 903.3a): commander.ts reads the rule.
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
   if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }, ...(single.kw === 'impending' ? [notYetACreature(span)] : [])];
+  // CR 702.33b: "Kicker [A] and/or [B]" is two kicker abilities.
+  const either = /^kicker ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+)\.?$/i.exec(piece.text);
+  if (either) {
+    const both = [either[1], either[2]].flatMap((x) => readKnownKeyword('Kicker ' + (x as string), c) ?? []);
+    if (both.length === 2) return both.map((k) => ({ kind: 'keyword', ...k, conf: 'understood', span }));
+  }
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];

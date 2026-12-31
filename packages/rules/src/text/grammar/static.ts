@@ -428,6 +428,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(filterPhrase, lit('enter tapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersTapped' as const } }] : null)),
   map(seq(lit('~ enters with a'), counterKind, onItself, forEach), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+  // "~ enters with two +1/+1 counters on it for each time it was kicked": that many each time.
+  map(seq(lit('~ enters with'), number, counterKind, lit('counters on it'), forEach), ([, times, kind, , of]) =>
+    (enterAmount(of) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n: { times, of } } }] : null)),
   map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   // "~ enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control": counted as the battlefield is then (CR 614.12).

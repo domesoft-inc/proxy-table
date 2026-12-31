@@ -462,6 +462,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** The same costs in words, for "if it was kicked with its {G} kicker" (CR 702.33f): only for a spell with two or more. */
+  kickedBy?: string[];
   /** The index in kicked that is the buyback cost (CR 702.27a), when it was paid. */
   buybackAt?: number;
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */

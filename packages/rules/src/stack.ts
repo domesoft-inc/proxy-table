@@ -304,6 +304,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const face = obj.face;
     const down = obj.status.faceDown ? faceDownMark(printedValues(state, lib, obj)?.abilities ?? []) : null;
     const kicked = wasKicked(obj);
+    const kickedBy = obj.stack?.kickedBy;
     const paid = paidExtra(obj);
     const times = obj.stack?.times ?? 0;
     const each = obj.stack?.timesEach;
@@ -330,7 +331,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-    if (now && kicked) markKicked(now);
+    if (now && kicked) markKicked(now, kickedBy);
     if (now && paid) markPaidExtra(now);
     // CR 702.174: likewise whether the gift was promised.
     if (now && giftTo !== null) markGifted(now);

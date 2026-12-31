@@ -14,6 +14,7 @@
 // gives the same outcome when the event is carried out. Only "enters tapped" and "enters with
 // counters" are still applied together without a question: they change different things about the
 // permanent, so every order gives the same permanent.
+import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { clone } from './clone.js';
@@ -656,6 +657,7 @@ export function enteringChanges(
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
+    if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });

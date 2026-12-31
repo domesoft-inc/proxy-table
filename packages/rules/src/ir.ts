@@ -54,6 +54,8 @@ export const STAGE4_KEYWORDS = [
  */
 export const MORE_KEYWORDS = [
   'riot', 'melee', 'rampage', 'renown', 'vanishing', 'kicker',
+  // Destroyed in place of the permanent it enchants (umbra.ts, CR 702.89); a Rebel for an Equipment (keywordAbilities.ts, CR 702.163).
+  'umbraArmor', 'forMirrodin',
   // Alternative costs with a condition (castWays.ts): both take a cost.
   'spectacle', 'escape',
   // An alternative cost that gives haste and returns the permanent at the next end step (dash.ts, CR 702.109): takes a cost.
@@ -229,7 +231,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'replacement'; rep: ReplacementIR }
   /** A deck-building rule the card carries (CR 903.3, 702.124, 100.2a). */
   // (chooseBackground: CR 702.124k, about which cards may be commanders together; nothing during play.)
-  | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground'; arg?: string }
+  | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground' | 'doctorsCompanion'; arg?: string }
   /** Text the engine could not read; conf is always 'none'. */
   | { kind: 'unread'; text: string }
 );
@@ -1664,7 +1666,7 @@ export type ConditionIR =
    * permanent it became. not: "if it wasn't kicked". In a spell's own instructions the answer is
    * known as it is cast, so only the part that applies is there to choose targets for (CR 702.33g).
    */
-  | { c: 'kicked' }
+  | { c: 'kicked'; /** "with its {1}{G} kicker" (CR 702.33f): that cost, as costText says it. */ by?: string }
   /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
   | { c: 'sinceLastUpkeep' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
@@ -2337,6 +2339,8 @@ export type ReplacementOutcome =
 export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply: ReplacementOutcome; optional?: true; unless?: ConditionIR;
   /** "~ escapes with ..." (CR 702.138d): only for a spell cast for its escape cost, as it enters. */
   escaped?: true;
+  /** "If ~ was kicked [with its {G} kicker], it enters with ..." (CR 702.33e-f): only then. '' for any kicker. */
+  kicked?: string;
   /**
    * With entersTapped on the permanent itself: "As ~ enters, you may reveal a Dragon card from your
    * hand. ~ enters tapped unless you revealed a Dragon card this way [or ...]" and "... If you don't,

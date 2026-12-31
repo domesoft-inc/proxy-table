@@ -127,7 +127,7 @@ export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fo
 
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
-  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().split(' '), id])
+  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().replace('!', '').split(' '), id])
   .sort((a, b) => b[0].length - a[0].length);
 
 /** A keyword by name ("first strike"), in any case, with no parameter. */
@@ -145,7 +145,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
   'battleCry', 'training', 'decayed', 'exploit',
-  'compleated', 'soulbond', 'station', 'convoke',
+  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */
