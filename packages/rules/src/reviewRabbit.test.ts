@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { written, playTable, readings } from './testing/play.js';
 import { chars } from './characteristics.js';
+import { defaultAnswer } from './engine.js';
 import { mostForced } from './combat.js';
 import { waterbendReduce } from './convoke.js';
 
@@ -145,5 +146,30 @@ describe('a source that changes color and then leaves (CR 608.2h, 702.16e)', () 
     t.d.pass(1);
     t.cast(0, 'Zap', at({ obj: id }));
     expect(t.sc.find('Moss').damage).toBe(0);
+  });
+});
+
+describe('a source that changes type and then leaves (CR 608.2h, 702.16b)', () => {
+  it('cannot go on targeting a player protected from what it last was', () => {
+    const keep = written('Sour Keep', 'Land', '', "{T}: Target player loses 1 life.\n{1}: Until end of turn, this land becomes a 3/3 creature. It's still a land.");
+    const envoy = written('Envoy', 'Creature — Angel', '{W}', 'As this creature enters, choose a card type.\nYou and creatures you control have protection from the chosen card type.', { pt: '7/7' });
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[zap], [envoy]], battlefield: [[keep], []] });
+    t.sc.state.turn.active = 1;
+    t.sc.state.turn.priority = 1;
+    t.cast(1, 'Envoy', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => x.startsWith('Creature'))] } : p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Creature' } : undefined));
+    t.sc.state.turn.priority = 0;
+    const id = t.sc.id('Sour Keep');
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    const asked = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: asked.id, answer: { k: 'targets', chosen: [[{ player: 1 }]] } });
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    while (t.sc.state.casting) { const next = defaultAnswer(t.sc.state, t.sc.lib, 0)!; t.d.act(0, next); }
+    t.d.pass(0);
+    t.d.pass(1);
+    t.d.pass(1);
+    t.cast(0, 'Zap', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    expect(t.sc.find('Sour Keep').zone).toBe('graveyard');
+    expect(t.life(1)).toBe(40);
   });
 });
