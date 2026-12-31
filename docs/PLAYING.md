@@ -48,18 +48,22 @@ deck editor. It uses the cards the app downloaded: the normal card database and 
 custom sets.
 
 **Where your decks are kept.** Decks you build here are saved by the app, on this computer, as
-"My decks". They save by themselves a moment after every change. Each is also written as a `.cod` file
-into **Documents\Proxy Table Decks**, and a `.cod` file you put there becomes one of My decks. Nothing
-is ever written into a Cockatrice folder. To move a deck to another computer or into Cockatrice, press
-**Export .cod** ("Open…" has an **Export all** button).
+"My decks". They save by themselves a moment after every change. Nothing is ever written into a
+Cockatrice folder by itself. To move a deck to another computer or into Cockatrice, press **Export .cod**
+and choose where to save it. **Export all**, under "Open…", saves every deck into a folder you pick.
 
-In the desktop app, every deck you save is also written as a `.cod` file into a folder named
-**Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
-and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
-the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
-deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
-you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
-file the app wrote for it, unless you have edited it since.
+**Copies in a folder, if you want them.** Under "Open…", press **Also keep copies in a folder…** and
+pick one. Every deck you save is then also written there as a `.cod` file. It works the other way too: put
+a `.cod` file in that folder and it shows up in My decks when you next come back to the app. Edit a file
+there and its deck takes the change (**Undo** takes it back). If you also changed that deck in the app, the
+file becomes a second deck, so that neither is lost. The app never writes over or removes a file you put
+there yourself: if you change that deck in the app, it writes its own copy beside yours. Deleting a deck
+removes the file the app wrote for it, unless you have edited it since. **Stop keeping copies** ends this
+and leaves the files where they are.
+
+Older versions kept these copies in **Proxy Table Decks** in your Documents without asking. The app no
+longer uses that folder. Your decks are all still in the app, so you can delete it if you do not want
+the files, or choose it as your folder for copies to go on as before.
 
 **The screen** has three parts, with bars between them that you can drag:
 
@@ -132,7 +136,7 @@ each turn. Combos are kept on this computer, for each deck, and are not part of 
 - **Import…** takes a pasted list (lines like `1 Card Name`, with optional headings Commander, Deck,
   Sideboard) or a `.cod` or `.txt` file. If a name is not in your card database you are shown the
   closest names to pick from.
-- **Export .cod** downloads the deck as a Cockatrice deck file. **Copy as text** gives the list as text
+- **Export .cod** saves the deck as a Cockatrice deck file, where you choose. **Copy as text** gives the list as text
   to paste somewhere else.
 
 **Playing a deck you built.** Nothing more to do: when you join a room, My decks are in the deck list
@@ -712,8 +716,12 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   buttons in the box, such as Draw a card or Create a token…), then press **Done**. The rest of the card
   carries on. If a card resolves and nothing on the table changed, the log says so ("… changes nothing as
   it resolves"): if it should have done something, put it right with **Fix…**.
-- When the game lets you see cards of your library (a search, or a look you asked for), they appear in a
-  panel along the bottom of the table. **Done** hides it; it comes back when the cards change.
+- **Searching your library.** When a card has you search, the question shows the cards you may take as
+  pictures, in alphabetical order. Type in the box to narrow them down, click the ones you want (or press
+  **1** to **9** for the first nine), then press **Confirm**. Tick **Also show the cards you cannot choose** to
+  see the rest of your library. Cards you look at from the top stay in the order they lie in.
+- When you ask to see cards of your library yourself, they appear in a panel along the bottom of the table.
+  **Done** hides it; it comes back when the cards change.
 - The log says which card did it: "Test Murder destroys Test Bear", "Test Bear gets two +1/+1 counters
   from Test Boon", and who crewed a Vehicle with which creatures. A free table has no rules, so there the
   log says only what each player did.

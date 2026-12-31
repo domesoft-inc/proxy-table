@@ -21,9 +21,12 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
-- **Decks.** "My decks" live in the app's own storage, and each is also written as a `.cod` file into
-  **Documents\Proxy Table Decks**. A `.cod` file put there by hand becomes one of My decks; the app never
-  writes over or removes it (`deckFolder.ts`).
+- **Decks.** "My decks" live in the app's own storage, and nowhere else unless the player
+  chooses a folder for copies ("Open…" in the deck editor; `deckCopies.ts`). Then each is also written there
+  as a `.cod` file, and a `.cod` file put there by hand becomes one of My decks; the app never writes over or
+  removes it (`deckFolder.ts`). Exports ask where to save (`data/saveFile.ts`, `exportDecks.ts`). The app has
+  no access to the Documents folder: up to 0.1.23 it kept copies in **Documents\Proxy Table Decks** unasked,
+  and those files are left as they are.
 - **Hosting.** "Host a game" on the home screen (`hosting.ts`, `hostCard.ts`) starts the game
   server that ships inside the app, on this computer only (127.0.0.1:8787), and runs
   `tailscale funnel 8787` so Tailscale gives it a public address. Each host uses their own free
@@ -79,11 +82,10 @@ The card list can be split into groups: **+ New group**, then drag cards onto a 
 in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
 with an import. Groups are only yours: they are not written into the set files.
 
-Each edited set file is also saved in **Documents\Proxy Table Decks**, and **Files to upload** shows it
-there. Those copies are only for you to pick up: the app writes over them.
+**Files to upload** shows the edited set files in that `upload` folder.
 
 **Copy current XMLs** copies the set files as the app has them now, without your unuploaded changes, to
-**Documents\\Proxy Table Decks\\Current XMLs**, for editing by hand. The app never writes there again:
+a `Current XMLs` folder inside a folder you pick, for editing by hand. The app never writes there again:
 pressing it again makes `Current XMLs (2)`. The workshop does not read your edits to these files.
 
 The card list shows only the cards you brought from Card Anvil, with their other faces. The others stay

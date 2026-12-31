@@ -1,0 +1,72 @@
+# Patch notes
+
+What changed for players, newest first. A change that players will notice adds its line under
+**Next version** in the same pull request; when a version is released, that heading becomes its number.
+
+## Next version
+
+In short: the app leaves your Documents folder alone and asks where to save things, searching your
+library is one window instead of two, and long games with music on use less memory.
+
+### If you used the Proxy Table Decks folder, read this
+
+- Your decks are all still in the app. Nothing was moved or deleted.
+- The files in **Documents\Proxy Table Decks** stay as they are, but the app no longer updates them and no
+  longer reads changes you make there.
+- To go on as before, open the deck editor, press "Open…", then **Also keep copies in a folder…**, and
+  choose that same folder.
+- If you do not need the files, you can delete the folder.
+
+### Your files go where you choose
+
+- **Documents is left alone.** The app used to put a copy of every deck and every edited set file in
+  Documents\Proxy Table Decks without asking. It no longer has access to Documents by itself, only to
+  files and folders you pick.
+- **Export .cod** and **Save as .txt** (it was called "Download as .txt") ask where to save the deck.
+- **Export all** asks for a folder and puts every deck there. It never replaces a file: if another file
+  has the same name, the new one gets a number.
+- **Exporting your mana settings** asks where to save them.
+- **Copies of your decks are up to you.** Under "Open…", **Also keep copies in a folder…** picks a folder
+  where every deck is also kept as a `.cod` file. Deck files you put there are added to My decks.
+  - **Change folder…** picks another one, and **Stop keeping copies** ends it. Files already there stay.
+  - A Cockatrice folder cannot be chosen: Proxy Table never changes those.
+  - If a copy cannot be written, the app says which folder it was. Your deck is still saved in the app.
+- **Card workshop:** **Copy current XMLs** asks where to put the copies, and **Files to upload** shows the
+  edited set files in the app's own folder. The workshop makes no second copy any more.
+
+### Searching your library (rules games)
+
+- **One window.** The cards are shown as pictures inside the question itself. The second window that
+  covered it is gone.
+- **Alphabetical order.** The cards you may take come first, by name.
+- **See the rest of your library** by ticking **Also show the cards you cannot choose**.
+- **A filter box** appears for eight cards or more. Type a name or a type to narrow them down. What you
+  have chosen is listed below the pictures, even when the filter hides it.
+- **Keys 1 to 9** pick from the first nine cards you may choose.
+- Point at a picture to see the card enlarged.
+- Cards you look at from the top of your library, to scry for example, stay in the order they lie in.
+- Choosing cards from a graveyard or from exile works the same way.
+
+### Less memory in long games
+
+- **Music:** making a song left a large amount of memory in use until the app was closed. It is now given
+  back about ten seconds after the music is ready. In our test, with the same music loaded, that took
+  memory use from 367 MB to 194 MB.
+- **Cards with a border or aura** could stay in memory after they had left the table, most of all with the
+  window minimised. They are let go now.
+- **Waiting room and casino music** is let go when a game starts. It may take a moment to start again
+  when you go back there.
+- **Chest pictures** in the store are let go when you close the chests.
+- **Button and card effect sounds** are made once and used again, instead of anew every time.
+
+If the app's memory still climbs during a long game, please tell us how long you played and whether the
+music was on.
+
+### Fixed
+
+- Cards you look at from the top of your library were shown bottom card first in rules games. The top card
+  is now first.
+- The featured prize in the casino moves again. It was moving a thousand times too slowly, so it looked
+  frozen.
+- A card with a border or aura that left the screen and came back could have it drawn twice over.
+- In the mana panel, an old "Import failed" message goes away as soon as you press Export.
