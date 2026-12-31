@@ -157,6 +157,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
+  map(seq(fixed, word('target'), lit('permanent or player')), ([n]) => (n.max === 1 ? { ...req('any', n.min, n.max), permanent: true as const } : null)),
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),

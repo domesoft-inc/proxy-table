@@ -535,6 +535,9 @@ const attach: P<Steps> = alt<P<Steps>[]>(
   // "attach an Equipment that was attached to ~ to that creature", said after ~ has left (Ref wasAttached).
   map(seq(word('attach'), word('a', 'an'), filterPhrase, lit('that was attached to'), alt(word('it'), lit('~')), word('to'), objectRef), ([, , f, , , , to]) => (f.plural || f.f.zone !== undefined || to.t === 'each' ? null : one({ op: 'attach', what: { t: 'wasAttached', filter: f.f }, to, pick: 'what' }))),
   map(seq(word('attach'), word('a', 'an'), filterPhrase, word('to'), objectRef), ([, , f, , to]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what: { t: 'each', filter: f.f }, to, pick: 'what' }))),
+  // "Attach any number of Auras and Equipment you control to target creature you control".
+  map(seq(lit('attach any number of'), not(word('target')), filterPhrase, word('to'), objectRef), ([, , f, , to]) =>
+    (!f.f.subtypes?.every((s) => s === 'Aura' || s === 'Equipment') || (f.f.zone ?? 'battlefield') !== 'battlefield' || to.t === 'each' || to.t === 'several' || (to.t === 'target' && to.req.max !== 1) ? null : one({ op: 'attach', what: { t: 'each', filter: f.f }, to, pick: 'what', any: true }))),
   map(seq(word('attach'), objectRef, word('to'), word('a', 'an'), filterPhrase), ([, what, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to' }))),
 );
 

@@ -1227,7 +1227,7 @@ export type StepIR =
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
-  | { op: 'attach'; what: Ref; to: Ref; pick?: 'what' | 'to' }                                                  // CR 701.3
+  | { op: 'attach'; what: Ref; to: Ref; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
    * asking: the controller confirms with the card's words in front of the table, and saying no
@@ -2993,6 +2993,8 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
  */
 export interface TargetReq {
   what: 'object' | 'player' | 'any';
+  /** With 'any': "target permanent or player", not only the permanents "any target" may be (CR 115.4). */
+  permanent?: true;
   filter?: ObjectFilter;
   /** "target spell or creature": what fits this filter will do as well, in the zone this one names (CR 115.1a, 115.2). */
   or?: ObjectFilter;

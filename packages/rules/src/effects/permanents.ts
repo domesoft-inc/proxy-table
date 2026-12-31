@@ -25,7 +25,8 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersMeant, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
+import { auraMayGoOnPlayer } from './aside.js';
 import { began, noteHere } from './results.js';
 import { boundToDay, showOtherFace } from '../dayNight.js';
 
@@ -285,8 +286,38 @@ export function flipOver(run: Run, step: StepOf<'flipOver'>): Out {
   return 'next';
 }
 
+/** "Attach any number of Auras and Equipment you control to target permanent or player": of those that can go there and are not there yet, chosen now (CR 608.2d, 701.3b). */
+function attachAny(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const host = objectsOf(run, step.to)[0];
+  const seat = host === undefined ? playersMeant(run, step.to)[0] : undefined;
+  if (host === undefined && seat === undefined) return 'next';
+  const on = (id: ObjId): boolean => { const to = getObject(state, id).attachedTo; return !!to && ('obj' in to ? to.obj === host : to.player === seat); };
+  const from = objectsOf(run, step.what).filter((id) => id !== host && !on(id) && (host !== undefined ? mayAttach(state, lib, id, host) : auraMayGoOnPlayer(run, id, chars(state, lib, id).controller, seat as Seat)));
+  if (from.length === 0) return 'next';
+  if (!answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+      body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose any number to attach to ' + (host !== undefined ? chars(state, lib, host).name : 'that player') + '.' },
+      default: { k: 'chooseObjects', objs: from.filter((id) => chars(state, lib, id).subtypes.includes('Equipment')) },
+    }));
+  }
+  for (const id of chosenOf(answers, 0).filter((x) => from.includes(x))) {
+    if (host !== undefined) attach(state, lib, id, host);
+    else attachToPlayer(state, lib, id, seat as Seat);
+  }
+  return 'next';
+}
+
 export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
+  if (step.any) return attachAny(run, step, answers);
+  // "Attach any number of target Equipment you control to target creature you control", "attach all Equipment on the battlefield to it": every one of them.
+  if (step.pick === undefined && (step.what.t === 'each' || (step.what.t === 'target' && step.what.req.max > 1))) {
+    const to = objectsOf(run, step.to)[0];
+    for (const id of to === undefined ? [] : objectsOf(run, step.what)) attach(state, lib, id, to as ObjId);
+    return 'next';
+  }
   let what = objectsOf(run, step.what)[0];
   // "Return target Equipment card to the battlefield, then attach it to that token": the token the ability was handed, no longer what "it" is.
   let to = step.what.t === 'it' && step.to.t === 'it' ? handedOn(run.st.bindings).find((id) => id !== what && findObject(state, id)?.zone === 'battlefield') : objectsOf(run, step.to)[0];
@@ -308,6 +339,16 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';
+}
+
+/** An Aura that enchants players moves to that player (CR 303.4, 701.3), with a new timestamp (CR 613.7e). */
+function attachToPlayer(state: GameState, lib: CardLibrary, id: ObjId, seat: Seat): void {
+  const obj = getObject(state, id);
+  if (heldOn(state, lib, obj)) return;
+  const from = obj.attachedTo && 'obj' in obj.attachedTo ? obj.attachedTo.obj : undefined;
+  obj.attachedTo = { player: seat };
+  obj.timestamp = stamp(state);
+  emit(state, 'public', { k: 'attach', obj: id, to: { player: seat }, ...(from !== undefined ? { from } : {}) });
 }
 
 /** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */

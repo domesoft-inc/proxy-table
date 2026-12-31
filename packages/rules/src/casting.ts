@@ -1661,7 +1661,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (!about || d.controller === about.controller || !d.types.some((type) => about.types.includes(type))) return false;
   }
   // CR 115.4: "any target" is a creature, a planeswalker, a battle or a player.
-  if (req.what === 'any' && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
+  if (req.what === 'any' && !req.permanent && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
   if (filter.controller === 'defendingPlayer' || filter.controller === 'thatPlayer') {
     // "target creature defending player controls", "... that player controls": the player the ability speaks of.
     const seat = spokenPlayer(state, obj, filter.controller);
