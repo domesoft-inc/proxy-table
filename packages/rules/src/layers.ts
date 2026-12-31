@@ -254,6 +254,11 @@ interface Prepared {
   writes: number;
   /** From a static ability: which one of its source, and the first layer it works in (statics.ts). */
   from: StaticInfo | null;
+  /**
+   * One effect with parts in several places ("each noncreature artifact is a 2/2 artifact creature"), whose description
+   * those parts may change: the same words for all of its parts. What it began to apply to, the later parts go on with (CR 613.6).
+   */
+  one?: string;
 }
 
 /** The active effects by layer (index in LAYERS), and what the layers must know to order them. */
@@ -310,6 +315,14 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     if (removesAll(e.modify)) removes = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
+  const parts = new Map<string, Prepared[]>();
+  for (const p of lists.flat()) {
+    if (p.reads === 0 || p.from === null || p.from.index === null || !('filter' in p.e.affected)) continue;
+    const key = p.e.source + '/' + p.from.index + '/' + JSON.stringify(p.e.affected.filter);
+    const had = parts.get(key);
+    if (had) had.push(p); else parts.set(key, [p]);
+  }
+  for (const [key, all] of parts) if (all.length > 1) for (const p of all) p.one = key;
   const ordered = lists.map((list, index) => {
     list.sort(byTimestamp);
     if (index === LAYER_6 && removes && list.some((p) => p.from !== null && p.from.first >= LAYER_6)) return true;
@@ -478,12 +491,16 @@ interface Pass {
   env: FilterEnv;
   settled: Map<ObjId, [number | null, number | null]> | null;
   retype: Set<ObjId>;
+  /** What each effect of several parts began to apply to, by Prepared.one (CR 613.6). */
+  begun: Map<string, Set<ObjId>>;
 }
 
 /** Whether effect p applies to d as d is now (CR 613.5), in the layer with that index. */
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
   if ('locked' in affected) return affected.locked.includes(d.id);
+  const begun = p.one === undefined ? undefined : pass.begun.get(p.one);
+  if (begun) return begun.has(d.id);
   // CR 613.8: a filter that asks about power or toughness in a layer before they are worked
   // out is judged by what they come to (settled), not by the printed numbers.
   const s = pass.settled !== null && index < FIRST_PT_LAYER && (p.reads & (POWER | TOUGHNESS)) !== 0 ? pass.settled.get(d.id) : undefined;
@@ -524,7 +541,7 @@ function stillExists(pass: Pass, p: Prepared): boolean {
  * characteristic-defining ability and one that is not.
  */
 function dependsOn(pass: Pass, p: Prepared, q: Prepared, index: number): boolean {
-  if (p === q || p.e.cda !== q.e.cda) return false;
+  if (p === q || p.e.cda !== q.e.cda || (p.one !== undefined && p.one === q.one)) return false;
   if (index === LAYER_6 && removesAll(q.e.modify) && p.from !== null && p.from.index !== null && p.from.first >= LAYER_6 && p.e.source !== null) {
     const source = pass.base[p.e.source];
     if (source && source.zone === 'battlefield' && stillExists(pass, p) && appliesTo(pass, q, source, index)) return true;
@@ -587,7 +604,7 @@ function runLayers(
   state: GameState, lib: CardLibrary, bf: Derived[], base: Record<ObjId, Derived | undefined>, plan: Plan | null, env: FilterEnv,
   settled: Map<ObjId, [number | null, number | null]> | null,
 ): void {
-  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>() };
+  const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>(), begun: new Map() };
   /** The effects of static abilities that permanents were given, found once layer 6 is done (applyGranted). */
   let granted: Prepared[] = [];
   /** What layer 4 made of each permanent's creature types by changeling, kept while layer 6 gives and takes abilities. */
@@ -637,7 +654,12 @@ function runLayers(
     const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
-      for (const d of affectedBy(pass, p, index)) {
+      const them = affectedBy(pass, p, index);
+      // (Not where one is only what the text asks for by a changeling it was given: what comes later in this layer may take
+      // that away, and by CR 613.8 would have come first; it is then asked again.)
+      const lent = (d: Derived): boolean => index === LAYER_6 && d.everyCreatureType === true && typedBy4.get(d) !== true;
+      if (p.one !== undefined && !pass.begun.has(p.one) && !them.some(lent)) pass.begun.set(p.one, new Set(them.map((d) => d.id)));
+      for (const d of them) {
         // A keyword counter put on after "loses all abilities" began would still give its keyword
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
