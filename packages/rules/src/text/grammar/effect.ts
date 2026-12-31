@@ -816,6 +816,8 @@ const manifestHands: P<Steps> = map(seq(lit('up to'), number, lit('target player
   { op: 'cloak', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 0, max, text: 'up to ' + max + ' target players' } }, manifest: true, hand: true, n },
   { op: 'draw', who: 'you', n: { result: 'entered' } },
 ]);
+const notTaken: P<{ to: 'graveyard' | 'library'; pos?: 'bottom' }> = map(seq(lit("if you don't put"), alt(word('it'), lit('(the|that) card')), lit('into your hand'), opt(punct(',')), lit('you may put'), alt(word('it'), lit('that card')), alt(
+  map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })), map(lit('on the bottom of your library'), () => ({ to: 'library' as const, pos: 'bottom' as const })))), ([, , , , , , to]) => to);
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
 const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
 /** "Flip this creature", "flip it" (CR 710.4). */
@@ -2223,6 +2225,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // "You may cast target instant card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead": the same of a permission.
     if (lastCast?.op === 'mayCast' && !lastCast.after && !lastCast.play && whole(ifYardExile)) { out.steps[out.steps.length - 1] = { ...lastCast, after: 'exile' }; return; }
+    // "Look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard": it is on top still.
+    const spurned = last?.op === 'dig' && last.who === 'you' && !last.of && last.n === 1 && last.to === 'hand' && last.rest === 'top' && whole(notTaken) ? notTaken(t, s, c)?.v : undefined;
+    if (spurned) { out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'returned' } }, then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: { t: 'top', n: 1, who: 'you' }, ...spurned }] } }] } }); return; }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;

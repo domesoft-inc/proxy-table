@@ -155,6 +155,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
   [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
+  // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
+  [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],
+  [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\byou may cast that card without paying its mana cost if )the two spells have the same mana value(?=\.)/gm, '$1its mana value is the same as that of the spell just cast'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
