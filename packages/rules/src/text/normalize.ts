@@ -191,12 +191,14 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   for (let k = 2; k < bw.length; k++) add(bw.slice(0, k).join(' '));
   // A rank and a surname: "Ensign Vale" for "Ensign Mira Vale".
   if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && !RULES_WORDS.has((bw[0] as string).toLowerCase()) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
-  const words = base.split(/\s+/).filter((x) => /^[A-Z][A-Za-z'-]+$/.test(x));
+  // (Letters with accents too: "Áldan" for "Áldan the Old".)
+  const words = base.split(/\s+/).filter((x) => /^\p{Lu}[\p{L}'-]+$/u.test(x));
   const own = new Set(subtypes.map((s) => s.toLowerCase()));
   const short = new Set<string>();
   if (base.split(/\s+/).length >= 2) {
     for (const cand of [words[0], words[words.length - 1]]) {
-      if (!cand || cand.length < 4) continue;
+      // A word of three letters may be any word of the rules, but none with an accent is.
+      if (!cand || cand.length < (/[^A-Za-z'-]/.test(cand) ? 3 : 4)) continue;
       const lower = cand.toLowerCase();
       if (NEVER_SHORT.has(lower) || own.has(lower) || exact.has(cand)) continue;
       short.add(cand);
