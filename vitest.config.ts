@@ -20,7 +20,7 @@ export default defineConfig({
     hookTimeout: 60_000,
     projects: [
       { extends: true, test: { name: 'pure', include: ['packages/{rules,shared}/src/**/*.test.ts'], exclude: alone, isolate: false } },
-      { extends: true, test: { name: 'isolated', include: ['packages/{client,server}/src/**/*.test.ts', ...alone] } },
+      { extends: true, test: { name: 'isolated', include: ['packages/{client,server}/src/**/*.test.ts', 'scripts/*.test.mjs', ...alone] } },
     ],
   },
 });

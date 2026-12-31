@@ -1,13 +1,14 @@
-# Typecheck and the test suite, on every push. Free on a public repository. A pull request is
-# checked through the push of its branch, so there is one `test` check per commit and not a
-# second, skipped one that a required check could be satisfied by.
+# Typecheck and the whole test suite, on every pull request and on main. Free on a public repository.
+# Its `test` job is the check a merge into main requires, so it always runs everything; pushes to
+# other branches run only what they touch, in a workflow of their own (branch-tests.yml).
 # Once a night the random-game tests of the rules engine play many more games than the everyday
 # run does (RULES_PROPERTY_RUNS; see packages/rules/src/properties.node.test.ts).
 name: tests
 
 on:
+  pull_request:
   push:
-    branches: ['**']
+    branches: [main]
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:
