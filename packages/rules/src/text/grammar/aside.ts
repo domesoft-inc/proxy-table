@@ -60,7 +60,7 @@ const topHead: P<Head> = alt<P<Head>[]>(
   map(seq(word('exile'), topN, lit('of each'), alt(map(lit("player's library"), () => 'eachPlayer' as const), map(lit("opponent's library"), () => 'eachOpponent' as const))), ([, n, , who]) =>
     ({ steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], open: true as const, mine: false })),
   // "Exile the top seven cards of that player's library, then put a creature card from among them ...": the player the event is about.
-  map(seq(word('exile'), topN, lit('of'), alt(lit("that player's library"), lit('their library')), opt(whereX)), ([, n0, , , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf('thatPlayer'), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
+  map(seq(word('exile'), topN, lit('of'), alt(lit("that player's library"), lit('their library')), opt(whereX)), ([, n0, , , x]) => { const n = fill(n0, x); return n === null || n === 1 ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf('thatPlayer'), dur: 'untilEOT', now: true }], open: true as const, mine: false }; }),
   map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
 );
 
