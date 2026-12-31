@@ -580,6 +580,21 @@ fn the_pages_record_is_taken_over_without_reading_the_files() {
 }
 
 #[test]
+fn a_file_damaged_since_the_page_wrote_its_record_is_read_and_fetched_again() {
+  let (temp, server) = (Temp::new(), drive());
+  sync(&temp, &both(), &server).unwrap();
+  let pages: BTreeMap<_, _> = temp.index().iter().map(|(path, entry)| (path.clone(), serde_json::json!({ "md5": entry.md5 }))).collect();
+  temp.put(STATE_FILE, &serde_json::to_vec(&pages).unwrap());
+  // As long as it was.
+  temp.put(WOLF_AT, b"picture of a w0lf");
+  OpenOptions::new().write(true).open(temp.0.join(WOLF_AT)).unwrap().set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+  let found = look(&temp, &both());
+  assert_eq!((found.read, paths(&found.download)), (1, vec![WOLF_AT]));
+  sync(&temp, &both(), &server).unwrap();
+  assert_eq!(temp.get(WOLF_AT).unwrap(), WOLF);
+}
+
+#[test]
 fn stopping_leaves_no_half_file_and_keeps_what_had_landed() {
   let temp = Temp::new();
   let server = server(Box::new(|id, _| if id == "id-wolf-000" { Reply { wait: Duration::from_secs(20), ..content(id) } } else { content(id) }));
