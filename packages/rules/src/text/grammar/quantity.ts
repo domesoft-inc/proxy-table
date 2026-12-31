@@ -284,3 +284,16 @@ export function withForEach(base: Quantity, each: Quantity | undefined): Quantit
 }
 
 export const optForEach = opt(forEach);
+
+/** "+2/-1" as two quantities; "+X/+X" with X announced. */
+export const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
+  if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;
+  const q = (s: string): Quantity | null => {
+    const body = s.slice(1);
+    if (body === 'X') return s.startsWith('+') ? { x: true } : { times: -1, of: { x: true } };
+    return /^\d+$/.test(body) ? (s.startsWith('-') ? 0 - Number(body) : Number(body)) : null;
+  };
+  const p = q(tk.p);
+  const t = q(tk.t);
+  return p === null || t === null ? null : [p, t];
+});

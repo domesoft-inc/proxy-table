@@ -162,6 +162,8 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     // Everyone sees the cards where they are, and their controller says when to go on: the log
     // and every view name them before they move.
     showTo(state, revealed, 'all');
+    began(run, 'revealed');
+    for (const id of revealed) noteHere(run, 'revealed', id);
     return askFor(run, makePrompt(state, {
       seat, title: 'revealing cards from the top of a library',
       body: { k: 'chooseObjects', from: revealed, min: 0, max: 0, text: 'These cards are revealed. Go on when everyone has seen them.' },
@@ -200,6 +202,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
+  else if (step.rest === 'exile') moveNoted(run, 'exiled', rest, 'exile', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });

@@ -33,8 +33,8 @@ export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
 export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Words): string {
   const what = w.filterText(s.until).replace(/ ?card$/, '');
   const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library in any order'
-    : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
-  const noun = / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
+    : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'exile' ? 'exile the rest' : 'shuffle the rest into your library';
+  const noun = /\bcard\b/.test(what) ? what : /^with /.test(what) ? 'card ' + what : / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
   const nouns = noun.replace(/\bcard\b/, 'cards');
   if (s.rest === 'aside') {
     const verb = s.exiles ? 'exile' : 'reveal';
@@ -45,7 +45,7 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
   return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns)).replace('your', their as string).replace('you reveal', they as string)
     + (s.to === 'exile' ? '. Exile ' : s.to === 'hand' && s.who !== 'you' ? '. They put ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
-    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
+    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : s.to === 'graveyard' ? 'into ' + their + ' graveyard' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }
 
 /** "A basic land card or a card with flash": two descriptions no one noun covers. */

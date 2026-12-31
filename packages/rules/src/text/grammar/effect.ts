@@ -28,12 +28,13 @@ import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addChosenMana, addMana, restriction } from './mana.js';
 import { digs } from './digs.js';
+import { untils } from './untils.js';
 import { searchMore, searchMoreAcross } from './searchMore.js';
 import { searchTheirs } from './searchTheirs.js';
 import { andUncounterable, whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
 import { playerCounters } from './playerCounters.js';
-import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
+import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
 import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { inTurn, TOLD } from './inTurn.js';
@@ -361,19 +362,6 @@ const counters: P<Steps> = alt(
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), objectRef), ([, n, kind, , , on]) =>
     one({ op: 'counters', kind, n, on, remove: true })),
 );
-
-/** "+2/-1" as two quantities; "+X/+X" with X announced. */
-const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
-  if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;
-  const q = (s: string): Quantity | null => {
-    const body = s.slice(1);
-    if (body === 'X') return s.startsWith('+') ? { x: true } : { times: -1, of: { x: true } };
-    return /^\d+$/.test(body) ? (s.startsWith('-') ? 0 - Number(body) : Number(body)) : null;
-  };
-  const p = q(tk.p);
-  const t = q(tk.t);
-  return p === null || t === null ? null : [p, t];
-});
 
 const aReplacement = lazy(() => alt(...replacementClauses));
 /** "up to two target creatures each get ...": the word adds nothing. */
@@ -881,7 +869,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), digs, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), digs, untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1764,6 +1752,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
+    // "You may pay {1}. If you do, look at the top two cards of your library. Put one of them ...": what was paid for runs over several sentences.
+    const widePaid = did === null ? null : asideAcross(all, did, c) ?? acrossSentences(all, did, c);
+    if (widePaid && widePaid.i > e && boundary(widePaid.i) && continues((l) => (l.op === 'pay' && !l.then && !chosenAmount(l) && l.x === undefined ? { ...l, then: { steps: widePaid.v } } : null))) { skipTo = widePaid.i; return; }
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
     const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);

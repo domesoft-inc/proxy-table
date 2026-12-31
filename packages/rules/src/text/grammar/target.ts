@@ -256,6 +256,15 @@ export const aimedCard: P<Ref> = (t, i, c) => {
   return said && r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
 };
 
+/** "That permanent or player", "that creature" with cards turned up since "choose any target": what was chosen, never the card (grammar/aside.ts). */
+export const aimedThere: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  if (!said || said.many || said.ref.t !== 'target') return null;
+  const words = said.ref.req.what === 'any' ? lit('that permanent or player') : said.ref.req.text === 'target creature' ? lit('that creature') : null;
+  const r = words?.(t, i, c);
+  return r ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+
 /** "~ and up to one other target creature you control", "~ and that creature each": both, acted on at once (CR 608.2c). */
 const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(word('each'))), ([, other]): Ref | null =>
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));

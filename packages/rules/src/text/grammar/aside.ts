@@ -7,12 +7,13 @@
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { lazy, alt, ahead, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { lazy, alt, ahead, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
+import { aimedThere, target } from './target.js';
 import { cardOnly, untilWhat } from './library.js';
 import { counterKind } from './counterWords.js';
 import { assimilated } from './keywordsMore.js';
 import { player } from './player.js';
-import { amount, quantityPhrase, whereX } from './quantity.js';
+import { amount, ptChange, quantityPhrase, whereX } from './quantity.js';
 import { suspendsThat } from './suspend.js';
 import { withTogether } from './together.js';
 
@@ -97,12 +98,14 @@ export const castTheirs: P<Steps> = map(
     ];
   });
 /** "if that spell's mana value is 8 or less", "... is less than or equal to its power". */
-const ifCheap: P<{ cmp: '<='; n: Quantity }> = map(seq(lit("if that spell's mana value is"), alt(
+const ifCheap: P<{ cmp: '<=' | '<'; n: Quantity }> = map(seq(alt(lit("if (that|the) spell's mana value is"), lit("if it's a spell with mana value")), alt<P<{ cmp: '<=' | '<'; n: Quantity }>[]>(
+  map(seq(lit('less than'), not(lit('or equal')), quantityPhrase), ([, , n]) => ({ cmp: '<' as const, n })),
+  map(alt(
   map(seq(number, lit('or less')), ([n]): Quantity => n),
   map(seq(alt(lit('less than or equal to'), lit('equal to or less than')), quantityPhrase), ([, n]) => n),
-)), ([, n]) => ({ cmp: '<=' as const, n }));
+), (n) => ({ cmp: '<=' as const, n })))), ([, mv]) => mv);
 
-type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield. */ after?: 'put'; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; /** Said of the player whose library it was, who is not you. */ theirs?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
+type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield; found: with nothing asked about the card before. */ after?: 'put' | 'found'; /** The description the card looked for is called by. */ which?: string; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; /** Said of the player whose library it was, who is not you. */ theirs?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
 const casts: P<Part> = alt<P<Part>[]>(
   // "Its controller exiles cards ... until they exile a nonland card, then they may cast that card without paying its mana cost": the player whose library it was.
   map(seq(lit('they may cast'), thatCard, free), (): Part => ({ steps: [{ op: 'castNow', what: IT, free: true, optional: true, by: 'ownerOfIt' }], one: true as const, theirs: true as const, done: 'cast' as const })),
@@ -119,6 +122,9 @@ const casts: P<Part> = alt<P<Part>[]>(
 const ontoField = seq(lit('onto the battlefield'), opt(word('tapped')), opt(map(seq(word('with'), word('a', 'an'), counterKind, lit('counter on it')), ([, , kind]) => kind)));
 /** "a permanent card", "any number of nonland permanent cards with total mana value 4 or less", "from among them". */
 const among: P<{ filter: ObjectFilter; many: boolean; atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number } }> = (t, i, c) => {
+  // "Any number of those permanent cards": those looked for.
+  const those = map(seq(lit('any number of those'), filterPhrase), ([, f]) => { const filter = cardOnly(f.f); return filter === null || !f.plural ? null : { filter, many: true }; })(t, i, c);
+  if (those) return those;
   const kind: P<{ filter: ObjectFilter; many: boolean }> = map(seq(alt(map(lit('any number of'), () => true), map(word('a', 'an'), () => false)), filterPhrase, lit('from among'), alt(word('them'), lit('those cards'))), ([many, f]) => {
     const filter = cardOnly(f.f);
     return filter === null || f.plural !== many ? null : { filter, many };
@@ -155,23 +161,39 @@ const puts: P<Part> = alt<P<Part>[]>(
   // Into the hand without a word on showing them: only of cards everyone has seen already.
   map(seq(lit('you may put'), among, lit('into your hand')), ([, g]): Part => ({ steps: [{ op: 'chooses', who: 'you', filter: g.filter, n: g.many ? 99 : 1, upTo: true, aside: true, ...(g.atMost ? { atMost: g.atMost } : {}) }, { op: 'move', what: IT, to: 'hand' }], open: true })),
 );
-const ifNot: P<Part> = map(seq(lit("if you don't"), opt(punct(',')), word('put'), thatCard, lit('into your hand')), () => ({ steps: [{ op: 'putRest', to: 'hand', hits: true }], one: true as const }));
+const ifNot: P<Part> = map(seq(alt(seq(lit("if you don't cast"), thatCard, lit('this way')), lit("if you don't"), word('otherwise')), opt(punct(',')), word('put'), thatCard, lit('into your hand')), () => ({ steps: [{ op: 'putRest', to: 'hand', hits: true }], one: true as const }));
 /** "If you don't put it onto the battlefield, put it into your hand": it was no such card, or was not wanted there. */
 const notPut: P<Part> = map(seq(lit("if you don't put"), alt(word('it'), lit('(the|that) card')), lit('onto the battlefield , put'), thatCard, lit('into your hand')), () => ({ steps: [{ op: 'putRest', to: 'hand', hits: true }], one: true as const, after: 'put' as const, last: true as const }));
 const suspended: P<Part> = map(suspendsThat, (steps) => ({ steps, one: true as const, exiled: true as const, last: true as const }));
 /** "If that card is still on top of your library, draw a card." */
 const stillOnTop: P<Part> = map(lit('if that card is still on top of your library , draw a card'), () => ({ steps: [{ op: 'if', cond: { c: 'stillThere' }, then: { steps: [{ op: 'draw', who: 'you', n: 1 }] } }], one: true as const, last: true as const }));
 const theRest = alt(
+  // All that are still where they were left: a card cast or put somewhere else is not one of them.
+  lit("all cards revealed this way that weren't put onto the battlefield"), lit('all revealed cards not cast this way'), lit('the exiled cards not cast this way'), lit('the revealed cards'), lit('all cards revealed this way'),
   seq(alt(lit('the rest'), lit('the others'), lit('the other cards')), opt(alt(lit('of those cards'), lit('of the revealed cards'), lit('of the exiled cards')))),
   lit("the exiled cards that weren't cast this way"), lit("all cards exiled this way that weren't cast"), lit('all exiled cards not cast this way'),
 );
 const restTo: P<Extract<StepIR, { op: 'putRest' }>['to']> = alt(
-  map(seq(lit('on the bottom'), opt(lit('of (your|their) library')), lit('in a random order')), () => 'bottomRandom' as const),
+  map(seq(lit('on the bottom'), opt(lit('of (your|their|that) library')), lit('in a random order')), () => 'bottomRandom' as const),
   map(seq(lit('on the bottom'), opt(lit('of (your|their) library')), opt(lit('in any order'))), () => 'bottom' as const),
   map(lit('into (your|their) graveyard'), () => 'graveyard' as const),
   map(lit('into (your|their) hand'), () => 'hand' as const),
 );
 const rest: P<Part> = map(seq(opt(alt(lit('that player'), word('they'))), word('put', 'puts'), theRest, restTo), ([, , , to]) => ({ steps: [{ op: 'putRest', to }], last: true as const }));
+
+/** "~ deals damage equal to that card's mana value to any target", "~ gets +X/+0 until end of turn, where X is that card's mana value": of the card looked for, which stays where it is. */
+const itsValue = seq(alt(lit("that card's"), word('its')), lit('mana value'));
+const VALUE: Quantity = { stat: 'manaValue', of: IT };
+const measured: P<Part> = alt<P<Part>[]>(
+  map(seq(alt(lit('~'), word('it')), word('deals'), lit('damage equal to'), itsValue, word('to'), alt(aimedThere, target)), ([, , , , , to]): Part => ({ steps: [{ op: 'damage', n: VALUE, to }], one: true })),
+  map(seq(alt(map(lit('~'), (): Ref => ({ t: 'self' })), aimedThere), word('gets'), ptChange, lit('until end of turn'), punct(','), lit('where x is'), itsValue), ([what, , [p, t]]): Part | null => {
+    const of = (q: Quantity): Quantity | null => (typeof q === 'number' ? q : JSON.stringify(q) === '{"x":true}' ? VALUE : JSON.stringify(q) === '{"times":-1,"of":{"x":true}}' ? { times: -1, of: VALUE } : null);
+    const [a, b] = [of(p), of(t)];
+    return a === null || b === null ? null : { steps: [{ op: 'pump', what, p: a, t: b, dur: 'untilEOT' }], one: true };
+  }),
+);
+/** "Put the nonland card into your hand and the rest ...": the one looked for (the description is checked against it where it is read). */
+const toHand: P<Part> = map(seq(word('put'), alt(thatCard, map(seq(word('the'), filterPhrase), ([, f]) => { const g = f.plural ? null : cardOnly(f.f); return g === null ? null : JSON.stringify(g); })), lit('into your hand')), ([, which]): Part => ({ steps: [{ op: 'putRest', to: 'hand', hits: true }], one: true, after: 'found', ...(typeof which === 'string' ? { which } : {}) }));
 
 const putOne = (s: StepIR | undefined): boolean => s?.op === 'move' && s.to === 'battlefield';
 
@@ -189,7 +211,7 @@ const taken: P<Steps> = (t, i, c) => {
   let before: Part['done'];
   let ended = false;
   while (!ended) {
-    const r = seq(sentence, longest(casts, puts, ifNot, notPut, stillOnTop, suspended, rest))(t, at, c);
+    const r = seq(sentence, longest(casts, puts, ifNot, notPut, stillOnTop, suspended, measured, toHand, rest))(t, at, c) ?? (parts > 0 ? seq(word('and'), map(seq(theRest, restTo), ([, to]): Part => ({ steps: [{ op: 'putRest', to }], last: true })))(t, at, c) : null);
     if (!r) break;
     const part = r.v[1];
     // "That card" is the one looked for, and "if you don't" answers what was offered just before.
@@ -197,6 +219,7 @@ const taken: P<Steps> = (t, i, c) => {
     if (part.open && !head.v.open) break;
     if (part.theirs && head.v.mine !== false) break;
     if (part.exiled && !exiled) break;
+    if (part.after === 'found' && (before !== undefined || head.v.stays || (part.which !== undefined && !(steps[0]?.op === 'revealUntil' && JSON.stringify(steps[0].until) === part.which)))) break;
     if (part.after === 'put' && before !== 'offered' && !putOne(steps[steps.length - 1])) break;
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;
     if (answers !== (before === 'cast') && answers) break;

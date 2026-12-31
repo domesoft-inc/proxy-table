@@ -68,7 +68,7 @@ const NAME_KINDS: readonly (readonly [string, ObjectFilter | undefined])[] = [
 ];
 export const nameKindText = (kind: ObjectFilter | undefined): string => NAME_KINDS.find(([, f]) => JSON.stringify(f) === JSON.stringify(kind))?.[0] ?? 'a card name';
 /** Given apart from "no kind", which is undefined: a parser's value is what it read. */
-const nameSaid: P<{ kind?: ObjectFilter }> = alt<P<{ kind?: ObjectFilter }>[]>(...NAME_KINDS.map(([words, kind]) => map(lit(words.replace(',', ' ,')), () => (kind ? { kind } : {}))));
+export const nameSaid: P<{ kind?: ObjectFilter }> = alt<P<{ kind?: ObjectFilter }>[]>(...NAME_KINDS.map(([words, kind]) => map(lit(words.replace(',', ' ,')), () => (kind ? { kind } : {}))));
 /** "Choose a nonland card name." (CR 201.4), read only before the search that asks for it. */
 const nameThenSearch: P<StepIR[]> = map(seq(word('choose'), nameSaid, punct('.'), search), ([, { kind }, , found]): StepIR[] | null =>
   (JSON.stringify(found).includes('"chosenName":true') ? [{ op: 'chooseValue', of: 'cardName', ...(kind ? { kind } : {}) }, ...found] : null));
