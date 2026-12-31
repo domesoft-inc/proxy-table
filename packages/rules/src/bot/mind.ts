@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -564,6 +564,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
+      // He asks nobody for mana.
+      if (p.title === ASSIST_TITLE) return { k: 'modes', modes: [] };
       // What the computer player does, and what the player who set the choice does: the option that gives that player least (CR 701.55).
       if (p.title === VILLAINOUS_TITLE) {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
@@ -624,6 +626,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'chooseColor', color: top(b.options, 1, (c) => seen.get(c) ?? 0)[0] ?? b.options[0] ?? 'W' };
     }
     case 'chooseNumber': {
+      // Nor does he pay for another player's spell.
+      if (p.title === ASSIST_AMOUNT_TITLE) return { k: 'chooseNumber', n: 0 };
       const s = plain(askedOf(b.text));
       // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
       // nothing for somebody else's. Nobody pays anything unless it is paid in full.

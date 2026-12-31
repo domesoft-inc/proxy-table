@@ -2542,6 +2542,8 @@ export type RuleModIR =
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
    */
+  /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
+  | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
   /** "X can't be greater than the number of players in the game": the most the spell's own X may be (CR 107.3a, 601.2b). */
   | { k: 'mostX'; n: Quantity }

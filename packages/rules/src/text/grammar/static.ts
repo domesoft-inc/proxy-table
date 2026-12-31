@@ -442,6 +442,13 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
+/** "Another player can pay up to {5} of ~'s cost", "... up to {X} of ~'s cost. You choose the value of X" (CR 702.132a). */
+const assist: P<StaticRead> = map(seq(lit('another player can pay up to'), manaRun, alt(lit("of ~ 's cost"), lit("of this spell's cost")), opt(seq(punct('.'), lit('you choose the value of x')))), ([, mana, , x]): StaticRead | null => {
+  const s = mana[0];
+  if (mana.length !== 1 || !s || (x !== undefined) !== (s.kind === 'x')) return null;
+  return s.kind === 'generic' ? { mods: [rule({ k: 'assist', n: s.n })] } : s.kind === 'x' ? { mods: [rule({ k: 'assist', n: 'x' })] } : null;
+});
+
 /** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back; but what can't attack or block goads nothing. */
 const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') && !(r.cond === undefined && r.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'cantBeBlocked'].includes(m.rule.k))) ? null : r));
 
@@ -480,7 +487,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // What the card says of its own cost (CR 113.6d), and a spell's rule that works on the stack (CR 113.6): grammar/playerRules.ts.
   map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
-  lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
+  lazy(() => assist), lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
   lazy(() => castSelfFrom),
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );
