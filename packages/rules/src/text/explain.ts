@@ -917,7 +917,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         + ', then ' + verbs[2] + ' that many cards');
     }
     return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then ' + (s.token ? 'creates that many 2/2 black Zombie creature tokens' : 'draws that many cards' + (s.less === 1 ? ' minus one' : '')));
-    case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
+    case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may ' + (s.play ? 'play' : 'cast') + ' it' + (s.free ? ' without paying its mana cost' : '') + (s.cost ? ' by paying ' + costText({ mana: s.cost, parts: [] }) + ' rather than paying its mana cost' : '')
+      + (s.more ? '. A spell cast ' + (s.more.foes ? 'by an opponent ' : '') + 'this way costs ' + costText({ mana: s.more.mana, parts: [] }) + ' more to cast' : ''));
     case 'xOfExiled': return one('X is the mana value of that card');
     case 'collectTops': return one("exile the top card of each player's library with a " + s.counter + ' counter on it');
     case 'exiledToGrave': return one('otherwise, you may put a face-up exiled card they own into their graveyard');
@@ -1085,7 +1086,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const it = single ? 'it' : 'them';
       const who = PLAYER_WORDS[s.who];
       return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + what)
-        + (s.to === 'exile' ? ' and exile ' + it : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
+        + (s.to === 'exile' ? ' and exile ' + it + (s.faceDown ? ' face down' : '') : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
     case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");
@@ -1433,21 +1434,21 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.of) {
         const whose = s.of.t === 'target' ? (s.of.req.players === 'any' ? "target player's" : "target opponent's") : s.of.t === 'player' && (s.of.p === 'eachOpponent' || s.of.p === 'eachPlayer') ? PLAYER_WORDS[s.of.p] + "'s" : s.of.t === 'player' && s.of.p === 'thosePlayers' ? "each of those players'" : "that player's";
         const those = whose.startsWith('each ') || s.n !== 1 ? 'those cards' : 'that card';
-        if (s.faceDown) {
+        if (s.faceDown && (s.poisoned !== undefined || (s.n === 1 && s.dur === 'permanent' && s.anyMana === true && !s.castOnly && !whose.startsWith('target')))) {
           if (s.poisoned !== undefined) return one('each opponent who has ' + s.poisoned + ' or more poison counters exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and ' + anyManaWords(s.anyMana) + ' them');
           const by = s.who === 'controllerOfIt';
           return one((by ? 'its controller exiles' : 'exile') + ' the top card of ' + whose + ' library face down. ' + (by ? 'They' : 'You') + ' may play that card for as long as it remains exiled, and mana of any type can be spent to cast it');
         }
         if (s.of.t === 'player' && s.of.p === 'eachOpponent' && s.dur === 'permanent' && !s.castOnly && s.anyMana === 'color' && s.n === 1) return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
-        const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ('x' in s.n ? '' : (pendingX = s.n), 'X cards')) + ' of ' + whose + ' library';
+        const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ('x' in s.n ? '' : (pendingX = s.n), 'X cards')) + ' of ' + whose + ' library' + (s.faceDown ? ' face down' : '');
         if (s.now) return one(top);
-        if (s.dur === 'untilEndOfYourNextTurn' && s.anyMana === true && !s.castOnly && s.n !== 1) return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
+        if (!s.faceDown && s.dur === 'untilEndOfYourNextTurn' && s.anyMana === true && !s.castOnly && s.n !== 1) return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + (those === 'that card' ? ' that card for as long as it remains exiled' : ' those cards for as long as they remain exiled') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + (those === 'that card' ? ' it' : ' them') : '')
           : top + (s.dur === 'untilEOT' ? '. Until end of turn' : s.dur === 'untilYourNextTurn' ? '. Until your next turn' : s.dur === 'untilYourNextEndStep' ? '. Until your next end step' : tiedWords(s.dur) !== undefined ? '. For' + (tiedWords(s.dur) as string).slice(4) : '. Until the end of your next turn') + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' ' + (those === 'that card' ? 'that spell' : 'those spells') : ''));
       }
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
-      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
+      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast':
       if (s.what.t === 'linked' && (s.only || s.uses !== undefined)) {
@@ -1457,6 +1458,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
+    case 'digTheirs': {
+      const it = s.take === 1 ? 'one of them' : s.take === 'any' ? 'any number of them' : timesText(s.take) + ' of them';
+      const own = s.who === 'thatPlayer' ? "that player's" : PLAYER_WORDS[s.who] + "'s";
+      return one('look at the top ' + (isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
+        + (s.rest === 'stay' ? '' : ', then put the rest ' + (s.rest === 'graveyard' ? "into that player's graveyard" : s.rest === 'top' ? 'back on top of that library in any order' : 'on the bottom of that library in ' + (s.rest === 'bottom' ? 'any' : 'a random') + ' order')));
+    }
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'uncounterable': return one(refText(s.what) + " can't be countered");
     case 'grantRebound': return one('it gains rebound');

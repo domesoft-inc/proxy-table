@@ -587,6 +587,8 @@ export interface CastWay {
   prototyped?: true;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
+  /** "A spell cast this way costs {2} more to cast" (CR 601.2f), whatever else is paid for it. */
+  more?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
   anyMana?: true;
   /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a). */
@@ -1297,7 +1299,7 @@ export interface RuleEffect {
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
-  cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
+  cast?: { free?: true; /** "A spell cast this way costs {2} more to cast" (CR 601.2f). */ more?: CostSymbol[]; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). anyColor: of any color only. */
     anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */

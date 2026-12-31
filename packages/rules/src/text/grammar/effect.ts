@@ -32,6 +32,7 @@ import { addChosenMana, addMana, restriction } from './mana.js';
 import { LATER } from './filterMore.js';
 import { untils } from './untils.js';
 import { searchMore, searchMoreAcross } from './searchMore.js';
+import { digTheirs } from './digTheirs.js';
 import { searchTheirs } from './searchTheirs.js';
 import { andUncounterable, whenManaSpent } from './manaSpentOn.js';
 import { player } from './player.js';
@@ -1025,7 +1026,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(allOrAll, choiceSpares, oneOfExiled, digTheirs, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1672,6 +1673,8 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
 
 /** An instruction with its "if" behind it. Where the condition asks about "it" and the instruction names a target, "it" is that target; with more than one to choose from, null. */
 function askedOfTarget(cond: ConditionIR, then: StepIR[]): StepIR[] | null {
+  // "You may play it for as long as it remains exiled if you control a Wizard": asked whenever it is to be played, not once now (CR 611.2a).
+  if (cond.c !== 'is' && then.some((s) => (s.op === 'mayCast' || s.op === 'impulse') && s.dur === 'permanent')) return null;
   const plain: StepIR[] = [{ op: 'if', cond, then: { steps: then } }];
   if (!JSON.stringify(cond).includes('"t":"it"') || !JSON.stringify(then).includes('"t":"target"')) return plain;
   const [only] = then;

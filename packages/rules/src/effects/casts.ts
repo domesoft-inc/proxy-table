@@ -32,7 +32,8 @@ function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boo
 export function ownerMayCast(run: Run, step: StepOf<'ownerMayCast'>): Out {
   for (const id of objectsOf(run, step.what)) {
     const o = findObject(run.state, id);
-    if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { spellsOnly: true as const, ...(run.self !== null ? { source: run.self } : {}) });
+    if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { ...(step.play ? {} : { spellsOnly: true as const }), ...(step.free ? { free: true as const } : {}), ...(step.cost ? { cost: step.cost } : {}),
+      ...(step.more && !(step.more.foes && o.owner === run.you) ? { more: step.more.mana } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   }
   return 'next';
 }
@@ -48,7 +49,8 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
     if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...narrow(step), ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
-  const ids = objectsAfterCost(run, step.what);
+  // (A token that was exiled is no card and nobody plays it, CR 111.7, 111.8.)
+  const ids = objectsAfterCost(run, step.what).filter((id) => findObject(state, id)?.kind !== 'token');
   // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
   // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
   const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)); });

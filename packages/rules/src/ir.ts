@@ -666,6 +666,12 @@ export type StepIR =
    * the source ("the exiled card"), and whoever controls the source may look at it.
    */
   | { op: 'hideaway'; n: Quantity }
+  /**
+   * "Look at the top four cards of target opponent's library, exile one of them face down, then put the rest on the
+   * bottom of that library in a random order": you look and choose, of another player's cards (effects/digTheirs.ts).
+   * take 'any': any number of them. rest 'stay': nothing is said of the others, which keep their place.
+   */
+  | { op: 'digTheirs'; who: PlayerRef; whoRef?: Ref; n: Quantity; take: number | 'any'; to: 'exile' | 'graveyard' | 'bottom'; faceDown?: true; rest: 'bottomRandom' | 'bottom' | 'top' | 'graveyard' | 'stay' }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
   | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
@@ -964,7 +970,11 @@ export type StepIR =
       /** "... then creates that many ...": tokens in place of the cards. */
       token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
-  | { op: 'ownerMayCast'; what: Ref }
+  | { op: 'ownerMayCast'; what: Ref; /** Lands too. */ play?: true; free?: true;
+      /** "A spell cast [by an opponent] this way costs {2} more to cast" (CR 601.2f): foes, said of the opponents alone. */
+      more?: { mana: CostSymbol[]; foes?: true };
+      /** "By paying {2} rather than paying its mana cost" (CR 118.9). */
+      cost?: CostSymbol[] }
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26
@@ -1008,6 +1018,8 @@ export type StepIR =
    */
   | { op: 'searchTheirs'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity; upTo?: true; anyNumber?: true; all?: true;
       zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
+      /** With to 'exile': face down, for whoever searched to look at (CR 406.3). */
+      faceDown?: true;
       /** "... then draws a card for each card exiled from their hand this way": that player. */
       draws?: true }
   | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
