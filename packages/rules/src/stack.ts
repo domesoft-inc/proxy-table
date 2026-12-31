@@ -322,7 +322,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const said = JSON.stringify(d.abilities);
-    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said.includes('"castHow","from":"hand"')), ...paidMarks(obj.stack?.way?.tag, said)];
+    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said), ...paidMarks(obj.stack?.way?.tag, said)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;

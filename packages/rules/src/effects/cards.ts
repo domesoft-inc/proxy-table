@@ -7,7 +7,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
-import type { StepIR } from '../ir.js';
+import type { ObjectFilter, StepIR } from '../ir.js';
 import { wholeHand } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
@@ -406,16 +406,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     const kinds = step.oneOf;
     if (kinds) {
       // "A Forest card and a Plains card": each card kept stands for a different one of them.
-      const held = new Map<number, ObjId>();
-      const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
-        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run))) return false;
-        seen.add(i);
-        const other = held.get(i);
-        if (other !== undefined && !place(other, seen)) return false;
-        held.set(i, id);
-        return true;
-      });
-      return ids.filter((id) => place(id, new Set()));
+      return oneForEach(run, ids, kinds, seat);
     }
     if (step.shareLandType) return withSharedType(state, lib, ids);
     if (!step.differentNames) return ids;
@@ -584,6 +575,20 @@ export function dropShuffle(run: Run, seat: Seat): void {
   else run.memo.q.splice(at, 1, { op: '_shuffleLibraries', seats: others });
 }
 
+/** Those of these cards, in their order, that can be taken when each stands for a different one of the kinds. */
+function oneForEach(run: Run, ids: readonly ObjId[], kinds: readonly ObjectFilter[], seat: Seat): ObjId[] {
+  const held = new Map<number, ObjId>();
+  const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
+    if (seen.has(i) || !matchBody(run.state, { ...f, controller: 'any' }, chars(run.state, run.lib, id), seat, run.self, filterEnv(run))) return false;
+    seen.add(i);
+    const other = held.get(i);
+    if (other !== undefined && !place(other, seen)) return false;
+    held.set(i, id);
+    return true;
+  });
+  return ids.filter((id) => place(id, new Set()));
+}
+
 export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const seat = players(run, step.who)[0];
@@ -604,16 +609,16 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);
     const from = fits();
-    const max = Math.min(take, from.length);
+    const max = Math.min(take, step.each ? oneForEach(run, from, step.each, seat).length : from.length);
     // Without a quality to check, the cards must be taken (CR 608.2d); with one, taking is up to the player.
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : step.to === 'graveyard' ? 'into your graveyard' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.each && max > 1 ? ' (one of each kind)' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -627,6 +632,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   }
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
+  if (step.each) chosen = oneForEach(run, chosen, step.each, seat);
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
   return digRest(run, step, seat, top, chosen);
 }

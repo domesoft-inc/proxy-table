@@ -498,7 +498,7 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it, the rest on the bottom. */ to: 'hand' | 'battlefield' | 'library'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** "A creature card and/or a land card": at most one card for each of these; filter then says either. */ each?: ObjectFilter[]; /** library: back on top of it, the rest on the bottom. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** The cards taken enter tapped. */
       tapped?: true;
       /** ... and attacking (CR 508.4). */
