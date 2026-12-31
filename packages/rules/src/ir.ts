@@ -2140,6 +2140,11 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
+  /**
+   * On a card in hand, before the first turn (opening.ts, CR 103.6): it may begin the game on the battlefield, or, with
+   * later, be revealed for a delayed triggered ability. notFirst: "and you're not the starting player".
+   */
+  | { k: 'openingHand'; notFirst?: true; later?: { when: TriggerIR; effect: EffectIR } }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */

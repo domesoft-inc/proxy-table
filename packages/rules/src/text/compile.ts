@@ -1197,6 +1197,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (toks.length === 0) return null;
   // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
   if (/^choose a background\.?$/i.test(text.trim())) return { bodies: [{ kind: 'deckRule', rule: 'chooseBackground' }] };
+  const opening = openingHand(text, c);
+  if (opening) return { bodies: [opening] };
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
@@ -1383,6 +1385,31 @@ function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
+}
+
+/** What a card does from the opening hand (CR 103.6; opening.ts): on the battlefield as the game begins, or revealed for something later. */
+function openingHand(text: string, c: ParseCtx): AbilityBody | null {
+  if (!/\bopening hand\b/i.test(text)) return null;
+  const mine = (rule: Omit<Extract<RuleModIR, { k: 'openingHand' }>, 'k'>): AbilityBody => ({ kind: 'static', zone: 'hand', mods: [{ rule: { k: 'openingHand', ...rule } }] });
+  const begins = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield\.?$/i.exec(text);
+  if (begins) return mine(begins[1] === undefined ? {} : { notFirst: true });
+  const reveals = /^you may reveal ~ from your opening hand\. if you do, (.+)$/i.exec(text)?.[1];
+  if (reveals === undefined) return null;
+  const moments: [string, TriggerIR][] = [
+    ['at the beginning of the first upkeep', { ev: 'step', step: 'upkeep', whose: 'each' }],
+    ['at the beginning of your first upkeep', { ev: 'step', step: 'upkeep', whose: 'your' }],
+    ['at the beginning of your first main phase of the game', { ev: 'step', step: 'main1', whose: 'your' }],
+  ];
+  for (const [words, when] of moments) {
+    // Said before what is done, or after it.
+    const low = reveals.toLowerCase();
+    const said = low.startsWith(words + ', ') ? cap(reveals.slice(words.length + 2)) : low.endsWith(' ' + words + '.') ? cap(reveals.slice(0, -words.length - 2)) + '.' : null;
+    if (said === null) continue;
+    const steps = effectBody(said, lex(said), c).steps;
+    if (steps.length === 0 || /"op":"manual"|"t":"(?:self|target|bound)"/.test(JSON.stringify(steps))) return null;
+    return mine({ later: { when, effect: { steps } } });
+  }
+  return null;
 }
 
 /** "If ~ was kicked [with its {G} kicker], it enters with ... [and with <keywords or a quoted ability>]" (CR 702.33e-f, 614.1c). */

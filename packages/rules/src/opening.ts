@@ -1,0 +1,74 @@
+// Actions from the opening hand (CR 103.6): "If ~ is in your opening hand, you may begin the game with
+// it on the battlefield" (103.6a) and "You may reveal ~ from your opening hand. If you do, ..." (103.6b).
+// Once the mulligans are over and before the first turn (turn.ts, the 'beginGame' task), the starting
+// player and then the others in turn order choose which of these cards they use.
+//
+// Hidden information (CR 402.3): when anyone holds such a card, every player is asked, each in private,
+// so that nobody learns who held one and kept it to themselves.
+import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { chars } from './characteristics.js';
+import { emit } from './events.js';
+import type { RuleModIR } from './ir.js';
+import type { CardLibrary } from './library.js';
+import type { AnswerOf } from './prompts.js';
+import { newId } from './rng.js';
+import type { GameState, ObjId, Seat, TaskOf } from './state.js';
+import { apnapOrder, findObject, makeMoveRequest, zoneList } from './state.js';
+import * as zones from './zones.js';
+
+export type OpeningRule = Extract<RuleModIR, { k: 'openingHand' }>;
+type BeginTask = TaskOf<'beginGame'>;
+
+/** What this card lets its owner do with it from their opening hand, or null. */
+function openingRule(state: GameState, lib: CardLibrary, id: ObjId): OpeningRule | null {
+  for (const { ir } of chars(state, lib, id).abilities) {
+    if (ir.kind === 'static') for (const m of ir.mods) if ('rule' in m && m.rule.k === 'openingHand') return m.rule;
+  }
+  return null;
+}
+
+/** The cards of a seat's hand it may use so, in hand order. */
+const usable = (state: GameState, lib: CardLibrary, seat: Seat): ObjId[] => zoneList(state, 'hand', seat)
+  .filter((id) => { const r = openingRule(state, lib, id); return r !== null && !(r.notFirst && state.turn.startingPlayer === seat); });
+
+/** The questions before the first turn: true while one waits, false when the game can begin. */
+export function openingActions(state: GameState, lib: CardLibrary, t: BeginTask): boolean {
+  const order = apnapOrder(state, state.turn.startingPlayer);
+  let at = t.stage;
+  if (at === 0 && !order.some((s) => usable(state, lib, s).length > 0)) return false;
+  if (at > 0) {
+    const { prompts, answers } = takeAnswers(state);
+    const seat = prompts[0]?.seat;
+    const chosen = (answers[0] as AnswerOf<'chooseObjects'> | undefined)?.objs ?? [];
+    if (seat !== undefined) for (const id of chosen) use(state, lib, seat, id);
+  }
+  const seat = order[at];
+  if (seat === undefined) return false;
+  const from = usable(state, lib, seat);
+  at += 1;
+  ask(state, makePrompt(state, {
+    seat, title: 'taking actions with their opening hand', private: true,
+    body: { k: 'chooseObjects', from, min: 0, max: from.length, text: from.length === 0
+      ? 'Before the first turn: no card of your opening hand has anything to do now.'
+      : 'Before the first turn: choose the cards of your opening hand to use now: put onto the battlefield, or revealed, as each of them says.' },
+    default: { k: 'chooseObjects', objs: [] },
+  }), { ...t, stage: at });
+  return true;
+}
+
+function use(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): void {
+  const obj = findObject(state, id);
+  const rule = obj?.zone === 'hand' && obj.owner === seat ? openingRule(state, lib, id) : null;
+  if (!obj || !rule) return;
+  if (!rule.later) {
+    zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'effect', { controller: seat }));
+    return;
+  }
+  emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
+  // CR 603.7: a delayed triggered ability, of the player who revealed the card.
+  state.delayed.push({
+    id: newId(state, 'd', (x) => state.delayed.some((d) => d.id === x)), created: state.eventSeq, controller: seat, source: id,
+    when: rule.later.when, effect: rule.later.effect, bindings: {}, once: true, duration: 'permanent', confidence: 'understood',
+    text: chars(state, lib, id).name + ', revealed from the opening hand',
+  });
+}
