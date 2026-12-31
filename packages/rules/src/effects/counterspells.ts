@@ -5,7 +5,7 @@ import { clone } from '../clone.js';
 import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
-import type { CostIR, EffectIR, StepIR } from '../ir.js';
+import type { CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
@@ -275,11 +275,21 @@ function nothingAtStake(run: Run, step: Extract<StepIR, { op: 'pay' }>): boolean
     && !objectsOf(run, s.what).some((id) => findObject(run.state, id)?.zone === 'battlefield' && (s.op === 'destroy' || s.byController === true || chars(run.state, run.lib, id).controller === run.you)));
 }
 
+/** The object target the steps speak of ("tap target creature unless its controller pays {1}"). */
+function aimOf(v: unknown): Ref | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = v as Ref;
+  if (r.t === 'target' && r.req.what !== 'player') return r;
+  for (const x of Object.values(v)) { const found = aimOf(x); if (found) return found; }
+  return null;
+}
+
 const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost.parts.length === 0 && !cost.tap && !cost.untap;
 
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const seats = players(run, step.who, step.whoRef);
+  const aimed = step.ofAimed ? aimOf(step.otherwise) : null;
+  const seats = aimed ? objectsOf(run, aimed).flatMap((id) => players({ ...run, memo: { ...run.memo, them: [id] } }, 'controllerOfIt')) : players(run, step.who, step.whoRef);
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   const paid = (): Out => {

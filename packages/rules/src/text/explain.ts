@@ -1325,6 +1325,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (second?.otherwise && !second.then && !(told && 'who' in told && told.who === s.who)) return one(PLAYER_WORDS[s.who] + ' may ' + deedText(s.cost) + ' or ' + deedText(second.cost) + ". If they don't, " + chainText(second.otherwise.steps));
       if (second?.otherwise && !second.then) return one(chainText(second.otherwise.steps) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
       const acts = (s.cost.mana ?? []).length === 0 && !s.cost.tap && !s.cost.untap && s.cost.parts.length > 0;
+      if (s.ofAimed && !s.then && s.otherwise && s.per === undefined && s.x === undefined) return one(chainText(s.otherwise.steps) + ' unless its controller ' + (acts ? s.cost.parts.map(costPartText).join(' and ').replace(/^\w+/, (w) => w + 's') : 'pays ' + payText(s)));
       const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
         + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : s.per !== undefined ? amountTail(s.per) : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
@@ -2157,7 +2158,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'setTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list(m.modify.types.map((t) => t + 's'), 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.types.length === 0) {
-    const words = [...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');
+    const words = [...m.modify.supertypes, ...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');
     return (many ? 'are ' : 'is ' + (/^[AEIOU]/.test(words) ? 'an ' : 'a ')) + words + (many ? 's' : '') + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
   }
   if (m.modify.k === 'addColors') return (many ? 'are ' : 'is ') + list(m.modify.colors.map((c) => COLOR_NAMES[c]), 'and') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';

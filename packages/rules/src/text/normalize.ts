@@ -191,6 +191,8 @@ function saysOther(src: string, at: number, hit: string, names: SelfNames, whole
   const before = src.slice(Math.max(0, at - 60), at);
   const after = src.slice(at + hit.length, at + hit.length + 80);
   if (/\bnamed (?:[A-Z][\w'-]* )*$/.test(before) && (!whole || /^(?:'s)? [A-Z]/.test(after) || !before.endsWith('named '))) return true;
+  // The second name of two: "creatures named Mine Ember and Tower Ember" on Gate Ember.
+  if (!whole && /\bnamed [^.,"]*\b(?:and|or) (?:[A-Z][\w'-]* )+$/.test(before)) return true;
   if (/^(?:'s)? tempts you/.test(after)) return true;
   if (TOKEN_AFTER.test(after) && !/\bthis $/i.test(before)) return true;
   // ("Time Lord" on Time Lord Riddle; a name before its title break is the card, whatever type it has too.)

@@ -149,7 +149,8 @@ const spec: P<Spec> = (t, i, c) => {
   }
   // A capitalised word with no article, no card type and nothing else that says a type is meant
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
-  if (!article && !known && types.length === 0 && keeps === null && pt === null) return null;
+  // Two such words, or the name of a card ("Enchanted permanent is a Moon Ring"), are a card's name: a copy of it, not two creature types.
+  if (!known && types.length === 0 && keeps === null && pt === null && (!article || subtypes.length > 1 || c.names?.some((n) => n.toLowerCase() === subtypes.join(' ').toLowerCase()))) return null;
   return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
 };
 

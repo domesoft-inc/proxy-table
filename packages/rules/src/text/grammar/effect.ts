@@ -1219,6 +1219,14 @@ const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 /** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
 const unlessSo: P<ConditionIR> = alt(unless, map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
+/** The objects these steps aim at, one entry for each requirement. */
+function aimedObjects(v: unknown, out: TargetReq[] = []): TargetReq[] {
+  if (typeof v !== 'object' || v === null) return out;
+  const r = v as { t?: unknown; req?: TargetReq };
+  if (r.t === 'target' && r.req) { if (r.req.what !== 'player') out.push(r.req); return out; }
+  for (const x of Object.values(v)) aimedObjects(x, out);
+  return out;
+}
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
@@ -2150,7 +2158,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         // "Target opponent discards a card unless that player pays": the same player.
         const named = before.find((b): b is StepIR & { who: PlayerRef } => 'who' in b && (b.who === 'targetPlayer' || b.who === 'targetOpponent'));
         const payer = r.v.who === 'thatPlayer' && named ? named.who : r.v.who;
-        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(r.v.per !== undefined ? { per: r.v.per } : {}), ...(r.v.together ? { together: true as const } : {}) });
+        // "Return target creature to its owner's hand unless its controller pays {1}": whoever controls what this very sentence aims at.
+        const aimed = r.v.who === 'controllerOfIt' ? aimedObjects(before) : [];
+        if (aimed.length > 1 || aimed.some((x) => x.max !== 1)) break;
+        out.steps.push({ op: 'pay', who: payer, cost: r.v.cost, otherwise: { steps: before }, ...(aimed.length === 1 ? { ofAimed: true as const } : {}), ...(r.v.per !== undefined ? { per: r.v.per } : {}), ...(r.v.together ? { together: true as const } : {}) });
       }
       return;
     }
