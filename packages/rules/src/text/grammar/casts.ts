@@ -21,7 +21,7 @@ import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
-import { amount, equalTo } from './quantity.js';
+import { amount, equalTo, quantityPhrase } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
@@ -126,6 +126,13 @@ export const castStatics: P<StaticRead>[] = [
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
     return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
   }),
+  // "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana" (CR 601.2f, 602.2b).
+  map(seq(alt<P<{ sources?: ObjectFilter; notMana?: true } | null>[]>(
+    map(seq(lit('activated abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'graveyard') ? { sources: f.f } : null)),
+    map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
+  ), word('cost'), alt<P<{ n: number } | 'x'>[]>(map(manaRun, (m) => (m.length === 1 && m[0]?.kind === 'generic' ? { n: m[0].n } : m.length === 1 && m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const)), lit('less to activate'),
+  opt(seq(punct(','), lit('where x is'), lazy(() => quantityPhrase))), opt(seq(punct('.'), lit("this effect can't reduce the mana in that cost to less than one mana")))), ([of, , n, , where, floor]) =>
+    (of === null || (n === 'x') !== (where !== undefined) ? null : { mods: [rule({ k: 'abilitiesLess', n: n === 'x' ? (where as [unknown, unknown, Quantity])[2] : n.n, ...of, ...(floor !== undefined ? { floor: true as const } : {}) })] })),
   // "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate" (CR 601.2f, 602.2b).
   map(seq(alt(map(lit('the first activated ability you activate'), () => true), map(lit('activated abilities you activate'), () => false)), opt(lit('during your turn')), lit('that (targets|target)'), word('a', 'an'), filterPhrase, lit('(costs|cost)'), lazy(() => cost), lit('less to activate')), ([first, turn, , , f, , c]) => {
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;

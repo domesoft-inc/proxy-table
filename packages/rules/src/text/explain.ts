@@ -1977,6 +1977,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? (r.or.parts.length === 0 ? ' or pay ' : ' or ') + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
+    case 'abilitiesLess': return (r.sources ? 'Activated abilities of ' + filterText(r.sources, true) : "Abilities you activate that aren't mana abilities") + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} less to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
     case 'spellsHave': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + (r.ability.kind === 'keyword' ? KEYWORDS[r.ability.kw].name.toLowerCase() + (r.ability.cost ? ' ' + costText(r.ability.cost) : '') : 'an ability');
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
@@ -2060,6 +2061,9 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   const per = r.per;
   if (per === undefined) return subject + ' ' + amount + dir + ' to cast' + end + (r.coloredOnly ? '. This effect reduces only the amount of colored mana you pay' : '');
   if (typeof per === 'object' && 'targets' in per) return subject + ' ' + amount + dir + ' to cast for each target beyond the first';
+  if (typeof per === 'object' && 'happened' in per && per.happened === 'creatureAttacked') return subject + ' ' + amount + dir + ' to cast for each creature that attacked this turn';
+  if (typeof per === 'object' && 'happened' in per && per.happened === 'lifeGained') return subject + ' ' + amount + dir + ' to cast for each 1 life you gained this turn';
+  if (typeof per === 'object' && 'happened' in per && per.happened === 'spell' && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each spell your opponents have cast this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'spell') return subject + ' ' + amount + dir + ' to cast for each spell you have already cast this turn';
   if (typeof per === 'object' && 'happened' in per && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each 1 life your opponents have lost this turn';
   if (typeof per === 'object' && 'countersOn' in per) return subject + ' ' + amount + dir + ' to cast for each ' + per.kind + ' counter on ' + (per.countersOn.t === 'self' ? '~' : 'it');

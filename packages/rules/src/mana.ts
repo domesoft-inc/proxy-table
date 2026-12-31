@@ -25,6 +25,7 @@ import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
+import { reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { emit } from './events.js';
@@ -164,7 +165,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
   // "{1}, {T}: Add {U}{B}": paid with mana already in the pool, never planned by a payment (CR 605.3a, 118.3).
   if ((ir.cost.mana?.length ?? 0) > 0) {
-    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = ir.cost.mana;
+    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];   // CR 601.2f, 602.2b
     else bad('its cost has mana the engine does not pay here');
   }
   if (ir.who !== undefined) bad('other players may activate it');

@@ -201,6 +201,16 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
+  // Cost changes said in another order (CR 601.2f).
+  [/^(White|Blue|Black|Red|Green) spells and (white|blue|black|red|green) spells you cast cost /gm, '$1 or $2 spells you cast cost '],
+  [/^Each spell you cast that's (white|blue|black|red|green) or (white|blue|black|red|green) costs /gm, 'Spells you cast that are $1 or $2 cost '],
+  [/^Spells you cast that are (white|blue|black|red|green) or (white|blue|black|red|green) cost /gm, '$1 or $2 spells you cast cost '],
+  [/^((?:[A-Z][a-z]+ (?:and [a-z]+ )?)?[Ss]pells) (you cast|your opponents cast) with (mana value \d+ or (?:greater|less)) cost /gm, '$1 with $3 $2 cost '],
+  [/^If (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast if $1.'],
+  [/^As long as (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast as long as $1.'],
+  [/^During your turn, (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$1 costs $2 less to cast during your turn.'],
+  // The spell itself is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i).
+  [/ less to cast if you've cast another spell this turn\./g, " less to cast if you've cast a spell this turn."],
   // Keywords that are other lines in short: ravenous (CR 702.156a) and offspring (CR 702.175a).
   [/^Ravenous(?: \([^\n]*\))?$/gm, 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, if X is 5 or more, draw a card.'],
   [/^Offspring ((?:\{[^}\n]+\})+)(?: \([^\n]*\))?$/gm, "As an additional cost to cast this spell, you may pay $1.\nWhen this creature enters, if ~'s additional cost was paid, create a token that's a copy of it, except it's 1/1."],

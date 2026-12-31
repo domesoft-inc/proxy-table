@@ -205,6 +205,10 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each target beyond the first'), () => ({ targets: 'beyondFirst' as const })),
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
+  // (Each creature once, however often it attacked.)
+  map(lit('for each creature that attacked this turn'), () => ({ happened: 'creatureAttacked' as const, who: 'anyone' as const })),
+  map(lit('for each spell your opponents have cast this turn'), () => ({ happened: 'spell' as const, who: 'opponents' as const })),
+  map(lit('for each 1 life you gained this turn'), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
   forEach,
 );
 
@@ -216,8 +220,9 @@ const casters: P<Group> = alt<P<Group>[]>(
   map(alt(lit('your opponents cast'), lit('opponents cast')), () => 'eachOpponent' as const),
 );
 const withoutZone = (f: ObjectFilter): ObjectFilter => { const s = { ...f }; delete s.zone; return sortFilter(s); };
-/** Spells a limit for the turn can count (playerRules.ts castThisTurn): all, creature or noncreature. */
-const nthCountable = (f: ObjectFilter): boolean => ['{}', '{"types":["creature"]}', '{"not":{"types":["creature"]}}'].includes(JSON.stringify(f));
+/** Spells a limit for the turn can count (playerRules.ts castThisTurn): by what they were as they were cast. */
+const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not'].includes(k))
+  && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = alt<P<Subject>[]>(
@@ -279,7 +284,8 @@ const aimed = (f: { f: ObjectFilter; plural: boolean }): boolean => !f.plural &&
 
 /** "~ costs {3} less to cast if it targets a tapped creature" (CR 601.2c, 601.2f): the spell itself, by what it targets. */
 const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
-  (aimed(f) && ch.per === undefined && ch.reduce ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: withoutZone(f.f) })] } : null));
+  // A spell it targets is on the stack: the zone is said then ("if it targets a blue spell").
+  ((aimed(f) || (!f.plural && f.f.zone === 'stack')) && ch.per === undefined ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: f.f.zone === 'stack' ? f.f : withoutZone(f.f) })] } : null));
 
 /** "As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less to cast if you paid life this way. This effect reduces only the amount of green mana you pay" (CR 118.8, 601.2f). */
 export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost to cast'), spells, punct(','), lit('you may pay'), number, word('life'), punct('.'), lit('those spells cost'), manaRun, lit('less to cast if you paid life this way'), punct('.'),
@@ -288,9 +294,11 @@ export const lifeForLess: P<PlayerRuleRead> = map(seq(lit('as an additional cost
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
 export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
-  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([, k]) => k), map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))))), ([s, , ch, colored, when]) => {
-  // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself.
-  if (when !== undefined && !s.self) return null;
+  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
+  opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {
+  const when = held?.k;
+  // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself; "as long as" is said of others too (CR 611.3a).
+  if (held !== undefined && !s.self && !held.standing) return null;
   if (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per && !s.self) return null;
   // Said of a reduction written in colored mana alone.
   if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;

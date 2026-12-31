@@ -224,10 +224,13 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
-  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null) : 0;
-  if (off === 0 || !ir.cost.mana) return ir.cost;
+  if (!ir.cost.mana) return ir.cost;
+  const off = activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null);
+  const all = abilitiesLess(state, lib, seat, source, ir);
+  if (off + all.off + all.floored === 0) return ir.cost;
+  // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana, 0);
-  reduceBy(sum, { kind: 'generic', n: off });
+  takeOff(sum, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
 
@@ -262,6 +265,28 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
     off += m.rule.n;
   }
   return off;
+}
+
+/** What "activated abilities of creatures you control cost {2} less to activate" takes off (CR 602.2b, 601.2f): floored is the part that leaves at least one mana to pay. */
+function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, ir: AbilityOf<'activated'>): { off: number; floored: number } {
+  const out = { off: 0, floored: 0 };
+  const at = source !== null && findObject(state, source) ? chars(state, lib, source) : null;
+  for (const m of ruleBoard(state, lib).mods) {
+    if (m.rule.k !== 'abilitiesLess' || (m.rule.notMana && ir.mana)) continue;
+    if (m.rule.sources ? at === null || at.zone !== (m.rule.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, m.rule.sources, at, m.src.controller, m.src.id) : m.src.controller !== seat) continue;
+    const n = Math.max(0, Math.floor(counted(state, lib, m.rule.n, m.src.controller, m.src.id, 0) ?? 0));
+    if (m.rule.floor) out.floored += n;
+    else out.off += n;
+  }
+  return out;
+}
+
+/** Takes generic mana off: first what may not bring the cost below one mana, then the rest (CR 601.2f: reductions in any order, and this one takes off the most). */
+function takeOff(sum: { generic: number; rest: CostSymbol[] }, off: number, floored: number): void {
+  const spare = sum.rest.length > 0 ? sum.generic : Math.max(0, sum.generic - 1);
+  const n = Math.min(floored, spare);
+  if (n > 0) reduceBy(sum, { kind: 'generic', n });
+  if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
 }
 
 /** The same for "the first activated ability you activate during your turn that targets a creature you control": 0 unless this one is it. */
@@ -359,7 +384,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
-  if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
+  const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability) : { off: 0, floored: 0 };
+  takeOff(sum, off + all.off, all.floored);
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);

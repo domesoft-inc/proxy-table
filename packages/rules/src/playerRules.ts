@@ -565,10 +565,11 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.from && !(o && rule.from.includes(o.stack?.castFrom ?? o.zone))) return false;
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).
-    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, 'battlefield').some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
+    const zone = rule.targets.zone === 'stack' ? 'stack' : 'battlefield';
+    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
     return o.stack.targets.some((list) => list.some((t) => {
       const x = 'obj' in t && findObject(state, t.obj) ? chars(state, lib, t.obj) : null;
-      return x !== null && x.zone === 'battlefield' && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
+      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
     }));
   };
   for (const f of rulesInForce(state, lib)) {

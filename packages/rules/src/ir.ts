@@ -1530,6 +1530,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** creatureAttacked: the creatures that attacked, each of them once however often it did (CR 508.1), whoever controlled them. */
+  | 'creatureAttacked'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
@@ -2144,6 +2146,12 @@ export type RuleModIR =
    * targets; first: only the first such ability of the turn (TurnLog.aimedAbilities); yourTurn: only in your own.
    */
   | { k: 'activateLess'; n: number; targets: ObjectFilter; first?: true; yourTurn?: true }
+  /**
+   * "Activated abilities of creatures you control cost {2} less to activate" (CR 601.2f, 602.2b): generic mana less
+   * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
+   * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
+   */
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; notMana?: true; floor?: true }
   | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
