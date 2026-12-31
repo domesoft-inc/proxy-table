@@ -72,6 +72,10 @@ const ownFromAnywhere: P<Rep> = map(seq(word('if'), alt(
 ), comma, insteadOf(alt(lit('exile it'), lit('exile that card')))), ([, anywhere]): Rep =>
   ({ event: 'zoneChange', match: { anywhere, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }));
 
+/** "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead" (CR 614.1a, 701.24). */
+const ownIntoLibrary: P<Rep> = map(seq(lit('if ~ would be put into a graveyard from anywhere'), comma, insteadOf(alt(lit("reveal ~ and shuffle it into its owner's library"), lit("shuffle it into its owner's library")))), (): Rep =>
+  ({ event: 'zoneChange', match: { anywhere: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', shuffle: true } }));
+
 /** "... instead exile it and you gain 2 life": the life comes with the replaced move (CR 614.6). */
 const diesForLife: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile it and you gain'), number, word('life')), ([, what, , , , n]): Rep =>
   ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', life: n } }));
@@ -251,7 +255,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

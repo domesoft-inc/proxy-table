@@ -1337,6 +1337,8 @@ export interface MoveRequest {
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
+  /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
+  shuffle?: true;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
   x?: number;
   /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */

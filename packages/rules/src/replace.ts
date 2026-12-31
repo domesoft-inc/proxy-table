@@ -145,7 +145,7 @@ export function leavingEffects(state: GameState, lib: CardLibrary, ids: Readonly
 function outcomeWords(rep: ReplacementIR): string {
   const a = rep.apply;
   switch (a.k) {
-    case 'moveInstead': return a.to === 'exile' ? 'it is exiled instead' : 'it goes to the ' + a.to + ' instead';
+    case 'moveInstead': return a.to === 'exile' ? 'it is exiled instead' : a.shuffle ? "it is shuffled into its owner's library instead" : 'it goes to the ' + a.to + ' instead';
     case 'returnInstead': return 'it returns to the battlefield' + (a.tapped ? ' tapped' : '') + (a.counters ? ' with ' + a.counters.n + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') : '') + ' instead';
     case 'change': {
       const times = a.times ?? 1;
@@ -872,15 +872,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);
     });
-    // Outside the battlefield all of them say the same, so there is no order to choose (CR 616.1).
-    const next = chooseNext(elsewhere ? cands.slice(0, 1) : cands, p);
+    // Outside the battlefield those that send it to the same place come to the same, so there is no order to choose; its owner
+    // chooses between exile and a library (CR 616.1).
+    const goes = (c: Applicable): string => (c.rep.apply.k === 'moveInstead' ? c.rep.apply.to : '');
+    const next = chooseNext(elsewhere && cands.every((c) => goes(c) === goes(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
     if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
-    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
+    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
       // It was not destroyed or sacrificed after all: the move is this effect's.

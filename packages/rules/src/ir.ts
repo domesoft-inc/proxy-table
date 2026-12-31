@@ -2094,7 +2094,9 @@ export type RuleModIR =
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone';
         /** "Hexproof from that color" (CR 702.11e): only a spell or ability whose source has one of these. */
-        colors?: Color[] } }
+        colors?: Color[];
+        /** "Red spells or abilities from red sources": the spell, or what the ability is of (CR 113.7a). only: "abilities from artifact sources", "abilities", and no spell. */
+        sources?: ObjectFilter; only?: 'abilities' } }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
@@ -2384,6 +2386,8 @@ export type ReplacementOutcome =
       linked?: true;
       /** "... exile that card and create a 2/2 black Zombie creature token": what the source's controller gets as well. */
       token?: TokenSpec;
+      /** "Reveal ~ and shuffle it into its owner's library instead" (CR 701.24): with to 'library'. */
+      shuffle?: true;
       /** "... instead exile it and you gain 2 life". */
       life?: number }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */

@@ -364,6 +364,8 @@ function moveOne(
     deferForOrder(state, obj, req, leaving.ask, memo, queueAt);
     return { k: 'deferred' };
   }
+  // CR 616.1f, 903.9b: a commander now going to a library may go to the command zone instead.
+  if (leaving.req.shuffle && !req.shuffle && needsCommanderChoice(state, obj, leaving.req)) return moveOne(state, lib, leaving.req, lki, batch, memo, queueAt, batchNo);
   // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
   const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
@@ -401,7 +403,11 @@ function moveOne(
       if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
     }
   }
+  const shuffled = req.shuffle === true && req.to === 'library';
+  if (shuffled && !canSee(state, obj, null)) emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
   const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
+  // Not at once: shuffling makes every card of the library a new object, and what moved this one may still be counting them (a mill).
+  if (shuffled) shuffleLater(state, obj.owner);
   if (mad && result.k === 'moved' && result.obj !== null && result.to === 'exile') emit(state, 'public', { k: 'madness', obj: result.obj });
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
@@ -762,6 +768,15 @@ export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
 
 /** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
 export const SHUFFLE = 'shuffle';
+
+/** Shuffles a library as soon as what is being done now is done, once however many cards went into it (CR 701.24e). */
+function shuffleLater(state: GameState, seat: Seat): void {
+  if (state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === SHUFFLE && t.memo.seat === seat)) return;
+  const t: Task = { k: 'custom', module: 'zones', name: SHUFFLE, stage: 0, memo: { seat } };
+  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
+  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+  else state.agenda.push(t);
+}
 
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {
   const library = zoneList(state, 'library', seat);
