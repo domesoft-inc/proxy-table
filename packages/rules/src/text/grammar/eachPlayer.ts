@@ -30,11 +30,11 @@ function theirOwn(f: ObjectFilter): ObjectFilter | null {
 
 /** "Each player returns a creature they control to its owner's hand" (CR 101.4): chosen in turn order, returned together. */
 const groupReturns: P<Steps> = map(
-  seq(player, word('returns'), count, filterPhrase, opt(lit('they control')), alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to their hand'))),
-  ([who, , n, f]): Steps | null => {
+  seq(player, word('returns', 'chooses'), opt(lit('up to')), count, filterPhrase, opt(lit('they control')), opt(lit('and returns (it|them)')), alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to their hand'))),
+  ([who, verb, upTo, n, f, , and]): Steps | null => {
     const filter = theirOwn(f.f);
-    if ((!GROUPS.includes(who) && who !== 'thatPlayer') || !filter) return null;
-    return [{ op: 'chooses', who, filter, n }, { op: 'returnToHand', what: { t: 'it' } }];
+    if ((!GROUPS.includes(who) && who !== 'thatPlayer') || !filter || (verb === 'chooses') !== (and !== undefined)) return null;
+    return [{ op: 'chooses', who, filter, n, ...(upTo !== undefined ? { upTo: true as const } : {}) }, { op: 'returnToHand', what: { t: 'it' } }];
   },
 );
 
@@ -129,6 +129,7 @@ const handAway: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('put the cards in your hand on the bottom of your library in any order'), punct(','), lit('then draw that many cards')), (): Steps => [{ op: 'wheel', who: 'you', less: 0, away: 'bottom' }]),
   map(seq(anyTold, word('shuffles'), alt(lit('the cards from their hand'), lit('their hand')), lit('into their library'), punct(','), lit('then draws that many cards')), ([who]): Steps => [{ op: 'wheel', who, less: 0, away: 'shuffle' }]),
   map(seq(anyTold, lit('puts the cards in their hand on the bottom of their library in any order'), punct(','), lit('then draws that many cards')), ([who]): Steps => [{ op: 'wheel', who, less: 0, away: 'bottom' }]),
+  map(seq(anyTold, lit('discards any number of cards'), punct(','), lit('then draws that many cards')), ([who]): Steps => [{ op: 'wheel', who, less: 0, any: true }]),
   map(seq(anyTold, word('discards'), alt(lit('all the cards in their hand'), lit('their hand')), punct(','), lit('then draws that many cards')), ([who]): Steps => [{ op: 'wheel', who, less: 0 }]),
 );
 

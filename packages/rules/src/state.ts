@@ -583,7 +583,7 @@ export interface CastWay {
   cost: 'normal' | 'free' | 'alt';
   /** With 'alt': that cost. */
   alt?: CostIR;
-  /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), or 'alternative' for one the card words itself. */
+  /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), 'own' for one the card words itself, or 'alternative' for one a rule or an effect gives. */
   tag?: string;
   /** Cast prototyped by this way, whatever it pays (CR 719.3): beside the tag, which says whose cost or leave it is. */
   prototyped?: true;

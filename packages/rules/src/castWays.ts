@@ -328,7 +328,9 @@ export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.a
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate' };
+/** The tag of an alternative cost the card's own text gives ("You may pay {1}{B} rather than pay this spell's mana cost"), which the card may ask about (ConditionIR castHow). */
+const OWN_COST = 'own';
+const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -511,7 +513,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
           // A condition the engine cannot judge offers nothing: the players pay by hand (a fix).
           if (m.rule.cond && condition(state, lib, m.rule.cond, { controller: seat, source: obj.id }) !== true) continue;
           if (a.cond && condition(state, lib, a.cond, { controller: seat, source: obj.id }) !== true) continue;
-          out.push(altWay('alternative', m.rule.cost, p));
+          out.push(altWay(OWN_COST, m.rule.cost, p));
         }
       }
     }

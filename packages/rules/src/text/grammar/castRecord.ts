@@ -26,6 +26,8 @@ export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(thisCard, lit('was foretold')), () => ({ c: 'castHow' as const, foretold: true as const })),
   // CR 607.2: "if its prowl cost was paid", of the way it was cast (castWays.ts tags).
   map(seq(alt(lit("~ 's"), lit("this spell's"), lit('its')), word('prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'spectacle', 'madness', 'mayhem', 'overload'), lit('cost was paid')), ([, w]) => ({ c: 'castHow' as const, paid: w })),
+  // "If the {1}{B} cost was paid" (sameWords.ts): the alternative cost the card itself words.
+  map(seq(alt(lit("~ 's"), lit("this spell's")), lit('own alternative cost'), alt(map(lit('was paid'), () => true), map(lit("wasn't paid"), () => false))), ([, , was]): ConditionIR => (was ? { c: 'castHow', paid: 'own' } : { c: 'not', cond: { c: 'castHow', paid: 'own' } })),
   map(seq(lit("it's attacking"), which), ([, as]) => ({ c: 'attackingPlayer' as const, as })),
 );
 

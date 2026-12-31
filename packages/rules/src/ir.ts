@@ -955,6 +955,8 @@ export type StepIR =
   | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number;
       /** Where the hand goes instead of being discarded: shuffled into the library, or under it in an order its owner chooses (CR 401.4, 701.24). */
       away?: 'shuffle' | 'bottom';
+      /** "Discards any number of cards, then draws that many": not the whole hand but what each chooses of it. */
+      any?: true;
       /** "... then creates that many ...": tokens in place of the cards. */
       token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */

@@ -167,6 +167,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bwas bargained\b/g, "'s additional cost was paid"],
   // "If this is the first time this ability has resolved this turn ... If it's the second time": the same question again.
   [/(?<=\btime this ability has resolved this turn\b[^\n]*?\. )If it's the (second|third|fourth|fifth) time,/g, 'If this is the $1 time this ability has resolved this turn,'],
+  // "If the {1}{B} cost was paid" of a card that offers that cost instead of its mana cost, and what an opponent of your choice then does.
+  [/(^You may pay ((?:\{[^}\n]+\})+) rather than pay (?:~|this spell)'s mana cost\.\n[^]*?\bif )the \2 cost was paid\b/im, "$1this spell's own alternative cost was paid"],
+  [/(?<=\bthis spell's own alternative cost was paid, [^\n]*?\. )If that cost wasn't paid,/g, "If this spell's own alternative cost wasn't paid,"],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (draws|creates|discards|gains|chooses) ([^.\n]*?) and they (scry \d)\./gim, 'choose an opponent, then that player $1 $2, then that player $3.'],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
+  [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
   // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
   [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
   [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],

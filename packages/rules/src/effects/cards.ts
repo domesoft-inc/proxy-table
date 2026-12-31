@@ -35,7 +35,18 @@ import { holdsSecret } from '../hidden.js';
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
 export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  let held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  if (step.any) {
+    // CR 101.4a: each chooses in secret, all at once; nobody sees how many another discards first.
+    const asked = held.filter(([, ids]) => ids.length > 0);
+    if (!answers && asked.length > 0) {
+      return askFor(run, asked.map(([seat, ids]) => makePrompt(state, {
+        seat, title: 'choosing what to discard', private: true,
+        body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: 'Discard any number of cards, then draw that many.' }, default: { k: 'chooseObjects', objs: [] },
+      })), 'parallel');
+    }
+    held = held.map(([seat, ids]) => { const k = asked.findIndex(([s]) => s === seat); return [seat, k < 0 ? [] : ids.filter((id) => chosenOf(answers, k).includes(id))] as const; });
+  }
   if (step.away === 'bottom') {
     // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
     const asked = held.filter(([, ids]) => ids.length > 1);
