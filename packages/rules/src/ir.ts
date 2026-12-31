@@ -1618,6 +1618,8 @@ export interface ObjectFilter {
   wasDealtDamage?: true;
   /** "that dealt damage this turn", "... to you", "... combat damage": by the turn's log, as this object (CR 120.3, 510.2). */
   hasDealtDamage?: { to?: 'you'; combat?: true };
+  /** "With no abilities": neither printed nor given, whether or not the engine can read them (CR 113.3). "With abilities" is not: {plain}. */
+  plain?: true;
   /** "multicolored", "with three or more colors": how many colours it has (CR 105.2). */
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */

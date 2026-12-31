@@ -195,6 +195,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.attacking !== undefined && (d.leftAttacking === true || (state.turn.combat?.attackers.some((a) => a.id === d.id) ?? false)) !== f.attacking) return false;
   if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
+  if (f.plain && d.abilities.length > 0) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
   if (hasMore(f) && !matchesMore(state, f, d, source, env, (g, o = d) => matchBody(state, g, o, controller, source, env), controller)) return false;
@@ -215,7 +216,7 @@ function readsOf(f: ObjectFilter): number {
   if (f.supertypes) m |= SUPERTYPES;
   if (f.colors || f.colorless) m |= COLORS;
   if (f.controller === 'you' || f.controller === 'opponent') m |= CONTROLLER;
-  if (f.keyword) m |= ABILITIES;
+  if (f.keyword || f.plain) m |= ABILITIES;
   if (f.power) m |= POWER;
   if (f.toughness) m |= TOUGHNESS;
   if (f.manaValue) m |= VALUE;
