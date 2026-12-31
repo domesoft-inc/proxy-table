@@ -586,6 +586,8 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 
+/** "For each mana from a Treasure spent to cast them" (CR 106.4, 601.2h): of each its own. */
+const treasureSpent: P<Quantity> = map(lit('for each mana from a treasure spent to cast them'), () => ({ spent: 'any' as const, of: 'source' as const, from: { subtypes: ['Treasure'] } }));
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
 const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
@@ -639,7 +641,7 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     (each !== undefined && !('artifactManaSpent' in (each as object)) && (!(enterAmount(each) || 'turned' in (each as object) || 'playersWho' in (each as object)) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
   // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
-  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(forEach)), ([f, , n, , kind, , , each]) =>
+  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
     (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && ('turned' in each || 'playersWho' in each)))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
   // "Each other creature you control enters with a number of additional +1/+1 counters on it equal to ~'s power", "... with
   // an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on ~": the amount is of the one that says so (replace.ts).

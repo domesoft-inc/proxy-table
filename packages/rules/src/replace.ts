@@ -51,6 +51,8 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   if ('minus' in q) { const n = anyAmount(state, lib, q.minus[0], obj, you, self) - anyAmount(state, lib, q.minus[1], obj, you, self); return q.abs ? Math.abs(n) : n; }
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
+  // "For each mana from a Treasure spent to cast it" (CR 106.4).
+  if ('spent' in q && q.from) return obj?.stack?.kind !== 'spell' ? 0 : obj.stack.paid.mana.filter((u) => u.treasure).length;
   if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   // "for each time it was kicked" (CR 702.33c-e): asked of the spell it was.
   if ('bound' in q && q.bound === TIMES_PAID) return obj?.stack?.times ?? 0;

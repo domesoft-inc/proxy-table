@@ -81,6 +81,10 @@ const over = ahead(alt(punct('.'), end));
 
 /** "Spells you cast", "each instant and sorcery spell you cast", "the first creature spell you cast each turn"; from where, when that is said. */
 const spellsCast: P<Omit<Extract<RuleModIR, { k: 'spellsHave' }>, 'k' | 'ability' | 'own'>> = alt(
+  map(seq(lit('the first'), filterPhrase, lit('you cast'), alt(map(lit('from exile'), () => 'exile' as const), map(lit('from anywhere other than your hand'), () => 'notHand' as const)), lit('each turn')), ([, f, , from]) =>
+    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), from, nth: 1 })),
+  map(seq(lit('the first'), filterPhrase, lit('you cast each turn that mana from a treasure was spent to cast')), ([, f]) =>
+    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), manaFrom: 'Treasure' as const, nth: 1 })),
   map(seq(lit('the first'), filterPhrase, lit('you cast each turn')), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), nth: 1 })),
   map(lit('commander spells you cast'), () => ({ spells: { commander: true as const } })),
   map(seq(opt(word('each')), filterPhrase, lit('you cast'), opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from exile'), () => 'exile' as const))), opt(seq(lit('with mana value'), number, lit('or greater')))), ([each, f, , from, mv]) =>

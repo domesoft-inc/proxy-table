@@ -12,6 +12,7 @@ import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR }
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { clone } from './clone.js';
 import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
+import { castHow } from './spellKeywords.js';
 
 // ---------------------------------------------------------------------------------------------
 // Noting events
@@ -112,6 +113,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'cast': {
       const d = find(b.obj);
       if (d) (turnLog(state).asCast ??= []).push(plain(d));
+      const how = castHow(state, b.obj);
+      if (how && ((how.from !== null && how.from !== 'hand') || how.treasure)) (turnLog(state).castHow ??= {})[b.obj] = how;
       const from = findObject(state, b.obj)?.stack?.castFrom;
       if (from && inRange(b.controller)) ((turnLog(state).castFrom ??= Array.from({ length: state.seats }, () => []))[b.controller] ??= []).push(from);
       const paid = castFor(state, b.obj);

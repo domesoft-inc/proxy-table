@@ -2473,9 +2473,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       const { manaValue: mv, commander, ...kinds } = r.spells;
       const least = !one && mv?.[0] === '>=' && typeof mv[1] === 'number' ? ' with mana value ' + mv[1] + ' or greater' : null;
       const spells = (commander ? 'commander ' : '') + filterText({ ...kinds, ...(mv && least === null ? { manaValue: mv } : {}), zone: 'stack' }, !one);
-      const from = r.from === undefined ? '' : r.from === 'hand' ? ' from your hand' : ' from ' + r.from;
+      const from = r.from === undefined ? '' : r.from === 'hand' ? ' from your hand' : r.from === 'notHand' ? ' from anywhere other than your hand' : ' from ' + r.from;
       if (r.next) return 'the next ' + spells + ' you cast this turn has ' + givenText(r.ability, r.own);
-      return (one ? 'The ' + ordinalWord(r.nth as number) + ' ' + spells : spells.replace(/^./, (ch) => ch.toUpperCase())) + ' you cast' + from + (least ?? '') + (one ? ' each turn has ' : ' have ') + givenText(r.ability, r.own);
+      return (one ? 'The ' + ordinalWord(r.nth as number) + ' ' + spells : spells.replace(/^./, (ch) => ch.toUpperCase())) + ' you cast' + from + (least ?? '') + (one ? ' each turn' + (r.manaFrom ? ' that mana from a ' + r.manaFrom + ' was spent to cast' : '') + ' has ' : ' have ') + givenText(r.ability, r.own);
     }
     case 'cardsHave': return 'Each ' + filterText({ ...r.cards, zone: r.zone, controller: 'you' }, false).replace(/^(?!.*\bcards? )(.*?)(?= in your )/, '$1 card') + ' has ' + givenText(r.ability, r.own);
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);

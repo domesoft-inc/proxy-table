@@ -2700,11 +2700,11 @@ export type RuleModIR =
   /** "You may activate equip abilities any time you could cast an instant" (CR 602.5d), "foretelling cards can be done on any player's turn" (CR 702.143a): for its controller. */
   | { k: 'anyTime'; sort: 'equip' | 'foretell' }
   /**
-   * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
+   * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there (notHand: from anywhere other than a hand).
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the
    * spells cast before it (effects/gameEnd.ts).
    */
-  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName; nth?: number; next?: true }
+  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure'; nth?: number; next?: true }
   /** "Each creature card in your graveyard has unearth {2}{B}", "each land card in your hand has cycling {R}": the cards of its controller (CR 611.3a; spellKeywords.ts). */
   | { k: 'cardsHave'; zone: 'hand' | 'graveyard'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */

@@ -630,6 +630,8 @@ export interface ManaUnit {
   source: ObjId | null;
   /** That permanent was an artifact as it made the mana (a Treasure is gone by the time the mana is spent). */
   artifact?: true;
+  /** It was a Treasure as it made the mana, kept for the same reason. */
+  treasure?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   /** Mana a player keeps: true until the turn ends, 'combat' until the combat phase ends (CR 500.5). */
@@ -886,6 +888,9 @@ export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: str
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
 
+/** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
+export interface CastHow { from: ZoneName | null; treasure?: true }
+
 /**
  * What has happened in one turn, kept by triggers.collect as it reads the events: enough for the
  * conditions cards ask about ("if a creature died this turn", "your second spell each turn",
@@ -978,6 +983,8 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
+  /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
+  castHow?: Record<ObjId, CastHow>;
   /** The zones each seat cast spells from this turn, one entry for each spell (CR 601.2a). */
   castFrom?: ZoneName[][];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */

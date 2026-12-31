@@ -540,7 +540,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
   const own = made.length - (info.bonus ?? 0);
-  const from = d.types.includes('artifact') ? { artifact: true as const } : {};
+  const from = { ...(d.types.includes('artifact') ? { artifact: true as const } : {}), ...(d.subtypes.includes('Treasure') ? { treasure: true as const } : {}) };
   const added = (type: ManaType, i: number): ManaUnit => {
     const by = info.bonusFrom?.[i - own];
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
@@ -863,7 +863,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */

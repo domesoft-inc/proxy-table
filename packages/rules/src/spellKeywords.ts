@@ -20,7 +20,7 @@ import type { CardLibrary } from './library.js';
 import { findDef } from './library.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import { ruleBoard } from './rules.js';
-import type { Derived, GameState, ObjId, Seat } from './state.js';
+import type { CastHow, Derived, GameState, ObjId, Seat } from './state.js';
 import { cardOf, findObject, readTurnLog } from './state.js';
 import { mayLend, staticEffects, staticInfo } from './statics.js';
 import { costText } from './text/explain.js';
@@ -86,19 +86,30 @@ function madeFor(state: GameState, lib: CardLibrary, d: Derived, ability: Abilit
 
 const fits = (state: GameState, f: ObjectFilter, d: Derived, you: Seat, g: Gift): boolean => matchBody(state, f, d, you, g.source);
 
+/** How a spell on the stack was cast: from where, and whether mana from a Treasure was spent on it (CR 601.2a, 601.2h). */
+export function castHow(state: GameState, id: ObjId): CastHow | null {
+  const st = findObject(state, id)?.stack;
+  return st?.kind === 'spell' ? { from: st.castFrom, ...(st.paid.mana.some((u) => u.treasure) ? { treasure: true as const } : {}) } : null;
+}
+
+/** Whether a spell cast like this is one the rule speaks of: from where, and with what mana. */
+const castSo = (rule: Extract<Rule, { k: 'spellsHave' }>, how: CastHow): boolean =>
+  (rule.from === undefined || (rule.from === 'notHand' ? how.from !== null && how.from !== 'hand' : rule.from === how.from)) && (rule.manaFrom === undefined || how.treasure === true);
+
 /** "The first creature spell you cast each turn", "the next spell you cast this turn": whether this is the nth such spell its caster casts this turn (CR 601.2i), also before it is cast. */
 function isNth(state: GameState, d: Derived, seat: Seat, rule: Extract<Rule, { k: 'spellsHave' }>, source: ObjId | null): boolean {
   if (rule.nth === undefined) return true;
-  const cast = (readTurnLog(state)?.asCast ?? []).filter((x) => x.controller === seat && matchBody(state, rule.spells, x, seat, source));
+  const log = readTurnLog(state);
+  // (Only what is out of the ordinary is noted: any other was cast from a hand.)
+  const cast = (log?.asCast ?? []).filter((x) => x.controller === seat && castSo(rule, log?.castHow?.[x.id] ?? { from: 'hand' }) && matchBody(state, rule.spells, x, seat, source));
   const at = cast.findIndex((x) => x.id === d.id);
   return (at < 0 ? cast.length : at) === rule.nth - 1;
 }
 
 /** What the rules in force give a spell this seat casts or controls, or a card it is about to cast. */
 export function giftsToSpell(state: GameState, lib: CardLibrary, d: Derived, seat: Seat, gifts: Gifts): AbilityIR[] {
-  const stack = findObject(state, d.id)?.stack;
-  const from = stack ? stack.castFrom : d.zone;
-  return gifts().flatMap((g) => (g.rule.k === 'spellsHave' && g.seats.includes(seat) && (g.rule.from === undefined || g.rule.from === from)
+  const how = castHow(state, d.id) ?? { from: d.zone };
+  return gifts().flatMap((g) => (g.rule.k === 'spellsHave' && g.seats.includes(seat) && castSo(g.rule, how)
     && fits(state, g.rule.spells, d, seat, g) && isNth(state, d, seat, g.rule, g.source) ? madeFor(state, lib, d, g.rule.ability, g.rule.own) ?? [] : []));
 }
 

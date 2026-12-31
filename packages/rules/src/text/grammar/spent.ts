@@ -65,7 +65,11 @@ export function settleSpent<T extends { kind: string }>(body: T): T | null {
   if (body.kind === 'spell') return body;
   // "~ enters with a counter on it for each color of mana spent to cast it": the spell that is entering (replace.ts).
   const rep = (body as unknown as { rep?: { event?: string; match?: { what?: unknown } } }).rep;
-  if (body.kind === 'replacement') return rep?.event === 'enter' && rep.match?.what === 'self' ? body : null;
+  // Mana from a permanent: only from a Treasure, which the mana itself remembers (ManaUnit treasure); of others entering too.
+  if (body.kind === 'replacement') {
+    const fromTreasure = own.includes('"of":"source","from":{"subtypes":["Treasure"]}');
+    return rep?.event === 'enter' && (fromTreasure || (rep.match?.what === 'self' && !own.includes('"of":"source","from"'))) ? body : null;
+  }
   const when = (body as unknown as { when?: { ev?: string; filter?: { nameIsSelf?: boolean }; or?: unknown[] } }).when;
   if (body.kind === 'triggered' && when?.ev === 'cast' && !when.or) return JSON.parse(JSON.stringify(body).replaceAll('"of":"source"', '"of":"spell"')) as T;
   return body.kind === 'triggered' && when?.ev === 'enters' && when.filter?.nameIsSelf === true && !when.or ? body : null;
