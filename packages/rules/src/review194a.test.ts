@@ -145,3 +145,33 @@ describe('a bestowed permanent that becomes a copy (CR 702.103b, 613.2a)', () =>
     expect([d.name, d.types, d.subtypes, d.power, t.sc.state.objects[id]?.attachedTo !== null]).toStrictEqual(['Test Elk', ['enchantment'], ['Aura'], null, true]);
   });
 });
+
+describe('an additional cost is one of the way chosen (CR 601.2b, 702.37c)', () => {
+  it('a card cast face down has no additional cost to pay', () => {
+    const beast = readCard('Test Beast', 'Creature — Beast', '{4}', 'Morph {1}\nAs an additional cost to cast this spell, sacrifice a creature.', '5/5');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[beast], []] });
+    t.cast(0, 'Test Beast', way(/face down/));
+    expect(t.sc.find('Test Beast')).toMatchObject({ zone: 'battlefield', status: { faceDown: true } });
+    const none = playTable({ libraries: [lands(), lands()], hands: [[readCard('Test Beast', 'Creature — Beast', '{4}', 'As an additional cost to cast this spell, sacrifice a creature.', '5/5')], []] });
+    expect(() => none.cast(0, 'Test Beast')).toThrow(/additional cost|cannot pay/);
+  });
+});
+
+describe('one permanent helps to pay once (CR 702.51a, 702.126a)', () => {
+  const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{1}', '', '1/1');
+  const offered = (own: CardSpec[]): boolean => {
+    const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], hands: [[readCard('Test Work', 'Sorcery', '{2}', 'Convoke\nImprovise\nYou gain 1 life.')], []], battlefield: [own, []] });
+    return legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast');
+  };
+  it('an artifact creature is not counted for convoke and for improvise', () => {
+    expect([offered([golem]), offered([golem, readCard('Test Golem', 'Artifact Creature — Golem', '{1}', '', '1/1')])]).toStrictEqual([false, true]);
+  });
+});
+
+describe('the helpers proposed leave the rest payable (CR 601.2h, 702.126a)', () => {
+  it('a mana source is not tapped for improvise when an idle artifact does', () => {
+    const t = playTable({ pools: ['', ''], libraries: [lands(), lands()], hands: [[readCard('Test Work', 'Sorcery', '{1}{U}', 'Improvise\nYou gain 1 life.')], []], battlefield: [[thing('Lamp', 'Artifact', '{T}: Add {U}.'), thing('Relic', 'Artifact', '')], []] });
+    t.cast(0, 'Test Work');
+    expect(t.life(0)).toBe(41);
+  });
+});

@@ -162,9 +162,12 @@ const ASKS: Record<HelpKind, { title: string; text: string }> = {
  * many payers of {1} (CR 702.180a).
  */
 export function helpers(state: GameState, lib: CardLibrary, seat: Seat, keywords: readonly string[], spell: ObjId | null, tag?: string): Convoker[] {
+  const counted = new Set<ObjId>();
   return HELP.flatMap((kind) => {
     if (!helps(kind, keywords, tag)) return [];
-    const all = helpersOf(state, lib, seat, kind, spell);
+    // One permanent helps once: an artifact creature counts for convoke, which its colors can pay for, and not for improvise as well.
+    const all = helpersOf(state, lib, seat, kind, spell).filter((c) => !counted.has(c.id));
+    if (kind !== 'harmonize') for (const c of all) counted.add(c.id);
     return kind === 'harmonize' ? byPower(Math.max(0, ...all.map((c) => powerOf(state, lib, c.id)))) : all;
   });
 }
@@ -206,8 +209,9 @@ export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): T
  * mana: what the spell costs, so that no more are offered than could pay for something. payable:
  * whether its caster could pay what is left; the answer proposed is the fewest helpers with which
  * they could, so that a player who just goes on, and the computer player, can cast what was offered.
+ * What helps is tapped by then and makes no mana (tapped), so those that make none are proposed first.
  */
-export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: readonly CostSymbol[], payable: (mana: CostSymbol[]) => boolean): void {
+export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: readonly CostSymbol[], payable: (mana: CostSymbol[], tapped: readonly ObjId[]) => boolean): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
   const kind = HELP.find((k) => k === t.memo.kind) ?? 'convoke';
   const obj = findObject(state, id);
@@ -251,8 +255,8 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
   if (kind === 'harmonize') {
     // Proposed: nobody if the cost can be paid as it is, else the creature of the least power with which it can.
     const weakest = [...able].sort((a, b) => powerOf(state, lib, a.id) - powerOf(state, lib, b.id));
-    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay).some((w) => payable(w.mana)); };
-    const one = payable([...mana]) ? undefined : weakest.find(enough);
+    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay).some((w) => payable(w.mana, [c.id])); };
+    const one = payable([...mana], []) ? undefined : weakest.find(enough);
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: ASKS[kind].title,
       body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max: 1, text: ASKS[kind].text },
@@ -263,12 +267,15 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
   // No more than can pay for something, so that whatever is chosen is used.
   const max = mostPaid(mana, able).length;
   if (max === 0) { done(); return; }
+  const makesMana = (c: Convoker): boolean => kind !== 'delve' && chars(state, lib, c.id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana === true);
+  const first = [...able.filter((c) => !makesMana(c)), ...able.filter(makesMana)];
+  const works = (n: number): boolean => convokeWays(mana, first.slice(0, n)).some((w) => w.paid.length === n && payable(w.mana, kind === 'delve' ? [] : w.paid));
   let least = 0;
-  while (least < max && !convokeWays(mana, able.slice(0, least)).some((w) => w.paid.length === least && payable(w.mana))) least++;
-  const enough = convokeWays(mana, able.slice(0, least)).some((w) => w.paid.length === least && payable(w.mana));
+  while (least < max && !works(least)) least++;
+  const enough = works(least);
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: ASKS[kind].title,
     body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max, text: ASKS[kind].text },
-    default: { k: 'chooseObjects', objs: enough ? able.slice(0, least).map((c) => c.id) : [] },
+    default: { k: 'chooseObjects', objs: enough ? first.slice(0, least).map((c) => c.id) : [] },
   }), { ...t, stage: 1 });
 }
