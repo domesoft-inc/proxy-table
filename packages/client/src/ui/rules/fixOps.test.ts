@@ -35,7 +35,7 @@ describe('the fix forms', () => {
     const all: FixKind[] = [
       'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
-      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
+      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
     ];
     expect([...FIX_KINDS].sort()).toEqual([...all].sort());
     for (const kind of FIX_KINDS) expect(FIX_FORMS[kind]!.label).not.toBe('');
@@ -131,6 +131,7 @@ describe('the fix forms', () => {
       pt: { obj: creature.id, mode: 'add', power: 2, toughness: 2, until: 'endOfTurn' },
       keyword: { obj: creature.id, kw: 'flying', grant: true, until: 'endOfTurn' },
       control: { obj: creature.id, to: 1 - a, until: 'permanent' },
+      haunt: { obj: land.id, on: null },
       attach: { obj: land.id, to: null },
       duplicateToken: { obj: creature.id },
       transform: { obj: creature.id },

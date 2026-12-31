@@ -372,6 +372,8 @@ export interface GameObject {
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
+  /** For a card in exile: the creature it haunts (CR 702.55b, effects/haunt.ts). Absent otherwise. */
+  haunting?: ObjId;
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }

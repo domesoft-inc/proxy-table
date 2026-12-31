@@ -186,6 +186,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
+  map(lit('the creature ~ haunts dies'), () => ({ ev: 'dies' as const, subject: 'haunted' as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).

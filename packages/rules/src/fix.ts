@@ -154,6 +154,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
+    case 'haunt': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on);
     case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
       return c.obj(op.obj) ?? (inRange(op.power, -1000, 1000) && inRange(op.toughness, -1000, 1000) ? null : 'That is not a power and toughness.');
@@ -548,6 +549,11 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'damage': (findObject(state, op.obj) as GameObject).damage = op.set; return;
     // The choice made as it entered (CR 614.12): what its other abilities read from then on.
     case 'choice': writeChosen(findObject(state, op.obj) as GameObject, op.chosen); return;
+    case 'haunt': {
+      const card = findObject(state, op.obj) as GameObject;
+      if (op.on === null) delete card.haunting; else card.haunting = op.on;
+      return;
+    }
     case 'mark': {
       const o = findObject(state, op.obj) as GameObject;
       const others = (o.designations ?? []).filter((x) => x !== op.as);

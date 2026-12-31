@@ -212,6 +212,8 @@ export type EventBody =
   | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
   /** A card was exiled by its madness as it was discarded (CR 702.35a). */
   | { k: 'madness'; obj: ObjId }
+  /** An instant or sorcery with haunt was put into a graveyard as it resolved (CR 702.55a). */
+  | { k: 'spellBuried'; obj: ObjId }
   /** A card was revealed with its miracle as it was drawn (CR 702.94a). */
   | { k: 'miracle'; obj: ObjId }
   /** A player's venture marker moved into a room (an index; CR 309.4c), of the dungeon that is their run-th. */

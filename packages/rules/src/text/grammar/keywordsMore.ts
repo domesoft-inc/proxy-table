@@ -54,7 +54,8 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('harmonize', 'escalate'), dash, cost), ([kw, , c]) => ({ kw: kw as 'harmonize' | 'escalate', cost: c })),
   map(seq(word('impending'), atLeastOne, dash, cost), ([, n, , c]) => ({ kw: 'impending' as const, n, cost: c })),
   // ("Devour land 3" sacrifices something else, CR 702.82c, and is not read.)
-  map(seq(word('devour', 'dredge'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge', n })),
+  map(seq(word('devour', 'dredge', 'tribute'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge' | 'tribute', n })),
+  map(word('haunt'), () => ({ kw: 'haunt' as const })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
   map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
@@ -261,6 +262,7 @@ export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => stri
  * engine does not judge.
  */
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(lit("tribute wasn't paid"), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: { t: 'self' as const }, filter: { designation: 'tributePaid' as const } } })),   // CR 702.104b
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
   // CR 702.33f: one of its kicker costs.
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked with its'), cost, word('kicker')), ([, , c]) => ({ c: 'kicked' as const, by: costText(c) })),

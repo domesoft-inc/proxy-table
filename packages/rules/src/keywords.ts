@@ -131,6 +131,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   harmonize: info('harmonize', 'Harmonize', '702.180', 4, 'cost'),
   impending: info('impending', 'Impending', '702.176', 4, 'cost'),
   escalate: info('escalate', 'Escalate', '702.120', 4, 'cost'),
+  tribute: info('tribute', 'Tribute', '702.104', 4, 'number'),
+  haunt: info('haunt', 'Haunt', '702.55', 4),
   devour: info('devour', 'Devour', '702.82', 4, 'number'),
   dredge: info('dredge', 'Dredge', '702.52', 4, 'number'),
   flanking: info('flanking', 'Flanking', '702.25', 4),

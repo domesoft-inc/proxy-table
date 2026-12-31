@@ -38,6 +38,17 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
   return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
 }
 
+/** What the players see said of a permanent besides its characteristics, and of a card that haunts one (CR 702.55b). All of it is public. */
+function marked(state: GameState, lib: CardLibrary, obj: GameObject): { marks?: string[] } {
+  const name = (id: ObjId): string => { const o = findObject(state, id); return !o || o.status.faceDown ? 'a face-down creature' : charsOnBoard(state, lib, id).name; };
+  const haunted = obj.haunting !== undefined && findObject(state, obj.haunting)?.zone === 'battlefield' ? ['haunting ' + name(obj.haunting)] : [];
+  const marks = obj.zone === 'exile' ? haunted : obj.zone !== 'battlefield' ? [] : [
+    ...SEEN_MARKS.filter((m) => obj.designations?.includes(m)),
+    ...state.zones.exile.filter((id) => state.objects[id]?.haunting === obj.id).map((id) => 'haunted by ' + name(id)),
+  ];
+  return marks.length > 0 ? { marks } : {};
+}
+
 /** A card in a hand whose own ability on the stack keeps it revealed (CR 702.49b): from when the ability is activated, not while the activation can still be taken back. */
 function shownByAbility(state: GameState, obj: GameObject): boolean {
   return state.zones.stack.some((id) => {
@@ -247,7 +258,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
-      ...(obj.zone === 'battlefield' && SEEN_MARKS.some((m) => obj.designations?.includes(m)) ? { marks: SEEN_MARKS.filter((m) => obj.designations?.includes(m)) } : {}),
+      ...marked(state, lib, obj),
     };
   };
 

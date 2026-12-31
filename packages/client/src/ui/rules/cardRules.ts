@@ -110,6 +110,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
+  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + ': it triggers when that creature dies.', text: m });
   return out;
 }
 

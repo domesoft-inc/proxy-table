@@ -135,6 +135,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
       { key: 'until', label: 'Lasts', kind: 'until', initial: 'permanent' },
     ],
   },
+  haunt: { label: 'Say what a card in exile haunts', group: 'Cards', fields: [{ key: 'obj', label: 'Card in exile', kind: 'obj' }, { key: 'on', label: 'Creature it haunts (none: it haunts nothing)', kind: 'obj', initial: null }] },
   attach: { label: 'Attach or detach', group: 'Cards', fields: [{ key: 'obj', label: 'Aura or Equipment', kind: 'obj' }, { key: 'to', label: 'Attach to (none: detach)', kind: 'targetOrNone', initial: null }] },
   duplicateToken: { label: 'Duplicate a token', group: 'Cards', fields: [{ key: 'obj', label: 'Token', kind: 'obj' }] },
   transform: { label: 'Turn a two-faced card over', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },

@@ -342,6 +342,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
     case 'miracle': return capital(obj(e.obj)) + ' is revealed for its miracle.';
+    case 'spellBuried': return null;
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
     case 'venture': return who(e.seat) + ' ventures into ' + DUNGEONS[e.dungeon][e.room]?.name + ' (' + e.dungeon + ').';
     case 'dungeonDone': return who(e.seat) + ' completes ' + e.dungeon + '.';
@@ -376,6 +377,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'damage': return 'sets the damage on ' + obj(op.obj) + ' to ' + op.set;
     case 'choice': return hasChoice(readChosen(op.chosen)) ? 'sets what was chosen for ' + obj(op.obj) + ' to ' + chosenWords(readChosen(op.chosen), who) : 'clears what was chosen for ' + obj(op.obj);
     case 'pt': return (op.mode === 'add' ? 'gives ' + obj(op.obj) + ' ' + signed(op.power) + '/' + signed(op.toughness) : 'makes ' + obj(op.obj) + ' ' + op.power + '/' + op.toughness) + until(op.until);
+    case 'haunt': return op.on === null ? 'says ' + obj(op.obj) + ' haunts nothing' : 'says ' + obj(op.obj) + ' haunts ' + obj(op.on);
     case 'mark': return op.on ? 'says ' + obj(op.obj) + ' is ' + op.as : 'says ' + obj(op.obj) + ' is not ' + op.as;
     case 'keyword': return (op.grant ? 'gives ' + obj(op.obj) + ' ' : 'takes ' + op.kw + ' from ' + obj(op.obj)) + (op.grant ? op.kw : '') + until(op.until);
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);

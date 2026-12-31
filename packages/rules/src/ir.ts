@@ -120,6 +120,8 @@ export const MORE_KEYWORDS = [
   'escalate',
   // Creatures sacrificed as it enters (keywordEnters.ts, CR 702.82): takes n. Milling instead of drawing (replaceTasks.ts, CR 702.52): takes n.
   'devour', 'dredge',
+  // Counters an opponent may put on it as it enters (tribute.ts, CR 702.104): takes n. Exiled haunting a creature (effects/haunt.ts, CR 702.55).
+  'tribute', 'haunt',
   // Creatures without it that block get -1/-1 (keywordAbilities.ts, CR 702.25).
   'flanking',
   // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
@@ -1204,6 +1206,8 @@ export type StepIR =
   | { op: 'suspend'; what: Ref; /** itsManaValue: as many as each card's own mana value. */ n: Quantity | 'itsManaValue'; gain?: true; /** "Put four time counters on the exiled card", of the card exiled to pay for the ability: what stands for nothing then. */ paid?: true }
   /** "If it doesn't have suspend, it gains suspend", of a card exiled just before (CR 702.62; settleCounterMoves.ts sees to that). */
   | { op: 'gainSuspend'; what: Ref }
+  /** "Exile it haunting target creature" (CR 702.55; effects/haunt.ts). */
+  | { op: 'haunt'; what: Ref; on: Ref }
   /** Time travel (CR 701.56), n times. */
   | { op: 'timeTravel'; n?: Quantity }
   /**
@@ -1310,7 +1314,9 @@ export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' |
   /** CR 701.60: it has menace and "This creature can't block" (suspect.ts). */
   | 'suspected'
   /** A Case (CR 720.3b). */
-  | 'solved';
+  | 'solved'
+  /** Tribute was paid as it entered (CR 702.104b). */
+  | 'tributePaid';
 /** The designations the players see on a permanent (view.ts), and those they can give or take by hand (fix.ts 'mark'). */
 export const SEEN_MARKS = ['solved', 'monstrous', 'renowned', 'saddled', 'suspected', 'prepared'] as const;
 export const HAND_MARKS = ['solved', 'monstrous', 'renowned', 'saddled'] as const;
@@ -1848,7 +1854,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -1995,7 +2001,9 @@ export interface TriggerIR {
   /** For dies: only when it was not sacrificed ("When ~ dies, if it wasn't sacrificed, ...", CR 603.4, 701.21a). */
   unsacrificed?: true;
   /** The event is about the permanent the source is attached to ("equipped creature", "enchanted creature"). */
-  subject?: 'attached';
+  subject?: 'attached'
+    /** "The creature it haunts": what the source, a card in exile, haunts (CR 702.55b). */
+    | 'haunted';
   /**
    * Other events that trigger the same ability ("dies or is exiled", "you cast a spell or a creature
    * you control attacks"). One event triggers it once, whichever of them it fits (CR 603.2c).

@@ -6,6 +6,7 @@
 // are next checked and before any trigger is put on the stack (the agenda runs first), as the
 // question about a planeswalker's loyalty is (zones.askLoyalty), so nothing sees the permanent
 // between entering and the answer.
+import { TRIBUTE, tributesOf } from './tribute.js';
 import { putCounters } from './replaceTasks.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -59,6 +60,10 @@ export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId)
   const devours = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && a.ir.n !== undefined ? [a.ir.n] : []));
   if (devours.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'devour' && t.memo.obj === id)) {
     queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours } });
+  }
+  const tributes = tributesOf(state, lib, id);
+  if (tributes.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === TRIBUTE && t.memo.obj === id)) {
+    queue(state, { k: 'custom', module: 'zones', name: TRIBUTE, stage: 0, memo: { obj: id, left: tributes } });
   }
   if (!d.keywords.includes('riot')) return;
   const n = d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;

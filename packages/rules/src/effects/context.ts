@@ -824,6 +824,7 @@ export const chosenOf = (answers: Answer[] | null, k: number): ObjId[] => {
 /** A few words for a prompt about a group of instructions. */
 export function describe(e: EffectIR): string {
   const words: Record<string, string> = {
+    timeTravel: 'time travel', gainSuspend: 'give it suspend', haunt: 'exile it haunting a creature',
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life', keepOnly: 'choose what each player keeps and sacrifice the rest', lifeToCreatures: "make each life total the number of that player's creatures",
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',

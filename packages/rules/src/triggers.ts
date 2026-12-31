@@ -928,7 +928,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'dayNight':
       // CR 732.1a: from one to the other; the first day or night of the game is no such change.
       return b.is !== null && b.was !== null ? [{ ...base, ev: 'dayNight', subject: null, player: null, dayNight: b.is, bindings: {} }] : [];
-    case 'plotted': case 'madness': case 'miracle': {
+    case 'plotted': case 'madness': case 'miracle': case 'spellBuried': {
       const f = objFact(b.k === 'plotted' ? 'becomesPlotted' : b.k, b.obj);
       return f ? [f] : [];
     }
@@ -1107,6 +1107,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const until = ctx.source !== null && fact.held?.includes(ctx.source) === true;
     if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
+  // "The creature it haunts" (CR 702.55b), whether or not it is a creature still.
+  if (when.subject === 'haunted' && (!fact.subject || ctx.source === null || findObject(state, ctx.source)?.haunting !== fact.subject.id)) return false;
   if (when.becomes && fact.dayNight !== when.becomes) return false;
   if (when.made && !fact.made) return false;
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;

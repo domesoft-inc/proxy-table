@@ -16,5 +16,7 @@ export const SPLICE_TITLE = 'choosing how to cast a spell';
 /** Time travel (effects/suspend.ts, CR 701.56): what gets one more time counter, then what loses one. */
 export const TIME_MORE_TITLE = 'time traveling: adding counters';
 export const TIME_LESS_TITLE = 'time traveling: removing counters';
+/** Whether an opponent pays tribute (tribute.ts, CR 702.104). */
+export const TRIBUTE_TITLE = 'deciding about tribute';
 /** "You may choose not to untap ~ during your untap step" (untapStep.ts); the computer player takes the answer the engine proposes. */
 export const STAY_TAPPED_TITLE = 'choosing what stays tapped';

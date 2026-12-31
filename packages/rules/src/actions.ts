@@ -58,6 +58,8 @@ export type FixOp =
   | { op: 'choice'; obj: ObjId; chosen: Chosen }
   /** Give a permanent a designation (solved, monstrous, ...) or take it away; nothing triggers. */
   | { op: 'mark'; obj: ObjId; as: HandMark; on: boolean }
+  /** Say which creature a card in exile haunts (CR 702.55), or that it haunts none. */
+  | { op: 'haunt'; obj: ObjId; on: ObjId | null }
   /** Set the damage marked on a permanent. */
   | { op: 'damage'; obj: ObjId; set: number }
   /** Change power and toughness: add to them (layer 7c) or set them (layer 7b). */
