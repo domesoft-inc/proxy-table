@@ -150,6 +150,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
   const shownTabs = (): Tab[] => TABS.filter((name) => !state.prefs.hiddenTabs.includes(name));
   if (!shownTabs().includes(tab)) tab = shownTabs()[0] ?? tab;
   const showTab = (next: Tab, focus = false): void => {
+    const back = next === 'Visual Deck View' && tab !== next;
     tab = next;
     // Going to a hidden tab (a shortcut, a new deck) brings it back.
     if (state.prefs.hiddenTabs.includes(next)) state.setPref('hiddenTabs', state.prefs.hiddenTabs.filter((x) => x !== next));
@@ -173,6 +174,8 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     flash.setVisible(tab === 'Flashcards');
     combos.setVisible(tab === 'Combos');
     if (tab === 'Visual Database Display') db.deckChanged();
+    // It follows the deck while away, but tiles long off the page have lost their frames (cosmetics/worn.ts).
+    if (back) deckView.draw();
     if (focus) (Array.from(tabStrip.childNodes) as HTMLElement[])[shown.indexOf(tab)]?.focus();
   };
   tabStrip.addEventListener('keydown', (event: Event) => {

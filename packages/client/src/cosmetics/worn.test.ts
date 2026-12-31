@@ -266,6 +266,17 @@ describe('a tile that has left', () => {
     }
   });
 
+  it('loses its effects when they are taken off, also when it was let go of in between', () => {
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    expect(canvases(el)).toBe(2);
+    el.remove();
+    frame();
+    worn.dress(asElement(el), undefined);
+    expect(canvases(el)).toBe(0);
+  });
+
   it('is drawn once, not twice over, when it comes back', () => {
     const el = card();
     worn.dress(asElement(el), { border: 'frame-a' });

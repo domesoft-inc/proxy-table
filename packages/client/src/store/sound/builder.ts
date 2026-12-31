@@ -40,6 +40,9 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   const waiting = new Map<number, { request: SoundRequest; done(made: Take | null): void }>();
   let last: Promise<unknown> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
+  /** Whether a worker has ever answered, and how many have failed since one did. */
+  let works = false;
+  let failures = 0;
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
@@ -58,11 +61,14 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   };
 
   const giveUp = (): void => {
+    clearTimeout(idle);
     worker?.terminate();
-    worker = null;
+    // Workers come and go all the time (`rest`): where they have worked before, one that fails is
+    // tried once more, or a single bad start would leave the game without music until it is closed.
+    worker = works && ++failures < 2 ? undefined : null;
     const left = [...waiting.values()];
     waiting.clear();
-    for (const { request, done } of left) void onPage(request).then(done);
+    for (const { request, done } of left) void build(request).then(done);
   };
 
   /** Ends the worker unless something is asked of it soon. */
@@ -81,6 +87,8 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
     const created = new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' });
     created.onmessage = (event: MessageEvent<BuildReply>) => {
       const { id, made } = event.data;
+      works = true;
+      failures = 0;
       waiting.get(id)?.done(made);
       waiting.delete(id);
       rest();

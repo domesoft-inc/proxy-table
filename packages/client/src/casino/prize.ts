@@ -74,10 +74,9 @@ export function prizeCard(
     );
   };
   draw();
-  let seen = false;
+  // Put on the page at once by whoever asked: off it a second later, it is gone.
   const timer = setInterval(() => {
-    if (element.isConnected) seen = true;
-    else if (seen) return clearInterval(timer);
+    if (!element.isConnected) return clearInterval(timer);
     draw();
   }, 1000);
   return { element, draw };

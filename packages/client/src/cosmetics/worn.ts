@@ -169,10 +169,14 @@ function unmake(entry: Worn): void {
   entry.size = '';
 }
 
+/** Takes off what a tile still has from before it left the screen and was let go of. */
+function strip(el: HTMLElement): void {
+  for (const old of [...el.childNodes]) if ((old as Partial<HTMLElement>).className?.includes?.('worn-canvas')) (old as HTMLElement).remove();
+}
+
 function make(el: HTMLElement, entry: Worn): void {
   unmake(entry);
-  // A tile that left the screen and came back still has the pictures it had then.
-  for (const old of [...el.childNodes]) if ((old as Partial<HTMLElement>).className?.includes?.('worn-canvas')) (old as HTMLElement).remove();
+  strip(el);
   entry.size = `${el.clientWidth}x${el.clientHeight}`;
   entry.t = 0;
   entry.painted = false;
@@ -314,7 +318,7 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
     if (before) {
       unmake(before);
       worn.delete(el);
-    }
+    } else if (el.classList?.contains('worn-card')) strip(el);
     return;
   }
   const flat = still || !moving();
