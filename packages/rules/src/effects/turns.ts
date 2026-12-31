@@ -4,6 +4,7 @@
 import { removeFromCombat as leaveCombat } from '../combat.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
+import type { EffectIR } from '../ir.js';
 import type { ExtraPhase, ExtraTurnRider, GameState } from '../state.js';
 import { apnapOrder, getObject, isPlaying, phaseOf } from '../state.js';
 import { collect } from '../triggers.js';
@@ -53,8 +54,10 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   const untap = step.untap ? objectsOf(run, step.untap).filter((id) => getObject(state, id).zone === 'battlefield') : [];
   const mains = step.after ? mainsUntilSecond(state) : 0;
   if (mains === null) return MANUAL('The game cannot tell which main phase is the second one after an extra phase: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
+  const body: EffectIR | null = step.untapEach ? { steps: [{ op: 'untap', what: { t: 'each', filter: clone(step.untapEach) } }] } : null;
+  const begins: ExtraTurnRider | null = body && { controller: run.you, source: run.self, effect: body, bindings: clone(run.st.bindings), confidence: run.st.confidence, text: describe(body) };
   const phases: ExtraPhase[] = step.phases.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
-    ...(i === 0 && step.untapEach ? { untapEach: { filter: clone(step.untapEach), you: run.you } } : {}), ...(mains > 0 ? { mains } : {}) }));
+    ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;
   emit(state, 'public', { k: 'note', text: (step.after ? 'After the second main phase there is ' : 'After this phase there is ') + phaseWords(phases) + ' (' + sourceName(run) + ').' });

@@ -494,7 +494,7 @@ const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
-  map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest }))),
+  map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest, ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}) }))),
   // "Choose a creature at random", whoever controls it.
   map(seq(opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('at random')), ([, , , f]) =>
     (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : one({ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }))),

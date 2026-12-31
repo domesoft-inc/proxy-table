@@ -19,6 +19,7 @@ import { MANUAL, askFor, chosenOf, filterEnv } from './context.js';
 export const votesFor = (option: string): string => 'votes:' + option;
 export const votesAgainst = (option: string): string => 'against:' + option;
 export const VOTES_CAST = 'votesCast';
+const PERMANENT_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'] as const;
 
 /** Turn order from this player (CR 701.38a, 103.1). */
 function from(run: Run, first: Seat): Seat[] {
@@ -27,6 +28,9 @@ function from(run: Run, first: Seat): Seat[] {
   return at < 0 ? order : [...order.slice(at), ...order.slice(0, at)];
 }
 
+/** The votes so far, each with the player who cast it, and who is being asked: a player may leave the game meanwhile. */
+interface Ballot { cast: [Seat, string | null][]; asked: Seat[] }
+
 export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const seats = from(run, run.you);
@@ -34,7 +38,8 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const things = filter === undefined ? [] : allChars(state, lib, filter.zone ?? 'battlefield').filter((d) => matchesObjectFilter(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
   if (options === undefined ? filter === undefined : options.length === 0) return MANUAL('Each player votes (the engine could not tell for what).');
   /** One vote each: an option, an object, or null for none. */
-  const votes: (string | null)[] = Array.isArray(memo.scr) ? [...(memo.scr as (string | null)[])] : [];
+  const scr = (memo.scr ?? null) as Ballot | null;
+  const cast: [Seat, string | null][] = scr ? [...scr.cast] : [];
   const choices: readonly string[] = options ?? things;
   // What comes of it is the rest of the effect, whose "you" is the player who controls it (CR 701.38a).
   const rest = memo.q.slice(1).filter((s): s is StepIR => !s.op.startsWith('_'));
@@ -55,19 +60,21 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   if (choices.length > 0) {
     if (step.secret) {
       // Nobody sees a vote before all of them are in: one group of private questions (CR 101.4a).
-      if (!answers) return askFor(run, seats.map(prompt), 'parallel');
-      seats.forEach((seat, i) => { const v = said(answers[i]); votes.push(v); say(seat, v); });
+      if (!answers) { memo.scr = { cast, asked: seats }; return askFor(run, seats.map(prompt), 'parallel'); }
+      scr?.asked.forEach((seat, i) => { if (!seats.includes(seat)) return; const v = said(answers[i]); cast.push([seat, v]); say(seat, v); });
     } else {
-      if (answers) {
-        const seat = seats[votes.length];
-        if (seat !== undefined) { const v = said(answers[0]); votes.push(v); say(seat, v); }
-      }
-      const next = seats[votes.length];
-      if (next !== undefined) { memo.scr = votes; return askFor(run, prompt(next)); }
+      const seat = scr?.asked[0];
+      // Whoever was asked and has left the game since votes for nothing (CR 800.4a).
+      if (answers && seat !== undefined && seats.includes(seat)) { const v = said(answers[0]); cast.push([seat, v]); say(seat, v); }
+      const next = seats.find((s) => !cast.some(([by]) => by === s));
+      if (next !== undefined) { memo.scr = { cast, asked: [next] }; return askFor(run, prompt(next)); }
     }
   }
+  const votes = cast.map(([, v]) => v);
   const count = (v: string): number => votes.filter((x) => x === v).length;
   run.st.bindings[VOTES_CAST] = { n: votes.filter((v) => v !== null).length };
+  // "If no creature got votes": how many went to objects of each type.
+  if (!options) for (const type of PERMANENT_TYPES) run.st.bindings[VOTES_CAST + ':' + type] = { n: votes.filter((v) => v !== null && chars(state, lib, v).types.includes(type)).length };
   if (options) {
     for (const o of options) {
       run.st.bindings[votesFor(o)] = { n: count(o) };

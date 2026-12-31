@@ -48,7 +48,8 @@ export function saidOfThatPlayer(toks: readonly Token[]): Token[] {
     out.push({ ...tk, w: 'that', raw: 'that' }, { ...tk, w: 'player', raw: 'player' });
     const verb = toks[i + 1];
     if (verb?.k !== 'word') continue;
-    const w = /(?:s|ch|sh|x)$/.test(verb.w) ? verb.w : verb.w + 's';
+    // ("They scry" becomes "that player scries".)
+    const w = /(?:s|ch|sh|x)$/.test(verb.w) ? verb.w : /[^aeiou]y$/.test(verb.w) ? verb.w.slice(0, -1) + 'ies' : verb.w + 's';
     out.push({ ...verb, w, raw: w });
     i++;
   }

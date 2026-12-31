@@ -31,7 +31,8 @@ import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditi
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { clone } from '../clone.js';
-import { addsMana, movesLibrary, notItsOwn } from './grammar/addsMana.js';
+import { settleSubject } from './settleSubject.js';
+import { addsMana, moveLibrary, notItsOwn } from './grammar/addsMana.js';
 import { ENLIST, enlistLine } from './grammar/enlist.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -76,7 +77,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 58;
+export const COMPILER_VERSION = 59;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -478,7 +479,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'process': return { ...s, body: steps(s.body) };
@@ -781,13 +782,16 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
-  if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
+  const told = settleInTurn(aimed);
+  if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
   const alone = (...evs: string[]): boolean => aimed.kind === 'triggered' && !aimed.when.oneOrMore && !aimed.when.or && aimed.when.filter !== undefined && aimed.when.filter.nameIsSelf !== true && evs.includes(aimed.when.ev);
   if (JSON.stringify(aimed).includes('"c":"sameNamed"') && !alone('enters', 'dies', 'attacks')) return unread(span.text, span, 'which object is meant');
   if (/\bthat enchantment is an aura\b/i.test(span.text) && !(alone('enters') && aimed.kind === 'triggered' && aimed.when.filter?.types?.join() === 'enchantment')) return unread(span.text, span, 'which enchantment is meant');
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
-  const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
+  const subject = settleSubject(told);
+  if (subject === null) return unread(span.text, span, 'which creature connives');
+  const more = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
@@ -1034,7 +1038,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
   // A cost or an effect that moves a card to or from a library makes it no mana ability (CR 605.1a).
-  const library = pieces.parts.some((x) => x.k === 'mill') || steps.some(movesLibrary);
+  const library = pieces.parts.some((x) => x.k === 'mill') || moveLibrary(steps);
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');

@@ -47,8 +47,8 @@ const head: P<{ n: Quantity; of?: Ref }> = map(seq(word('exile'), top, word('of'
   if (each !== undefined && n !== 1) return null;
   return { n: each ?? x ?? n, ...lib };
 });
-/** "If this spell's additional cost was paid, exile the top three cards instead." */
-const paidMore: P<Quantity> = map(seq(punct('.'), alt(lit("if this spell's additional cost was paid"), lit("if ~ 's additional cost was paid")), opt(punct(',')), word('exile'), top, opt(lit('of your library')), word('instead')), ([, , , , n]) => n);
+/** "If this spell's additional cost was paid, exile the top three cards instead." yours: "of your library" is said again. */
+const paidMore: P<{ n: Quantity; yours: boolean }> = map(seq(punct('.'), alt(lit("if this spell's additional cost was paid"), lit("if ~ 's additional cost was paid")), opt(punct(',')), word('exile'), top, opt(lit('of your library')), word('instead')), ([, , , , n, yours]) => ({ n, yours: yours !== undefined }));
 const stop = alt(punct('.'), seq(punct(','), word('then', 'and')), punct(','), word('and', 'then'));
 
 /** "Exile the top card of your library. You may play that card until you exile another card with ~." */
@@ -56,6 +56,7 @@ export const playUntilNext: P<StepIR[]> = map(seq(lit('exile the top card of you
   [{ op: 'impulse', who: 'you', n: 1, dur: 'permanent', untilNext: true, ...(v === 'cast' ? { castOnly: true as const } : {}) }]);
 
 export const exiledPlay: P<StepIR[]> = map(seq(head, opt(paidMore), stop, opt(word('then')), leave, not(lit('without paying'))), ([h, more, , , said]): StepIR[] => {
-  const step = (n: Quantity): StepIR => ({ op: 'impulse', who: 'you', ...h, n, ...said });
-  return more === undefined ? [step(h.n)] : [{ op: 'if', cond: { c: 'extraPaid' }, then: { steps: [step(more)] }, otherwise: { steps: [step(h.n)] } }];
+  const { of, ...top } = h;
+  const step = (n: Quantity, yours = false): StepIR => ({ op: 'impulse', who: 'you', ...top, ...(of && !yours ? { of } : {}), n, ...said });
+  return more === undefined ? [step(h.n)] : [{ op: 'if', cond: { c: 'extraPaid' }, then: { steps: [step(more.n, more.yours)] }, otherwise: { steps: [step(h.n)] } }];
 });

@@ -43,8 +43,12 @@ export const votesAmount: P<Quantity> = map(seq(lit('the number of'), option, wo
 /** "sorrow gets more votes", "... or the vote is tied", "no creature got votes": inside an effect, after the vote. */
 export const voteCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(option, lit('(gets|got) more votes'), opt(lit('or the vote is tied'))), ([o, , tied]) => ({ c: 'compare' as const, a: { bound: VOTES + o }, cmp: tied ? '>=' as const : '>' as const, b: { bound: AGAINST + o } })),
-  map(seq(word('no'), lazy(() => filterPhrase), lit('(got|gets) votes')), () => ({ c: 'compare' as const, a: { bound: VOTES_CAST }, cmp: '=' as const, b: 0 })),
+  // Of one type at most: how many votes went to objects of it is a number the vote leaves too.
+  map(seq(word('no'), lazy(() => filterPhrase), lit('(got|gets) votes')), ([, f]): ConditionIR | null => {
+    const { types, ...rest } = f.f;
+    return f.plural || Object.keys(rest).length > 0 || (types?.length ?? 0) > 1 ? null : { c: 'compare', a: { bound: VOTES_CAST + (types?.[0] === undefined ? '' : ':' + types[0]) }, cmp: '=', b: 0 };
+  }),
 );
 
 /** "each creature with the most votes or tied for most votes". */
-export const votedRef: P<Ref> = map(seq(word('each', 'the'), lazy(() => filterPhrase), lit('with the most votes'), lit('or tied for most votes')), () => ({ t: 'voted' as const }));
+export const votedRef: P<Ref> = map(seq(word('each', 'the'), lazy(() => filterPhrase), lit('with the most votes'), lit('or tied for most votes')), ([, f]) => (f.plural ? null : { t: 'voted' as const, ...(Object.keys(f.f).length > 0 ? { only: sortFilter(f.f) } : {}) }));

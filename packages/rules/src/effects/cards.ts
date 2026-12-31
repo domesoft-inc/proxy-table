@@ -79,8 +79,8 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
-  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a).
-  if (step.untilNext) {
+  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a). An empty library had no other card.
+  if (step.untilNext && moved.length > 0) {
     state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
     if (run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
   }
@@ -176,10 +176,10 @@ export function discardTogether(run: Run, step: StepOf<'_discardTogether'>, answ
   const out = discard(run, wholeHand(step.step) ? { ...step.step, all: true as const } : step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
   if (out !== 'next') return out;
   // Who discarded their hand did so also when it held no card (CR 118.5).
-  if (wholeHand(step.step)) { run.memo.doers = step.seats.filter((seat) => isPlaying(run.state, seat)); return 'next'; }
+  if (wholeHand(step.step)) { if (!run.memo.retold) run.memo.doers = step.seats.filter((seat) => isPlaying(run.state, seat)); return 'next'; }
   const log = resultLog(run);
   const gone = log.objs.filter((o) => o.of === 'discarded' && o.at === log.ran.discarded).map((o) => o.lki.owner);
-  run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
+  if (!run.memo.retold) run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
   return 'next';
 }
 
@@ -446,7 +446,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
   const fits = (seat: Seat): ObjId[] => allChars(state, lib, 'library')
     .filter((d) => d.owner === seat && matchBody(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
   if (!answers) {
-    memo.doers = [...seats];
+    if (!memo.retold) memo.doers = [...seats];
     // CR 701.23, 101.2: who can't search finds nothing; the shuffle still happens.
     const asked = seats.filter((seat) => !searchForbidden(state, lib, seat) && zoneList(state, 'library', seat).length > 0);
     for (const seat of seats) if (searchForbidden(state, lib, seat)) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + " can't search libraries: a rule in force stops it." });

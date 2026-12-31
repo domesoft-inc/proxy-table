@@ -6,7 +6,7 @@ import type { Prompt } from '../prompts.js';
 import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/scenario.js';
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
-import { SEPARATE_TITLE } from '../effects/piles.js';
+import { SEPARATE_TITLE } from '../promptTitles.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
 import { askedOf, drawsIn, modesIn } from './words.js';
 

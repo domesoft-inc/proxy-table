@@ -13,7 +13,7 @@ import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
-import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
+import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
@@ -45,7 +45,7 @@ export type QStep = StepIR
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
-  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
+  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end'; retold?: true; act?: DoneByEach }
   /** "Each player may discard a card": those who said yes choose in private, then all the cards go at once (effects/cards.ts discardTogether). */
   | { op: '_discardTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil' }> }
   /** "Each opponent may sacrifice a creature": those who said yes choose in turn, then all of it is sacrificed at once (effects/zones.ts sacrificeTogether). */
@@ -111,6 +111,10 @@ export interface Memo {
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
+  /** The same of each kind of thing they did, for "who discarded a card this way" after another offer. */
+  doersOf?: Partial<Record<DoneByEach, Seat[]>>;
+  /** The eachDoes running is itself about who did: whom it speaks of stays as it was for the next. */
+  retold?: true;
   turnsFrom?: number;
   /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
   turnsThem?: ObjId[];
@@ -229,7 +233,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
     }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
-    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
+    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);

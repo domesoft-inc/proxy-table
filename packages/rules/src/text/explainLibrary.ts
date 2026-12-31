@@ -42,8 +42,8 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const [their, they] = s.who === 'you' ? ['your', 'you reveal'] : ['their', 'they reveal'];
   const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
   return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns)).replace('your', their as string).replace('you reveal', they as string)
-    + (s.to === 'exile' ? '. Exile ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
-    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
+    + (s.to === 'exile' ? '. Exile ' : s.to === 'hand' && s.who !== 'you' ? '. They put ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
+    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }
 
 /** A search with zones, "any number of", two places or the top of the library; null for one explain.ts words itself. */

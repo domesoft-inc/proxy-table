@@ -1,0 +1,11 @@
+// What the computer player knows a question by (bot/mind.ts): the titles and notes it looks for. They
+// stand by themselves, so that he can be loaded without the modules that ask.
+
+/** The title of the question itself: the text says who the choice comes from. */
+export const VILLAINOUS_TITLE = 'facing a villainous choice';
+/** What the text of a mode ends with that has nothing to target. */
+export const NO_TARGET_NOTE = ' (nothing to target)';
+export const ENLIST_TITLE = 'choosing a creature to tap for enlist';
+export const SEPARATE_TITLE = 'separating cards into two piles';
+export const PILE_TITLE = 'choosing one of two piles';
+export const RESELECT_TITLE = 'choosing what a creature attacks';

@@ -77,11 +77,21 @@ const gerundCost: P<CostIR> = (t, i, c) => {
   if (tk?.k !== 'word' || verb === undefined) return null;
   return cost([...t.slice(0, i), { ...tk, w: verb, raw: verb }, ...t.slice(i + 1)], i, c);
 };
+/** What becomes of a spell cast this way, and of which of them (absent: of every one). */
+interface Then { then: 'tapped' | 'haste'; thenOf?: ObjectFilter }
 /** ". If you cast a spell this way, that artifact enters tapped", "..., it gains haste until end of turn". */
-export const thenThisWay: P<'tapped' | 'haste'> = map(seq(punct('.'), lit('if you cast'), word('a', 'an'), filterPhrase, lit('this way'), punct(','), alt(
+export const thenThisWay: P<Then> = map(seq(punct('.'), lit('if you cast'), word('a', 'an'), filterPhrase, lit('this way'), punct(','), alt(
   map(seq(alt(lit('that (artifact|creature|permanent|enchantment)'), word('it')), lit('enters tapped')), () => 'tapped' as const),
   map(alt(lit('it gains haste until end of turn'), lit('that creature gains haste until end of turn')), () => 'haste' as const),
-)), ([, , , f, , , then]) => (f.plural || f.f.zone !== 'stack' ? null : then));
+)), ([, , , f, , , then]) => {
+  const { zone, ...of } = f.f;
+  return f.plural || zone !== 'stack' ? null : { then, ...(Object.keys(of).length > 0 ? { thenOf: sortFilter(of) } : {}) };
+});
+/** The same, beside the permission: a description the permission gives of all its spells need not be asked again. */
+export const thenOfCards = (cards: ObjectFilter, said: Then): Then => {
+  const all = cards as Readonly<Record<string, unknown>>;
+  return Object.entries(said.thenOf ?? {}).every(([k, v]) => JSON.stringify(all[k]) === JSON.stringify(v)) ? { then: said.then } : said;
+};
 
 /** Static abilities about what their controller may cast and see. */
 const ownFlashbackCost = seq(punct('.'), lit('the flashback cost is equal to'), alt(word('its'), lit("that card's"), lit("the card's")), lit('mana cost'));
@@ -143,9 +153,9 @@ export const castStatics: P<StaticRead>[] = [
   }),
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, thenThisWay), ([, , , , f, then]) => {
     const cards = f.plural ? null : spellsFromYard(f.f);
-    return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you', oncePerTurn: true, yourTurn: true, then })] };
+    return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you', oncePerTurn: true, yourTurn: true, ...thenOfCards(cards, then) })] };
   }),
-  map(seq(lit('you may cast'), spells, lit('from the top of your library'), thenThisWay), ([, cards, , then]) => ({ mods: [rule({ k: 'castFrom', zone: 'library', cards, who: 'you', then })] })),
+  map(seq(lit('you may cast'), spells, lit('from the top of your library'), thenThisWay), ([, cards, , then]) => ({ mods: [rule({ k: 'castFrom', zone: 'library', cards, who: 'you', ...thenOfCards(cards, then) })] })),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
   // (The description takes "from your graveyard" with it, as the zone of your own cards.)
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase), ([, , , , f]) => {
