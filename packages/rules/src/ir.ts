@@ -441,6 +441,8 @@ export type StepIR =
       any?: true }
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
   | { op: 'behold'; filter: ObjectFilter }
+  /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
+  | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
@@ -1184,7 +1186,9 @@ export type StepIR =
 export type StepOp = StepIR['op'];
 
 /** One part of a 'become' instruction: a characteristic change and the layer it belongs to (CR 613.1). */
-export interface BecomeMod { layer: Layer; modify: Modification }
+export interface BecomeMod { layer: Layer; modify: Modification;
+  /** "Becomes the color / creature type / basic land type of your choice", "becomes a Plains or an Island" (from): chosen as the instruction runs (CR 608.2d), and put into modify, which is empty until then. */
+  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[] } }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;

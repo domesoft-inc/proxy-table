@@ -90,7 +90,12 @@ export function wideChoiceText(s: Extract<StepIR, { op: 'chooses' }>, w: Words):
 
 /** "tap up to two creatures", "exile up to two cards from a graveyard": the choice and what is done to the chosen, in one clause; null for anything else. */
 export function chosenVerbText(s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined, w: Words): string | null {
-  if (!next || s.filter.zone === 'hand') return null;
+  if (!next) return null;
+  const any = s.n === 99 && s.upTo === true;
+  const own = { ...s.filter, ...(s.any ? {} : { controller: 'you' as const }) };
+  if (any && next.op === 'returnToHand' && next.what.t === 'it' && (s.filter.zone ?? 'battlefield') === 'battlefield') return 'return any number of ' + w.filterText(own, true) + " to their owner's hand";
+  if (next.op === 'revealCards' && next.what.t === 'it' && s.filter.zone === 'hand' && s.who === 'you') return 'reveal ' + (any ? 'any number of ' + w.filterText(own, true) : s.n === 1 && !s.upTo ? w.article(w.filterText(own, false)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + w.filterText(own, true));
+  if (s.filter.zone === 'hand') return null;
   const choice = wideChoiceText(s, w);
   if (choice === null) return null;
   const verbs = ['tap', 'untap', 'destroy', 'exile'];

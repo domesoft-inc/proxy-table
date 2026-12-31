@@ -1091,6 +1091,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'threeGifts': return one('choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens');
     case 'threeOffers': return one('each opponent chooses money, friends, or secrets. For each player who chose money, you and that player each create a Treasure token. For each player who chose friends, you and that player each create a 1/1 green and white Citizen creature token. For each player who chose secrets, you and that player each draw a card');
     case 'shareCounters': return one('distribute ' + amountText(s.n) + ' ' + s.kind + ' counters among any number of tapped creatures your opponents control');
+    case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
     case 'changeTarget': return one('change the target of ' + refText(s.what));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
@@ -1115,6 +1116,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       // As many as there are is any number of them.
       // (Cards of a hand up to a number of something else are not: that number is said.)
+      const shown = next?.op === 'revealCards' || (next?.op === 'returnToHand' && s.n === 99 && s.upTo && s.who === 'you') ? chosenVerbText(s, next, { filterText, amountText, article }) : null;
+      if (shown !== null) return { text: shown, used: 2 };
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n && s.filter.zone !== 'hand'));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
       // "Sacrifice one of them."
