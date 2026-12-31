@@ -7,7 +7,7 @@ import { legalActions } from './index.js';
 import { combatRulesOn } from './rules.js';
 import type { ObjId, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -489,5 +489,25 @@ describe('"lose flying and can\'t have flying" (CR 113.11, 613.8)', () => {
     };
     expect(run('')[0]).toStrictEqual([]);
     expect(run(" and can't have flying")).toStrictEqual([[], []]);
+  });
+});
+
+describe('mana that says how the spell enters (CR 106.6, 107.3)', () => {
+  const rock = (text: string) => readCard('Test Rock', 'Artifact', '{1}', '{T}: Add {G}. ' + text);
+  it('a number of counters that is counted', () => {
+    const t = playTable({ pools: ['', ''], battlefield: [[rock('If you spend this mana to cast a creature spell, it enters with a number of additional +1/+1 counters on it equal to the number of creatures you control.'), ox('One'), ox('Two')], []], hands: [[being('Cub', 'Bear', '1/1', '', '{G}')], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Rock'), ability: 0, choice: null });
+    t.cast(0, 'Test Cub');
+    expect(countersOf(t, 'Test Cub')).toBe(2);
+  });
+  it('what is said of spells that share a creature type with the commander is said of no other', () => {
+    const run = (type: string) => {
+      const t = playTable({ pools: ['', ''], battlefield: [[rock('If you spend this mana to cast a creature spell that shares a creature type with your commander, it gains haste until end of turn.')], []], command: [[asCommander(being('Chief', 'Bear', '2/2'))], []], hands: [[being('Cub', type, '1/1', '', '{G}')], []] });
+      t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Rock'), ability: 0, choice: null });
+      t.cast(0, 'Test Cub');
+      return see(t, 'Test Cub').keywords;
+    };
+    expect(run('Bear')).toContain('haste');
+    expect(run('Human')).not.toContain('haste');
   });
 });
