@@ -112,6 +112,8 @@ export class Overlays {
       this.revealDismissed = this.revealedKey();
       this.renderReveal();
     };
+    // A long list of names scrolls inside the notice: the keyboard can reach it.
+    this.revealText.setAttribute('tabindex', '0');
     this.revealEl.append(
       this.revealText,
       h('button.mini', { type: 'button', title: 'Stop showing these cards to everyone', onclick: () => send({ t: 'hideRevealed' }) }, 'Hide'),
@@ -313,7 +315,8 @@ export class Overlays {
     const mine = ui.view.revealed.filter((r) => r.owner === ui.view.seat);
     if (mine.length === 0) this.revealDismissed = '';
     this.revealEl.hidden = mine.length === 0 || this.revealedKey() === this.revealDismissed;
-    setText(this.revealText, `You are revealing ${mine.length} card${mine.length === 1 ? '' : 's'}: ${mine.map((r) => r.card.ref?.name ?? '?').join(', ')}`);
+    const said = `You are revealing ${mine.length} card${mine.length === 1 ? '' : 's'}: ${mine.map((r) => r.card.ref?.name ?? '?').join(', ')}`;
+    setText(this.revealText, said);
   }
 
   private revealedKey(): string {

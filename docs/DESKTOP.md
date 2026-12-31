@@ -156,6 +156,10 @@ only after a yes, however few they are by then. A yes holds for the files asked 
 
 ## Trying a change
 
+**Players use the desktop app only, so try a change that players see in the app before counting it as
+done.** The browser is fine while working on it and for quick checks, but say which of the two a
+change was tried in.
+
 Most of the app is the client, and most client work needs no desktop build:
 
 - `npm test` and `npm run typecheck` from the root, as for everything else. The desktop logic

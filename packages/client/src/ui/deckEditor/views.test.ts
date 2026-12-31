@@ -153,7 +153,7 @@ describe('the database table', () => {
     expect(names()).toEqual(['Harbor Gate']);
   });
 
-  it('in the filters box, Mana Value offers the mana types and the rest is typed', () => {
+  it('in the filters box, Color and Color Identity offer the mana types and the rest is typed, Mana Value too', () => {
     const { el, names, view, layer } = tableView();
     el.button('Filters').click();
     const pick = (label: string): FakeElement => layer.find(label, (x) => x.getAttribute('aria-label') === label);
@@ -162,6 +162,13 @@ describe('the database table', () => {
       pick(label).dispatch('change');
     };
     const typing = (): boolean => layer.elements().some((x) => x.getAttribute('aria-label') === 'Filter term');
+    expect(typing()).toBe(true);
+    (pick('Filter term') as unknown as HTMLInputElement).value = '<=0';
+    layer.button('Add').click();
+    expect(view.results.length).toBe(6);
+    layer.button('Clear all filters').click();
+    el.button('Filters').click();
+    choose('What to filter on', 'Color');
     expect(typing()).toBe(false);
     expect(pick('Mana type').childNodes.map((o) => (o as FakeElement).textContent)).toEqual(['White', 'Blue', 'Black', 'Red', 'Green', 'Colorless']);
     choose('Mana type', 'R');
@@ -169,10 +176,13 @@ describe('the database table', () => {
     expect(names()).toEqual(['Ember Volley', 'Stormcrown Titan']);
     layer.button('Clear all filters').click();
     el.button('Filters').click();
+    choose('What to filter on', 'Color Identity');
+    expect(typing()).toBe(false);
     choose('Mana type', 'C');
     layer.button('Add').click();
     expect(names()).toContain('Amber Idol');
     expect(names()).not.toContain('Ember Volley');
+    expect(layer.elements().some((x) => x.classList.contains('de-term-attr') && x.textContent === 'Color Identity')).toBe(true);
     layer.button('Clear all filters').click();
     el.button('Filters').click();
     choose('What to filter on', 'Name');

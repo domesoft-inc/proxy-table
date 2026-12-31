@@ -1,2 +1,4 @@
 # Compared byte for byte with what the parsers make of them: no line endings are changed on checkout.
 packages/shared/fixtures/card-lists/** -text
+# Compared byte for byte by deckWrite.test.ts: a Windows checkout must not change their line endings.
+packages/shared/fixtures/*.cod text eol=lf
