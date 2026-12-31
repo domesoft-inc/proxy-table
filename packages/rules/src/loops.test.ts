@@ -146,8 +146,8 @@ describe('a loop whose rounds are not played in the same order', () => {
   const altar = readCard('Bone Altar', 'Artifact', '{3}', 'Sacrifice a creature: Add {C}{C}.');
   type Way = 'both' | 'each' | 'hold';
 
-  function combo(players = 2, life?: number[]) {
-    const t = table({ players, battlefield: put(foot, twice, altar, ...Array.from({ length: 4 }, () => basic('Forest'))), ...(life ? { life } : {}) });
+  function combo(players = 2, life?: number[], more: CardSpec[] = []) {
+    const t = table({ players, battlefield: put(foot, twice, altar, ...more, ...Array.from({ length: 4 }, () => basic('Forest'))), ...(life ? { life } : {}) });
     const start = (name: string): void => {
       const id = t.sc.id(name);
       t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.obj === id && h.action.t === 'activate')!.action);
@@ -156,6 +156,8 @@ describe('a loop whose rounds are not played in the same order', () => {
       start('Bone Altar');
       const token = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]!.kind === 'token')!;
       t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'chooseObjects', objs: [token] } });
+      // Several triggers of one death are put in order first.
+      while (t.sc.state.pending) t.settle(1, 1);
     };
     /** both: sacrificed at once. each: one after the other. hold: the drains wait on the stack while the next tokens are made. */
     const round = (way: Way): void => {
@@ -167,12 +169,14 @@ describe('a loop whose rounds are not played in the same order', () => {
       if (way !== 'hold') t.settle(1);
     };
     /** Only the new tokens are let resolve: the drains of all rounds stay on the stack. */
-    const pile = (): void => {
+    const pile = (makes = 1, eats = 2): void => {
+      for (let n = 0; n < makes; n++) make();
+      for (let n = 0; n < eats; n++) sacrifice();
+    };
+    const make = (): void => {
       const waiting = t.sc.state.zones.stack.length;
       start('Mossfoot');
-      for (let i = 0; i < 30 && (t.sc.state.pending || t.sc.state.zones.stack.length > waiting); i++) t.settle(1, 1);
-      sacrifice();
-      sacrifice();
+      for (let i = 0; i < 90 && (t.sc.state.pending || t.sc.state.zones.stack.length > waiting); i++) t.settle(1, 1);
     };
     return { ...t, round, start, pile };
   }
@@ -264,6 +268,65 @@ describe('a loop whose rounds are not played in the same order', () => {
     expect(u.sc.state.turn.priority).toBe(1);
     expect(u.sc.state.zones.stack).toHaveLength(6);
     expect(u.life()).toEqual([40, 40]);
+  });
+
+  /** Lets n of the waiting drains resolve, and no more. */
+  const resolve = (t: ReturnType<typeof combo>, n: number): void => {
+    const left = t.sc.state.zones.stack.length - n;
+    for (let i = 0; i < 90 && (t.sc.state.pending || t.sc.state.zones.stack.length > left); i++) t.settle(1, 1);
+  };
+  const thrice = readCard('Thrice-Told Season', 'Enchantment', '{4}{G}', 'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.');
+
+  it('is noticed when a different number of drains is let resolve each round', () => {
+    for (const players of [2, 4]) for (const lets of [[0, 1, 0], [1, 0, 2], [2, 1, 0], [0, 2, 1]]) {
+      const t = combo(players);
+      for (const n of lets) {
+        expect(t.offer()).toBeUndefined();
+        t.pile();
+        resolve(t, n);
+      }
+      expect(t.offer(), lets.join()).toMatchObject({ changes: expect.arrayContaining(['Seat 1 gains 2 life', 'Seat 2 loses 2 life']) });
+      // It stays while the rest of the drains resolve.
+      const { id } = t.offer()!;
+      t.settle(1);
+      expect(t.offer()?.id).toBe(id);
+      const [mine, theirs] = t.life() as [number, number];
+      t.propose(5);
+      for (let seat = 1; seat < players; seat++) t.reply(seat, true);
+      expect(t.life().slice(0, 2), lets.join()).toEqual([mine + 10, theirs - 10]);
+    }
+  });
+
+  it('is noticed with so many triggers a round that the passes alone are more than forty', () => {
+    const mourners = [1, 2, 3, 4].map((i) => readCard('Mourner ' + i, 'Creature — Human', '{1}{B}', 'Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life.', '1/1'));
+    for (const way of ['round', 'pile'] as const) {
+      const t = combo(4, [400, 400, 400, 400], mourners);
+      for (let i = 0; i < 3; i++) {
+        if (way === 'round') {
+          t.round('both');
+          t.settle(1, 200);
+        } else t.pile();
+      }
+      expect(t.offer(), way).toMatchObject({ changes: ['Seat 1 gains 10 life', 'Seat 2 loses 10 life', 'Seat 3 loses 10 life', 'Seat 4 loses 10 life'] });
+    }
+  });
+
+  it('is noticed when each round is bigger than the last', () => {
+    const t = combo(2, [400, 400], [thrice]);
+    t.pile(1, 4);
+    expect(t.offer()).toBeUndefined();
+    t.pile(2, 8);
+    expect(t.offer()).toMatchObject({ changes: ['Seat 1 gains 4 life', 'Seat 1 adds 4 colorless mana', 'Seat 2 loses 4 life'] });
+  });
+
+  it('is noticed when the drains that wait are already enough to kill', () => {
+    const t = combo(2, [40, 5]);
+    for (let i = 0; i < 3; i++) t.pile();
+    expect(t.offer()).toMatchObject({ changes: ['Seat 1 gains 2 life', 'Seat 2 loses 2 life'] });
+    expect(t.life()).toEqual([40, 5]);
+    t.propose(5);
+    t.reply(1, true);
+    expect(t.sc.state.stage).toBe('over');
   });
 
   it('is repeated like its last round, until everyone else is out', () => {

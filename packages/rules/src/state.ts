@@ -1520,7 +1520,9 @@ export interface LoopTrack {
   place: string;
   entries: LoopEntry[];
   /** The last period actions were one round of a loop played for the third time; delta: what a round changes. */
-  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true; /** The triggers of each round pile up on the stack: they resolve first, and then this is the round to repeat, with its triggers resolved. */ round?: LoopEntry[] };
+  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true; /** The rounds played did not compare, so this one was tried on a copy: what waits on the stack resolves first, and then this is the round to repeat. */ round?: LoopEntry[] };
+  /** Trials since the last thing anybody did found no loop: passing does not change that. */
+  tried?: true;
   /** What the others are being asked to agree to. */
   proposal?: { seat: Seat; times: number };
   /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
