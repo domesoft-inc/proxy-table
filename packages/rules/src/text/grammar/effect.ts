@@ -665,12 +665,31 @@ const despiteDefender = alt(
   lit("can attack as though (it|they) didn't have defender this turn"),
 );
 
+/** "If any of those cards remain exiled", "if you haven't cast it": of cards an instruction before exiled. */
+const stillExiled = alt(
+  lit('if any of those cards remain exiled'), lit('if that card is still exiled'), lit('if that card remains exiled'),
+  seq(lit("if you haven't"), word('cast', 'played'), alt(word('it'), lit('that card'), lit('the card'))),
+);
+/** What a delayed trigger may ask of the board, or of the one creature spoken of ("if it attacked this turn", CR 508.1). */
+const ifThen: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('if'), alt(word('it'), lit('that creature')), lit('attacked this turn')), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { attackedThisTurn: true as const } })),
+  effectIf,
+);
+const mayUseNone = lit("(its|their) activated abilities can't be activated");
+/** "Its activated abilities can't be activated" (CR 602.5; mana abilities are activated abilities too, CR 605.1a): of what was just spoken of. */
+const stops = (dur: Extract<StepIR, { op: 'rule' }>['dur']): StepIR => ({ op: 'rule', what: { t: 'it' }, rule: 'cantActivate', dur });
+
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */
 const oneShotRule: P<Steps> = alt(
   // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
   map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
   map(seq(dealtThisWay, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
   map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
+  map(seq(mayUseNone, duration), ([, dur]) => one(stops(dur))),
+  map(seq(lit("that (permanent|creature|artifact)'s activated abilities can't be activated"), duration), ([, dur]) => one(stops(dur))),
+  // "Until your next turn, it can't attack or block, and its activated abilities can't be activated."
+  map(seq(duration, punct(','), objectRef, ruleWords, opt(punct(',')), word('and'), mayUseNone), ([dur, , what, rules]) =>
+    [...rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur })), stops(dur)]),
   // "Until your next turn, those creatures can't block."
   map(seq(duration, punct(','), objectRef, ruleWords), ([dur, , what, rules]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
@@ -1865,6 +1884,26 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const turn = i > s ? seq(untilEotWhenever, opt(punct(',')))(t, i, c) : null;
       return { steps: turn && turn.i < e ? [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
     };
+    // "At the beginning of the next end step, if you control a Forest, draw a card", "..., destroy that creature if it attacked this turn"
+    // (CR 603.4, 603.7): looked at as it would trigger, unless it is of the thing spoken of, and as it resolves.
+    const waitsIf = (when: Extract<StepIR, { op: 'delayed' }>['when'], i: number): StepIR | null => {
+      // "If any of those cards remain exiled, put them ...", "if you haven't cast it, return it ...": what has left exile is another
+      // object, which moving "it" does nothing to (CR 400.7), so the words add nothing to a move of the cards themselves.
+      const there = seq(stillExiled, punct(','))(t, i, c);
+      if (there && there.i < e) {
+        const steps = chain(text, toks, there.i, e, c);
+        return steps.length === 1 && steps[0]?.op === 'move' && steps[0].what.t === 'it' || steps.length === 1 && steps[0]?.op === 'returnToHand' && steps[0].what.t === 'it' ? { op: 'delayed', when, body: { steps } } : null;
+      }
+      const made = (cond: ConditionIR, steps: StepIR[]): StepIR | null => (steps.length === 0 || steps.some((x) => x.op === 'manual') ? null
+        : { op: 'delayed', when: JSON.stringify(cond).includes('"t":"it"') ? when : { ...when, while: cond }, body: { steps: [{ op: 'if', cond, then: { steps } }] } });
+      const lead = seq(ifThen, punct(','))(t, i, c);
+      if (lead && lead.i < e) return made(lead.v[0], chain(text, toks, lead.i, e, c));
+      for (let u = i + 1; u < e; u++) {
+        const last_ = ifThen(t, u, c);
+        if (last_ && last_.i === e) return made(last_.v, chain(text, toks, i, u, c));
+      }
+      return null;
+    };
     // "If you don't, draw a card at the beginning of the next end step", "If you do, sacrifice it at ..." (CR 603.7): the instruction waits for that moment.
     const later = (i: number): { steps: StepIR[] } => {
       const first = seq(delayedWhen, punct(','))(t, i, c);
@@ -2244,7 +2283,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.
     const firstAll = first && first.i < e ? acrossSentences(all, first.i, c) : null;
     if (first && firstAll && firstAll.i >= e && boundary(firstAll.i)) { out.steps.push({ op: 'delayed', when: first.v[0], body: { steps: firstAll.v } }); skipTo = firstAll.i; return; }
-    if (first && first.i < e) { out.steps.push({ op: 'delayed', when: first.v[0], body: body(first.i) }); return; }
+    if (first && first.i < e) {
+      out.steps.push(waitsIf(first.v[0], first.i) ?? { op: 'delayed', when: first.v[0], body: body(first.i) });
+      return;
+    }
     // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
     const doneFirst = at(t, s, lit('if you do'), c) !== null;
     for (let u = s + 1; u < e && !doneFirst; u++) {

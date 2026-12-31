@@ -1155,7 +1155,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         // Of several instructions, or one with a part of its own ("unless you pay", "when you do"), the moment goes first: said last it would seem to belong to the last of them only.
         const later = chainText(s.body.steps);
         const moment = s.watch ? '' : delayedMoment(s.when);
-        return one(moment !== '' && (s.body.steps.length > 1 || later.includes('. ')) ? moment.trim() + ', ' + later : later + moment);
+        return one(moment !== '' && (s.body.steps.length > 1 || s.body.steps[0]?.op === 'if' || later.includes('. ')) ? moment.trim() + ', ' + later : later + moment);
       }
     case 'proliferate': return one('proliferate' + (s.n === undefined ? '' : ' ' + timesText(s.n) + ' times'));
     case 'flip': return one('flip a coin' + (s.win ? '. If you win the flip, ' + chainText(s.win.steps) : '') + (s.lose ? '. If you lose the flip, ' + chainText(s.lose.steps) : ''));
@@ -1899,6 +1899,7 @@ export function conditionText(c: ConditionIR): string {
       const keys = Object.keys(f);
       if (keys.join() === 'enteredThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' entered the battlefield this turn';
       if (keys.join() === 'controller' && f.controller === 'you') return 'you control ' + (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what));
+      if (keys.join() === 'attackedThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' attacked this turn';
       const only = (k: keyof ObjectFilter): boolean => keys.length === 1 && keys[0] === k;
       const has = only('keyword') ? KEYWORDS[f.keyword as keyof typeof KEYWORDS].name.toLowerCase()
         : only('power') && f.power ? 'power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? '')
