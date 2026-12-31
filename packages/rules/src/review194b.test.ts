@@ -22,3 +22,26 @@ describe('F1: "enters with X counters, where X is the greatest mana value among 
     expect([enters('{2}', '{5}'), enters('{5}', '{2}')]).toStrictEqual([5, 5]);
   });
 });
+
+describe('F2: "at the beginning of that combat" is a trigger of the additional combat (CR 500.11, 603.7)', () => {
+  const words = "There's an additional combat phase after this phase. At the beginning of that combat, untap all creatures you control.";
+  const table = (skip: boolean): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('War', words), spell('Peace', 'You skip your next combat phase this turn.')], []], battlefield: [[placed(ox('Ox'), { tapped: true })], []] });
+    if (skip) t.cast(0, 'Test Peace');
+    t.cast(0, 'Test War');
+    return t;
+  };
+  it('a skipped combat untaps nothing', () => {
+    const t = table(true);
+    fight(t, []);
+    expect(t.sc.find('Test Ox').status.tapped).toBe(true);
+  });
+  it('the untapping goes on the stack as that combat begins', () => {
+    const t = table(false);
+    for (let i = 0; i < 9 && t.sc.state.turn.step === 'main1'; i++) t.d.pass(t.sc.state.turn.priority as number);
+    expect([t.sc.state.turn.step, t.sc.state.zones.stack.length, t.sc.find('Test Ox').status.tapped]).toStrictEqual(['beginCombat', 1, true]);
+    t.settle();
+    expect(t.sc.find('Test Ox').status.tapped).toBe(false);
+    expect(t.sc.state.turn.step).toBe('beginCombat');
+  });
+});

@@ -208,13 +208,11 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void 
   t.extraPhase = { resume };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
-  const group = extra.untapEach;
-  const each = group ? allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, group.filter, d, group.you, null)).map((d) => d.id) : [];
-  for (const id of [...(extra.untap ?? []), ...each]) {
+  for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
     if (obj && obj.zone === 'battlefield' && untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
   }
-  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
+  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2', extra.begins);
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -241,13 +239,14 @@ function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat
 /**
  * Begins a step, or passes it by when the active player skips it (CR 500.11, 614.10): a skipped
  * step or phase has no turn-based actions, nothing triggers "at the beginning of" it and nobody
- * gets priority in it; the game goes on with what would follow.
+ * gets priority in it; the game goes on with what would follow. begins: what triggers as it begins.
  */
-function goTo(state: GameState, lib: CardLibrary, step: Step): void {
+function goTo(state: GameState, lib: CardLibrary, step: Step, begins?: ExtraTurnRider): void {
   const t = state.turn;
   const what = SKIPPED_AT[step];
   const by = what !== undefined && isPlaying(state, t.active) ? skipping(state, lib, t.active, what) : null;
   if (what === undefined || by === null) {
+    if (begins) delay(state, begins, step);
     enterStep(state, step);
     return;
   }
@@ -259,6 +258,14 @@ function goTo(state: GameState, lib: CardLibrary, step: Step): void {
   const next = STEPS[STEPS.indexOf(step) + 1] as Step;
   if (phaseOf(next) !== phaseOf(step)) leavePhase(state, lib, next);
   else goTo(state, lib, next);
+}
+
+/** Makes the delayed trigger that waits for this turn's next step of that name (CR 603.7). */
+function delay(state: GameState, rider: ExtraTurnRider, step: Step): void {
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
+    ...rider, when: { ev: 'step', step, whose: 'each' }, once: true, duration: 'untilEOT',
+  });
 }
 
 /** Begins a step: nobody has priority until its turn-based actions are done (CR 117.3a). */
@@ -349,10 +356,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   if (rider) {
     // "At the beginning of that turn's end step" (CR 603.7): it waits for this turn's end step
     // only, and is gone with the turn when the end step never comes (CR 725.1e).
-    state.delayed.push({
-      id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
-      ...rider, when: { ev: 'step', step: 'end', whose: 'each' }, once: true, duration: 'untilEOT',
-    });
+    delay(state, rider, 'end');
   }
   goTo(state, lib, 'untap');
 }

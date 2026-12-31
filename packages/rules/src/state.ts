@@ -733,10 +733,10 @@ export interface TurnState {
 
 /** An extra phase waiting (CR 500.8). untap: permanents that untap as it begins. */
 /**
- * untap: these as it begins. untapEach: what fits the filter then, as the controller of the effect reads it.
+ * untap: these as it begins. begins: "at the beginning of that combat", a delayed trigger made as that phase begins, so not when it is skipped (CR 500.11, 603.7).
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
-export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; untapEach?: { filter: ObjectFilter; you: Seat }; mains?: number }
+export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
