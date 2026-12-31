@@ -95,3 +95,22 @@ describe('"Whenever you activate an ability, ... copy that ability" (CR 707.10, 
     expect(byHand(t)).toBe(0);
   });
 });
+
+describe('"Return that card ... under its owner\'s control at the beginning of that player\'s next end step" (CR 603.7)', () => {
+  const text = "Exile up to one target creature. Return that card to the battlefield under its owner's control at the beginning of that player's next end step.";
+  const after = (aim: Chooser): PlayTable => {
+    const t = playTable({ libraries: libraries(), battlefield: [[], [bear('Test Bear')]], hands: [[spell('Test Detour', text)], []] });
+    t.cast(0, 'Test Detour', aim);
+    return t;
+  };
+  it("is the owner's end step, not the next one", () => {
+    const t = after(aimAt(['Test Bear']));
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'upkeep');
+    expect(countNamed(t, 'Test Bear')).toBe(0);
+    advance(t, (s) => s.turn.active === 0);
+    expect([countNamed(t, 'Test Bear'), byHand(t)]).toEqual([1, 0]);
+  });
+  it('with no target nothing is asked', () => {
+    expect(byHand(after((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[]] } : undefined)))).toBe(0);
+  });
+});
