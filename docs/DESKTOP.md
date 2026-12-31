@@ -132,7 +132,10 @@ To try the app itself there are two ways:
 - **Let GitHub build it.** Every push to a branch that touches the app runs the `desktop`
   workflow, which keeps a bare `proxy-table.exe` (and `proxy-table-server.exe`, which
   must stay in the same folder for "Host a game") for a week under the run's "Artifacts". It needs
-  no install and uses the same card folder and settings as an installed copy.
+  no install and uses the same card folder and settings as an installed copy. It is a **test build**
+  (`VITE_TEST_BUILD`, `progress/testBuild.ts`): it runs on a test profile with the casino and the
+  sportsbook open, Pizza Rolls to spend and the "Test:" buttons. Your own profile is neither read nor
+  written, and it offers no updates.
   This is how the app has been tested so far.
 - **Build it on Windows**, with Rust and Microsoft's C++ build tools installed:
   `npm run dev -w @proxytable/desktop` (a window on the Vite dev server) or
