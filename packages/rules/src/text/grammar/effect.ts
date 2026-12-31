@@ -14,7 +14,7 @@ import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from '
 import { condition, effectIf } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
-import { cost, manaSymbol } from './cost.js';
+import { cost, energyCost, manaSymbol } from './cost.js';
 import { counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
 import { durationFirst } from './durationFirst.js';
@@ -1127,10 +1127,14 @@ function asThatPlayer(s: StepIR): StepIR | null {
 const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'targetPlayer', 'targetOpponent', 'defendingPlayer'];
 /** "unless they pay": the player the sentence was about, who must be somebody (compile.ts settles "that player"). */
 const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as const));
+const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
+  // "unless you pay 1 life", "unless you pay {E}{E}".
+  map(seq(word('unless'), who, word('pay', 'pays'), alt(lifeCost, energyCost)), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
+  map(seq(word('unless'), lit('they pay'), alt(lifeCost, energyCost)), ([, , c]) => ({ who: 'thatPlayer' as const, cost: c, they: true as const })),
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
@@ -1138,10 +1142,9 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );
-const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 /** "Pay X life, where X is ...": only with X defined there (settled as the {X} of a mana cost is, CR 107.3c). */
 const xLifeCost: P<CostIR> = map(lit('x life'), (): CostIR => ({ parts: [{ k: 'life', n: { x: true } }] }));
-const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(cost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
+const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(cost, lifeCost, xLifeCost, energyCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
   // "You may remove three quest counters from among permanents you control": spread as such a cost is (CR 118.12, 122.1).
   map(seq(lit('you may'), ahead(word('remove')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'removeCounters' && c.parts[0].among !== undefined ? { who: 'you' as const, cost: c } : null)));
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */
@@ -1384,6 +1387,8 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
 
 /** Puts the quantity X stands for into steps read with a bare X ("where X is ...", CR 107.3). */
 function defineX(steps: StepIR[], q: Quantity): StepIR[] {
+  // "where X is the amount of {E} paid this way": X already is what that payment asks for.
+  if (typeof q === 'object' && 'x' in q) return steps;
   const isX = (v: object): boolean => { const keys = Object.keys(v); return keys.length === 1 && keys[0] === 'x' && (v as { x: unknown }).x === true; };
   const put = (v: unknown, key?: string): unknown => {
     // The quoted abilities an instruction hands out have an X of their own (CR 113.3, 107.3).
@@ -2037,7 +2042,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);
-      const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
+      const paid = typeof x === 'object' && 'x' in x && JSON.stringify(out.steps).includes('"k":"energy","n":{"x":true}');
+      const had = paid || JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
       // An X nobody used is not understood: keep the words.
       out.steps = had ? [...out.steps.slice(0, start), ...defined] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
     }

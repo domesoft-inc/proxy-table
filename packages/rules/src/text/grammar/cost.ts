@@ -8,7 +8,7 @@ import type { CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count, equalTo } from './quantity.js';
+import { amount, count, energy, equalTo } from './quantity.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
 export const manaSymbol: P<CostSymbol> = tok((tk) => {
@@ -19,6 +19,18 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
+
+/** What is said after "pay" of energy counters: "{E}{E}", "eight {E}", "any amount of {E}", "one or more {E}". */
+const energyPart: P<CostPart> = alt<P<CostPart>[]>(
+  map(alt(lit('any amount of {E}'), lit('any number of {E}')), () => ({ k: 'energy' as const, n: { x: true as const } })),
+  map(lit('one or more {E}'), () => ({ k: 'energy' as const, n: { x: true as const }, some: true as const })),
+  map(energy, (n) => ({ k: 'energy' as const, n })),
+);
+/** The same as the whole of a payment an effect asks for (CR 118.12). */
+export const energyCost: P<CostIR> = alt<P<CostIR>[]>(
+  map(energyPart, (p) => ({ parts: [p] })),
+  map(seq(lit('an amount of {E}'), equalTo), ([, n]) => (typeof n === 'object' && 'stat' in n ? { parts: [{ k: 'energy' as const, n }] } : null)),
+);
 
 type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart; also?: CostPart };
 
@@ -54,6 +66,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
       : null)),
   // The one amount costs.ts can work out as the cost is paid (CR 903.4).
   map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
+  map(seq(word('pay'), energyPart), ([, part]) => ({ part })),   // CR 107.14
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
   map(seq(word('remove'), count, lit('counters from among other artifacts creatures and planeswalkers you control')),

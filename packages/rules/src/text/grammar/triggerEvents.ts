@@ -114,6 +114,7 @@ const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.i
  * permanent they go on.
  */
 const counterEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(whoseWord, word('get', 'gets'), lit('one or more'), alt(map(lit('{E}'), () => 'energy'), map(seq(word('poison', 'rad', 'experience', 'energy'), word('counters')), ([k]) => k))), ([w, , , counter]) => ({ ev: 'getsCounters' as const, whose: w, oneOrMore: true as const, counter })),
   // "When the tenth +1/+1 counter is put on ~": the event that brings it to ten or past it.
   map(seq(word('the'), anyOrdinal, counterKind, lit('counter is put on ~')), ([, n, kind]) => (n > 1 ? { ev: 'countersPut' as const, oneOrMore: true as const, counter: kind, reaches: n, filter: { nameIsSelf: true as const } } : null)),
   map(seq(whoseWord, word('put', 'puts'), many, counterWords, word('on'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'countersPut' as const, whose: w, ...group(n), ...k, filter: f })),
@@ -268,7 +269,7 @@ const OF_THE_GROUP: ReadonlySet<string> = new Set(['it', 'its', "it's", 'itself'
  */
 const moreEvents: P<TriggerIR> = (t, i, c) => {
   const r = allMore(t, i, c);
-  if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved') return r;
+  if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved' || r.v.ev === 'getsCounters') return r;
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
     // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
@@ -469,5 +470,5 @@ const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', '
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   if (w.ev === 'dealtDamage' && w.toPlayer) return w.whose !== 'your';
-  return ['spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

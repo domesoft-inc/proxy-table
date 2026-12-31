@@ -274,6 +274,8 @@ export type CostPart =
        */
       totalPower?: number }
   | { k: 'life'; n: Quantity }
+  /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
+  | { k: 'energy'; n: Quantity; /** "One or more {E}": with n X, not none. */ some?: true }
   | { k: 'removeCounters'; kind: string; n: Quantity;
       /** "from among creatures you control": the payer spreads the removal over these; not from the source itself (CR 118.3). */
       among?: ObjectFilter;
@@ -1749,6 +1751,7 @@ export interface TriggerIR {
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
     | 'state' | 'becomesMonarch' | 'ringTempts'
+    /** "Whenever you get one or more {E}": a player gets counters (CR 122.1), once for all they get at one time. */ | 'getsCounters'
     /** winsFlip: a player won a coin flip (CR 705.2). */
     | 'winsFlip'
     /** rolls: a player rolled a die, once for each die (CR 706.2); result: only one that shows this. */

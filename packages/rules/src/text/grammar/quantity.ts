@@ -3,7 +3,7 @@
 import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word, not } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
@@ -36,6 +36,12 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
 
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
 export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 1), amount);
+
+/** So much energy: "{E}{E}", "eight {E}", "X {E}" (CR 107.14). */
+export const energy: P<Quantity> = alt<P<Quantity>[]>(
+  map(many(lit('{E}'), undefined, 1), (s): Quantity => s.length),
+  map(seq(amount, lit('{E}')), ([n]) => n),
+);
 
 /** Whose stat: "~'s", "its", "that creature's". */
 const statOwner: P<Ref> = alt<P<Ref>[]>(
@@ -104,6 +110,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
+  map(lit('the amount of {E} you have'), () => ({ playerCounters: 'energy', of: 'you' as const })),
+  // What the payment before it took (CR 107.3f): the X of that payment.
+  map(lit('the amount of {E} paid this way'), () => ({ x: true as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
   map(seq(opt(word('the')), word('total'), stat, word('of'), alt(lit('those (cards|creatures|permanents)'), lit('the (milled|exiled|revealed) cards'))), ([, , s]) => ({ totalOf: { t: 'it' as const, noun: 'permanent' as const }, sum: s })),

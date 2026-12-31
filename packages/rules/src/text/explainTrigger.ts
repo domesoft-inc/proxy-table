@@ -64,6 +64,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
     case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
     case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
+    case 'getsCounters': return 'Whenever ' + who + ' get' + s + ' one or more ' + (w.counter === 'energy' ? '{E}' : w.counter + ' counters');
     case 'countersPut':
       if (w.reaches !== undefined) return 'When the ' + ordinalWord(w.reaches) + ' ' + (w.counter ?? '') + ' counter is put on ' + thing;
       if (w.whose) return 'Whenever ' + who + ' put' + s + ' ' + counters(w.oneOrMore === true) + ' on ' + thing;

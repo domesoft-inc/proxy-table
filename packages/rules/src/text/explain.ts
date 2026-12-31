@@ -1382,6 +1382,7 @@ function costPartText(p: CostPart): string {
       if (p.totalPower !== undefined) return 'tap any number of untapped creatures you control with total power ' + p.totalPower + ' or more';
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'life': return typeof p.n === 'object' && !('x' in p.n) ? 'pay life equal to ' + quantityText(p.n) : 'pay ' + amountText(p.n) + ' life';
+    case 'energy': return p.some ? 'pay one or more {E}' : typeof p.n === 'object' && !('x' in p.n) ? 'pay an amount of {E} equal to ' + quantityText(p.n) : 'pay ' + energyText(p.n);
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + (p.kind === '*' ? '' : p.kind + ' ') + (p.n === 1 ? 'counter' : 'counters') + ' from ' + (p.among ? (p.one ? aFilter(p.among) : 'among ' + filterText(p.among, true)) : '~');
     case 'counterOn': return 'put ' + (p.counter?.n === 1 ? 'a ' : (p.counter?.n ?? 0) + ' ') + (p.counter?.kind ?? '') + (p.counter?.n === 1 ? ' counter' : ' counters') + ' on ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
@@ -1389,6 +1390,9 @@ function costPartText(p: CostPart): string {
     case 'unread': return p.text;
   }
 }
+
+/** "{E}{E}", "eight {E}", "X {E}" (CR 107.14). */
+const energyText = (n: Quantity): string => (typeof n === 'number' && n > 0 && n <= 5 ? '{E}'.repeat(n) : amountText(n) + ' {E}');
 
 function choose(f: ObjectFilter, n: Quantity): string {
   if (f.other && n === 1) return filterText(f);

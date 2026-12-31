@@ -78,7 +78,7 @@ export function narrowed(when: TriggerIR, by: Partial<TriggerIR>): TriggerIR | n
 
 /** Events with one object that "it" is, and those that say which player "that player" is. */
 const HAS_IT: readonly string[] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'becomesBlocked', 'cast', 'copies', 'tapped', 'untapped', 'sacrificed', 'discards', 'exiled', 'createsToken'];
-const HAS_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'losesLife', 'step', 'discards', 'sacrificed', 'playsLand'];
+const HAS_PLAYER: readonly string[] = ['cast', 'getsCounters', 'draws', 'gainsLife', 'losesLife', 'step', 'discards', 'sacrificed', 'playsLand'];
 
 /** Whether a trigger's event says what the condition asks about; if not, the words are left unread. */
 export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {

@@ -802,7 +802,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return out;
     }
     case 'counters': {
-      if (b.delta === 0 || !('obj' in b.on)) return [];
+      if (b.delta === 0) return [];
+      if (!('obj' in b.on)) return b.delta < 0 ? [] : [{ ...base, ev: 'getsCounters', subject: null, player: b.on.player, counter: b.kind, bindings: { amount: { n: b.delta }, player: { player: b.on.player } } }];
       const out: Fact[] = [];
       // CR 122.1: counters put on a permanent or removed from it, once for each counter; the
       // player is who did it, when a player did.
