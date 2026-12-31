@@ -2,7 +2,7 @@
 // event nor a number made earlier in the effect says how many, "that many" is how many objects the
 // instruction right before it really acted on. Only after an instruction that acts on a whole group
 // ("all creatures"), and only at the same level of the same effect; settleAmount.ts leaves the rest by hand.
-import type { EffectIR, ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, Quantity, ResultOf, StepIR } from '../ir.js';
 import { carriesAmount } from './settleAmount.js';
 import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
@@ -42,8 +42,16 @@ function countersOnSelf(body: AbilityBody): AbilityBody {
   return first === undefined ? body : { ...body, effect: { ...body.effect, steps: [own(first), ...rest] } };
 }
 
+/** "{2}: ~ gets +X/+X until end of turn, where X is its power": with nothing spoken of before it, "its" is this creature's (CR 608.2h). */
+function ownStat(body: AbilityBody): AbilityBody {
+  const [first, ...rest] = body.kind === 'activated' ? body.effect.steps : [];
+  if (body.kind !== 'activated' || first?.op !== 'pump' || first.what.t !== 'self') return body;
+  const own = (q: Quantity): Quantity => JSON.parse(JSON.stringify(q).split('"of":{"t":"it"}').join('"of":{"t":"self"}')) as Quantity;
+  return { ...body, effect: { ...body.effect, steps: [{ ...first, p: own(first.p), t: own(first.t) }, ...rest] } };
+}
+
 export function settleThatMany(read: AbilityBody): AbilityBody {
-  const body = countersOnSelf(read);
+  const body = ownStat(countersOnSelf(read));
   if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
   // "... is put into a graveyard, if it had one or more counters on it, you may put that number of ...": the counters it had (CR 603.10a).
   if (body.kind === 'triggered' && body.ifCond?.c === 'compare' && typeof body.ifCond.a === 'object' && 'countersOn' in body.ifCond.a && body.ifCond.a.countersOn.t === 'it' && body.when.ev !== 'countersPut') {
