@@ -109,8 +109,8 @@ function ofSelf(q: Quantity): Quantity | null {
 export function settleItself(body: AbilityBody, words: string): AbilityBody {
   if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
   if (body.kind === 'activated' || !events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
-    // (With nothing before it, "it" already is the source: of an activated ability, and of an event about ~ itself.)
-    const about = body.kind === 'activated' || events(body.when).every((w) => w.filter?.nameIsSelf === true);
+    // (With nothing before it, "it" already is the source of an event about ~ itself. An activated ability's may be gone, sacrificed to pay for it: CR 608.2h.)
+    const about = body.kind === 'triggered' && events(body.when).every((w) => w.filter?.nameIsSelf === true);
     const [first, ...rest] = body.effect.steps;
     if (first === undefined) return body;
     const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);

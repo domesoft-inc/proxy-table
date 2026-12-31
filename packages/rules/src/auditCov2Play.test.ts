@@ -167,3 +167,13 @@ describe('"that creature" and "that permanent" are the target named before, also
     expect(t.sc.find('Test Prey').zone).toBe('exile');
   });
 });
+
+describe('the counters on what was sacrificed to pay for its own ability are counted as it last was (CR 608.2h)', () => {
+  it('"Sacrifice this artifact: It deals damage equal to the number of charge counters on it"', () => {
+    const t = playTable({ libraries: libraries(), battlefield: [[readCard('Test Furnace', 'Artifact', '{2}', '{T}, Sacrifice this artifact: It deals damage equal to the number of charge counters on it to any target.')], []] });
+    t.sc.state.objects[t.sc.id('Test Furnace')]!.counters.charge = 3;
+    const before = t.sc.state.players[1]!.life;
+    t.activate(0, 'Test Furnace', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
+    expect(t.sc.state.players[1]!.life).toBe(before - 3);
+  });
+});
