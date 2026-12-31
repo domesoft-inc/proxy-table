@@ -4,7 +4,7 @@ import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardFace } from './blackjackCards.js';
 import { betRow, n, openRoom, type Room } from './room.js';
-import { chips, deal, flip, jingle, register, rise, womp } from './sound.js';
+import { chips, deal as dealSound, flip, jingle, register, rise, womp } from './sound.js';
 
 export function openHiLo(root: HTMLElement, onClose: () => void): void {
   let busy = false;
@@ -55,7 +55,7 @@ export function openHiLo(root: HTMLElement, onClose: () => void): void {
     room.said.textContent = came.ok ? 'Higher or lower?' : (came.reason ?? 'That did not go through.');
     if (came.ok) {
       chips(3);
-      deal();
+      dealSound();
     }
     room.draw();
   }
