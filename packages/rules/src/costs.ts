@@ -4,7 +4,6 @@
 // in full or not at all (CR 601.2h, 118.3): everything is checked first, so a refusal leaves the
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
-import { millCount } from './replace.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers, pushTask } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -29,7 +28,7 @@ import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
-import { putCounters } from './replaceTasks.js';
+import { millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { Answer, PaymentPlan, Prompt, PromptBody } from './prompts.js';
@@ -947,7 +946,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (parts.exert) exert(state, seat, source as ObjId);
   if (parts.unattach !== null) unattach(state, getObject(state, parts.unattach));
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat, 0, undefined, true);
-  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
+  const milled = millForCost(state, lib, seat, parts.mill);
+  const moves = (milled > 0 ? state.zones.library[seat]!.slice(-milled).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   if (parts.exileTop > 0) {
     const library = state.zones.library[seat]!;
     const top = library.slice(0, library.length - moves.length).slice(-parts.exileTop).reverse();

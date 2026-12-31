@@ -372,6 +372,9 @@ function gainsWhatWasLost<T extends Body>(body: T): T {
   return { ...body, effect: walk(body.effect) as EffectIR };
 }
 
+/** "That many" where the ability's own cost or the life lost before says how many. */
+export const saidByCostOrLoss = <T extends Body>(body: T): T => gainsWhatWasLost(thatManyRemoved(body));
+
 /**
  * Keeps "this way" only where the engine can answer it (CR 608.2c), and leaves the words by hand
  * anywhere else, never guessed:
@@ -388,7 +391,7 @@ function gainsWhatWasLost<T extends Body>(body: T): T {
  * Runs after the targets are numbered.
  */
 export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
-  const body = gainsWhatWasLost(thatManyRemoved(given));
+  const body = saidByCostOrLoss(given);
   if (!body.effect) return body;
   const words = JSON.stringify(body.effect);
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"t":"dealt"') && !words.includes('"bound":"amount"')) return body;

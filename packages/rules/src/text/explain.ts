@@ -858,6 +858,7 @@ function sameTarget(s: Extract<StepIR, { op: 'may' }>): Extract<StepIR, { op: 'm
 /** Whether "it" after this instruction is several things: "each creature you control", "up to two target creatures". asBefore: what it was before, for an instruction that itself says "it". */
 function actsOnMany(s: StepIR, asBefore: boolean): boolean {
   if (s.op === 'look') return s.n !== 1 || s.who === 'eachPlayer' || s.who === 'eachOpponent';
+  if (s.op === 'token') return s.n !== 1;
   // What only a player does changes nothing about what "it" is.
   if (s.op === 'draw' || s.op === 'gainLife' || s.op === 'loseLife') return asBefore;
   const on = 'what' in s ? s.what : 'on' in s ? s.on : undefined;
@@ -1446,7 +1447,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
-      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : tiedWords(s.dur) ?? ' until the end of your next turn'))
+      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast':
       if (s.what.t === 'linked' && (s.only || s.uses !== undefined)) {
@@ -1600,8 +1601,17 @@ function conniving(steps: readonly StepIR[]): readonly StepIR[] {
 }
 
 /** Steps in one sentence, joined by ", then", without a capital or a full stop. */
+/** A target an earlier instruction named, given away or watched by a later one: "that creature", not its whole description again. */
+function namedAgain(all: readonly StepIR[]): StepIR[] {
+  return all.map((s, i): StepIR => {
+    const what = s.op === 'replace' || s.op === 'control' ? s.what : undefined;
+    if (what?.t !== 'target' || !JSON.stringify(all.slice(0, i)).includes(JSON.stringify(what))) return s;
+    return { ...s, what: { t: 'it', noun: what.req.filter?.types?.join() === 'creature' ? 'creature' : 'permanent' } } as StepIR;
+  });
+}
+
 export function chainText(all: readonly StepIR[]): string {
-  const steps = conniving(all);
+  const steps = conniving(namedAgain(all));
   const parts: string[] = [];
   let many = false;
   for (let i = 0; i < steps.length;) {
@@ -1621,7 +1631,7 @@ const ofExiled = (text: string, before: StepIR | undefined): string =>
 export function effectText(e: EffectIR, ofMany = false): string {
   const sentences: string[] = [];
   let many = ofMany;
-  const steps = conniving(e.steps);
+  const steps = conniving(namedAgain(e.steps));
   for (let i = 0; i < steps.length;) {
     const s = steps[i] as StepIR;
     const r = stepText(s, steps[i + 1], steps[i + 2]);
@@ -2438,6 +2448,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
+    case 'winOnEmptyDraw': return (r.who === 'you' ? 'If you would draw a card while your library has no cards in it, you win' : 'If a player would draw a card while their library has no cards in it, that player wins') + ' the game instead';
     default: return r.k;
   }
 }
@@ -2670,7 +2681,8 @@ export function explainAbility(a: AbilityIR): string {
   const outer = exiledCards;
   exiledCards = false;
   try {
-    return abilityText(a);
+    // ("An indestructible counter", "Mercenaries", whichever sentence says it.)
+    return abilityText(a).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
   } finally {
     exiledCards = outer;
   }
