@@ -1092,7 +1092,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         + (s.entersWith ? '. It enters with ' + s.entersWith.map((x) => (typeof x.n === 'number' ? x.n + ' additional ' : 'X additional ') + x.kind + (x.n === 1 ? ' counter' : ' counters') + ' on it' + (x.if ? " if it's " + aFilter(x.if) : '')).join(' and ') + (typeof s.entersWith[0]?.n === 'object' ? ', where X is ' + quantityText(s.entersWith[0].n) : '') : ''));
       if (s.to === 'library' && s.pos === 'rolled') return one('put ' + refText(s.what) + " into its owner's library beneath the rolled number of cards");
       if (s.to === 'library' && s.ordered) return one('put ' + refText(s.what) + ' on ' + (s.pos === 'bottom' ? 'the bottom' : 'top') + " of their owners' libraries");
-      if (s.to === 'library') return one('put ' + refText(s.what) + (s.pos === 2 ? " into its owner's library third from the top" : s.pos === 'bottom' ? " on the bottom of its owner's library" : " on top of its owner's library"));
+      if (s.to === 'library') return one('put ' + refText(s.what) + (s.pos === 2 ? " into its owner's library third from the top" : s.pos === 1 ? " into its owner's library second from the top" : s.pos === 'bottom' ? " on the bottom of its owner's library" : " on top of its owner's library"));
       if (s.to === 'graveyard') return one('put ' + refText(s.what) + " into its owner's graveyard");
       return one('move ' + refText(s.what));
     case 'addMana': return one(addManaText(s));
@@ -2155,6 +2155,9 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'addPT') {
     const { power, toughness } = m.modify;
     if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + filterText(power.count);
+    // "-4/-4 for each card in your hand" (perEach); one alone keeps "-X/-X, where X is ...".
+    const each = perEach(power, toughness);
+    if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + ptText(each.p) + '/' + ptText(each.t) + ' for each ' + filterText(each.each);
     return (many ? 'get ' : 'gets ') + ptText(power) + '/' + ptText(toughness);
   }
   if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';

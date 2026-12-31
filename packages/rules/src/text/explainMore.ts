@@ -17,6 +17,8 @@ export function eitherWord(f: ObjectFilter): string | null {
   if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
   if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
+  // "An attacking or blocking creature": how it stands in combat, or tapped.
+  if (f.anyOf.every((g) => Object.keys(g).length === 1 && (g.attacking === true || g.blocking === true || g.tapped === true))) return f.anyOf.map((g) => Object.keys(g)[0]).join(' or ');
   const halves = f.anyOf.map(half);
   return halves.every((h) => h !== null) && halves.some((h) => h?.startsWith('non')) ? halves.join(' or ') : null;
 }
