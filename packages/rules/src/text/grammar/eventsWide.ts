@@ -3,6 +3,7 @@
 // phased, what a spell is aimed at and which mana paid for it, permanents returned to a hand or leaving
 // in groups, cards put into graveyards from other places, dice, clashes, a player who loses the game.
 import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
+import { countsMoved } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -208,7 +209,9 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const OF_THE_GROUP: readonly string[] = ['it', 'its', "it's", 'itself', 'them', 'those', 'that', 'result', 'results'];
 const plainGroup = (p: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
   const r = p(t, i, c);
-  return r && r.v.oneOrMore && t.slice(r.i).some((tk) => tk.k === 'word' && OF_THE_GROUP.includes(tk.w)) ? null : r;
+  // ("That many" of cards that moved together is known: ir.ts countsMoved.)
+  const many = (k: number): boolean => { const [a, b] = [t[k], t[k + 1]]; return r !== null && countsMoved(r.v) && a?.k === 'word' && a.w === 'that' && b?.k === 'word' && (b.w === 'many' || b.w === 'much'); };
+  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && OF_THE_GROUP.includes(tk.w) && !many(k)) ? null : r;
 };
 
 /** Every event of this file; triggerEvents.ts takes the longest of all it knows. */

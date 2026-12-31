@@ -13,7 +13,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
@@ -22,6 +22,7 @@ import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { untilLeaves } from './linked.js';
+import { together } from './together.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -262,13 +263,14 @@ const searchBoth: P<Steps> = map(
 );
 
 const searches: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, tail),
-  ([p, verb, zones, , n, f, named, either, differ, alike, t]): Steps | null => {
+  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, opt(together), tail),
+  ([p, verb, zones, , n, f, named, either, differ, alike, total, t]): Steps | null => {
     const same = named === 'same' ? named : undefined;
     // Names differ only among several cards.
     if (differ !== undefined && n.n === 1 && !n.anyNumber) return null;
     if (alike !== undefined && (differ !== undefined || (n.n === 1 && !n.anyNumber) || !(f.f.types ?? []).includes('land'))) return null;
     const who = p ?? 'you';
+    if (total !== undefined && (who !== 'you' || !n.anyNumber || total.atMost === undefined || total.atMost.by !== undefined || differ !== undefined || alike !== undefined || t.split)) return null;
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     // Only your own cards, and only one place for somebody else's search.
     if (who !== 'you' && (zones !== undefined || t.split || t.to === 'library')) return null;
@@ -288,7 +290,7 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
-      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
+      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}), ...(total?.atMost ? { atMost: { stat: total.atMost.stat, n: total.atMost.n } } : {}),
       ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...bareSearch(filter, n.upTo),
     }];
   },
@@ -349,6 +351,16 @@ function chosen(f: ObjectFilter, n: { n: Quantity; upTo?: true }, zones: readonl
   if (f.controller === 'defendingPlayer') return null;
   return { op: 'chooses', who: 'you', filter: f, n: n.n, ...upTo, any: true };
 }
+
+/**
+ * "You may sacrifice one or more Treasures", "... up to three Zombies", "... X Foods": chosen as the effect resolves; none
+ * chosen is not having done it (CR 118.12, 701.21a). X is how many (effect.ts tallied).
+ */
+export const maySacrificeSome: P<Steps> = map(seq(lit('you may sacrifice'), alt<P<Quantity | 'all'>[]>(map(lit('one or more'), () => 'all' as const), map(seq(lit('up to'), number), ([, n]) => n), map(word('x'), (): Quantity => ({ x: true }))), filterPhrase), ([, n, f]): Steps | null => {
+  if (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller ?? 'you') !== 'you') return null;
+  const { controller: _c, ...filter } = f.f;
+  return [{ op: 'may', who: 'you', body: { steps: [{ op: 'chooses', who: 'you', filter, n: n === 'all' ? { count: { ...filter, controller: 'you' } } : n, ...(typeof n === 'object' ? {} : { upTo: true as const }) }, { op: 'sacrifice', what: { t: 'it' } }] } }];
+});
 
 const chosenVerb: P<Steps> = alt<P<Steps>[]>(
   // "exile up to two cards from a graveyard", "exile a legendary creature you control".

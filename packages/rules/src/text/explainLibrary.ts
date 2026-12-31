@@ -60,7 +60,7 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   // The name goes after the noun: "cards named ~".
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
-  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
+  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + s.atMost.n + ' or less' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
   // "A basic land card or a card named ...": descriptions side by side, one of them a name.
   const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
   const each = s.oneOf?.map((f) => w.article(w.filterText(f, false).replace(/( card)?$/, ' card')));

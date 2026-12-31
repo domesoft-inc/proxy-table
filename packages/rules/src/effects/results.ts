@@ -164,7 +164,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null, tucked: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null, tucked: null, entered: 'battlefield',
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */
@@ -207,7 +207,8 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
   const seen = spokenOf(run, filter);
   if (seen === null) return null;
   const { zone: _z, ...f } = seen.filter;
-  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self, filterEnv(run)));
+  // "Another": the source may be among them and gone by now, so it is told by what it was (CR 608.2h).
+  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self ?? run.st.source, filterEnv(run)));
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */

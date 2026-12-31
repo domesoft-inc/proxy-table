@@ -310,6 +310,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Two reductions with a condition each are two abilities (CR 601.2f).
   [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
   [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // "You may put a Human card from among them onto the battlefield. It gains indestructible until end of turn. Put the rest ...": what is said of the
+  // card taken comes to the same after the others went where they go, which asks nobody anything but their order (CR 608.2c).
+  [/(You may (?:put|reveal) an? [^.\n]* from among them [^.\n]*\. )((?:It gains [\w ,]+ until end of turn|If it's [\w -]+, you gain \d+ life)\.) (Put the rest [^.\n]*\.)/g, '$1$3 $2'],
   // Two adjectives rather than a clause.
   [/\bnonland permanents that aren't legendary\b/g, 'nonland, nonlegendary permanents'],
   // One a turn, and what was cast before counts too (CR 601.2i).
