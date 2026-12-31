@@ -720,6 +720,7 @@ const restWhere: P<'bottom' | 'top' | 'graveyard' | 'hand'> = alt(
 );
 const takeTo: P<'hand' | 'battlefield'> = alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const));
 const theRest = seq(breakWord, opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')), opt(lit('of the cards')));
+const ofThem = alt(lit('of them'), lit('of those cards'));
 const takeCount: P<Quantity> = alt(map(word('one', 'a', 'an'), () => 1 as Quantity), amount);
 
 /** "That player adds {G}{G}" (CR 106.4): into that player's own pool. */
@@ -786,11 +787,11 @@ const dig: P<Steps> = alt<P<Steps>[]>(
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
-  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere),
+  map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(ofThem), takeTo, theRest, restWhere),
     ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
-  map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),
-    ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
+  map(seq(lit('look at'), topCards, breakWord, lit('you may put one'), ofThem, takeTo, theRest, restWhere),
+    ([, n, , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, lit('you may reveal'), word('a', 'an'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), alt(word('it'), lit('that card')), takeTo, theRest, restWhere),
     ([head, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : { revealTaken: true as const }) })),
   // "Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom", and what a shortfall does.
@@ -833,7 +834,11 @@ const digMore: P<Steps> = digWide({ topCards, breakWord, takeTo, theRest, restWh
 /** "... on the bottom of your library in a random order": nobody knows which of them is where; "in any order": the player says (CR 401.4). */
 const inSomeOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
   const r = p(t, i, c);
-  const s = r?.v[0];
+  const first = r?.v[0];
+  // "You may look at the top four cards. If you do, ...".
+  const may = first?.op === 'may' && first.body.steps.length === 1 && first.body.steps[0]?.op === 'dig' ? first : null;
+  const s = may ? may.body.steps[0] : first;
+  const one = (dug: StepIR): Steps => [may ? { ...may, body: { steps: [dug] } } : dug];
   if (!r || s?.op !== 'dig' || s.rest !== 'bottom') return r;
   const at = lit('random order')(t, r.i - 2, c);
   if (at && at.i === r.i) return { v: one({ ...s, random: true }), i: r.i };
@@ -1851,6 +1856,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
     if (did !== null && continues((l) => afterEither(l, { then: later(did) }))) return;
+    // "You may pay {1}. If you do, look at the top two cards of your library. Put one of them ...": over several sentences.
+    const paidWide = did === null || last?.op !== 'pay' || last.then || last.x !== undefined || chosenAmount(last) ? null : acrossSentences(all, did, c);
+    if (paidWide && paidWide.i > e && boundary(paidWide.i) && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: { steps: paidWide.v } } : null))) { skipTo = paidWide.i; return; }
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
     const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);

@@ -742,7 +742,7 @@ function movedText(s: Extract<StepIR, { op: 'move' }>): string {
   if (!s.pick || s.what.t !== 'result') return refText(s.what);
   const one = s.pick.n === 1 && !s.pick.upTo;
   const noun = resultNoun(s.what.of, s.what.only, !one, s.what.card) + ' this way' + (s.what.yours ? ' from your graveyard' : '');
-  return one ? article(noun) : (s.pick.upTo ? 'up to ' : '') + countText(s.pick.n) + ' ' + noun;
+  return one ? article(noun) : s.pick.upTo && s.pick.n === 99 ? 'any number of ' + noun : (s.pick.upTo ? 'up to ' : '') + countText(s.pick.n) + ' ' + noun;
 }
 
 /** How long leave to play a card lasts when it ends with the source (CR 611.2b); undefined for any other time. */
@@ -1035,6 +1035,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.to === 'library' && s.what.t === 'each' && s.what.filter.zone === 'hand' && next?.op === 'move' && next.to === 'library') return { text: s.what.filter.controller === 'you' ? 'shuffle your hand and graveyard into your library' : 'each player shuffles their hand and graveyard into their library', used: 3 };
       if (s.to === 'command') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + ' to the command zone');
       if (s.to === 'hand' && s.pick && s.what.t === 'result' && s.what.of === 'milled') return one('put ' + movedText(s) + ' into your hand');
+      if (s.to === 'library' && s.pick && s.what.t === 'result') return one('put ' + movedText(s) + ' on top of your library');
       if (s.to === 'hand') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard to your hand' : " to its owner's hand"));
       if (s.creatureHostsOnly) return one('return ' + movedText(s) + ' to the battlefield on creatures only');
       if (s.to === 'battlefield') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard' : '') + ' to the battlefield' + (s.transformed ? ' transformed' : '') + (s.under === 'owner' ? " under its owner's control" : s.under === 'you' ? ' under your control' : s.under === 'thatPlayer' ? " under that player's control" : '') + (s.tapped && s.attacking ? ' tapped and attacking' + (s.attackingWho ? ' that player' : '') : s.tapped ? ' tapped' : s.attacking ? ' attacking' : '')
@@ -1289,7 +1290,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // An amount is named afterwards or, when it is the event's own, first.
       const counted = typeof s.n === 'object' && !('x' in s.n);
       const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
-      const where = s.to === 'hand' ? ' into your hand' : s.to === 'library' ? ' on top of your library' : ' onto the battlefield';
+      const where = s.to === 'hand' ? ' into your hand' : s.to === 'library' ? ' on top of your library' : s.to === 'graveyard' ? ' into your graveyard' : ' onto the battlefield';
       const any = s.filter !== undefined && Object.keys(s.filter).length === 0;
       const short = s.shortProliferates ? '. If you put fewer than ' + amountText(s.take) + ' cards onto the battlefield this way, proliferate a number of times equal to the difference' : '';
       const kinds = s.filter?.anyOf !== undefined && Object.keys(s.filter).length === 1;

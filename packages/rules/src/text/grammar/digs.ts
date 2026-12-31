@@ -8,7 +8,7 @@
 import type { ObjectFilter, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { thatMany, whereX } from './quantity.js';
 
@@ -74,9 +74,12 @@ export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   }
 };
 
-type Which = { take: Quantity | 'n'; f: ObjectFilter; oneOf?: ObjectFilter[]; one?: true };
+type To = 'hand' | 'battlefield' | 'library';
+type Which = { take: Quantity | 'n'; f?: ObjectFilter; oneOf?: ObjectFilter[]; one?: true };
 const which: P<Which> = alt<P<Which>[]>(
   map(oneOfEach, (oneOf) => ({ take: oneOf.length, f: { anyOf: oneOf }, oneOf })),
+  // "A Bear creature card or a Forest card": one card, of either kind.
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), described), ([, a, , , b]) => { const f = bare(a.f); return a.plural || b.plural || !f ? null : { take: 1, f: { anyOf: [f, b.f] }, one: true as const }; }),
   map(seq(word('a', 'an'), described), ([, k]) => (k.plural ? null : { take: 1, f: k.f, one: true as const })),
   map(seq(lit('up to'), number, described), ([, n, k]) => (k.plural !== (n !== 1) || n < 1 ? null : { take: n, f: k.f })),
   map(seq(lit('any number of'), described), ([, k]) => (k.plural ? { take: 'n' as const, f: k.f } : null)),
@@ -94,21 +97,30 @@ export interface DigWords {
 /** The whole of it, from "look at" to where the rest goes; its order on the bottom is the caller's to add. */
 export function digWide(w: DigWords): P<StepIR[]> {
   const many: P<Quantity> = alt(w.topCards, map(seq(thatMany, lit('cards from the top of your library')), ([n]) => n));
+  const to_: P<To> = alt<P<To>[]>(w.takeTo, map(seq(opt(word('back')), lit('on top of your library')), () => 'library' as const));
+  const ofThem = alt(lit('of them'), lit('of those cards'));
   const taken = alt(lit('the revealed cards'), lit('those cards'), lit('that card'), word('it', 'them'));
-  const act: P<{ shown: boolean; k: Which; to: 'hand' | 'battlefield'; may: boolean }> = alt(
-    map(seq(opt(lit('you may')), word('reveal'), which, among, opt(punct(',')), opt(word('and', 'then')), word('put'), taken, w.takeTo), ([may, , k, , , , , , to]) => ({ shown: true, k, to, may: may !== undefined })),
-    map(seq(opt(lit('you may')), word('put'), which, among, w.takeTo), ([may, , k, , to]) => ({ shown: false, k, to, may: may !== undefined })),
+  const act: P<{ shown: boolean; k: Which; to: To; may: boolean }> = alt<P<{ shown: boolean; k: Which; to: To; may: boolean }>[]>(
+    map(seq(opt(lit('you may')), word('reveal'), which, among, opt(punct(',')), opt(word('and', 'then')), word('put'), taken, to_), ([may, , k, , , , , , to]) => ({ shown: true, k, to, may: may !== undefined })),
+    map(seq(opt(lit('you may')), word('put'), which, among, to_), ([may, , k, , to]) => ({ shown: false, k, to, may: may !== undefined })),
+    // "Put one of those cards into your hand", "you may put one of them back on top of your library", "put up to one of them ...": any card fits.
+    map(seq(opt(lit('you may')), word('put'), opt(lit('up to')), number, ofThem, to_), ([may, , upTo, n, , to]) =>
+      ({ shown: false, k: { take: n, ...(may !== undefined || upTo !== undefined ? { f: {} } : {}) }, to, may: may !== undefined || upTo !== undefined })),
   );
-  return map(seq(alt(lit('look at'), word('reveal')), many, opt(seq(opt(punct(',')), whereX)), w.breakWord, act, opt(word('tapped')), opt(lit('and attacking')), alt(seq(punct('.'), word('then'), word('put'), lit('the rest')), w.theRest), w.restWhere),
-    ([head, n, x, , { shown, k, to, may }, tapped, attacking, , rest]): StepIR[] | null => {
+  // "Look at the top two cards of your library. Put one of them into your graveyard": the others stay where they are.
+  const oneBuried: P<StepIR[]> = map(seq(lit('look at'), w.topCards, w.breakWord, lit('put one'), ofThem, lit('into your graveyard'), not(seq(opt(punct(',')), word('and', 'then')))), ([, n]) => [{ op: 'dig', who: 'you', n, take: 1, to: 'graveyard', rest: 'top' }]);
+  return alt(oneBuried, map(seq(opt(lit('you may')), alt(lit('look at'), word('reveal')), many, opt(seq(opt(punct(',')), whereX)), w.breakWord, opt(seq(lit('if you do'), opt(punct(',')))), act, opt(word('tapped')), opt(lit('and attacking')), alt(seq(punct('.'), word('then'), word('put'), lit('the rest')), w.theRest), w.restWhere),
+    ([mayLook, head, n, x, , did, { shown, k, to, may }, tapped, attacking, , rest]): StepIR[] | null => {
+      if ((mayLook === undefined) !== (did === undefined)) return null;
       // "Put a land card from among them ..." with no "you may": one must be taken, which effect.ts reads.
-      if ((!may && k.take !== 'n' && (k.one || k.oneOf)) || to === rest || (tapped !== undefined && to !== 'battlefield') || (attacking !== undefined && tapped === undefined)) return null;
+      if ((!may && k.take !== 'n' && (k.one || k.oneOf)) || to === rest || (to === 'library' && rest === 'top') || (tapped !== undefined && to !== 'battlefield') || (attacking !== undefined && tapped === undefined)) return null;
       const reveal = head === 'reveal';
       if (reveal && shown) return null;
       const count = x === undefined ? n : typeof n === 'object' && 'x' in n ? x[1] : null;
       if (count === null) return null;
-      const step: Dig = { op: 'dig', who: 'you', n, take: k.take === 'n' ? n : k.take, filter: k.f, ...(k.oneOf ? { oneOf: k.oneOf } : {}), to, rest, ...(reveal ? { reveal: true as const } : {}), ...(shown ? { revealTaken: true as const } : {}),
+      const step: Dig = { op: 'dig', who: 'you', n, take: k.take === 'n' ? n : k.take, ...(k.f ? { filter: k.f } : {}), ...(k.oneOf ? { oneOf: k.oneOf } : {}), to, rest, ...(reveal ? { reveal: true as const } : {}), ...(shown ? { revealTaken: true as const } : {}),
         ...(tapped !== undefined ? { tapped: true as const } : {}), ...(attacking !== undefined ? { attacking: true as const } : {}) };
-      return x === undefined ? [step] : w.defineX([step], x[1]);
-    });
+      const steps = x === undefined ? [step] : w.defineX([step], x[1]);
+      return mayLook === undefined ? steps : [{ op: 'may', who: 'you', body: { steps } }];
+    }));
 }
