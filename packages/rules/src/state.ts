@@ -1773,12 +1773,6 @@ export function sameTarget(a: Target, b: Target): boolean {
   return 'player' in b && a.player === b.player;
 }
 
-/** How many objects and players a spell or ability targets: one chosen for two of its targets (CR 115.3) is one. For what is counted "for each target". */
-export function targetCount(targets: readonly (readonly Target[])[]): number {
-  const all = targets.flat();
-  return all.filter((t, i) => all.findIndex((other) => sameTarget(other, t)) === i).length;
-}
-
 /** Still in the game (CR 800.4a). */
 export function isPlaying(state: GameState, seat: Seat): boolean {
   return state.players[seat]?.status === 'playing';
