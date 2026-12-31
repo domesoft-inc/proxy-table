@@ -17,6 +17,7 @@ import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
 import type { AnswerChecker, SbaModule } from './contracts.js';
 import { emit, eventsSince } from './events.js';
+import { partnerOf } from './filterMore.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
@@ -24,7 +25,7 @@ import { eliminatePlayers } from './multiplayer.js';
 import { cantLose, cantLoseToLife, cantWin, heldOn, isProtected, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
-import { hasRuleOfOwn, protectedFrom, ruleBoard, winsOnEmptyDraw } from './rules.js';
+import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
@@ -88,8 +89,8 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     if (enchant?.filter?.zone === 'graveyard' && put === undefined && state.objects[to.obj]?.zone === 'graveyard') return verdict(true);
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
-    // An Aura whose enchant ability now speaks of the one permanent it put onto the battlefield.
-    if (put !== undefined) return verdict(put === to.obj && !protectedFrom(state, host, d, true));
+    // An Aura whose enchant ability now speaks of the one creature it put onto the battlefield (CR 303.4c).
+    if (put !== undefined) return verdict(put === to.obj && hasType(host, 'creature') && !protectedFrom(state, host, d, true));
     // "Enchant creature card in a graveyard": no permanent is one (CR 303.4c).
     if (enchant?.filter?.zone === 'graveyard') return verdict(false);
     // Without enchant data (Stage 1 does not read text) anything that exists is accepted:
@@ -158,9 +159,9 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     // CR 101.2, 104.3: a player a rule says can't lose the game loses to none of these.
     const lose = (why: Leaving['why'], rule: SbaRule): void => { if (!cantLose(state, lib, p.seat)) found.losers.push({ seat: p.seat, why, rule }); };
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
-    else if (p.drewFromEmpty && winsOnEmptyDraw(state, lib, p.seat)) {
+    else if (p.wonByDraw && !cantWin(state, lib, p.seat)) {
       // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
-      if (!cantWin(state, lib, p.seat)) for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');
@@ -305,6 +306,10 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   // What happened this turn is brought up to date first: a creature may live on it ("as long as you created a token").
   if (eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'created' && e.e.zone === 'battlefield')) syncTurnLog(state, lib);
+  // CR 702.95e: unpaired once it or its partner changes controller or stops being a creature. Before the check, so that a pair that has ended grants nothing in it.
+  const pairs = state.zones.battlefield.flatMap((id) => { const o = findObject(state, id); return o?.paired ? [o] : []; });
+  const ended = pairs.filter((o) => { const d = characteristics.chars(state, lib, o.id); return d.controller !== o.paired?.seat || !d.types.includes('creature') || partnerOf(state, o.id) === null; });
+  for (const o of ended) { const mate = findObject(state, o.paired?.with ?? ''); if (mate?.paired?.with === o.id) delete mate.paired; delete o.paired; }
   const found = findSBAs(state, lib);
   // CR 701.19a: a regeneration shield stands in for destruction by damage; one that is used keeps the pass going.
   const regenerated = found.moves.filter((m) => (m.rule === '704.5g' || m.rule === '704.5h') && useRegeneration(state, m.obj));
@@ -312,15 +317,10 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).
   const clearFlags = (): void => {
-    for (const p of state.players) p.drewFromEmpty = false;
+    for (const p of state.players) { p.drewFromEmpty = false; delete p.wonByDraw; }
     for (const id of state.zones.battlefield) {
       const obj = findObject(state, id);
       if (obj) obj.deathtouched = false;
-      // CR 702.95e: unpaired once it changes controller or stops being a creature.
-      if (obj?.paired) {
-        const d = characteristics.chars(state, lib, id);
-        if (d.controller !== obj.paired.seat || !d.types.includes('creature') || !findObject(state, obj.paired.with)?.paired) delete obj.paired;
-      }
     }
   };
   if (!anything(found)) {

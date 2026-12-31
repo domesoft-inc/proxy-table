@@ -67,3 +67,68 @@ describe('mana kept until the end of combat (CR 500.5)', () => {
     expect(t.sc.state.players[0]!.pool.length).toBe(0);
   });
 });
+
+describe('pairs of creatures (CR 702.95)', () => {
+  const mate = being('Mate', 'Human', '2/2', 'Soulbond\nCreatures paired by ~ have indestructible.');
+  const yes: Chooser = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined);
+  const paired = (t: PlayTable, name: string): string | null => { const w = t.sc.find(name).paired?.with; return w === undefined ? null : t.names([w])[0] ?? null; };
+  const rain = spell('Rain', '~ deals 2 damage to each creature.');
+  it('a partner that is phased out is a partner still: no new pair is offered (G4)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[mate, ox('Ox'), spell('Fade', 'Target creature phases out.')], []], battlefield: [[ox('First')], []] });
+    t.cast(0, 'Test Mate', yes);
+    expect(paired(t, 'Test Mate')).toBe('Test First');
+    t.cast(0, 'Test Fade', aimAt(['Test First']));
+    t.cast(0, 'Test Ox', yes);
+    expect(paired(t, 'Test Mate')).toBe('Test First');
+    expect(paired(t, 'Test Ox')).toBe(null);
+  });
+  it('soulbond does not trigger without another unpaired creature of yours (G5)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[mate, ox('Ox')], []], battlefield: [[], [ox('Theirs')]] });
+    const id = t.put(0, 'Test Mate');
+    expect(id).toBeTruthy();
+    t.d.pass(0); t.d.pass(1);
+    expect([t.sc.find('Test Mate').zone, t.sc.state.zones.stack.length]).toStrictEqual(['battlefield', 0]);
+    // The creature that comes later sets off the other half.
+    t.cast(0, 'Test Ox', yes);
+    expect(paired(t, 'Test Mate')).toBe('Test Ox');
+  });
+  it('a pair that has ended protects nobody from the damage already dealt (G20)', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[mate, rain], [spell('Steal', 'Gain control of target creature until end of turn.')]], battlefield: [[ox('Ox')], []] });
+    t.cast(0, 'Test Mate', yes);
+    t.cast(0, 'Test Rain');
+    expect(t.sc.find('Test Mate').zone).toBe('battlefield');
+    t.d.pass(0);
+    t.cast(1, 'Test Steal', aimAt(['Test Ox']));
+    expect([t.sc.find('Test Mate').zone, t.sc.find('Test Ox').zone]).toStrictEqual(['graveyard', 'graveyard']);
+  });
+});
+
+describe('an Aura that raises a creature enchants only a creature (CR 303.4c, 704.5m)', () => {
+  it('and goes when what it raised is none (G19)', () => {
+    const rouse = readCard('Test Rouse', 'Enchantment — Aura', '{1}', 'Enchant creature card in a graveyard\nWhen ~ enters, if it\'s on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with ~." Return enchanted creature card to the battlefield under your control and attach ~ to it. When ~ leaves the battlefield, that creature\'s controller sacrifices it.');
+    const god = readCard('Test God', 'Legendary Enchantment Creature — God', '{3}', "Test God isn't a creature unless you control two or more Dragons.", '6/6');
+    const raise = (card: CardSpec): (string | undefined)[] => {
+      const t = playTable({ libraries: [lands(), lands()], hands: [[rouse], []], graveyards: [[card], []] });
+      const id = t.sc.id(card.card.name);
+      t.cast(0, 'Test Rouse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+      return [t.sc.find('Test Rouse').zone, t.sc.find(card.card.name).zone];
+    };
+    expect(raise(ox('Ox'))).toStrictEqual(['battlefield', 'battlefield']);
+    expect(raise(god)).toStrictEqual(['graveyard', 'graveyard']);
+  });
+});
+
+describe('winning by drawing from an empty library (CR 614.1a, 704.5b)', () => {
+  const scholar = being('Scholar', 'Wizard', '1/1', 'If you would draw a card while your library has no cards in it, you win the game instead.');
+  it('is decided as the card would be drawn, not by what is there later (G21)', () => {
+    const late = spell('Late', 'Draw a card. Return target creature card from your graveyard to the battlefield.');
+    const t = playTable({ libraries: [[], lands()], hands: [[late], []], graveyards: [[scholar], []] });
+    t.cast(0, 'Test Late', aimAt(['Test Scholar']));
+    expect([0, 1].map((s) => t.sc.state.players[s]!.status)).toStrictEqual(['lost', 'playing']);
+  });
+  it('works for the draw of the draw step as well', () => {
+    const t = playTable({ libraries: [lands(), []], battlefield: [[], [scholar]] });
+    advance(t, (s) => s.result !== null);
+    expect([0, 1].map((s) => t.sc.state.players[s]!.status)).toStrictEqual(['lost', 'playing']);
+  });
+});

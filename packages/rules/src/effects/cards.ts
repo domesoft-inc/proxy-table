@@ -19,7 +19,6 @@ import { nextInt } from '../rng.js';
 import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
-import { winsOnEmptyDraw } from '../rules.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
@@ -49,7 +48,9 @@ export function wheel(run: Run, step: StepOf<'wheel'>): Out {
 /** A draw from an empty library that an effect turns into winning the game: they win at once, not at the next check (CR 614.1a, 104.2b). */
 function winInstead(run: Run, seat: Seat): void {
   const { state, lib } = run;
-  if (!isPlaying(state, seat) || !playerOf(state, seat).drewFromEmpty || !winsOnEmptyDraw(state, lib, seat) || cantWin(state, lib, seat)) return;
+  if (!isPlaying(state, seat) || !playerOf(state, seat).wonByDraw) return;
+  delete playerOf(state, seat).wonByDraw;
+  if (cantWin(state, lib, seat)) return;
   eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const })));
 }
 

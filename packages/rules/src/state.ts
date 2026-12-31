@@ -608,6 +608,8 @@ export interface PlayerState {
   landDrops: number;
   /** Tried to draw from an empty library since SBAs were last checked (CR 704.5b). */
   drewFromEmpty: boolean;
+  /** Such a draw that won them the game instead, by a rule there was as they would have drawn (CR 614.1a); it has not been acted on yet. */
+  wonByDraw?: true;
   /** Combat damage taken from each commander, by physical card (CR 903.10a, 704.6c). */
   commanderDamage: Record<CardKey, number>;
   /** Mulligans taken (CR 103.5) and whether the opening hand is kept. */

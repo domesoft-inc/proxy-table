@@ -147,7 +147,10 @@ const IMPENDING: AbilityIR[] = [made('Impending (at the beginning of your end st
 })];
 /** CR 702.95a: when it, or another creature of yours, enters, the two may be paired. */
 const SOULBOND: AbilityIR[] = [
-  made('Soulbond (you may pair it with another unpaired creature as it enters)', { kind: 'triggered', when: { ev: 'enters', filter: SELF }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair' }] } }),
+  made('Soulbond (you may pair it with another unpaired creature as it enters)', {
+    kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false, effect: { steps: [{ op: 'pair' }] },
+    ifCond: { c: 'all', conds: [{ c: 'is', what: ME, filter: { unpaired: true } }, { c: 'controls', filter: { types: ['creature'], controller: 'you', other: true, unpaired: true } }] },
+  }),
   made('Soulbond (you may pair it with a creature of yours that enters)', { kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, ifCond: { c: 'is', what: ME, filter: { unpaired: true } }, optional: false, effect: { steps: [{ op: 'pair', withIt: true }] } }),
 ];
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });

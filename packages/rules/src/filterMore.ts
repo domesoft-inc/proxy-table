@@ -56,11 +56,12 @@ export function kindOnStack(state: GameState, f: ObjectFilter, d: Derived): bool
   return f.onStack !== undefined && (kind === 'manual' ? f.onStack.some((k) => k !== 'spell') : f.onStack.some((k) => k === kind));
 }
 
-/** What a permanent is paired with, while both are on the battlefield and paired to each other (CR 702.95). */
+/** What a permanent is paired with, while the two are paired to each other. One that is phased out has not left the battlefield, so its pair has not ended (CR 702.95e, 702.26d). */
 export function partnerOf(state: GameState, id: ObjId): ObjId | null {
   const me = state.objects[id];
   const mate = me?.paired ? state.objects[me.paired.with] : undefined;
-  return me && mate && me.zone === 'battlefield' && mate.zone === 'battlefield' && mate.paired?.with === id ? mate.id : null;
+  const there = (o: { zone: string }): boolean => o.zone === 'battlefield' || o.zone === 'phased';
+  return me && mate && there(me) && there(mate) && mate.paired?.with === id ? mate.id : null;
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */

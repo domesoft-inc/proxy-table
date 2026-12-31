@@ -6,6 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
+import { winsOnEmptyDraw } from './rules.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
@@ -712,7 +713,8 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
     const top = library[library.length - 1];
     if (top === undefined) {
       // CR 121.4, 704.5b: the attempt is what counts; nothing is drawn.
-      player.drewFromEmpty = true;
+      // "You win the game instead" is asked now: what comes or goes later has no say in it (CR 614.4).
+      if (winsOnEmptyDraw(state, lib, seat)) player.wonByDraw = true; else player.drewFromEmpty = true;
       break;
     }
     owed -= 1;
