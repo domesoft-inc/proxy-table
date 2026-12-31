@@ -1,7 +1,7 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { millCount } from '../replace.js';
+import { amountPlan, markUsed, millEffects, orderPrompt } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
@@ -107,13 +107,28 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
   return 'next';
 }
 
-export function mill(run: Run, step: StepOf<'mill'>): Out {
+export function mill(run: Run, step: StepOf<'mill'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Mill the cards (the engine could not work out how many).');
   // CR 701.13a.
   // One instruction, whoever mills (CR 608.2c): "the cards milled this way" are all of them.
-  memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, millCount(state, run.lib, seat, n))), 'graveyard', 'mill');
+  // How many it becomes, in the order that player chose where two or more effects change it (CR 616.1; picks in memo.scr), before anything is milled.
+  const picks = Array.isArray(memo.scr) ? [...(memo.scr as number[])] : [];
+  if (answers?.[0]?.k === 'replacement') picks.push(answers[0].choice);
+  const p = { picks, used: 0 };
+  const plans = [];
+  for (const seat of players(run, step.who, step.whoRef)) {
+    const plan = amountPlan(millEffects(state, run.lib, seat), n, p);
+    if (plan.ask) {
+      memo.scr = picks;
+      return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + n + ' milled)') }));
+    }
+    plans.push({ seat, plan });
+  }
+  memo.scr = null;
+  for (const { plan } of plans) for (const c of plan.applied) markUsed(state, c);
+  memo.them = moveNoted(run, 'milled', plans.flatMap(({ seat, plan }) => topOf(state, seat, plan.n)), 'graveyard', 'mill');
   return 'next';
 }
 

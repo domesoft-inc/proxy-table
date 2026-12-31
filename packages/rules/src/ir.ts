@@ -54,7 +54,7 @@ export const STAGE4_KEYWORDS = [
  */
 export const MORE_KEYWORDS = [
   'riot', 'melee', 'rampage', 'renown', 'vanishing', 'kicker',
-  // Destroyed in place of the permanent it enchants (umbra.ts, CR 702.89); a Rebel for an Equipment (keywordAbilities.ts, CR 702.163).
+  // Destroyed in place of the permanent it enchants (destruction.ts, CR 702.89); a Rebel for an Equipment (keywordAbilities.ts, CR 702.163).
   'umbraArmor', 'forMirrodin',
   // Alternative costs with a condition (castWays.ts): both take a cost.
   'spectacle', 'escape',

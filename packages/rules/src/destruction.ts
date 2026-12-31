@@ -1,35 +1,75 @@
-// Umbra armor (CR 702.89): if the permanent an Aura with it enchants would be destroyed, instead all
-// damage marked on it is removed and that Aura is destroyed. Asked wherever something is destroyed: by
-// an effect (effects/zones.ts) and by damage (sba.ts), after regeneration and shield counters, which
-// cost the permanent less. Of several such Auras the one there longest goes; the table corrects that
-// with a fix where its controller would have picked another (CR 616.1).
-import { chars } from './characteristics.js';
+// What stands in for the destruction of a permanent (CR 614.8, 701.8): a regeneration shield (CR 701.19a), a
+// shield counter (CR 122.1c, against an effect; damage it prevents is not dealt at all) and Auras with umbra
+// armor (CR 702.89a), each of which is destroyed in place of what it enchants. Where two or more could apply to
+// one permanent its controller says which (CR 616.1), and nothing is destroyed before every such choice is made.
+// Asked by an effect that destroys (effects/zones.ts) and for damage by the state-based actions (sba.ts).
+import { chars, controllerOf } from './characteristics.js';
 import type { CardLibrary } from './library.js';
+import type { OrderAsk } from './replace.js';
 import { useRegeneration, useShieldCounter } from './replace.js';
 import type { GameState, ObjId } from './state.js';
-import { findObject, hasKeyword } from './state.js';
+import { apnapOrder, findObject, hasKeyword } from './state.js';
+
+/** What was chosen for a permanent: the shield, the counter, or the id of an Aura. */
+export type Saves = Record<ObjId, string>;
+const REGENERATE = 'regenerate';
+const SHIELD = 'shield';
 
 /** The Auras with umbra armor on a permanent, the one there longest first. */
 const armorOf = (state: GameState, lib: CardLibrary, id: ObjId): ObjId[] => state.zones.battlefield
   .filter((x) => { const on = findObject(state, x)?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === id && hasKeyword(chars(state, lib, x), 'umbraArmor'); })
   .sort((a, b) => (findObject(state, a)?.timestamp ?? 0) - (findObject(state, b)?.timestamp ?? 0));
 
+/** Each effect that could stand in for the destruction of this permanent now. byDamage: it is damage that destroys it. */
+function standIns(state: GameState, lib: CardLibrary, id: ObjId, byDamage: boolean, noRegenerate: boolean): string[] {
+  const obj = findObject(state, id);
+  const shield = obj?.regeneration;
+  return [
+    ...(!noRegenerate && shield && shield.turn === state.turn.number && shield.n > 0 && !shield.cant ? [REGENERATE] : []),
+    ...(!byDamage && (obj?.counters.shield ?? 0) > 0 ? [SHIELD] : []),
+    ...armorOf(state, lib, id),
+  ];
+}
+
+/** The question for one permanent, or what is destroyed and what was saved, with the shields used up and the damage gone. */
+export type Destruction = { ask: OrderAsk; about: ObjId; options: string[] } | { goes: ObjId[]; saved: ObjId[] };
+
 /**
- * Of permanents that would be destroyed at one moment, what is destroyed: the Aura in place of the
- * permanent it guards. An Aura something else keeps from being destroyed guards all the same, and stays.
+ * Of permanents that would be destroyed at one moment (none of them indestructible), what is destroyed: an Aura in place
+ * of the permanent it guards. An Aura something keeps from being destroyed guards all the same, and stays. saves: what
+ * was chosen so far. With ask nothing has happened yet.
  */
-export function withArmor(state: GameState, lib: CardLibrary, ids: readonly ObjId[], noRegenerate = false): ObjId[] {
-  const out: ObjId[] = [];
-  for (const id of ids) {
-    const armor = armorOf(state, lib, id)[0];
-    const obj = findObject(state, id);
-    if (armor === undefined || !obj) { if (!out.includes(id)) out.push(id); continue; }
-    obj.damage = 0;
-    obj.deathtouched = false;
+export function settleDestruction(state: GameState, lib: CardLibrary, ids: readonly ObjId[], how: { byDamage?: boolean; noRegenerate?: boolean }, saves: Saves): Destruction {
+  const seats = apnapOrder(state);
+  const seatOf = (id: ObjId): number => { const o = findObject(state, id); return o ? seats.indexOf(controllerOf(state, lib, o)) : -1; };
+  // CR 101.4: the players choose in turn order, the active one first.
+  const list = [...new Set(ids)].sort((a, b) => seatOf(a) - seatOf(b));
+  const plan: { id: ObjId; by: string | null }[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const id = list[i] as ObjId;
+    const could = standIns(state, lib, id, how.byDamage === true && ids.includes(id), how.noRegenerate === true);
+    const chosen = could.includes(saves[id] ?? '') ? saves[id] as string : could.length < 2 ? could[0] ?? null : undefined;
+    if (chosen === undefined) {
+      const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x === SHIELD ? 'Remove a shield counter from it' : 'Destroy ' + chars(state, lib, x).name + ' instead');
+      return { ask: { seat: chars(state, lib, id).controller, options: could.map(words) }, about: id, options: could };
+    }
+    plan.push({ id, by: chosen });
     // The Aura is destroyed by the replaced event, unless it goes with the rest anyway (CR 614.6).
-    if (ids.includes(armor) || out.includes(armor)) continue;
-    if (hasKeyword(chars(state, lib, armor), 'indestructible') || (!noRegenerate && useRegeneration(state, armor)) || useShieldCounter(state, armor)) continue;
-    out.push(armor);
+    if (chosen !== null && chosen !== REGENERATE && chosen !== SHIELD && !list.includes(chosen) && !hasKeyword(chars(state, lib, chosen), 'indestructible')) list.push(chosen);
   }
-  return out;
+  const goes: ObjId[] = [];
+  const saved: ObjId[] = [];
+  for (const { id, by } of plan) {
+    if (by === null) { goes.push(id); continue; }
+    saved.push(id);
+    if (by === REGENERATE) useRegeneration(state, id);
+    else if (by === SHIELD) useShieldCounter(state, id);
+    else {
+      const obj = findObject(state, id);
+      if (obj) { obj.damage = 0; obj.deathtouched = false; }
+    }
+  }
+  // In the order they were named, the Auras after them.
+  const order = (id: ObjId): number => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+  return { goes: goes.sort((a, b) => order(a) - order(b)), saved };
 }

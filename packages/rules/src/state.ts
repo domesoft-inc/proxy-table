@@ -1536,7 +1536,7 @@ export type Task = TaskBase & (
   /** Put the waiting triggered abilities on the stack; seats still to order theirs, APNAP (CR 603.3b). */
   | { k: 'putTriggers'; seats: Seat[] }
   /** A state-based action that needs a choice: legend rule (CR 704.5j), commander return (CR 704.6d). */
-  | { k: 'sbaChoice'; what: 'legend' | 'commander'; objs: ObjId[] }
+  | { k: 'sbaChoice'; what: 'legend' | 'commander' | 'destroy'; objs: ObjId[] }
   /** A move waiting for its owner's commander choice (CR 903.9b). */
   | { k: 'move'; req: MoveRequest }
   /** The loop guard stopped automation (docs 2.1): the active player fixes the board by hand. */
@@ -1704,6 +1704,8 @@ export interface GameState {
    * had there. Never a face-down one. Absent when there is none; gone once the stack is empty.
    */
   leftSpells?: Record<ObjId, GameObject>;
+  /** What its controller chose to stand in for the destruction of a permanent by damage (destruction.ts), until the state-based actions that ask have been performed. */
+  saves?: Record<ObjId, string>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
