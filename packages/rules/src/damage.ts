@@ -72,7 +72,9 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
         if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;
       }
       if (hit.n < (m.least ?? 0) || hit.n > (m.most ?? hit.n)) continue;
-      if (m.toAttached && !(target !== null && src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === target.id)) continue;
+      const on = src.attachedTo !== null && 'obj' in src.attachedTo ? src.attachedTo.obj : null;
+      if (m.toAttached && (target === null || on !== target.id)) continue;
+      if (m.byAttached && on !== hit.src.id) continue;
       if (m.orYou && 'player' in hit.to) { if (hit.to.player !== src.controller) continue; }
       else if (m.what !== undefined) {
         if (!target) continue;
@@ -83,7 +85,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
         const seat = hit.to.player;
         if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player !== 'eachPlayer') continue;
       }
-      if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
+      if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached && !m.byAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
       const { n, countersOnIt, half, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
       const but = half ? Math.floor(hit.n / 2) : ir.rep.apply.but;

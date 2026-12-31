@@ -544,6 +544,10 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
     const seat = chosenFor(state, c.source, c.src).player;
     if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) return false;
   }
+  if (m.toAttached || m.byAttached) {
+    const on = c.source === null ? null : findObject(state, c.source)?.attachedTo;
+    if (!on || !('obj' in on) || (m.toAttached && on.obj !== target?.id) || (m.byAttached && on.obj !== hit.src.id)) return false;
+  }
   if (c.objs) { if (!target || !c.objs.includes(target.id)) return false; }
   else if (m.orYou && 'player' in hit.to) { if (hit.to.player !== c.controller) return false; }
   else if (m.what !== undefined) {
