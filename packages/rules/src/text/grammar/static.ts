@@ -13,7 +13,7 @@ import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word 
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
-import { asLongAs, condition, unless, whileFirst } from './condition.js';
+import { asLongAs, asLongAsIt, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
 import { granted, kwAbility } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -167,6 +167,10 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
 const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as long as'), word('if')), condition), ([, k]) => k),
   map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
 const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
+/** "Enchanted creature has shroud as long as it's untapped": "it" is that creature. */
+const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>[]>(heldWhileOther, map(asLongAsIt, (k) => JSON.parse(JSON.stringify(k).replaceAll('{"t":"self"}', `{"t":"${t}"}`)) as ConditionIR));
+const whileEnchanted = itIs('enchanted');
+const whileEquipped = itIs('equipped');
 
 export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' };
 
@@ -199,7 +203,7 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     if (!ch) return null;
     // "~ can't be blocked if you control a Spacecraft": of a static ability "if" says what "as long as" says (CR 611.3a).
     // "Each untapped creature you control gets +0/+2 as long as it's not attacking": "it" is each of them, which no condition here can say.
-    const cond = opt('t' in a.v && a.v.t === 'self' ? heldWhile : heldWhileOther)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
+    const cond = opt('t' in a.v ? (a.v.t === 'self' ? heldWhile : a.v.t === 'enchanted' ? whileEnchanted : a.v.t === 'equipped' ? whileEquipped : heldWhileOther) : heldWhileOther)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {

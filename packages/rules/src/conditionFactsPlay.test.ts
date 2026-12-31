@@ -110,6 +110,10 @@ describe('what happened', () => {
     advance(t, mainOf(1, t.sc.state.turn.number));
     expect(of(t, 'Test Drake').keywords).toStrictEqual([]);
   });
+  it('"it" after a change of the enchanted creature is that creature, not the Aura', () => {
+    const veil = compileText("Enchanted creature has shroud as long as it's untapped.", {})[0];
+    expect(veil).toMatchObject({ conf: 'understood', cond: { c: 'is', what: { t: 'enchanted' }, filter: { tapped: false } } });
+  });
   it('"during your turn" after the change', () => {
     const guard = readCard('Test Guard', 'Creature — Human', '{W}', 'This creature has first strike during your turn.', '1/1');
     const t = playTable({ libraries: [library, library], battlefield: [[guard], []] });
