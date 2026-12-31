@@ -997,11 +997,15 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
   return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
 }
 
+/** The text with every quoted ability blanked out, each other character where it was. */
+const outsideQuotes = (text: string): string => text.replace(/"[^"]*"/g, (quoted) => ' '.repeat(quoted.length));
+
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
   // "X can't be 0.": the least X that may be announced.
-  const zero = /\s*X can't be 0\./.exec(printed);
+  // (Said inside a quoted ability it is of that one, which is read by itself: CR 113.3.)
+  const zero = /\s*X can't be 0\./.exec(outsideQuotes(printed));
   if (zero) {
-    const text = printed.replace(zero[0], '');
+    const text = printed.slice(0, zero.index) + printed.slice(zero.index + zero[0].length);
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
@@ -1079,7 +1083,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // Paid for by exiling itself from the graveyard, so it works from there (CR 113.6).
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
-  if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(text)) body.zone = 'hand';
+  if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
