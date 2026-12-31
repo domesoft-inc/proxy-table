@@ -231,6 +231,11 @@ const preventForItsCounters: P<Rep> = map(
   // (On the Equipment itself, for damage to the creature it is on: not what this does.)
   ([match, , , on]): Rep | null => (on === 'self' && 'toAttached' in match ? null : { event: 'damage', match, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
 
+/** "If noncombat damage would be dealt to ~, prevent that damage. Put a -1/-1 counter on ~ for each 1 damage prevented this way." (CR 615.1, 615.5) */
+const preventForOwnCounters: P<Rep> = map(
+  seq(word('if'), opt(word('combat', 'noncombat')), lit('damage would be dealt to ~'), comma, lit('prevent that damage'), punct('.'), lit('put a'), counterKind, lit('counter on ~ for each 1 damage prevented this way')),
+  ([, kind, , , , , , counters]): Rep => ({ event: 'damage', match: { what: 'self', ...(kind ? { combat: kind === 'combat' } : {}) }, apply: { k: 'prevent', n: 'all', countersOnIt: counters, eachPrevented: true } }));
+
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
 /** "Creatures entering or dying don't cause abilities to trigger", "... to trigger" of an opponent's permanents. */
 const noTrigger: P<Rep> = map(
@@ -255,7 +260,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(preventsAll, map(alt<P<Rep>[]>(damageReplacements, diesForLife, wouldDie, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

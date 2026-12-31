@@ -50,7 +50,7 @@ import { controlClauses } from './control.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { lifeForPrevented, preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whenPrevented } from './shields.js';
+import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -204,7 +204,20 @@ function damageInParts(from: Ref | undefined, parts: readonly { n: Quantity; to:
 }
 const aboutIt = (r: Ref): boolean => (r.t === 'it' && !r.itself) || (r.t === 'player' && (r.p === 'controllerOfIt' || r.p === 'ownerOfIt'));
 
+/** "To each opponent and each creature they control", "to target player and each creature that player controls": the player first, then what is theirs. */
+const playerAndTheirs: P<[Ref, Ref]> = map(seq(damageRecipient, word('and'), word('each'), filterPhrase, opt(lit('they control'))), ([to, , , f, they]): [Ref, Ref] | null => {
+  const player = to.t === 'player' ? to.p : to.t === 'target' && to.req.what === 'player' && to.req.min === 1 && to.req.max === 1 ? 'target' : null;
+  const { controller, ...what } = f.f;
+  if (f.plural || what.other || (what.zone !== undefined && what.zone !== 'battlefield') || (they ? controller !== undefined : controller !== 'thatPlayer')) return null;
+  // "Each opponent ... they control" is what any of them controls; "that player" of several would be nobody in particular.
+  if (player === 'eachOpponent') return they ? [to, { t: 'each', filter: sortFilter({ ...what, controller: 'opponent' }) }] : null;
+  return player === 'target' || player === 'thatPlayer' ? [to, { t: 'each', filter: sortFilter({ ...what, controller: 'thatPlayer' }) }] : null;
+});
+
 const damage: P<Steps> = longest(
+  map(seq(opt(damageSource), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), word('to'), playerAndTheirs), ([from, , n, , [to, also]]): Steps | null =>
+    (from !== undefined && from.t !== 'self' && from.t !== 'it' ? null
+      : [withFrom({ op: 'damage', n, to, withNext: true, ...(from?.t === 'it' ? { keepIt: true as const } : {}) }, from), withFrom({ op: 'damage', n, to: also }, from)])),
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
   map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
     (from.t === 'each' ? null : [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'damage', n, to: { t: 'player', p: 'thatPlayer' }, ...(from.t === 'self' ? {} : { from }) }])),
@@ -1970,7 +1983,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       return;
     }
-    if (whole(lifeForPrevented) && shieldGives(last)) return;
+    const follows = whatFollows(t, s, c);
+    if (follows?.i === e && shieldGives(last, follows.v)) return;
     // "When damage is prevented this way, ...": said of the shield the instruction before made (shields.ts).
     const stopped = at(t, s, whenPrevented, c);
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;

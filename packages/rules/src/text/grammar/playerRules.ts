@@ -9,6 +9,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
+import { keywordAbility } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -361,6 +362,9 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
+  // "You and permanents you control gain hexproof until end of turn" (CR 702.11b, 702.11d): what is controlled as it resolves (CR 611.2c).
+  map(seq(lit('you and'), filterPhrase, lit('gain hexproof'), duration), ([, f, , dur]): StepIR[] | null => (!f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || dur === 'permanent' ? null
+    : [ruleStep('you', { k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }, dur), { op: 'grant', what: { t: 'each', filter: f.f }, abilities: [keywordAbility('hexproof')], dur }])),
   // "Damage can't be prevented this turn" (CR 615.12).
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."

@@ -79,6 +79,8 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   // "The total mana value of cards milled this way", "the greatest power among creatures sacrificed this way" (CR 608.2h).
   map(seq(opt(word('the')), alt(map(seq(word('total'), statWord, word('of')), ([, s]) => ({ by: s })), map(seq(word('greatest', 'highest'), statWord, word('among')), ([, s]) => ({ by: s, greatest: true as const }))), opt(word('the')), nounWhose, done, THIS_WAY),
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
+  // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
+  map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),

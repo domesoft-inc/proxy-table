@@ -17,7 +17,7 @@ import { allChars } from '../characteristics.js';
 import { isPlaying } from '../state.js';
 import { gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
-import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
+import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
@@ -370,21 +370,36 @@ function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, a
   const objs = step.what ? objectsOf(run, step.what) : null;
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
   if (objs !== null && objs.length === 0 && seats.length === 0) return 'next';
+  // "The next 3 damage that a source of your choice would deal" (CR 615.7).
+  const next = step.n === undefined ? undefined : whole(quantity(run, step.n));
+  if (next === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
+  if (next !== undefined && next <= 0) return 'next';
   const chosen = sourceChosen(run, filter, answers, 'Choose the source whose damage is prevented.');
   if (chosen === null) return 'next';
   if (typeof chosen !== 'string') return chosen.ask;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
     turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: chosen, filter: clone(filter), you: run.you },
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : {}), ...riders(run, step),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : next !== undefined ? { left: next, id } : {}), ...riders(run, step),
   }];
-  memo.shield = step.nextTime ? id : null;
+  memo.shield = step.nextTime || next !== undefined ? id : null;
   if (objs !== null && objs.length > 0) memo.them = objs;
   return 'next';
 }
 
 /** What follows the damage a shield prevents (CR 615.5). */
-const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'after'> => (step.after ? { after: { ...clone(step.after), you: run.you, source: run.self } } : {});
+const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'after'> => {
+  if (!step.after) return {};
+  const own = { you: run.you, source: run.self, ...(step.after.from ? { from: clone(step.after.from) } : {}) };
+  if (!('strikes' in step.after)) return { after: { ...clone(step.after), ...own } };
+  const { strikes } = step.after;
+  const src = sourceDerived(run);
+  if (!src) return {};
+  if (strikes === 'sourceController') return { after: { strikes, src: clone(src), ...own } };
+  // A target that is no longer legal is dealt nothing (CR 608.2b).
+  const to: Target[] = [...objectsOf(run, strikes).map((obj) => ({ obj })), ...playersMeant(run, strikes).map((player) => ({ player }))];
+  return to.length > 0 ? { after: { strikes: to, src: clone(src), ...own } } : {};
+};
 
 export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
   const { state, memo } = run;
