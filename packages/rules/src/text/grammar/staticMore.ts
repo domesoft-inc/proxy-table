@@ -38,6 +38,9 @@ export function staticAmount(q: Quantity): boolean {
   // The cards used to craft it (linked.ts linkedValues), whatever is asked of them.
   const of = 'colorsAmong' in q ? q.colorsAmong : 'total' in q && !q.also && q.total !== 'counters' ? q.of : undefined;
   if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
+  if ('count' in q && q.count.linkedTo === 'exiled') return q.of === undefined && Object.keys(q.count).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
+  // Cards in exile are open to all but those face down, and those have no owner's word to count by (CR 406.3).
+  if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}'));
   if ('countersAmong' in q) return printed(q.countersAmong);
   // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
   if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;
@@ -48,6 +51,8 @@ export function staticAmount(q: Quantity): boolean {
   if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
   if ('total' in q && q.total === 'counters') return (q.of.zone === undefined || q.of.zone === 'battlefield') && printed(q.of);
+  if ('ofEach' in q || 'opponentsLife' in q) return true;
+  if ('half' in q) return staticAmount(q.half);
   if ('unspentMana' in q || 'timesAttacked' in q) return true;
   // Mana value is printed: no layer has to run first (CR 202.3).
   if ('total' in q && q.also) { const { also, ...one } = q; return staticAmount(one) && staticAmount({ ...one, of: also }); }
@@ -65,8 +70,12 @@ export function staticAmount(q: Quantity): boolean {
   return false;
 }
 
+/** "The number of lands defending player controls": known of the creature that says it, as it attacks (statics.ts; CR 508.5). */
+export const ofItsDefender = (who: { t?: string } | object, q: Quantity): Quantity =>
+  ('t' in who && who.t === 'self' && typeof q === 'object' && 'count' in q && q.of === undefined && q.count.controller === 'defendingPlayer' && staticAmount({ count: { ...q.count, controller: 'opponent' } }) ? 0 : q);
+
 export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, whereX), ([who, , [p, tg], x]): StaticRead | null => {
-  if (!staticAmount(x)) return null;
+  if (!staticAmount(ofItsDefender(who, x))) return null;
   const side = (s: string | number): Quantity => (s === 'X' ? x : s === '-X' ? { times: -1, of: x } : s as number);
   const mod: StaticIR = { layer: '7c', affected: who, modify: { k: 'addPT', power: side(p), toughness: side(tg) } };
   return { mods: [mod] };

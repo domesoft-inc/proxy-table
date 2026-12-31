@@ -334,6 +334,8 @@ export function quantityText(q: Quantity): string {
   if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('timesAttacked' in q) return 'the number of times it has attacked this turn';
+  if ('ofEach' in q) return 'the number of ' + eachOwnText(q, true);
+  if ('opponentsLife' in q) return 'the highest life total among your opponents';
   if ('turned' in q && q.greatest) return 'the greatest mana value among ' + turnedText(q, true);
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
   if ('happened' in q) {
@@ -351,6 +353,9 @@ export function quantityText(q: Quantity): string {
 
 /** "Other attacking creatures that share a creature type with it": a count that leaves out the one it is compared with says so. */
 function countedText(f: ObjectFilter, many: boolean): string {
+  // Cards of the opponents, or of the player being attacked, wherever they are.
+  if (f.zone === 'hand' && (f.controller === 'opponent' || f.controller === 'defendingPlayer') && Object.keys(f).length === 2) return (many ? 'cards' : 'card') + ' in ' + (f.controller === 'opponent' ? "your opponents' hands" : "defending player's hand");
+  if (f.zone === 'exile' && f.not?.owner === 'you' && Object.keys(f).length === 2) return (many ? 'cards' : 'card') + ' your opponents own in exile';
   if (!f.notRef || JSON.stringify(f.notRef) !== JSON.stringify(f.sharesTypeWith)) return many ? filterText(f, many) : filterText(f, many).replace(/^another /, 'other ');   // "for each other creature"
   const { notRef: _n, ...rest } = f;
   return 'other ' + filterText(rest, many);
@@ -419,6 +424,9 @@ function perCastWord(q: Quantity): boolean {
   return !isNum(each) && 'bound' in each && each.bound === 'castWords';
 }
 
+const eachOwnText = (q: Extract<Quantity, { ofEach: unknown }>, many: boolean): string => (q.ofEach === 'counters' ? q.kind + (many ? ' counters' : ' counter') + ' on it'
+  : q.ofEach === 'colors' ? (many ? 'its colors' : 'of its colors') : 'other ' + filterText(q.filter, many) + ' with the same name as it');
+
 /** What follows the amount: " for each Soldier you control", " equal to ~'s power". */
 function amountTail(q: Quantity): string {
   const flips = chanceEach(q);
@@ -426,6 +434,7 @@ function amountTail(q: Quantity): string {
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
   if ('timesAttacked' in q) return ' for each time it has attacked this turn';
+  if ('ofEach' in q) return ' for each ' + eachOwnText(q, false);
   if ('turned' in q) return ' for each ' + turnedText(q, false);
   if ('count' in q && q.counters) return ' for each counter among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + countedText(q.of ? theirsOnly(q.count) : q.count, false) + (q.of ? controlledText(q.of, q.count) : '');
@@ -2157,7 +2166,7 @@ function changeText(m: StaticIR, many: boolean): string {
   }
   if (m.modify.k === 'addPT') {
     const { power, toughness } = m.modify;
-    if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + filterText(power.count);
+    if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + countedText(power.count, false);
     // "-4/-4 for each card in your hand" (perEach); one alone keeps "-X/-X, where X is ...".
     const each = perEach(power, toughness);
     if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + ptText(each.p) + '/' + ptText(each.t) + ' for each ' + filterText(each.each);

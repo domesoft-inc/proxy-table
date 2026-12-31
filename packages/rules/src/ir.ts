@@ -1711,6 +1711,16 @@ export type Quantity =
       /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue' }
   /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
   | { timesAttacked: 'each'; now?: Record<string, number> }
+  /**
+   * Of each permanent a static ability changes: the counters of a kind on it ("creatures you don't control get
+   * -1/-1 for each slime counter on them"), its colors ("for each of its colors", CR 105.2), or the others of a
+   * description with its name (CR 201.2). now: what statics.ts fills in for layers.ts, by object.
+   */
+  | { ofEach: 'counters'; kind: string; now?: Record<string, number> }
+  | { ofEach: 'colors' }
+  | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
+  /** "The highest life total among your opponents" (CR 119.1). */
+  | { opponentsLife: 'highest' }
   /** thatPlayer: only inside an effect that knows who that is. */
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**

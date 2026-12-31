@@ -23,7 +23,7 @@ import { cost } from './cost.js';
 import { granted, kwAbility } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { count, equalTo, forEach, whereX } from './quantity.js';
-import { staticAmount, xPump } from './staticMore.js';
+import { ofItsDefender, staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
 import { castOnly, mostX } from './activateOnly.js';
 import { combatChange, combatStatic, otherThan } from './combatRules.js';
@@ -94,16 +94,29 @@ const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 /** "Creatures" alone leaves nobody out; Walls, artifact creatures and creatures with flying do. */
 const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.subtypes !== undefined || f.allTypes !== undefined;
 
+const onEach = alt(word('it', 'them'), lit('that creature'));
+const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('for each'), lazy(() => counterKind), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
+  map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
+  map(seq(lit('for each other'), lazy(() => filterPhrase), lit('with the same name as'), onEach), ([, f]): Quantity | null => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'named', filter: f.f })),
+);
+
 /** One change: "gets +1/+1", "has flying and ward {2}", "can't block", "attacks each combat if able". */
 const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   combatChange(who),
+  // "get -1/-1 for each slime counter on them", "for each of its colors", "for each other creature you control with the same name as that creature": of each its own.
+  map(seq(word('get', 'gets'), addPT, forEachOwn), ([, [p, t], q]): StaticIR[] | null => {
+    const times = (k: Quantity): Quantity | null => (typeof k !== 'number' ? null : k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
+    const [power, toughness] = [times(p), times(t)];
+    return !('filter' in who) || power === null || toughness === null ? null : [pumpMod(who, [power, toughness])];
+  }),
   // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
   // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.
   map(seq(word('get', 'gets'), opt(lit('an additional')), addPT, forEach, opt(seq(word('and'), addPT, forEach))), ([, , pt, n, more]) => {
     const each = ([p, t]: [Quantity, Quantity], q: Quantity): StaticIR | null => {
       // "~ gets +1/+1 for each oil counter on it": on itself.
       if ('t' in who && who.t === 'self' && typeof q === 'object' && 'countersOn' in q && q.countersOn.t === 'it') q = { ...q, countersOn: { t: 'self' } };
-      if (!staticAmount(q) || typeof p !== 'number' || typeof t !== 'number') return null;
+      if (!staticAmount(ofItsDefender(who, q)) || typeof p !== 'number' || typeof t !== 'number') return null;
       const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
       return pumpMod(who, [times(p), times(t)]);
     };
@@ -273,7 +286,7 @@ const whileAsIt: P<StaticRead> = (t, i, c) => {
   const it = word('it', "it's")(t, cond.i, c);
   if (!it) return null;
   const said = [...t.slice(0, cond.i), SELF_TOKEN, ...(it.v === 'it' ? [] : [IS_TOKEN]), ...t.slice(it.i)];
-  const r = alt<P<StaticRead>[]>(affectedChanges, ruleChange, combatStatic(affected))(said, cond.i, c);
+  const r = alt<P<StaticRead>[]>(affectedChanges, ruleChange, combatStatic(affected), xPump)(said, cond.i, c);
   return r && !r.v.cond && !r.v.zone ? { v: { ...r.v, cond: cond.v }, i: r.i - (it.v === 'it' ? 0 : 1) } : null;
 };
 
@@ -421,6 +434,10 @@ const allProtected: P<StaticRead> = alt<P<StaticRead>[]>(...PROTECTED_TYPES.map(
   rule({ k: 'playerCant', who: 'you', what: 'protected', filter: { types: [type] } }),
 ] }))));
 
+/** "Creatures you control have base power and toughness each equal to the number of creatures you control" (CR 613.4b). */
+const definedBase: P<StaticRead> = map(seq(affected, word('have', 'has'), lit('base power and toughness each'), equalTo), ([who, , , q]) =>
+  (staticAmount(q) && typeof q === 'object' && !('ofEach' in q) ? { mods: [{ layer: '7b' as const, affected: who, modify: { k: 'setPT' as const, power: q, toughness: q } }] } : null));
+
 /** "As long as there are seven or more cards in your graveyard, all creatures able to block ~ do so." */
 const combatWhile: P<StaticRead> = map(seq(whileFirst, combatStatic(affected)), ([cond, r]) => ({ ...r, cond }));
 
@@ -482,7 +499,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

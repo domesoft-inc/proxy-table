@@ -186,6 +186,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const seat = chosenFor(state, source).player;
     return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
+  // "The number of lands defending player controls" (CR 508.5): while the source attacks nobody there is none.
+  if ('count' in q && q.count.controller === 'defendingPlayer') {
+    const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
+  if ('ofEach' in q) return null;
+  if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => state.players[seat]?.life ?? 0));
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
@@ -434,10 +441,15 @@ export interface StaticInfo { index: number | null; first: number }
 const INFO = new WeakMap<ContinuousEffect, StaticInfo>();
 export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e) ?? null;
 
-/** "For each time it has attacked this turn": how often each has (CR 508.1), for layers.ts to read of the permanent it changes. */
-function attackedTimes(state: GameState, q: Quantity): Quantity {
+/** "For each time it has attacked this turn", "for each +1/+1 counter on it": what each has (CR 508.1, 122.1), for layers.ts to read of the permanent it changes. */
+function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], you: Seat, source: ObjId): Quantity {
   if (typeof q === 'number') return q;
-  if ('times' in q) return { ...q, of: attackedTimes(state, q.of) };
+  if ('times' in q) return { ...q, of: eachOwn(state, q.of, all, you, source) };
+  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, p.obj.counters[q.kind] ?? 0])) };
+  if ('ofEach' in q && q.ofEach === 'named') {
+    const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
+    return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };
+  }
   if (!('timesAttacked' in q)) return q;
   const log = readTurnLog(state);
   return { ...q, now: Object.fromEntries((log?.attacked ?? []).map((id) => [id, log?.attackedAgain?.[id] ?? 1])) };
@@ -556,7 +568,7 @@ function abilityEffects(
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
-    if (modify.k === 'addPT' && JSON.stringify(modify).includes('"timesAttacked"')) modify = { k: 'addPT', power: attackedTimes(state, modify.power), toughness: attackedTimes(state, modify.toughness) };
+    if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
     else if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);

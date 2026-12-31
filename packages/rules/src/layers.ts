@@ -402,7 +402,8 @@ function number_(q: Quantity, d: Derived): number {
   // "Each equal to its mana value": the affected permanent's own.
   if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
   // "For each time it has attacked this turn": worked out by statics.ts for every permanent.
-  if ('timesAttacked' in q && q.now) return q.now[d.id] ?? 0;
+  if (('timesAttacked' in q || 'ofEach' in q) && 'now' in q && q.now) return q.now[d.id] ?? 0;
+  if ('ofEach' in q && q.ofEach === 'colors') return d.colors.length;
   if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
