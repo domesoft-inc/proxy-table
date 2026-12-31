@@ -27,3 +27,30 @@ describe('F77: a mana ability that takes a card from the library', () => {
     expect(mana('{T}: Add {G}. Scry 1.')).toBe(true);
   });
 });
+
+describe('F96: a quoted trigger with "it enters with an additional counter"', () => {
+  it('is judged by itself', () => {
+    expect(says('Target creature gains "Whenever you cast a creature spell, it enters with an additional +1/+1 counter on it." until end of turn.')).toContain('additional +1/+1 counter');
+  });
+});
+
+describe('F97: a target chosen at random by an activated ability', () => {
+  it('is left to the players, whatever else the ability says', () => {
+    expect(says("{T}, Sacrifice ~: Put ~'s counters on target creature.", false)).toContain('target creature');
+    expect(says("{T}, Sacrifice ~: Put ~'s counters on target creature chosen at random.", false)).toBe('none');
+  });
+});
+
+describe('F99: "for each Aura attached to it" after a target', () => {
+  it('is not of the source', () => {
+    expect(says('When ~ enters, draw a card for each Aura attached to it.', false)).toContain('attached to ~');
+    expect(says('When ~ enters, put a +1/+1 counter on target creature for each Aura attached to it.', false)).toBe('none');
+  });
+});
+
+describe('F100: "that creature connives" of a creature blocked', () => {
+  it('is not yours to draw and discard for (CR 701.50a)', () => {
+    expect(says('Whenever ~ blocks, it connives.', false)).toContain('connives');
+    expect(says('Whenever ~ blocks a creature, that creature connives.', false)).toBe('none');
+  });
+});

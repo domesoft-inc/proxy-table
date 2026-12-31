@@ -267,3 +267,19 @@ describe('F84: "it connives" after another creature was named', () => {
     expect([countersOf(t, 'Test Bear'), countersOf(t, 'Test Ox')]).toStrictEqual([1, 0]);
   });
 });
+
+describe('F98: "create that many tokens, then you gain that much life"', () => {
+  it('is the counters the creature had, also once tokens were spoken of (CR 603.10a, 608.2h)', () => {
+    const ox3 = placed(ox('Ox'), { counters: { '+1/+1': 3 } });
+    const heir = thing('Heir', 'Enchantment', 'Whenever a creature you control dies, if it had one or more counters on it, create that many 1/1 white Soldier creature tokens, then you gain that much life.');
+    const t = order('Destroy target creature.', { battlefield: [[heir, ox3], []] }, aimAt(['Test Ox']));
+    expect([t.sc.state.zones.battlefield.length, t.life(0)]).toStrictEqual([4, 43]);
+  });
+});
+
+describe('F101: "each other player" and "each opponent" in one text', () => {
+  it('are told apart (CR 608.2c, 102.2)', () => {
+    const t = order('Target player draws a card. Each other player loses 1 life. Each opponent discards a card.', { players: 3, hands: [[ox('Ox')], [], [ox('Elk')]] }, aimAt([1]));
+    expect([lives(t), t.sc.state.players.map((_p, i) => t.hand(i).length)]).toStrictEqual([[39, 40, 39], [1, 0, 0]]);
+  });
+});

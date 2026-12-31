@@ -242,7 +242,9 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
   if (JSON.stringify(body).includes('"attachedTo":"it"')) {
     const mods = body.kind === 'static' ? (body as unknown as { mods: { affected?: Ref; rule?: unknown }[] }).mods : [];
     const own = body.kind === 'static' ? mods.every((m) => m.affected?.t === 'self')
-      : body.kind === 'triggered' && (body as unknown as { when: TriggerIR }).when.filter?.nameIsSelf === true && (body as unknown as { effect: EffectIR }).effect.steps.length === 1;
+      : body.kind === 'triggered' && (body as unknown as { when: TriggerIR }).when.filter?.nameIsSelf === true && (body as unknown as { effect: EffectIR }).effect.steps.length === 1
+        // ("... on target creature for each Aura attached to it": the target's, which nothing here says.)
+        && !/"t":"(?:target|each|choose|several|oneOf)"/.test(JSON.stringify((body as unknown as { effect: EffectIR }).effect));
     return own ? settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"self"')) as T, text) : null;
   }
   const b = body as unknown as Rec;
@@ -263,7 +265,7 @@ function settleFields<T extends { kind: string }>(body: T, text: string): T | nu
       return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify({ ...w, i: SAID_BEFORE }))) as T, text);
     }
   }
-  if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
+  if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.opposing ? w.opposing.controller === 'you' : w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {
       for (const mod of (b.mods ?? []) as Rec[]) {

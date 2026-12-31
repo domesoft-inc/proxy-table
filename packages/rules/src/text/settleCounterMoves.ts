@@ -9,6 +9,8 @@ const GONE: readonly string[] = ['dies', 'leaves'];
  */
 export function counterMovesFit(body: object): boolean {
   const words = JSON.stringify(body);
+  // Targets chosen at random are chosen as a triggered ability is put on the stack (triggers.ts chooseTargets); nothing else may read it.
+  if (words.includes('"byChance":true') && !('when' in body)) return false;
   // "When that creature dies this turn, put its counters on ...": the one permanent the delayed trigger watches (CR 603.7c).
   if ('effect' in body && (body.effect as EffectIR).steps.some((s) => s.op === 'delayed' && JSON.stringify(s.body).includes('"like":{"t":"it"'))) {
     return (body.effect as EffectIR).steps.every((s) => !JSON.stringify(s).includes('"like":{') || (s.op === 'delayed' && s.watch === 'object' && s.when.ev === 'dies' && !s.when.oneOrMore && !JSON.stringify(s.body).includes('"op":"delayed"'))) && amongFits(body, words);
@@ -26,8 +28,6 @@ export function counterMovesFit(body: object): boolean {
     // "It" is what left only in the first instruction: after another one it may be something else.
     if (!('effect' in body) || (body.effect as EffectIR).steps.some((s, i) => i > 0 && JSON.stringify(s).includes('"wore":'))) return false;
   }
-  // Targets chosen at random are chosen as a triggered ability is put on the stack (triggers.ts chooseTargets); nothing else may read it.
-  if (words.includes('"byChance":true') && !('when' in body)) return false;
   if (words.includes('"samePut"')) {
     const when = 'when' in body ? body.when as TriggerIR : null;
     if (!when || when.ev !== 'countersPut' || !when.oneOrMore || when.or) return false;
