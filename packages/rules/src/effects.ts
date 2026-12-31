@@ -29,7 +29,7 @@ import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
-import { findObject, readTurnLog } from './state.js';
+import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
@@ -99,7 +99,10 @@ function auraInYard(state: GameState, st: StackData): ObjId | null {
   const was = st.sourceLki;
   if (st.ability?.kind !== 'triggered' || !was || was.card === null || !was.subtypes.includes('Aura')) return null;
   if (![st.ability.when, ...(st.ability.when.or ?? [])].some((w) => w.subject === 'attached' && (w.ev === 'dies' || w.ev === 'leaves' || w.ev === 'putIntoGraveyard'))) return null;
-  return (readTurnLog(state)?.died ?? []).find((id) => { const o = findObject(state, id); return o?.zone === 'graveyard' && o.card === was.card; }) ?? null;
+  // The object it became as it left the battlefield, not one that came of it later (CR 400.7).
+  const left = state.events.find((x) => x.e.k === 'zone' && x.e.old === was.id && x.e.from === 'battlefield')?.e;
+  const now = left?.k === 'zone' && left.to === 'graveyard' && left.new !== null ? findObject(state, left.new) : undefined;
+  return now?.zone === 'graveyard' && now.card === was.card ? now.id : null;
 }
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */

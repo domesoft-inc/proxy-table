@@ -275,3 +275,37 @@ describe('mana abilities as they are paid for and resolve (CR 605.3, 608.2)', ()
     expect([t.life(0), t.sc.find('Test Barrens').status.tapped]).toStrictEqual([4, false]);
   });
 });
+
+describe('counters that damage puts on a creature (CR 120.3d, 614.1a)', () => {
+  it('are doubled by what doubles counters', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Jab', '~ deals 1 damage to target creature.')], []], battlefield: [[thing('Anguish', 'Enchantment', 'All damage is dealt as though its source had wither.'), thing('Double', 'Enchantment', 'If one or more -1/-1 counters would be put on a creature, twice that many -1/-1 counters are put on it instead.')], [ox('Ox', 5, 5)]] });
+    t.cast(0, 'Test Jab', aimAt(['Test Ox']));
+    expect(countersOf(t, 'Test Ox', '-1/-1')).toBe(2);
+  });
+});
+
+describe('an Aura that finds itself in the graveyard finds the card it became, and no later one (CR 400.7f)', () => {
+  it('a trigger that waited while the Aura came back and went again', () => {
+    const rites = readCard('Test Rites', 'Enchantment — Aura', '{0}', 'Enchant creature\nWhen enchanted creature dies, return ~ to its owner\'s hand.');
+    const raise = spell('Raise', 'Return target enchantment card from your graveyard to the battlefield.');
+    const doom = spell('Doom', 'Destroy target permanent.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[doom, raise, spell('Ruin', 'Destroy target enchantment.')], []], battlefield: [[ox('Ox'), placed(rites, { attachedTo: 'Test Ox' }), ox('Elk')], []] });
+    t.put(0, 'Test Doom', aimAt(['Test Ox']));
+    while (t.sc.find('Test Ox').zone === 'battlefield') t.d.pass(t.sc.state.turn.priority as number);
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    const held = t.sc.state.zones.stack[0] as ObjId;
+    const only = (choose?: Chooser): void => { while (t.sc.state.zones.stack.length > 1 || t.sc.state.pending) { const p = t.sc.state.pending?.prompts[0]; if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose?.(p, t) ?? p.default as never }); else t.d.pass(t.sc.state.turn.priority as number); } };
+    t.put(0, 'Test Raise', aimAt(['Test Rites'])); only();
+    expect(t.sc.find('Test Rites').zone).toBe('battlefield');
+    t.put(0, 'Test Ruin', aimAt(['Test Rites'])); only();
+    expect([t.sc.find('Test Rites').zone, t.sc.state.zones.stack]).toStrictEqual(['graveyard', [held]]);
+    t.settle();
+    expect(t.sc.find('Test Rites').zone).toBe('graveyard');
+  });
+  it('and the usual case still returns it', () => {
+    const rites = readCard('Test Rites', 'Enchantment — Aura', '{0}', 'Enchant creature\nWhen enchanted creature dies, return ~ to its owner\'s hand.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Doom', 'Destroy target permanent.')], []], battlefield: [[ox('Ox'), placed(rites, { attachedTo: 'Test Ox' })], []] });
+    t.cast(0, 'Test Doom', aimAt(['Test Ox']));
+    expect(t.sc.find('Test Rites').zone).toBe('hand');
+  });
+});
