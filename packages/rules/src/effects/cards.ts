@@ -21,7 +21,7 @@ import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponent
 import { eliminatePlayers } from '../multiplayer.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
@@ -340,7 +340,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const other = where.filter((z) => z !== 'library');
   // The parts of this instruction, in memo.scr: whether the library is searched ("and/or": the
   // player says), then what was found, then where the cards found go when they go to two places.
-  const scr: { lib?: boolean; found?: ObjId[]; placed?: ObjId[][]; field?: boolean } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as typeof scr) : {};
+  const scr: { lib?: boolean; found?: ObjId[]; placed?: ObjId[][]; field?: boolean; name?: string } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as typeof scr) : {};
   memo.scr = scr;
   const shuffles = (): void => {
     zones.shuffleLibrary(state, lib, seat);
@@ -380,8 +380,10 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // "not named ~": no card with the name the source has, or last had (CR 201.2, 608.2h).
   const barred = typeof step.notSelfName === 'string' ? step.notSelfName.toLowerCase() : step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
+  // "With the same name as that card" (CR 201.2, 608.2h): a thing with no name shares none.
+  const called = step.sameName === undefined ? undefined : (typeof scr.name === 'string' ? scr.name : (scr.name = derivedOf(run, step.sameName)?.name.toLowerCase() ?? ''));
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
@@ -445,7 +447,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       scr.placed.push(chosen);
       answers = null;
     } else {
-      const place = part.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (part.tapped ? ' tapped' : '');
+      const place = part.to === 'hand' ? 'into your hand' : part.to === 'graveyard' ? 'into your graveyard' : 'onto the battlefield' + (part.tapped ? ' tapped' : '');
       return askFor(run, makePrompt(state, {
         seat, title: 'choosing where the cards found go', private: true,
         body: { k: 'chooseObjects', from: left, min: part.n, max: part.n, text: 'Choose ' + (part.n === 1 ? 'the card' : 'the ' + part.n + ' cards') + ' to put ' + place + '.' },
@@ -458,7 +460,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const host = step.attachTo ? objectsOf(run, step.attachTo)[0] : undefined;
   // With nothing left to attach it to, it stays where it is (CR 303.4g).
   if (step.attachTo && host === undefined) { if (scr.lib) shuffles(); memo.them = []; return 'next'; }
-  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat, ...(host !== undefined ? { attachTo: { obj: host } } : {}) } : {});
+  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat, ...(step.counters ? { counters: { ...step.counters } } : {}), ...(host !== undefined ? { attachTo: { obj: host } } : {}) } : {});
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.

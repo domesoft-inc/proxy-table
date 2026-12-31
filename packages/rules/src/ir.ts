@@ -848,7 +848,12 @@ export type StepIR =
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
       differentNames?: true;
       /** "put one of them into your hand and the other onto the battlefield": n of the cards found go to each of these places, the rest to to. */
-      split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[];
+      split?: { to: 'hand' | 'battlefield' | 'graveyard'; n: number; tapped?: true }[];
+      /** "with the same name as target nontoken creature" (CR 201.2): the name that has, or last had. */
+      sameName?: Ref;
+      /** "with an additional +1/+1 counter on it": of each card put onto the battlefield (CR 122.6). */
+      counters?: Record<string, number>;
+      oneOf?: ObjectFilter[];
       /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
       mayEnter?: { cond?: ConditionIR; tapped?: true } }
   /**

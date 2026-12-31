@@ -938,7 +938,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'search': {
       if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
       if (s.attachTo) return one('search your library for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
-      const wide = wideSearchText(s, { filterText, amountText, article });
+      const wide = wideSearchText(s, { filterText, amountText, article, refText });
       if (wide !== null) return one(wide);
       const many = s.n !== 1;
       // "A Forest card and a Plains card": one of each description (StepIR search oneOf).
