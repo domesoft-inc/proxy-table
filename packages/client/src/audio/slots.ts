@@ -19,6 +19,7 @@ const SLOT_LIST = [
   ['yourTurn', 'Your turn starts', 'turn'],
   ['needsYou', 'The table needs you on another turn', 'turn'],
   ['ding', 'Someone rings your bell', 'turn'],
+  ['ping', 'A card is pinged', 'turn'],
   ['lifeGain', 'You gain life', 'turn'],
   ['turnEnd', 'A turn passes', 'turn'],
   ['phase', 'A phase begins', 'turn'],

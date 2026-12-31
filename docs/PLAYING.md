@@ -1003,7 +1003,7 @@ The gear button (**Settings**) has three tabs:
   their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
 - **Ping a card:** right-click any card on the battlefield, yours or anyone's, and choose **Ping this
-  card**. It flashes on everyone's screen for a few seconds and the log says which card it was.
+  card**. It chimes and flashes on everyone's screen for a few seconds and the log says which card it was.
 - **Time taken:** beside each name, ⏱ counts how long the game has been waiting on that player: at the
   free table during their turn, in a rules game whenever they have something to decide. It stops while
   nobody is connected.
