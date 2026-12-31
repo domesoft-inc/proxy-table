@@ -144,6 +144,9 @@ impl Pictures {
         self.store(&table_file, &picture.copy(TABLE_WIDTH)?)?;
       }
     }
+    // Nothing happens for one that is not there.
+    note_use(&full_file);
+    note_use(&table_file);
     know(&full, false, (!as_it_is).then_some(&full_file));
     if one {
       return Ok(Copies { table: full.clone(), full });

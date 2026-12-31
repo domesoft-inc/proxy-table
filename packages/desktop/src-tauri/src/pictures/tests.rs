@@ -286,6 +286,24 @@ fn a_copy_long_unused_is_marked_when_it_is_used() {
 }
 
 #[test]
+fn the_only_copy_of_a_picture_is_marked_too() {
+  let place = Place::new();
+  // One shown as it is, with a copy for the table; and one so narrow that it has a single copy.
+  let noise = png(RgbImage::from_fn(330, 460, |x, y| Rgb([(x * y) as u8, ((x * 7) ^ (y * 13)) as u8, x.wrapping_mul(2_654_435_761).rotate_left(y % 32) as u8])));
+  assert!(noise.len() as u64 > REWRITE_ABOVE_BYTES);
+  for path in [place.put("A.jpg", &jpeg(&drawing(488, 680))), place.put("B.png", &noise)] {
+    let before = place.cached();
+    let copies = place.prepare(&path).unwrap();
+    assert_eq!(place.cached(), before + 1);
+    let file = place.dir.join("cache").join(&copies.table);
+    let long_ago = SystemTime::now() - Duration::from_secs(90 * 24 * 60 * 60);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+    place.prepare(&path).unwrap();
+    assert!(fs::metadata(&file).unwrap().modified().unwrap() > long_ago + Duration::from_secs(60), "{path}");
+  }
+}
+
+#[test]
 fn broken_and_foreign_files_are_refused() {
   let place = Place::new();
   let good = jpeg(&drawing(1000, 1400));
