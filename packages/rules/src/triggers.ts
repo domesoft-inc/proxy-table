@@ -296,7 +296,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
-    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
+    // "Who were dealt combat damage this turn" is over and done: a player who has lost since is still one of them (CR 800.4i).
+    const w = q.playersWho;
+    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && w.what === 'damageTaken');
+    const vs = Array.from({ length: state.seats }, (_, s) => s as Seat).filter((s) => (past || isPlaying(state, s)) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);

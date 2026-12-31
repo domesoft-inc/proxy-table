@@ -324,8 +324,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
-    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }

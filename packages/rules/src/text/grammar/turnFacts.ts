@@ -129,6 +129,9 @@ const dealers: P<ObjectFilter[]> = many(alt<P<ObjectFilter>[]>(
 export const wereDealtBy: P<ConditionIR> = map(seq(lit('(was|were) dealt'), opt(word('combat')), lit('damage by'), dealers, thisTurn), ([, combat, , by]) =>
   fact({ k: 'wasDealtBy', by, ...(combat !== undefined ? { combat: true as const } : {}) }));
 
+/** "(the number of opponents that) were dealt combat damage this turn", by whatever it was (CR 510.2). */
+export const wereDealt: P<ConditionIR> = map(seq(lit('(was|were) dealt combat damage'), thisTurn), () => fact({ k: 'wasDealtBy', by: [{}], combat: true }));
+
 /** "~ was blocking or blocked this turn", "~ blocked this turn", "~ was blocked this turn" (CR 509.1). */
 const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: SELF })),

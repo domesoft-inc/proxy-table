@@ -14,7 +14,7 @@ import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
 import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
-import { turnFactAmount, wereDealtBy } from './turnFacts.js';
+import { turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
@@ -25,8 +25,8 @@ export const devourable = (f: ObjectFilter): boolean => (Object.keys(f).length =
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
-  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))),
-  ([, w, , cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
+  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), alt(map(seq(word('who', 'that'), lazy(() => wereDealt)), ([, c]) => c), map(seq(word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))), ([, c]) => c))),
+  ([, w, cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
 );
 
 /** A plain amount: a number, a number word, or X. */
