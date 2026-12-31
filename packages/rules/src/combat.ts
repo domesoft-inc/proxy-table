@@ -36,6 +36,7 @@ import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import {
   attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  timesRuled,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
@@ -237,6 +238,14 @@ function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly
   }).map((o) => o.id);
 }
 
+/** How many requirements to attack a creature obeys by attacking (CR 508.1d): each effect that says so is one. */
+function requirementsOn(state: GameState, b: Board, rb: RuleBoard, option: AttackOption | undefined): number {
+  const d = option && at(b, option.id);
+  if (!option || !d) return 0;
+  const wanted = mustAttackPlayers(state, rb, d);
+  return timesRuled(state, rb, 'mustAttack', d) + Math.max(0, ...option.targets.map((t) => ('player' in t ? wanted.get(t.player) ?? 0 : 0)));
+}
+
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */
 function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): CostIR | null {
   const b = board(state, lib);
@@ -283,9 +292,10 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
 /**
  * As many of the creatures that must attack as can at once under "no more than N creatures can
  * attack ~", with what each attacks (CR 508.1c, 508.1d). One already placed is moved to another
- * of its targets when that makes room, so the count is the greatest there is.
+ * of its targets when that makes room, so the count is the greatest there is. Those with the most
+ * requirements (weight) are placed first, so that the most requirements are obeyed.
  */
-export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[]): AnswerOf<'attackers'>['attacks'] {
+export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[], weight: (id: ObjId) => number = () => 1): AnswerOf<'attackers'>['attacks'] {
   const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
   const placed = new Map<ObjId, Target>();
   // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
@@ -308,7 +318,8 @@ export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly A
     }
     return false;
   };
-  for (const id of must) place(id, new Set());
+  const by = new Map(must.map((id) => [id, weight(id)]));
+  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) place(id, new Set());
   return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
 }
 
@@ -339,8 +350,11 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   }
   // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
   // everything it could attack is already full of others that had to attack.
-  const most = mostForced(rb, now, body.must);
-  if (answer.attacks.filter((a) => body.must.includes(a.id)).length < most.length) {
+  const weights = new Map(body.must.map((id) => [id, Math.max(1, requirementsOn(state, b, rb, now.find((o) => o.id === id)))]));
+  const weight = (id: ObjId): number => weights.get(id) ?? 0;
+  const obeyed = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + weight(a.id), 0);
+  const most = mostForced(rb, now, body.must, weight);
+  if (obeyed(answer.attacks) < obeyed(most)) {
     const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
@@ -359,7 +373,7 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
-  const forced = mostForced(rb, options, must);
+  const forced = mostForced(rb, options, must, (id) => requirementsOn(state, b, rb, options.find((o) => o.id === id)));
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',

@@ -220,3 +220,19 @@ describe('flash only for a certain target (CR 601.3)', () => {
   });
 });
 
+describe('the most attack requirements that can be obeyed (CR 508.1d)', () => {
+  const rager = (name: string, times: number): CardSpec => being(name, 'Orc', '2/2', Array.from({ length: times }, () => 'Test ' + name + ' attacks each combat if able.').join('\n'));
+  const keep = (): CardSpec => written('Test Keep', 'Planeswalker — Test', '{1}', 'No more than one creature can attack Test Keep each combat.', { loyalty: '4' });
+  const peace = thing('Peace', 'Enchantment', "Creatures can't attack you.");
+  it('a creature told twice goes before one told once (G66)', () => {
+    const t = playTable({ battlefield: [[rager('Single', 1), rager('Double', 2)], [placed(keep(), { counters: { loyalty: 4 } }), peace]] });
+    advance(t, (s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    const prompt = t.sc.state.pending!.prompts[0]!;
+    const by = (name: string) => ({ k: 'attackers' as const, attacks: [{ id: t.sc.id(name), target: { obj: t.sc.id('Test Keep') } }] });
+    expect(prompt.default).toStrictEqual(by('Test Double'));
+    expect(() => t.d.act(0, { t: 'answer', prompt: prompt.id, answer: by('Test Single') })).toThrow('Test Double attacks this combat if able');
+    t.d.act(0, { t: 'answer', prompt: prompt.id, answer: by('Test Double') });
+    expect(t.sc.state.turn.combat?.attackers.map((a) => a.id)).toStrictEqual([t.sc.id('Test Double')]);
+  });
+});
+
