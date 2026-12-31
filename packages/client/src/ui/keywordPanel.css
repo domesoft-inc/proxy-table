@@ -1,0 +1,14 @@
+/* What the enlarged card's keywords mean: a column of small boxes beside it, one for each keyword. */
+.kw-help { position: fixed; z-index: 90; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.kw-help-entry, .kw-help-more { box-sizing: border-box; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: var(--pt-surface); background: color-mix(in srgb, var(--pt-bg) 95%, transparent); color: var(--pt-text); }
+.kw-help-entry { padding: 7px 10px 8px; line-height: 1.35; overflow-wrap: anywhere; }
+.kw-help-entry strong { display: block; font-size: var(--pt-fs-lg); line-height: 1.25; }
+.kw-help-entry p { margin: 3px 0 0; color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
+.kw-help-more { margin: 0; padding: 3px 10px; color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
+.kw-help > * { flex: none; box-shadow: 0 4px 14px rgb(0 0 0 / 45%); }
+/* A text longer than the window: it fades out at the bottom, and "+N more" stays in sight. */
+.kw-help.cut > .kw-help-entry { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.kw-help.cut p:not(.kw-help-more) { min-height: 0; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+/* The other face of a card (F) lies over the front, and so does what is said of it. */
+.kw-help.of-flip { z-index: 91; }
+body:has(> .r-flip-preview) > .kw-help:not(.of-flip) { visibility: hidden; }

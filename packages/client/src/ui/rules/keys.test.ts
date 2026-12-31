@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { asElement, FakeElement } from '../../testing/fakeDom.js';
 import { mountRulesView, obj, prompt, rulesPlayer, seatView } from '../../testing/rulesKit.js';
 import { fireOnDocument, useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp, setKeywordPanel } from '../keywordPanel.js';
 import { closeMenu } from '../menus.js';
 import { closeShortcutSheet, isShortcutSheetOpen, isTyping, shortcutFor, SHORTCUTS } from './keys.js';
 
@@ -227,6 +228,21 @@ describe('keys at the rules table', () => {
     const t = open(mine({ battlefield: [obj('a1', 'Dawn Recruit')] }));
     key('f');
     expect(t.sent).toEqual([]);
+  });
+
+  it('F explains the other face, until the explanations are turned off in Settings', async () => {
+    await loadKeywordHelp();
+    const t = open(mine({ battlefield: [obj('a1', 'Hollow Moon Stalker')] }));
+    Object.assign(document, { documentElement: { clientWidth: 1366, clientHeight: 768 } });
+    const small = Object.assign(t.card('a1'), { closest: () => t.card('a1'), getBoundingClientRect: () => ({ left: 300, top: 300, width: 100, height: 140 }) });
+    const over = t.root.elements().find((el) => el.classList.contains('pt-root'))!;
+    over.dispatch('pointerover', { target: small });
+    const boxes = (): FakeElement[] => (document.body as unknown as FakeElement).elements().filter((el) => el.classList.contains('of-flip'));
+    key('f');
+    expect(boxes()).toHaveLength(1);
+    setKeywordPanel(false);
+    expect(boxes()).toEqual([]);
+    setKeywordPanel(true);
   });
 
   it('writes each key on its button, outside the label', () => {

@@ -72,11 +72,11 @@ describe('seats by player count', () => {
 });
 
 describe('the right rail', () => {
-  it('holds the log, the card, the mana and the keyword panels as tabs, and the turn bar docked at the bottom', () => {
+  it('holds the log, the chat, the card and the mana as tabs, and the turn bar docked at the bottom', () => {
     setPref(RAIL_PREF, undefined);
     const t = mountTable();
     const rail = one(t.root, 'side');
-    expect(all(rail, 'rail-tab').map((b) => b.textContent)).toEqual(['Log', 'Chat', 'Card', 'Mana', 'Keywords']);
+    expect(all(rail, 'rail-tab').map((b) => b.textContent)).toEqual(['Log', 'Chat', 'Card', 'Mana']);
     expect(rail.childNodes.map((n) => (n as FakeElement).className.split(' ')[0])).toEqual(['brand', 'pov-slot', 'rail-tabs', 'rail-body', 'turn-dock']);
     expect(all(one(rail, 'turn-dock'), 'turnbar').length).toBe(1);
     // The turn bar is nowhere else.
@@ -87,6 +87,14 @@ describe('the right rail', () => {
     expect([log!.hidden, card!.hidden, mana!.hidden]).toEqual([true, true, false]);
     expect(t.root.button('Mana').classList.contains('current')).toBe(true);
     t.root.button('Log').click();
+  });
+
+  it('opens on the log where the tab that was last open is no longer there', () => {
+    setPref(RAIL_PREF, { collapsed: false, tab: 'words' });
+    const t = mountTable();
+    expect(all(t.root, 'rail-tab').filter((b) => b.classList.contains('current')).map((b) => b.textContent)).toEqual(['Log']);
+    expect(all(t.root, 'rail-panel').map((p) => p.hidden)).toEqual([false, true, true, true]);
+    setPref(RAIL_PREF, undefined);
   });
 
   it('folds away and comes back, and remembers it', () => {
