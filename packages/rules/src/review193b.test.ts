@@ -160,6 +160,33 @@ describe('G73: a card put onto the battlefield under another player\'s control',
   });
 });
 
+describe('G74: a cumulative upkeep that is no mana', () => {
+  const upkeep = (cost: string, creatures: number): PlayTable => {
+    const rite = thing('Rite', 'Enchantment', '{0}: Pay the cumulative upkeep ' + cost + '.');
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Card A'), ox('Card B'), ox('Card C')], []], battlefield: [[placed(rite, { counters: { age: 1 } }), ...Array.from({ length: creatures }, (_x, i) => ox('Ox ' + i))], []] });
+    t.activate(0, 'Test Rite', 0, both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.min) } : undefined)));
+    return t;
+  };
+  it('is paid once for each age counter (CR 702.24a)', () => {
+    expect(onBoard(upkeep('sacrifice a creature', 3))).toStrictEqual(['Test Rite', 'Test Ox 2']);
+    expect(upkeep('discard a card', 0).hand(0)).toHaveLength(1);
+  });
+  it('and not at all with too few', () => {
+    expect(onBoard(upkeep('sacrifice a creature', 1))).toStrictEqual(['Test Ox 0']);
+  });
+});
+
+describe('G75: waterbending while a spell resolves', () => {
+  it('taps whichever leaves the rest of the mana payable, however they are listed (CR 701.67a)', () => {
+    const blue = being('Blue', 'Merfolk', '1/1', '{T}: Add {U}.');
+    const green = placed(being('Green', 'Elf', '1/1', '{T}: Add {G}.'), { sick: true });
+    for (const battlefield of [[[blue, green], []], [[green, blue], []]]) {
+      const t = order('Draw a card. Then discard a card unless you waterbend {1}{U}.', { pools: ['', ''], battlefield }, say(true));
+      expect([t.hand(0).length, t.sc.find('Test Green').status.tapped, t.sc.find('Test Blue').status.tapped]).toStrictEqual([1, true, true]);
+    }
+  });
+});
+
 describe('G78: three gifts, one after the other', () => {
   it('each is given before the next player is chosen (CR 608.2c)', () => {
     const words = 'Choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens.';
