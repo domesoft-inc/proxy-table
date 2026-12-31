@@ -1811,6 +1811,30 @@ export type ConditionIR =
   | { c: 'ownAll'; names: string[] }
   | { c: 'manual'; text: string };
 
+/** What a trigger event asks beyond the plain fields (triggerMore.ts). */
+export interface TriggerMore {
+  /** Damage: this much ("deals 5 or more damage", CR 120). */
+  amount?: [Comparison, number];
+  /** For cast: "that targets only ~", "only a single creature you control" (CR 115.1). */
+  targetsOnly?: ObjectFilter;
+  /** For cast with targets or targetsOnly: "that creature" of the effect is what the spell targets (every one that fits), not the spell. */
+  aboutTarget?: true;
+  /** For becomesTarget: of a spell like this ("an Aura spell"); byAbility: of any ability. */
+  by?: ObjectFilter;
+  byAbility?: true;
+  /** For cast: "using mana produced by ~" (CR 106.3, 601.2h). */
+  manaFromSource?: true;
+  /** For attacks: this many other attackers that fit ("~ and at least two Zombies attack"). */
+  withOthers?: [Comparison, number, ObjectFilter];
+  /** For attacks: "attacks a battle" (CR 310.5). */
+  atBattle?: true;
+  /** For rolls: "a die's highest natural result". For clashes: "you clash and win". */
+  highest?: true;
+  won?: true;
+  /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
+  time?: [Comparison, number];
+}
+
 /**
  * What a triggered ability watches for (CR 603.2). filter describes the object the event is
  * about (nameIsSelf for "when ~ ..."); whose narrows by the player concerned; step and whose
@@ -1820,6 +1844,8 @@ export type ConditionIR =
  * spell or ability an opponent controls targets a permanent you control").
  */
 export interface TriggerIR {
+  /** What few events ask besides (triggerMore.ts). */
+  more?: TriggerMore;
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
@@ -1867,7 +1893,11 @@ export interface TriggerIR {
     /** spendsMana: "whenever you expend eight" (CR 700.14): the mana spent on this spell brings what that player spent on spells this turn to nth or past it. */
     | 'spendsMana'
     /** becomesLevel: "when this Class becomes level 2" (CR 717.2b); level says which. */
-    | 'becomesLevel';
+    | 'becomesLevel'
+    /** attachedTo: an Aura or Equipment became attached to a permanent (CR 701.3a), the one opposing describes. crews: a creature crewed a Vehicle (CR 702.122d), opposing. */
+    | 'attachedTo' | 'crews'
+    /** phasesIn, phasesOut: CR 702.26. losesGame: a player lost the game (CR 104.3). clashes: CR 701.30. */
+    | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
   looked?: 'scry' | 'surveil';
@@ -1889,7 +1919,7 @@ export interface TriggerIR {
    * The player the event is about is the player the source is attached to ("whenever enchanted
    * player casts a spell", CR 303.4m) or the monarch ("whenever the monarch draws a card", CR 726.1).
    */
-  player?: 'enchanted' | 'monarch' | 'attachedController';
+  player?: 'enchanted' | 'monarch' | 'attachedController' /** "The chosen player's upkeep": chosen for the source (CR 607.2d). */ | 'chosen';
   filter?: ObjectFilter;
   /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
   targeting?: ObjectFilter;

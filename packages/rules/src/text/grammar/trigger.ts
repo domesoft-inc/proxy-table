@@ -63,7 +63,7 @@ const THAT_NOUNS: readonly string[] = ['creature', 'permanent', 'attacking', 'bl
  * - a creature type that is not one of the common ones may be a group's own word for several
  *   types, which is the group's to say.
  */
-function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
+export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const r = p(t, i, c);
     const o = r?.v.opposing;
@@ -329,6 +329,10 @@ const whoseStep: P<'your' | 'each' | 'opponent'> = alt(
 const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "the beginning of each of your main phases": the precombat one and each postcombat one (CR 505.1a).
   map(lit('the beginning of each of your main phases'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
+  map(lit('the beginning of each of your postcombat main phases'), () => ({ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const })),
+  map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of each opponent's combat step")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of each other player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of the chosen player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'each' as const, player: 'chosen' as const })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),

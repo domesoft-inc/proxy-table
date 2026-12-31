@@ -49,11 +49,12 @@ describe('what "it" and "the difference" are is settled from the ability around 
     expect(one('Whenever a creature you control blocks a creature with greater power than its own, draw a card.').kind).toBe('unread');
   });
 
-  it('"toughness less than his power" is the source\'s power; "its power" would be the blocker\'s own, which no field says', () => {
+  it('"toughness less than his power" is the source\'s power; "its power" is the blocker\'s own (CR 208)', () => {
     const his = one('Whenever ~ becomes blocked by a creature with toughness less than his power, draw a card.');
     expect(his.kind === 'triggered' && his.when.opposing?.powerVs).toStrictEqual({ cmp: '<', of: { t: 'self' }, stat: 'toughness', ofStat: 'power' });
-    expect(one('Whenever ~ becomes blocked by a creature with toughness less than its power, draw a card.').kind).toBe('unread');
-    expect(manual(one('Destroy target creature with power greater than its toughness.', true))).toHaveLength(1);
+    const its = one('Whenever ~ becomes blocked by a creature with toughness less than its power, draw a card.');
+    expect(its.kind === 'triggered' && its.when.opposing).toStrictEqual({ types: ['creature'], trait: { own: { stat: 'toughness', cmp: '<', than: 'power' } } });
+    expect(manual(one('Destroy target creature with power greater than its toughness.', true))).toHaveLength(0);
   });
 
   it('"the difference" is the greater number less the smaller; without a comparison before it, by hand', () => {

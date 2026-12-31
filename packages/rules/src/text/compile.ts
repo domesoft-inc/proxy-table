@@ -37,6 +37,7 @@ import { clone } from '../clone.js';
 import { settleSubject } from './settleSubject.js';
 import { addsMana, moveLibrary, notItsOwn } from './grammar/addsMana.js';
 import { ENLIST, enlistLine } from './grammar/enlist.js';
+import { aboutTarget } from './grammar/eventsWide.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
@@ -1212,7 +1213,8 @@ function attackedWords(toks: Token[]): Token[] {
 
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */
 function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): { bodies: AbilityBody[]; why?: string; loose?: boolean } | null {
-  const text = mendOffer(written);
+  // (Two people on one card: "Whenever ~ enter or attack".)
+  const text = mendOffer(written).replace(/^(when(?:ever)? ~) (enter|attack|block|die)(?= (?:or|and) |,)/i, '$1 $2s').replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
   // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
   // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
   const fromCommand = /^as long as ~ is in the command zone or on the battlefield, |(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone or on the battlefield,/i.exec(text);
@@ -1241,6 +1243,27 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+  }
+  // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.
+  const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
+  if (orCycle) {
+    const both = ['When you cast ~', 'When you cycle ~'].map((e) => readAbility(e + (orCycle[1] as string), modes, f, c));
+    const bodies = both.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
+    return bodies.length === 2 ? { bodies, loose: both.some((r) => r?.loose === true) } : null;
+  }
+  // "Whenever a creature you control dies while this card is in your graveyard": where the ability works (CR 113.6b).
+  const fromYard = /^(whenever [^,.]+?) while (?:~|this card) is in your graveyard(?=,)/i.exec(text);
+  if (fromYard) {
+    const r = readAbility((fromYard[1] as string) + text.slice(fromYard[0].length), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    return r && b?.kind === 'triggered' && b.zone === undefined ? { ...r, bodies: [{ ...b, zone: 'graveyard' }] } : null;
+  }
+  // "Whenever a time counter is removed from this card while it's exiled" (CR 702.62).
+  const inExile = /^(when(?:ever)? (?:you remove a time counter from|a time counter is removed from|the last time counter is removed from) ~) while it's exiled(?=,)/i.exec(text);
+  if (inExile) {
+    const r = readAbility((inExile[1] as string) + text.slice(inExile[0].length), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    return r && b?.kind === 'triggered' && b.zone === undefined ? { ...r, bodies: [{ ...b, zone: 'exile' }] } : null;
   }
   // "When ~ enters and whenever you cast a noncreature spell, ...", "At the beginning of your upkeep and
   // whenever ...": two abilities with one effect (CR 603.2). Not where the effect counts what "this
@@ -1312,9 +1335,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered') return r;
   }
   // Triggered (CR 603).
-  const th = triggerHead(toks, 0, c);
+  // "Whenever a creature blocks this turn, ..." on an instant: no trigger of the card but one it makes (CR 603.7b).
+  const th = f.isSpell && /^when(?:ever)? [^,.]* this turn,/i.test(text) ? null : triggerHead(toks, 0, c);
   if (th) {
-    const [when, , cond] = th.v;
+    const [heard, , cond] = th.v;
+    // "That creature" after "whenever you cast a spell that targets a creature" (grammar/eventsWide.ts).
+    const when = aboutTarget(heard, toks.slice(th.i));
+    if (when === null) return null;
     // "If three or more cards have been exiled with ~, sacrifice it. If you do, return those cards ...": the cards the condition counted (CR 607.2a).
     const counted = cond !== undefined && cond !== null && /"linkedTo":"exiled"/.test(JSON.stringify(cond[0])) && !toks.some((k, i) => i >= th.i && k.k === 'word' && k.w === 'exile');
     const said = counted ? toks.flatMap((k, i): Token[] => (i >= th.i && k.k === 'word' && k.w === 'those' && toks[i + 1]?.k === 'word' && (toks[i + 1] as { w: string }).w === 'cards' ? [{ ...k, w: 'the' }, { ...k, w: 'exiled' }] : [k])) : toks;

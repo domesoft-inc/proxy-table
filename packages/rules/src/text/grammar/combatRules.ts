@@ -16,11 +16,14 @@ type By = { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison };
 
 const pluralFilter: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural ? f.f : null));
 
+/** A list of keywords read as one description ("with flying or reach", filterMore.ts) is a kind for each here. */
+const eachKind = ({ anyOf, ...f }: ObjectFilter): ObjectFilter[] => (anyOf?.every((g) => Object.keys(g).join() === 'keyword') ? anyOf.map((g) => sortFilter({ ...f, ...g })) : [anyOf ? { ...f, anyOf } : f]);
+
 /** "except by creatures with flying or reach", "except by creatures with flying or Dragons": two or more kinds that may block. */
 const exceptList: P<By> = (t, i, c) => {
   const first = seq(lit('except by'), pluralFilter)(t, i, c);
   if (!first) return null;
-  const kinds = [first.v[1]];
+  const kinds = eachKind(first.v[1]);
   let at = first.i;
   for (;;) {
     const or = alt(seq(word('and'), punct('/'), word('or')), word('or'))(t, at, c);
@@ -29,7 +32,7 @@ const exceptList: P<By> = (t, i, c) => {
     const before = kinds[kinds.length - 1] as ObjectFilter;
     const next = pluralFilter(t, or.i, c) ?? map(keywordName, (kw) => (before.keyword !== undefined ? sortFilter({ ...before, keyword: kw as KeywordId }) : null))(t, or.i, c);
     if (!next) return null;
-    kinds.push(next.v);
+    kinds.push(...eachKind(next.v));
     at = next.i;
   }
   return kinds.length > 1 && kinds.every((k) => !k.not && k.zone === undefined) ? { v: { by: {}, unlessBy: kinds }, i: at } : null;

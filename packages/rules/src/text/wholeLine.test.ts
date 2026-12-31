@@ -135,7 +135,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
     for (const text of [
       'Whenever enchanted creature attacks for the first time each turn, draw a card.',
       'Whenever one or more creatures you control attack for the first time each turn, draw a card.',
-      'Whenever you sacrifice a permanent for the first time each turn, draw a card.',
+      'Whenever a creature you control blocks for the first time each turn, draw a card.',
       'Whenever you gain life for the second time each turn, draw a card.',
     ]) expect(one(text).kind, text).toBe('unread');
   });
