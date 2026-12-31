@@ -141,7 +141,7 @@ function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, score
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
   // Escalate: he pays for one mode, and does not reckon what more of them would cost.
-  const most = b.texts.some((text) => /each mode beyond the first/.test(text)) ? Math.max(1, b.min) : b.max;
+  const most = b.texts.some((text) => /each mode beyond the first|with every other mode, additional cost/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);

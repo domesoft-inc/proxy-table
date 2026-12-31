@@ -231,7 +231,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'emerge', 'entwine',
+  'provoke', 'emerge',
   'prowl', 'splice', 'surge', 'transmute',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
@@ -1906,6 +1906,22 @@ function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileO
   return { abilities, notes: [...new Set(notes)] };
 }
 
+/**
+ * A modal spell with entwine (CR 702.42a): the cost for all its modes is kept with the modes. Read only where all is one
+ * more than the number said, so that no number between them could be chosen; else the line is left to the players.
+ */
+function withEntwine<F extends CompiledFace>(face: F): F {
+  const line = face.abilities.find((a) => a.kind === 'keyword' && a.kw === 'entwine');
+  if (line?.kind !== 'keyword' || !line.cost) return face;
+  const cost = line.cost;
+  const fits = (s: StepIR | undefined): boolean => s?.op === 'modal' && s.min === s.max && s.modes.length === s.max + 1 && !s.costs && !s.maxIf && !s.random && !s.orNone;
+  if (!face.abilities.some((a) => a.kind === 'spell' && fits(a.effect.steps[0]))) {
+    const abilities = face.abilities.map((a) => (a === line ? unread(line.span.text, line.span, 'entwine of modes that were not read') : a));
+    return { ...face, abilities, summary: 'none' as Confidence };
+  }
+  return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' && fits(a.effect.steps[0]) ? { ...a, effect: { ...a.effect, steps: a.effect.steps.map((s, i) => (i === 0 && s.op === 'modal' ? { ...s, entwine: cost } : s)) } } : a)) };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -1961,7 +1977,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts);
+  const face = withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts));
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 

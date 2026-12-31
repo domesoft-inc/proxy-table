@@ -74,6 +74,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   disguise: info('disguise', 'Disguise', '702.168', 4, 'cost'),
   foretell: info('foretell', 'Foretell', '702.143', 4, 'cost'),
   madness: info('madness', 'Madness', '702.35', 4, 'cost'),
+  entwine: info('entwine', 'Entwine', '702.42', 4, 'cost'),
   plot: info('plot', 'Plot', '702.170', 4, 'cost'),
   dethrone: info('dethrone', 'Dethrone', '702.105', 4),
   annihilator: info('annihilator', 'Annihilator', '702.86', 4, 'number'),

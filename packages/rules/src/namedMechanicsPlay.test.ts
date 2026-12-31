@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import type { GameState, Seat } from './state.js';
-import type { PlayTable } from './testing/play.js';
+import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
 import { basic, creature } from './testing/scenario.js';
@@ -95,5 +95,20 @@ describe('Madness (CR 702.35)', () => {
     const t = table({ libraries: [[imp, ...deck()], deck()], hands: [[readCard('Test Milling', 'Sorcery', '{U}', 'You mill a card.')]] });
     t.cast(0, 'Test Milling');
     expect(t.sc.find('Test Raving Imp').zone).toBe('graveyard');
+  });
+});
+
+describe('Entwine (CR 702.42)', () => {
+  const both2 = readCard('Test Weaving', 'Sorcery', '{1}{G}', 'Choose one —\n• You gain 3 life.\n• Draw a card.\nEntwine {2} (Choose both if you pay the entwine cost.)');
+  const modes = (...m: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: m } : undefined);
+  it('one mode for its mana cost, or both for the entwine cost as well', () => {
+    for (const [m, life, paid] of [[[0], 43, 2], [[1], 40, 2], [[1, 0], 43, 4]] as const) {
+      const t = table({ hands: [[both2]] });
+      t.cast(0, 'Test Weaving', modes(...m));
+      expect([t.life(0), t.hand(0).length, 15 - (t.sc.state.players[0]?.pool.length ?? 0)]).toStrictEqual([life, m.includes(1 as never) ? 1 : 0, paid]);
+    }
+  });
+  it('a number of modes between the one said and all is never offered: such a card stays by hand', () => {
+    expect(readings(written('Test Guile', 'Instant', '{1}{W}', 'Choose two —\n• You gain 3 life.\n• Draw a card.\n• Create a 1/1 white Spirit creature token.\n• You lose 1 life.\nEntwine {3}'))).toContain('none');
   });
 });
