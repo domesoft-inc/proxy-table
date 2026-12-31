@@ -92,6 +92,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
+  if (f.linkedTo === 'crafted') out.push('used to craft ~');
   // Chosen as the source entered (CR 614.12; grammar/filterMore.ts reads these back).
   if (f.not?.colorless) out.push('that are one or more colors');
   if (f.chosenType) out.push('of the chosen type');

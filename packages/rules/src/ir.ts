@@ -1312,7 +1312,7 @@ export type Ref =
    * still on the battlefield, as the objects they were then (CR 400.7). mvX: with mana value compared
    * with the announced X ("with mana value X or less").
    */
-  | { t: 'linked'; key: 'exiled' | 'chosen'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
+  | { t: 'linked'; key: 'exiled' | 'chosen' | 'crafted'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
   /** The cards on top of a library: "exile the top two cards of your library" (CR 401.1). */
   | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
@@ -1555,7 +1555,8 @@ export interface ObjectFilter {
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
-  linkedTo?: 'exiled' | 'chosen';
+  /** crafted: used to craft the source (CR 702.167c). */
+  linkedTo?: 'exiled' | 'chosen' | 'crafted';
   /**
    * "of the chosen type", "of the chosen color", "with the chosen name": what was chosen for the
    * source as it entered (CR 614.12, 607.2d; chosen.ts). With no such choice nothing fits.

@@ -23,7 +23,7 @@ import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
-import { linkedCount, linkedIds } from './linked.js';
+import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
@@ -177,6 +177,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('count' in q) {
     return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
+  }
+  // Cards in exile have their printed values (CR 109.3).
+  if ('colorsAmong' in q && q.colorsAmong.linkedTo !== undefined) { const seen = linkedValues(state, lib, source, q.colorsAmong); return seen && new Set(seen.flatMap((v) => v.colors)).size; }
+  if ('total' in q && q.of.linkedTo !== undefined && !q.also && q.total !== 'counters') {
+    const each = linkedValues(state, lib, source, q.of)?.map((v) => (q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0));
+    return each === undefined ? null : q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion, q.also);

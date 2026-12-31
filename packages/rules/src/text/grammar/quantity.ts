@@ -170,6 +170,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
   map(lit('the number of times ~ has mutated'), () => ({ bound: 'timesMutated' })),   // CR 702.140d
+  // "the mana value of the exiled card used to craft it" (CR 702.167c), as sameWords.ts writes it.
+  map(seq(word('the'), stat, lit('of the card used to craft ~')), ([, s]) => ({ stat: s, of: { t: 'linked' as const, key: 'crafted' as const } })),
   map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).

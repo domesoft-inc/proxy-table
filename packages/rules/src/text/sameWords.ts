@@ -21,6 +21,17 @@ function paidModeKeywords(text: string): string {
   return text.replace(head[0], 'Choose ' + how + ' and pay the additional cost.').replace(/^\+[ \t]*(?=\{)/gm, '• ');
 }
 
+/** The parts of craft's cost that its materials are (CR 702.167a-b): permanents and cards of your graveyard alike, unless it says "cards". */
+function craftParts(said: string): string[] | null {
+  const FROM = ' from among your permanents and graveyard';
+  const each = /^an? [A-Z][a-z]+(?:, an? [A-Z][a-z]+)+,? and an? [A-Z][a-z]+$/.test(said) ? said.split(/,? and |, /).filter((x) => x !== '') : null;
+  if (each) return each.map((x) => 'Exile ' + x + FROM);
+  if (/^one or more$/i.test(said)) return ['Exile one or more things' + FROM];
+  if (/^(?:one|two|three|four|five|six) or more [\w /]+ cards$/i.test(said)) return ['Exile ' + said + ' from your graveyard'];
+  const m = /^((?:one|two|three|four|five|six) or more |two |three |four |five |six )?([A-Za-z]+)$/i.exec(said);
+  return m ? ['Exile ' + (m[1] ?? (/^[aeiou]/i.test(m[2] as string) ? 'an ' : 'a ')) + m[2] + FROM] : null;
+}
+
 /**
  * Keywords that are a short way of writing whole abilities, written out (CR 702): the reader then
  * reads those, and a part it cannot carry out leaves them to the players as any text does.
@@ -44,8 +55,9 @@ function writtenOut(text: string, card: Card): string {
       case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
       // CR 702.167a.
       case 'craft': {
-        const c = /^with (one or more |two |three |four |five |six )?([A-Za-z]+) ((?:\{[^}]+\})+)$/i.exec(cost);
-        return c ? c[3] + ', Exile ~, Exile ' + (c[1] ?? (/^[aeiou]/i.test(c[2] as string) ? 'an ' : 'a ')) + c[2] + " from among your permanents and graveyard: Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
+        const c = /^with (.+?) ((?:\{[^}]+\})+)$/i.exec(cost);
+        const parts = c && craftParts(c[1] as string);
+        return c && parts ? c[2] + ', Exile ~, ' + parts.join(', ') + ": Return ~ to the battlefield transformed under its owner's control. Activate only as a sorcery." : line;
       }
       case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
       default: return line;
@@ -66,6 +78,10 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
   [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
+  // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
+  [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
+  [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],
+  [/\ban exiled (creature )?card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'a $1card used to craft ~'],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
   // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.

@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { craftedWith } from './linked.js';
 import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
@@ -120,7 +121,7 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
 function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
   if (typeof said === 'object' && 'eachColorAmong' in said) {
-    const seen = new Set(allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat })).flatMap((o) => o.colors));
+    const seen = new Set((said.eachColorAmong.linkedTo !== undefined ? craftedWith(state, lib, source, said.eachColorAmong) : allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat }))).flatMap((o) => o.colors));
     return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
   }
   if (said === 'devotionColor') {

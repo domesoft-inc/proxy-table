@@ -671,7 +671,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
   if ('stat' in q) {
     // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
-    if (q.of.t === 'linked' && q.of.key === 'exiled') {
+    if (q.of.t === 'linked' && q.of.key !== 'chosen') {
       return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
     }
     const d = derivedOf(run, q.of);

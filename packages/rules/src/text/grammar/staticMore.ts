@@ -32,6 +32,9 @@ const printed = (f: ObjectFilter): boolean =>
 /** Whether statics.ts works the amount out by itself (statics.ts quantityPrinted). */
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
+  // The cards used to craft it (linked.ts linkedValues), whatever is asked of them.
+  const of = 'colorsAmong' in q ? q.colorsAmong : 'total' in q && !q.also && q.total !== 'counters' ? q.of : undefined;
+  if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   if ('countersAmong' in q) return printed(q.countersAmong);
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || (q.count.zone === 'hand' && Object.keys(q.count).length === 1)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);

@@ -8,7 +8,7 @@ import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, readings, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
-import { basic, creature } from './testing/scenario.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: 2 }, () => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i))), ...opts });
 const words = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
@@ -195,6 +195,51 @@ describe('Craft (CR 702.167)', () => {
     expect(can(table({ battlefield: [[front('artifact')]], graveyards: [[mouse]] }))).toBe(false);
     expect(can(table({ battlefield: [[front('two creatures'), ox]] }))).toBe(false);
     expect(can(table({ battlefield: [[front('two creatures'), ox]], graveyards: [[mouse]] }))).toBe(true);
+  });
+  /** The table after crafting: what is given for each part, by name. */
+  const crafted = (materials: string, back: string, yard: CardSpec[], ...names: string[]) => {
+    const kilnBack = written('Test Forge', 'Artifact Creature — Golem', '', back, { pt: '*/*' });
+    const kiln = written('Test Kiln // Test Forge', 'Artifact', '{1}', 'Craft with ' + materials + ' {2}', { back: kilnBack });
+    expect([...readings(kiln), ...readings(kilnBack)]).not.toContain('none');
+    const t = table({ battlefield: [[kiln, ox]], graveyards: [yard] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Kiln // Test Forge'), ability: 0 });
+    t.settle(both(pick(...names), say(true)));
+    return t;
+  };
+  const forge = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).find((d) => d.name === 'Test Forge');
+  const SIZE = "~'s power and toughness are each equal to the total power of the exiled cards used to craft it.";
+  it('takes one of each of several kinds (CR 702.167b)', () => {
+    const elf = written('Test Elf', 'Creature — Elf', '{G}', '', { pt: '3/3' });
+    const knight = written('Test Knight', 'Creature — Knight', '{W}', '', { pt: '4/4' });
+    const bull = written('Test Bull', 'Creature — Ox', '{R}', '', { pt: '2/2' });
+    const t = crafted('an Elf, a Knight, and an Ox', SIZE, [elf, knight, bull, mouse], 'Test Elf', 'Test Knight', 'Test Bull');
+    expect([zoneOf(t, 'Test Elf'), zoneOf(t, 'Test Knight'), zoneOf(t, 'Test Bull'), zoneOf(t, 'Test Mouse')]).toStrictEqual(['exile', 'exile', 'exile', 'graveyard']);
+    expect(forge(t)?.power).toBe(3 + 4 + 2);
+  });
+  it('takes so many or more, only from the graveyard when it says cards', () => {
+    const can = (yard: CardSpec[]) => playableActions(...(({ state, lib }) => [state, lib, 0] as const)(table({ battlefield: [[front('two or more red instant and/or sorcery cards'), written('Test Spark', 'Instant', '{R}', 'Draw a card.')]], graveyards: [yard] }).sc)).some((h) => h.action.t === 'activate');
+    const spark = (name: string, cost = '{R}') => written(name, 'Instant', cost, 'Draw a card.');
+    expect([can([spark('Spark A'), spark('Spark B')]), can([spark('Spark A'), spark('Blue Spark', '{U}')]), can([spark('Spark A')])]).toStrictEqual([true, false, false]);
+  });
+  it('remembers what it was crafted with, and only while that stays in exile (CR 702.167c)', () => {
+    const red = written('Test Red', 'Creature — Imp', '{1}{R}', '', { pt: '2/2' });
+    const blue = written('Test Blue', 'Creature — Drake', '{2}{U}', '', { pt: '5/1' });
+    const other = written('Test Other', 'Creature — Bear', '{G}', '', { pt: '9/9' });
+    const t = crafted('one or more', SIZE + '\n{T}: For each color among the exiled cards used to craft ~, add one mana of that color.', [red, blue, other], 'Test Red', 'Test Blue');
+    expect(forge(t)?.power).toBe(7);
+    const id = forge(t)!.id;
+    t.sc.state.objects[id]!.controlSinceTurn = -1;
+    const before = t.sc.state.players[0]!.pool.length;
+    t.d.act(0, { t: 'manaAbility', obj: id, ability: 1, choice: null });
+    expect(t.sc.state.players[0]!.pool.slice(before).map((u) => u.type).sort()).toStrictEqual(['R', 'U']);
+    t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id('Test Blue'), to: 'graveyard', pos: 'top', controller: null, tapped: false } });
+    expect(forge(t)?.power).toBe(2);
+  });
+  it('a card it was crafted with can be spoken of alone, also when it has left (CR 603.10a)', () => {
+    const life = crafted('creature', 'When ~ enters, you gain life equal to the mana value of the exiled card used to craft it.', [written('Test Red', 'Creature — Imp', '{4}{R}', '', { pt: '2/2' })], 'Test Red');
+    expect(life.life(0)).toBe(45);
+    const back = crafted('one or more', "When ~ enters, you may put an exiled creature card used to craft ~ onto the battlefield under your control tapped and attacking.", [mouse], 'Test Mouse');
+    expect(zoneOf(back, 'Test Mouse')).toBe('battlefield');
   });
   it('leaves other materials by hand, and a Room is still a kind of enchantment', () => {
     expect(readings(written('Test Imp', 'Creature — Imp', '{B}', '{T}, Sacrifice a Room: Draw a card.', { pt: '1/1' }))).toStrictEqual(['understood']);

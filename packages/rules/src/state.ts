@@ -420,6 +420,8 @@ export interface MergedPart {
 export interface LinkedObjects {
   exiled?: ObjId[];
   chosen?: ObjId[];
+  /** The cards exiled to pay for the craft ability that put it here (CR 702.167c). */
+  crafted?: ObjId[];
   held?: { id: ObjId; to: ZoneName; tapped?: true }[];
   /** Of the exiled ones, those that lie face down and the controller of this permanent may look at (hideaway, CR 702.75a). */
   hidden?: ObjId[];

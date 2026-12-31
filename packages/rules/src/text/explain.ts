@@ -224,6 +224,7 @@ function refText(r: Ref): string {
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
     case 'linked':
       if (r.key === 'chosen') return 'the chosen creature';
+      if (r.key === 'crafted') return r.only === undefined ? 'the exiled card used to craft ~' : article(filterText({ ...r.only, zone: 'exile' }, false)) + ' used to craft ~';
       if (r.all) return 'cards exiled with ~';
       if (r.only === undefined && r.mvX === undefined) return 'the exiled card';
       return article(r.only ? filterText({ ...r.only, zone: 'exile' }, false) : 'card') + (r.mvX ? ' with mana value X' + (r.mvX === '<=' ? ' or less' : r.mvX === '>=' ? ' or greater' : '') : '') + ' exiled with ~';
@@ -265,6 +266,7 @@ export function quantityText(q: Quantity): string {
   if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
   if ('wore' in q) return 'the number of ' + (/ment$/.test(q.wore) ? q.wore : q.wore + 's') + (q.by ? ' you controlled' : '') + ' that were attached to it';
   if ('stat' in q) {
+    if (q.of.t === 'linked' && q.of.key === 'crafted') return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of ' + refText(q.of);
     if ((q.of.t === 'result' && q.of.of === 'exiled') || (q.of.t === 'linked' && q.of.key === 'exiled' && q.of.only === undefined && q.of.mvX === undefined)) return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
     const owner = q.of.t === 'self' ? "~'s" : q.of.t === 'enchanted' ? 'enchanted ' + (q.of.noun ?? 'creature') + "'s" : q.of.t === 'equipped' ? "equipped creature's" : q.of.t === 'bound' && q.of.name === 'sacrificed' ? "the sacrificed permanent's"
       // An earlier target named again ("that creature's power", settleThat.ts): by its noun, so that it is not taken for the thing before.
@@ -732,6 +734,7 @@ function insteadText(s: Extract<StepIR, { op: 'if' }>): string | null {
 
 /** What a move moves: with a choice among them, "up to three creatures sacrificed this way". */
 function movedText(s: Extract<StepIR, { op: 'move' }>): string {
+  if (s.pick && s.what.t === 'linked' && s.what.key === 'crafted') return refText(s.what);
   // "A card exiled with it at random": one of them, not all.
   if (s.pick && s.what.t === 'linked' && s.what.key === 'exiled') return (s.pick.n === 1 && !s.pick.upTo ? 'a card' : (s.pick.upTo ? 'up to ' : '') + countText(s.pick.n) + ' cards') + ' exiled with ~' + (s.pick.random ? ' at random' : '');
   if (s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target') return (/^up to /.test(refText(s.what)) ? '' : 'any number of ') + refText(s.what);
@@ -1520,9 +1523,10 @@ function costPartText(p: CostPart): string {
     case 'exile':
       if (p.totalMana !== undefined) return 'collect evidence ' + p.totalMana;
       if (p.top && p.what.t === 'choose') return 'exile the top ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, false) + ' of your graveyard';
+      if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
       if (p.some && p.what.t === 'choose') return 'exile one or more ' + filterText(p.what.filter, true);
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
-      if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? 'one or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
+      if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':
       if (p.opponents) return "put a card an opponent owns from exile into that player's graveyard";

@@ -12,7 +12,7 @@ import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
-import { linkedSuffix } from './linked.js';
+import { craftedSuffix, linkedSuffix } from './linked.js';
 import { LATER, moreAdjective, moreSuffix, thatIsMore, traitSuffix } from './filterMore.js';
 
 type Adj =
@@ -322,6 +322,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   namedSuffix,
   // "exiled with ~" (linked.ts, CR 607.2a).
   linkedSuffix,
+  craftedSuffix,
 );
 
 /** The description with one more exclusion: "nonlegendary, nonland" is none of either. */
