@@ -12,7 +12,7 @@ import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { count } from './quantity.js';
-import { CARD_TYPES, subtypeWord } from './vocab.js';
+import { CARD_TYPES, subtype } from './vocab.js';
 
 type Steps = StepIR[];
 
@@ -55,7 +55,7 @@ const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'ar
  * both, as "instant or sorcery spell" is in filter.ts).
  */
 const groupSacrificesMixed: P<Steps> = map(
-  seq(player, word('sacrifices'), count, (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c), word('or'), permanentType, word('token'), opt(lit('they control'))),
+  seq(player, word('sacrifices'), count, subtype, word('or'), permanentType, word('token'), opt(lit('they control'))),
   ([who, , n, sub, , type]): Steps | null => {
     if (sub.plural) return null;
     return [{ op: 'playerSacrifices', who, filter: { token: true, anyOf: [{ subtypes: [sub.subtype] }, { types: [type] }] }, n }];

@@ -5,6 +5,7 @@
 // is asked for. Parsers never throw and never mutate the tokens; the context is read-only.
 import type { AbilityIR, ResultOf, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
+import { NUMBER_WORDS } from '../lexer.js';
 
 /** What every sub-grammar may need to know about the card being read. */
 export interface ParseCtx {
@@ -32,28 +33,100 @@ export type Res<T> = { v: T; i: number } | null;
 export type P<T> = (toks: readonly Token[], i: number, c: ParseCtx) => Res<T>;
 type Out<X> = X extends P<infer U> ? U : never;
 
+// What a parser can start with. Nearly every parser of a long choice fails on its first token, so a
+// choice asks beforehand which of its alternatives could read that token and calls only those. This
+// changes no reading: the ones left out would all have failed. The answer may be too wide, never too
+// narrow, and a parser that says nothing (one written by hand) is always called.
+interface Starts {
+  /** The first tokens it can read, as startKey names them. */
+  keys: ReadonlySet<string>;
+  /** It can also succeed without reading a token (opt), so whatever comes after it can be first. */
+  empty: boolean;
+}
+type Marked<T> = P<T> & { starts?: (() => Starts | null) | Starts | null };
+/** Says what p can start with; worked out when a choice first asks, and once. */
+function starting<T>(p: P<T>, starts: () => Starts | null): P<T> {
+  (p as Marked<T>).starts = starts;
+  return p;
+}
+function startsOf(p: Marked<unknown>): Starts | null {
+  if (typeof p.starts === 'function') p.starts = p.starts();
+  return p.starts ?? null;
+}
+const startsWith = (...keys: string[]) => (): Starts => ({ keys: new Set(keys), empty: false });
+
+/** The name of a token as a first token: a word or a mark by itself, any other kind by its kind. */
+function startKey(tk: Token): string {
+  return tk.k === 'word' ? tk.w : tk.k === 'punct' ? tk.p : KIND_KEY[tk.k];
+}
+/** Never the same as a word or a mark: no word has a digit in it and a mark is one character. */
+const KIND_KEY = { num: '#1', sym: '#s', pt: '#pt', self: '#~', quote: '#"' } as const;
+
+/** What a run of parsers can start with: the first of them, and the next while those before may read nothing. */
+function startsOfRun(ps: readonly P<unknown>[]): Starts | null {
+  const keys = new Set<string>();
+  for (const p of ps) {
+    const s = startsOf(p);
+    if (!s) return null;
+    for (const k of s.keys) keys.add(k);
+    if (!s.empty) return { keys, empty: false };
+  }
+  return { keys, empty: true };
+}
+
+/** What a choice can start with: whatever any of its alternatives can. */
+function startsOfChoice(ps: readonly P<unknown>[]): Starts | null {
+  const keys = new Set<string>();
+  let empty = false;
+  for (const p of ps) {
+    const s = startsOf(p);
+    if (!s) return null;
+    for (const k of s.keys) keys.add(k);
+    empty ||= s.empty;
+  }
+  return { keys, empty };
+}
+
+/** The alternatives worth calling at a token, in their order. Sorted out only for a choice that is used again and again: some are made for one use. */
+function chooser(ps: readonly P<unknown>[]): (tk: Token | undefined) => readonly P<unknown>[] {
+  if (ps.length < 3) return () => ps;
+  let byKey: Map<string, P<unknown>[]> | null = null;
+  let others: readonly P<unknown>[] = [];
+  let uses = 0;
+  return (tk) => {
+    if (!byKey) {
+      if (++uses < 10) return ps;
+      const all = ps.map((p) => ({ p, s: startsOf(p) }));
+      others = all.filter(({ s }) => !s || s.empty).map(({ p }) => p);
+      byKey = new Map();
+      for (const { s } of all) for (const k of s?.keys ?? []) if (!byKey.has(k)) byKey.set(k, all.filter((a) => !a.s || a.s.empty || a.s.keys.has(k)).map((a) => a.p));
+    }
+    return tk ? byKey.get(startKey(tk)) ?? others : others;
+  };
+}
+
 /** Succeeds with v without reading anything. */
-export const pure = <T>(v: T): P<T> => (_t, i) => ({ v, i });
+export const pure = <T>(v: T): P<T> => starting((_t, i) => ({ v, i }), () => ({ keys: new Set(), empty: true }));
 export const fail: P<never> = () => null;
 
 /** One word, any of the given spellings (lower case). Number words match too ("one"). */
 export function word(...alts: string[]): P<string> {
-  return (t, i) => {
+  return starting((t, i) => {
     const tok = t[i];
     return tok && tok.k === 'word' && alts.includes(tok.w) ? { v: tok.w, i: i + 1 } : null;
-  };
+  }, startsWith(...alts));
 }
 
 /** One punctuation mark. */
 export function punct(...alts: string[]): P<string> {
-  return (t, i) => {
+  return starting((t, i) => {
     const tok = t[i];
     return tok && tok.k === 'punct' && alts.includes(tok.p) ? { v: tok.p, i: i + 1 } : null;
-  };
+  }, startsWith(...alts));
 }
 
 /** The card's own name, "~". */
-export const self: P<true> = (t, i) => (t[i]?.k === 'self' ? { v: true, i: i + 1 } : null);
+export const self: P<true> = starting((t, i) => (t[i]?.k === 'self' ? { v: true, i: i + 1 } : null), startsWith(KIND_KEY.self));
 
 /** Any single token that passes test. */
 export function tok<T>(test: (tk: Token) => T | null | undefined): P<T> {
@@ -70,29 +143,35 @@ export function tok<T>(test: (tk: Token) => T | null | undefined): P<T> {
  * written as they read; a word in parentheses with bars is a choice: "(a|an)".
  */
 export function lit(phrase: string): P<string> {
+  const known = PHRASES.get(phrase);
+  if (known) return known;
   const parts = phrase.trim().split(/\s+/).filter((p) => p !== '').map(litPart);
-  return map(seq(...parts), () => phrase);
+  const made = map(seq(...parts), () => phrase);
+  PHRASES.set(phrase, made);
+  return made;
 }
+/** Each phrase made once: many a rule names its phrases while it runs. Phrases are written in the grammar, never taken from a card, so they are few. */
+const PHRASES = new Map<string, P<string>>();
 
 function litPart(part: string): P<unknown> {
   if (part === '~') return self;
   if (/^\(.*\)$/.test(part)) return word(...part.slice(1, -1).split('|'));
   if (/^\{.*\}$/.test(part)) {
     const s = part.slice(1, -1).toUpperCase();
-    return tok((tk) => (tk.k === 'sym' && tk.s === s ? true : null));
+    return starting(tok((tk) => (tk.k === 'sym' && tk.s === s ? true : null)), startsWith(KIND_KEY.sym));
   }
   if (/^[a-z'][a-z'-]*$/i.test(part)) return word(part.toLowerCase());
   if (/^[+-]?(?:\d+|X)\/[+-]?(?:\d+|X)$/i.test(part)) {
     const [p, t] = part.toUpperCase().split('/') as [string, string];
-    return tok((tk) => (tk.k === 'pt' && tk.p === p && tk.t === t ? true : null));
+    return starting(tok((tk) => (tk.k === 'pt' && tk.p === p && tk.t === t ? true : null)), startsWith(KIND_KEY.pt));
   }
-  if (/^\d+$/.test(part)) return tok((tk) => (tk.k === 'num' && tk.n === Number(part) ? true : null));
+  if (/^\d+$/.test(part)) return starting(tok((tk) => (tk.k === 'num' && tk.n === Number(part) ? true : null)), startsWith(KIND_KEY.num));
   return punct(part);
 }
 
 /** All of them in order; the value is the tuple of their values. */
 export function seq<Ps extends P<unknown>[]>(...ps: Ps): P<{ [K in keyof Ps]: Out<Ps[K]> }> {
-  return (t, i, c) => {
+  return starting((t, i, c) => {
     const vs: unknown[] = [];
     let at = i;
     for (const p of ps) {
@@ -102,39 +181,44 @@ export function seq<Ps extends P<unknown>[]>(...ps: Ps): P<{ [K in keyof Ps]: Ou
       at = r.i;
     }
     return { v: vs as { [K in keyof Ps]: Out<Ps[K]> }, i: at };
-  };
+  }, () => startsOfRun(ps));
 }
 
 /** The first that succeeds. */
 export function alt<Ps extends P<unknown>[]>(...ps: Ps): P<Out<Ps[number]>> {
-  return (t, i, c) => {
-    for (const p of ps) {
+  const at = chooser(ps);
+  return starting((t, i, c) => {
+    for (const p of at(t[i])) {
       const r = p(t, i, c);
       if (r) return r as Res<Out<Ps[number]>>;
     }
     return null;
-  };
+  }, () => startsOfChoice(ps));
 }
 
 /** The one that reads furthest; the earliest on a tie. */
 export function longest<Ps extends P<unknown>[]>(...ps: Ps): P<Out<Ps[number]>> {
-  return (t, i, c) => {
+  const at = chooser(ps);
+  return starting((t, i, c) => {
     let best: Res<unknown> = null;
-    for (const p of ps) {
+    for (const p of at(t[i])) {
       const r = p(t, i, c);
       if (r && (!best || r.i > best.i)) best = r;
     }
     return best as Res<Out<Ps[number]>>;
-  };
+  }, () => startsOfChoice(ps));
 }
 
 export function opt<T>(p: P<T>): P<T | undefined> {
-  return (t, i, c) => p(t, i, c) ?? { v: undefined, i };
+  return starting<T | undefined>((t, i, c) => p(t, i, c) ?? { v: undefined, i }, () => {
+    const s = startsOf(p);
+    return s && { keys: s.keys, empty: true };
+  });
 }
 
 /** Zero or more (one or more with min 1), with an optional separator between them. */
 export function many<T>(p: P<T>, sep?: P<unknown>, min = 0): P<T[]> {
-  return (t, i, c) => {
+  return starting((t, i, c) => {
     const vs: T[] = [];
     let at = i;
     for (;;) {
@@ -150,17 +234,20 @@ export function many<T>(p: P<T>, sep?: P<unknown>, min = 0): P<T[]> {
       at = r.i;
     }
     return vs.length >= min ? { v: vs, i: at } : null;
-  };
+  }, () => {
+    const s = startsOf(p);
+    return s && { keys: s.keys, empty: s.empty || min === 0 };
+  });
 }
 
 /** A value made from another; f returning null makes the parse fail. */
 export function map<A, B>(p: P<A>, f: (a: A, c: ParseCtx) => B | null): P<B> {
-  return (t, i, c) => {
+  return starting((t, i, c) => {
     const r = p(t, i, c);
     if (!r) return null;
     const v = f(r.v, c);
     return v === null ? null : { v, i: r.i };
-  };
+  }, () => startsOf(p));
 }
 
 /** For grammars that refer to themselves. */
@@ -202,4 +289,4 @@ export function parseAll<T>(p: P<T>, toks: readonly Token[], c: ParseCtx = PLAIN
 }
 
 /** A number: digits or a number word. */
-export const number: P<number> = tok((tk) => (tk.k === 'num' && tk.sign === '' ? tk.n : tk.k === 'word' ? tk.n : null));
+export const number: P<number> = starting(tok((tk) => (tk.k === 'num' && tk.sign === '' ? tk.n : tk.k === 'word' ? tk.n : null)), startsWith(KIND_KEY.num, ...Object.keys(NUMBER_WORDS)));

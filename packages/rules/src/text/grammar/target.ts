@@ -8,7 +8,7 @@ import { withTogether } from './together.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { RULES_WORDS, subtypeWord } from './vocab.js';
+import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
 import { votedRef } from './voting.js';
 
@@ -163,7 +163,7 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
   // "that Knight": the thing spoken of, by its subtype.
-  (t, i, c) => map(seq(word('that'), subtypeWord(c.ownSubtypes)), (): Ref => ({ t: 'it', noun: 'permanent' }))(t, i, c),
+  map(seq(word('that'), subtype), (): Ref => ({ t: 'it', noun: 'permanent' })),
   // "Choose any number of target creatures. Destroy the chosen creatures."
   map(seq(lit('the chosen'), word('creatures', 'permanents')), ([, w]) => ({ t: 'it' as const, noun: w === 'creatures' ? 'creature' as const : 'permanent' as const })),
   map(alt(

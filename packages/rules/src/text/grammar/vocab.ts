@@ -95,6 +95,15 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
  * case, or one of the card's own subtypes. Gives the singular in title case.
  */
 export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
+  let made = SUBTYPE_WORDS.get(ownSubtypes);
+  if (!made) SUBTYPE_WORDS.set(ownSubtypes, made = subtypeWordOf(ownSubtypes));
+  return made;
+}
+/** The same with the card's own subtypes, for a grammar that is made once. */
+export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c);
+/** One reader for each list: the list holds every subtype of the card pool, and the grammars ask for its reader at every noun. */
+const SUBTYPE_WORDS = new WeakMap<readonly string[], P<{ subtype: string; plural: boolean }>>();
+function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
   const own = new Set(ownSubtypes.map((s) => s.toLowerCase()));
   return tok((tk: Token) => {
     if (tk.k !== 'word' || tk.n !== undefined) return null;
