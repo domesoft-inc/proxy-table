@@ -1029,7 +1029,9 @@ export type Modification =
   | { k: 'control'; to: Seat }                                                       // 2
   | { k: 'setTypes'; supertypes: Supertype[] | null; types: CardType[] | null; subtypes: string[] | null;   // 4 (CR 205.1a)
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
-      creatureTypes?: true }
+      creatureTypes?: true;
+      /** With subtypes: only the land types are replaced ("becomes an Island"), and with them the abilities of its rules text (CR 305.7). */
+      landTypes?: true }
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
@@ -1272,7 +1274,11 @@ export interface PreventionShield {
 }
 
 /** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
-export interface DamageRedirect { turn: number; seat: Seat; to: ObjId }
+export interface DamageRedirect { turn: number; seat: Seat; to: ObjId;
+  /** To this player instead of a permanent (to is then ''). */
+  toSeat?: Seat;
+  /** For the next damage only: what it covers and how much is left, kept as a prevention shield is (shields.ts covers). */
+  next?: PreventionShield & { left: number; id: string } }
 
 /** A delayed triggered ability (CR 603.7). */
 export interface DelayedTrigger {

@@ -454,7 +454,9 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   const ctx = { controller, source };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';
-    return allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx)).length;
+    const found = allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));
+    // "Differently named lands you control": each name once (CR 201.2a).
+    return q.distinct ? new Set(found.map((d) => d.name.toLowerCase()).filter((n) => n !== '')).size : found.length;
   }
   if ('total' in q) {
     // "Among creatures you control and creature cards in your graveyard": of both groups.

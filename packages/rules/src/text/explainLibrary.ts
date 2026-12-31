@@ -63,7 +63,7 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   // "A basic land card or a card named ...": descriptions side by side, one of them a name.
   const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
   const each = s.oneOf?.map((f) => w.article(w.filterText(f, false).replace(/( card)?$/, ' card')));
-  const what = each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : either ? either.map(({ name: n, keyword, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (keyword === undefined ? '' : ' with ' + KEYWORDS[keyword].name.toLowerCase()) + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
+  const what = each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : either ? either.map(({ name: n, keyword, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (keyword === undefined ? '' : ' with ' + KEYWORDS[keyword].name.toLowerCase()) + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : s.upTo || Object.keys(s.filter).length > 0 || s.differentNames || s.shareLandType || s.notSelfName || s.sameName ? 'up to ' : '') + w.amountText(s.n) + ' ' + noun;
   const zones = s.zones ?? ['library'];
   const where = 'your ' + (zones.length === 1 ? zones[0] : zones.length === 2 ? zones.join(' and/or ') : zones.slice(0, -1).join(', ') + ', and/or ' + zones[zones.length - 1]);
   const it = many ? 'them' : 'it';
@@ -90,7 +90,12 @@ export function wideChoiceText(s: Extract<StepIR, { op: 'chooses' }>, w: Words):
 
 /** "tap up to two creatures", "exile up to two cards from a graveyard": the choice and what is done to the chosen, in one clause; null for anything else. */
 export function chosenVerbText(s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined, w: Words): string | null {
-  if (!next || s.filter.zone === 'hand') return null;
+  if (!next) return null;
+  const any = s.n === 99 && s.upTo === true;
+  const own = { ...s.filter, ...(s.any ? {} : { controller: 'you' as const }) };
+  if (any && next.op === 'returnToHand' && next.what.t === 'it' && (s.filter.zone ?? 'battlefield') === 'battlefield') return 'return any number of ' + w.filterText(own, true) + " to their owner's hand";
+  if (next.op === 'revealCards' && next.what.t === 'it' && s.filter.zone === 'hand' && s.who === 'you') return 'reveal ' + (any ? 'any number of ' + w.filterText(own, true) : s.n === 1 && !s.upTo ? w.article(w.filterText(own, false)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + w.filterText(own, true));
+  if (s.filter.zone === 'hand') return null;
   const choice = wideChoiceText(s, w);
   if (choice === null) return null;
   const verbs = ['tap', 'untap', 'destroy', 'exile'];

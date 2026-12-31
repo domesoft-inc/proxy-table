@@ -213,11 +213,18 @@ function sameNamed(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId
   return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
 }
 
+/** Every other permanent of that description that shares a color with one of these; what is colorless shares none (CR 105.2, 105.2c). */
+function sameColored(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const colors = new Set(ids.flatMap((id) => chars(state, lib, id).colors));
+  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && d.colors.some((c) => colors.has(c)) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
     case 'self': return run.self !== null ? [run.self] : [];
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...sameNamed(run, aim, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       const b = run.st.bindings[ref.name];
@@ -367,6 +374,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
     case 'ownersOfExiled': {
       const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
       return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
+    }
+    case 'thatOrController': {
+      const hit = run.st.targets.map((_t, i) => chosenAt(run, i)).find((ts) => ts.length > 0)?.[0];
+      return hit && 'player' in hit ? alive([hit.player]) : players(run, 'controllerOfIt');
     }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
@@ -793,7 +804,7 @@ export function describe(e: EffectIR): string {
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
     redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', searchTheirs: "search another player's cards", uncounterable: 'keep that spell from being countered', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
-    modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
+    modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', newTargets: 'choose new targets', revealCards: 'reveal cards', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',

@@ -295,6 +295,8 @@ export type CostPart =
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
   | { k: 'mill'; n: Quantity }
+  /** "Exert ~" (CR 701.43a): it won't untap during the payer's next untap step. */
+  | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
   | { k: 'energy'; n: Quantity }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
@@ -386,6 +388,8 @@ export type StepIR =
   | { op: 'counter'; what: Ref; unless?: CostIR;
       /** With unless: "plus an additional {1} for each Faerie you control": this much mana more for each, counted as it resolves (CR 118.12, 608.2h). */
       unlessMore?: { mana: CostSymbol[]; each: Quantity };
+      /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
+      x?: Quantity;
       /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a). The card is "it" afterwards. */
       exiles?: true; to?: 'library'; ifTopMatches?: true }
   /**
@@ -441,6 +445,8 @@ export type StepIR =
       any?: true }
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
   | { op: 'behold'; filter: ObjectFilter }
+  /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
+  | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
@@ -791,7 +797,13 @@ export type StepIR =
    * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
    * this turn (CR 614.9): damage to its controller, and to creatures that player controls as it would be dealt.
    */
-  | { op: 'redirect'; to: Ref }
+  | { op: 'redirect'; to: Ref;
+      /**
+       * "The next 1 damage that would be dealt to ~ this turn is dealt to target creature instead", "The next time a source
+       * of your choice would deal damage to you this turn, that damage is dealt to ~ instead" (CR 614.9): damage to these only,
+       * that much (n) or all of the next time, and then no more; without next, everything of its controller's until the turn ends.
+       */
+      next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
   /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
   | { op: 'ownerTucks'; what: Ref }
   /**
@@ -871,6 +883,8 @@ export type StepIR =
       /** "with an additional +1/+1 counter on it": of each card put onto the battlefield (CR 122.6). */
       counters?: Record<string, number>;
       oneOf?: ObjectFilter[];
+      /** "for up to three cards": said only of cards of no stated quality, where a number alone must be found in full (CR 701.23d; library.ts bareSearch). */
+      upTo?: true;
       /** "If ..., you may put that card onto the battlefield tapped. If you don't, put it into your hand": asked once the card is found and shown, where the condition holds; otherwise it goes to to. */
       mayEnter?: { cond?: ConditionIR; tapped?: true } }
   /**
@@ -985,6 +999,8 @@ export type StepIR =
   | { op: 'tapByControl'; each: Ref[] }
   /** "Change the target of target spell with a single target": you choose a different legal one if there is one (CR 115.7a). */
   | { op: 'changeTarget'; what: Ref }
+  /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
+  | { op: 'newTargets'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
@@ -1174,7 +1190,9 @@ export type StepIR =
 export type StepOp = StepIR['op'];
 
 /** One part of a 'become' instruction: a characteristic change and the layer it belongs to (CR 613.1). */
-export interface BecomeMod { layer: Layer; modify: Modification }
+export interface BecomeMod { layer: Layer; modify: Modification;
+  /** "Becomes the color / creature type / basic land type of your choice", "becomes a Plains or an Island" (from): chosen as the instruction runs (CR 608.2d), and put into modify, which is empty until then. */
+  choice?: { k: 'color' | 'creatureType' | 'landType'; from?: string[] } }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;
@@ -1187,7 +1205,7 @@ export const SAID_BEFORE = -3;
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
-  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter } // the i-th target requirement of the ability
+  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
@@ -1211,7 +1229,7 @@ export type Ref =
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
   | { t: 'several'; of: Ref[] }
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
-  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' }
+  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true; card?: true }
@@ -1284,6 +1302,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   /** "... its owner draws a card and each other player loses 2 life": everyone but the player just spoken of (text/settleOthers.ts). */
   | 'eachButOwnerOfIt'
   | 'eachButThatPlayer'
+  /** "That player or that permanent's controller": of the one target dealt damage before (CR 115.4, 608.2c; text/settleCopies.ts keeps it to that). */
+  | 'thatOrController'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
   /** "The exiled card's owner": each player who owns a card that a linked ability exiled and that is still in exile (CR 607.2a, 607.3). */
@@ -1379,6 +1399,8 @@ export interface ObjectFilter {
   name?: string;
   /** With zone 'stack', which kinds of things on it: "target activated or triggered ability" (CR 113.3b, 113.3c, 113.7). Without it a spell only (CR 112.1). */
   onStack?: ('spell' | 'activated' | 'triggered')[];
+  /** With onStack: "from an artifact source", what the source of the ability is, or last was (CR 113.7, 113.7a); only the few fields filterMore.ts asks. */
+  fromSource?: Pick<ObjectFilter, 'types' | 'supertypes' | 'colorless' | 'other' | 'commander'>;
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */
   attached?: 'equipped' | 'enchanted';
   /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
@@ -1545,7 +1567,7 @@ export type Quantity =
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
-  | { commandersValue: 'greatest' }
+  | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */

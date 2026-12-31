@@ -15,8 +15,21 @@ import { durationOf, objectsOf, players, sourceOver } from './context.js';
  */
 export function control(run: Run, step: StepOf<'control'>): Out {
   const { state, lib, memo } = run;
-  const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const named = objectsOf(run, step.what);
+  const ids = named.filter((id) => getObject(state, id).zone === 'battlefield');
   memo.them = ids;
+  // "Gain control of target spell": it is that player's from then on, and a permanent it becomes enters under their control (CR 112.2, 608.3).
+  const spell = named.map((id) => getObject(state, id)).find((o) => o.zone === 'stack' && o.stack?.kind === 'spell');
+  if (spell && step.dur === 'permanent' && !step.toOwner) {
+    const seat = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
+    memo.them = [spell.id];
+    if (seat !== undefined && seat !== spell.controller) {
+      const from = spell.controller;
+      spell.controller = seat;
+      emit(state, 'public', { k: 'control', obj: spell.id, from, to: seat });
+    }
+    return 'next';
+  }
   if (step.toOwner) {
     const home = ids.map((id) => getObject(state, id)).filter((o) => controllerOf(state, lib, o) !== o.owner && isPlaying(state, o.owner) && mayTake(state, lib, o, o.owner)).map((o): ControlChange => ({ obj: o.id, to: o.owner }));
     if (home.length > 0) giveControl(state, lib, home, { source: run.self, controller: run.you, duration: 'permanent', youControl: false });

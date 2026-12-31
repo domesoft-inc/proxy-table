@@ -48,6 +48,39 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   return 'next';
 }
 
+// --- newTargets ------------------------------------------------------------------------------
+
+/**
+ * CR 115.7d: whoever's effect this is may choose new targets for a spell or an ability on the stack,
+ * legal ones for the player who controls that. Those left as they are may be illegal by now, so then it
+ * is asked first whether to choose at all. Only what was not a target already becomes one.
+ */
+export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
+  const spell = id === undefined ? undefined : findObject(state, id);
+  if (!spell?.stack) return 'next';
+  memo.them = [spell.id];
+  const offer = newTargetsOffer(state, lib, spell);
+  if (!offer) return 'next';
+  const a = answers?.[0];
+  if (!a && offer.stale) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: spell.id, title: 'deciding about the targets of a spell',
+      body: { k: 'yesNo', text: 'One or more targets are no longer legal. Choose new targets? (No keeps every target as it is.)' }, default: { k: 'yesNo', yes: false },
+    }));
+  }
+  if (a?.k === 'yesNo' && !a.yes) return 'next';
+  if (a?.k !== 'targets') {
+    const prompt = newTargetsPrompt(state, lib, spell, { seat: run.you, title: 'choosing new targets' });
+    return prompt ? askFor(run, prompt) : 'next';
+  }
+  const was = spell.stack.targets.flat();
+  spell.stack.targets = a.chosen.map((list) => list.map((t) => ({ ...t })));
+  announceTargets(state, spell, was);
+  return 'next';
+}
+
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */

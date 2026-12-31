@@ -3,6 +3,7 @@
 import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
+import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
@@ -51,8 +52,15 @@ const stackItem: P<ObjectFilter> = map(seq(alt(
   map(lit('activated or triggered ability'), (): ObjectFilter['onStack'] => ['activated', 'triggered']),
   map(lit('activated ability'), (): ObjectFilter['onStack'] => ['activated']),
   map(lit('triggered ability'), (): ObjectFilter['onStack'] => ['triggered']),
-), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const)))),
-([onStack, whose]) => ({ ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack }) as ObjectFilter);
+), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const))), opt(lazy(() => fromSource))),
+([onStack, whose, from]) => (from && onStack?.includes('spell') ? null : { ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack, ...(from ? { fromSource: from } : {}) } as ObjectFilter));
+
+/** "from an artifact source", "from a colorless source", "from another legendary source that's not a commander" (CR 113.7). */
+const fromSource: P<NonNullable<ObjectFilter['fromSource']>> = map(seq(word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), alt<P<NonNullable<ObjectFilter['fromSource']>>[]>(
+  map(word('artifact', 'creature', 'enchantment', 'planeswalker', 'land'), (w) => ({ types: [w as CardType] })),
+  map(word('colorless'), () => ({ colorless: true as const })),
+  map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
+), word('source'), opt(alt(lit("that's not a commander"), lit("that isn't a commander")))), ([, other, what, , not]) => ({ ...what, ...(other ? { other: true as const } : {}), ...(not ? { commander: false } : {}) }));
 
 const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () => 'any' as const), map(word('opponent', 'opponents'), () => 'opponent' as const));
 
@@ -144,6 +152,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(howMany, word('targets')), ([n]) => (n.max < 2 ? null : req('any', n.min, n.max, { ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) }))),
   // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
   map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
+  // "another target", "a third target", said of damage: the same, one of them.
+  map(alt(lit('another target'), seq(word('a'), word('second', 'third'), word('target'))), () => req('any', 1, 1, { filter: { other: true } })),
 );
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
@@ -254,6 +264,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
 const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase, lit('with the same name as that'), word('creature', 'permanent', 'artifact', 'enchantment', 'land', 'token')), ([r, , how, f]): Ref | null =>
   (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural !== (how === 'all other') ? null : { ...r, alike: f.f }));
 
+/** "target creature and each other creature that shares a color with it" (CR 105.2). */
+const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>
+  (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || r.req.min !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural ? null : { ...r, alike: f.f, share: 'color' }));
+
 /** What an instruction acts on. */
 export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
@@ -263,6 +277,7 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   targetAlike,
+  targetColored,
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).
   map(seq(lit('each of'), target), ([, r]) => r),
@@ -281,9 +296,12 @@ export const oneRef: P<Ref> = alt<P<Ref>[]>(
   bareEach,
 );
 
+/** What "that ...'s controller" can name. */
+const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   targetAlike,
+  targetColored,
   target,
   // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
   map(seq(lit('each of'), target), ([, r]) => r),
@@ -294,7 +312,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('defending player'), () => ({ t: 'player' as const, p: 'defendingPlayer' as const })),
   map(lit('its controller'), () => ({ t: 'player' as const, p: 'controllerOfIt' as const })),
   // The noun is kept until settleThat.ts has seen that "it" is such a thing.
-  map(seq(word('that'), word("creature's", "permanent's"), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: w === "creature's" ? 'creature' as const : 'permanent' as const })),
+  map(seq(word('that', 'the'), word(...CONTROLLED.map((n) => n + "'s")), word('controller')), ([, w]) => ({ t: 'player' as const, p: 'controllerOfIt' as const, noun: CONTROLLED.find((n) => w === n + "'s") ?? 'permanent' })),
   map(lit('you'), () => ({ t: 'player' as const, p: 'you' as const })),
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),

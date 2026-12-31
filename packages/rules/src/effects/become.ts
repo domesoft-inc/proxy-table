@@ -5,12 +5,19 @@ import { noteBend } from '../bends.js';
 import { emit } from '../events.js';
 import { chars } from '../characteristics.js';
 import { removeFromCombat } from '../combat.js';
+import { makePrompt } from '../agenda.js';
+import { typeWord } from '../chosen.js';
+import { typesToOffer } from '../enterChoice.js';
+import { BASIC_LAND_MANA } from '../ir.js';
+import type { BecomeMod } from '../ir.js';
+import type { Answer, Prompt } from '../prompts.js';
+import type { Color } from '@proxytable/shared';
 import type { Modification } from '../state.js';
-import { getObject } from '../state.js';
+import { COLORS, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, objectsOf, quantity } from './context.js';
+import { MANUAL, addEffect, askFor, objectsOf, quantity } from './context.js';
 
-export function become(run: Run, step: StepOf<'become'>): Out {
+export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   const all = objectsOf(run, step.what);
   const ids = all.filter((id) => getObject(state, id).zone === 'battlefield');
@@ -18,10 +25,18 @@ export function become(run: Run, step: StepOf<'become'>): Out {
   if (step.crew) for (const id of ids) emit(state, 'public', { k: 'crewed', obj: id });
   // A spell that "becomes" something (CR 611.2c: the permanent it becomes too) is not followed.
   if (ids.length < all.length && all.some((id) => getObject(state, id).zone === 'stack')) return MANUAL('Change the spell as the text says: the engine only changes permanents.');
+  const asked = ids.length === 0 ? undefined : step.mods.find((m) => m.choice)?.choice;
+  const { fallback, prompt } = asked ? askWhich(run, asked) : { fallback: '', prompt: null };
+  if (prompt && !answers) return askFor(run, prompt);
+  const a = answers?.[0];
+  const picked = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' ? a.type : fallback;
+  if (asked) emit(state, 'public', { k: 'choice', seat: run.you, text: asked.k === 'color' ? COLOR_NAMES[picked as Color] : picked });
   // CR 608.2h: a number the text counts is worked out once, as the instruction runs.
   const mods: { layer: (typeof step.mods)[number]['layer']; modify: Modification }[] = [];
   for (const m of step.mods) {
     let modify = m.modify;
+    if (m.choice && modify.k === 'setColors') modify = { ...modify, colors: [picked as Color] };
+    else if (m.choice && (modify.k === 'setTypes' || modify.k === 'addTypes')) modify = { ...modify, subtypes: [m.choice.k === 'creatureType' ? typeWord(picked) : picked] };
     if (modify.k === 'setPT' || modify.k === 'addPT') {
       const p = modify.power === null ? null : quantity(run, modify.power);
       const t = modify.toughness === null ? null : quantity(run, modify.toughness);
@@ -41,4 +56,20 @@ export function become(run: Run, step: StepOf<'become'>): Out {
   if (state.turn.combat) for (const id of ids) if (!chars(state, lib, id).types.includes('creature')) removeFromCombat(state, id);
   memo.them = ids;
   return 'next';
+}
+
+/** Said in the log. */
+const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+
+/** The question "which color / creature type / basic land type?" (CR 105.4, 205.3m, 305.6), and what is taken when nobody answers. */
+function askWhich(run: Run, choice: NonNullable<BecomeMod['choice']>): { fallback: string; prompt: Prompt } {
+  const base = { seat: run.you, for: run.obj.id, title: 'choosing what it becomes' };
+  if (choice.k === 'color') return { fallback: 'W', prompt: makePrompt(run.state, { ...base, body: { k: 'chooseColor', options: [...COLORS], text: 'Choose the color it becomes.' }, default: { k: 'chooseColor', color: 'W' } }) };
+  if (choice.k === 'creatureType') {
+    const { options, fallback } = typesToOffer(run.state, run.lib);
+    return { fallback, prompt: makePrompt(run.state, { ...base, body: { k: 'chooseType', options, free: true, text: 'Choose the creature type it becomes (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback } }) };
+  }
+  const options = choice.from ?? Object.keys(BASIC_LAND_MANA);
+  const fallback = options[0] as string;
+  return { fallback, prompt: makePrompt(run.state, { ...base, body: { k: 'chooseType', options, free: false, text: 'Choose the basic land type it becomes.' }, default: { k: 'chooseType', type: fallback } }) };
 }

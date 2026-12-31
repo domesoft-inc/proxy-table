@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { bareSearch, filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
 import { amount, count, whereLetter } from './quantity.js';
 
@@ -31,8 +31,8 @@ export function carriedSubject(before: StepIR | undefined, verb: Token | undefin
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }
 
-/** "a", "two", "up to two": finding fewer is always allowed in a library nobody else sees (CR 701.23b). */
-const searchCount: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('up to'), amount), ([, n]) => n), count);
+/** "a", "two", "up to two". */
+const searchCount: P<{ n: Quantity; upTo?: true }> = alt<P<{ n: Quantity; upTo?: true }>[]>(map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })), map(count, (n) => ({ n })));
 
 const putWhere = alt(
   map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, tapped: tapped !== undefined })),
@@ -44,8 +44,9 @@ export const search: P<Steps> = map(
   seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase, opt(whereLetter),
     opt(seq(opt(punct(',')), opt(word('and')), word('reveal', 'reveals'), word('it', 'them', 'that'))), opt(punct(',')), opt(word('and')),
     word('put', 'puts'), word('it', 'them', 'that', 'those'), opt(word('card', 'cards')), putWhere),
-  ([p, verb, , n0, f, letter, reveal, , , , , , where]): Steps | null => {
+  ([p, verb, , said, f, letter, reveal, , , , , , where]): Steps | null => {
     const who = p ?? 'you';
+    const n0 = said.n;
     // "for up to X basic land cards, where X is ..., put them": the X is what was said here.
     const isX = typeof n0 === 'object' && 'x' in n0;
     if (letter && !(isX && letter.letter === 'x')) return null;
@@ -55,7 +56,7 @@ export const search: P<Steps> = map(
     const filter = { ...f.f };
     if (filter.zone === undefined || filter.zone === 'library') delete filter.zone;
     else return null;
-    return [{ op: 'search', who, filter, to: where.to, n, ...(reveal ? { reveal: true as const } : {}), ...(where.tapped ? { tapped: true as const } : {}) }];
+    return [{ op: 'search', who, filter, to: where.to, n, ...(reveal ? { reveal: true as const } : {}), ...(where.tapped ? { tapped: true as const } : {}), ...bareSearch(filter, said.upTo) }];
   },
 );
 

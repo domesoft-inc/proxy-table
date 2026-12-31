@@ -46,7 +46,7 @@ export function hasMore(f: ObjectFilter): boolean {
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
-    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
@@ -54,6 +54,15 @@ export function kindOnStack(state: GameState, f: ObjectFilter, d: Derived): bool
   if (d.kind !== 'ability') return f.onStack === undefined || f.onStack.includes('spell');
   const kind = state.objects[d.id]?.stack?.kind;
   return f.onStack !== undefined && (kind === 'manual' ? f.onStack.some((k) => k !== 'spell') : f.onStack.some((k) => k === kind));
+}
+
+/** "From an artifact source": the source of the ability as it is, or as it last was (CR 113.7a). */
+function cameFrom(state: GameState, f: NonNullable<ObjectFilter['fromSource']>, d: Derived, asking: ObjId | null, env: FilterEnv | undefined): boolean {
+  const st = state.objects[d.id]?.stack;
+  if (!st || !env?.lib) return false;
+  const from = st.source !== null && state.objects[st.source] ? chars(state, env.lib, st.source) : st.sourceLki;
+  return from !== null && !(f.types && !f.types.some((t) => from.types.includes(t))) && !(f.supertypes && !f.supertypes.some((t) => from.supertypes.includes(t)))
+    && !(f.colorless && from.colors.length > 0) && !(f.other && from.id === asking) && !(f.commander !== undefined && from.commander !== f.commander);
 }
 
 /** What a permanent is paired with, while the two are paired to each other. One that is phased out has not left the battlefield, so its pair has not ended (CR 702.95e, 702.26d). */
@@ -206,6 +215,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const self = env?.look?.({ t: 'self' });
     if (!self || self.name === '' || self.name !== d.name) return false;
   }
+  if (f.fromSource && !cameFrom(state, f.fromSource, d, source, env)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   if (f.targetsYou) {

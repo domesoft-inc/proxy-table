@@ -13,7 +13,7 @@
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, BecomeMod, Duration, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
-import { keywordAbility, OTHER_SUBTYPES } from '../../ir.js';
+import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
@@ -241,6 +241,29 @@ const partsWith = (one: P<BecomeMod[]>): P<BecomeMod[]> => (t, i, c) => {
 /** "It's still a land." (CR 205.1b), said in a sentence of its own after "becomes". */
 const stillA = seq(alt(lit("it's"), lit('it is'), lit("they're"), lit('they are'), lit("that's")), word('still'), opt(word('a', 'an')), typeWord);
 
+/** "a Plains", "Swamps": one basic land type (CR 305.6). */
+const basicLandType: P<string> = map(seq(opt(word('a', 'an')), subtype), ([, s]) => (Object.hasOwn(BASIC_LAND_MANA, s.subtype) ? s.subtype : null));
+const landTypeMod = (type: string | null, from: string[] | undefined, also: boolean): BecomeMod => ({
+  layer: '4', modify: also ? { k: 'addTypes', supertypes: [], types: [], subtypes: type === null ? [] : [type] } : { k: 'setTypes', supertypes: null, types: null, subtypes: type === null ? [] : [type], landTypes: true },
+  ...(type === null ? { choice: { k: 'landType' as const, ...(from ? { from } : {}) } } : {}),
+});
+const keepsOthers = map(opt(lit('in addition to its other types')), (x) => x !== undefined);
+/** "becomes the color of your choice", "becomes an Island", "becomes the basic land type of your choice" (CR 105.3, 205.1a, 305.7, 608.2d). The land types only of what is a land (ofLand). */
+const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<BecomeMod>[]>(
+  map(lit('the color of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color' } })),
+  map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
+  map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
+  map(seq(basicLandType, word('or'), basicLandType), ([a, , b]) => landTypeMod(null, [a, b], false)),
+  map(seq(basicLandType, not(alt(inAddition, joiner))), ([a]) => landTypeMod(a, undefined, false)),
+)), ([, m]) => [m]);
+/** Whether what is said of land types is said of lands, and a choice of permanents on the battlefield (a spell has no such effect here). */
+function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
+  const f = what.t === 'target' ? what.req.filter : what.t === 'each' ? what.filter : undefined;
+  const lands = mods.some((m) => m.choice?.k === 'landType' || (m.modify.k === 'setTypes' && m.modify.landTypes));
+  if (!lands) return !mods.some((m) => m.choice) || f?.zone === undefined || f.zone === 'battlefield';
+  return f !== undefined && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Instructions of a resolving effect (StepIR become)
 // ---------------------------------------------------------------------------------------------
@@ -253,14 +276,14 @@ const ptChange: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^[+-]\d+$/.
 
 /** "<objects> loses all abilities and becomes ... [until end of turn]"; with no duration it lasts (CR 611.2a). */
 const said = (still: boolean): P<Steps> => alt<P<Steps>[]>(
-  map(seq(objectRef, each_, map(partsWith(part(still)), notOnlyGains), opt(duration)), ([what, , mods, dur]) => [become(what, mods, dur)]),
-  map(seq(duration, punct(','), objectRef, each_, map(partsWith(part(still)), notOnlyGains)), ([dur, , what, , mods]) => [become(what, mods, dur)]),
+  map(seq(objectRef, each_, map(partsWith(alt(ofChoice, part(still))), notOnlyGains), opt(duration)), ([what, , mods, dur]) => (fitsChoice(what, mods) ? [become(what, mods, dur)] : null)),
+  map(seq(duration, punct(','), objectRef, each_, map(partsWith(alt(ofChoice, part(still))), notOnlyGains)), ([dur, , what, , mods]) => (fitsChoice(what, mods) ? [become(what, mods, dur)] : null)),
 );
 
 /** "Creatures your opponents control get -4/-0 and lose all abilities until end of turn": a pump (layer 7c) and the rest, of the same objects. */
 const pumpAnd: P<Steps> = map(
-  seq(objectRef, each_, word('get', 'gets'), ptChange, joiner, map(partsWith(part(false)), notOnlyGains), duration),
-  ([what, , , [p, tg], , mods, dur]): Steps => [{ op: 'pump', what, p, t: tg, dur }, become({ t: 'it' }, mods, dur)],
+  seq(objectRef, each_, word('get', 'gets'), ptChange, joiner, map(partsWith(alt(ofChoice, part(false))), notOnlyGains), duration),
+  ([what, , , [p, tg], , mods, dur]): Steps | null => !fitsChoice(what, mods) ? null : [{ op: 'pump', what, p, t: tg, dur }, become({ t: 'it' }, mods, dur)],
 );
 
 /** The reference in "that creature's", "target creature's", "~'s", "its": the words with the possessive taken off. */

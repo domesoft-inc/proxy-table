@@ -34,7 +34,7 @@
 // a token that says its own size, "attacking one of your opponents", "can block only creatures with flying", a discard
 // unless another card is discarded, equip abilities given to Equipment; cards exiled or revealed until one of a kind and
 // what is done with it and with the rest over several sentences (grammar/aside.ts), cards and targets under a limit on
-// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks (not "if you
+// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks and as a cost (not "if you
 // do"), counters removed from among your permanents as a cost, life totals exchanged with each other or a toughness, what
 // was sacrificed told to a "When you do", land cards put into your graveyard for the first time each turn, any amount
 // of mana paid inside an effect, mana not lost as steps end, excess damage dealt to the controller instead, behold as an
