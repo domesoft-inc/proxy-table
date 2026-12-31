@@ -436,6 +436,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
   [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
   [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
+  // The same inside a sentence: "has protection from instants and from sorceries".
+  [/\b(protection|hexproof) from ([a-z]+s|[A-Z][a-z]+s) and from (?=(?:[a-z]+s|[A-Z][a-z]+s|sorceries)\b)/g, '$1 from $2 and $1 from '],
   // "Has base power and toughness 4/5 until end of turn and gains wither until end of turn": both for the turn (CR 611.2a).
   [/\b((?:has|have) base power and toughness \d+\/\d+) until end of turn and (gains? [a-z ,]+ until end of turn)\b/g, '$1 and $2'],
   // What the permanent itself exiled (CR 607.2a), said of "it" where nothing else could have exiled anything.
