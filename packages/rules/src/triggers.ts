@@ -50,7 +50,7 @@ import {
 import { ownedTogether } from './meld.js';
 import { newId, nextInt } from './rng.js';
 import { seatWord } from './turnOrder.js';
-import { lastKnown, moreMatches, turnBefore } from './triggerMore.js';
+import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
@@ -1089,18 +1089,48 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   })));
 }
 
+/** The trigger events asked for a time of the turn by an ability of this card, written on it or given by it ("for the first time each turn"). */
+const timedOf = new WeakMap<object, readonly string[]>();
+function timedEvents(def: object): readonly string[] {
+  const known = timedOf.get(def);
+  if (known) return known;
+  const out: string[] = [];
+  const look = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null) return;
+    const w = v as { ev?: unknown; more?: { time?: unknown } | null };
+    if (typeof w.ev === 'string' && typeof w.more === 'object' && w.more?.time) out.push(w.ev);
+    for (const x of Object.values(v)) look(x);
+  };
+  look(def);
+  timedOf.set(def, out);
+  return out;
+}
+
+/**
+ * Keeps what happened this turn, as it then was, where a card of the game asks which time it is, whether or not
+ * that card is on the battlefield yet: the list of events (events.ts) forgets the oldest in a long turn.
+ */
+function noteTimed(state: GameState, e: GameEvent, facts: readonly Fact[], asked: ReadonlySet<string>): void {
+  for (const f of facts) {
+    if (!asked.has(f.ev)) continue;
+    const { itLki: _was, ...bindings } = f.bindings;
+    const slim: Fact = { ...f, bindings, seq: e.seq, subject: f.subject === null ? null : { ...f.subject, abilities: [] } };
+    (turnLog(state).timed ??= []).push(clone(slim));
+  }
+}
+
 /** How many events of this turn before the fact's own the ability would have triggered for, whether or not it was there yet (CR 603.2h). */
 function earlierThisTurn(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
   if (fact.seq === undefined) return 0;
   const { time: _time, ...rest } = when.more ?? {};
   const bare: TriggerIR = { ...when, more: rest };
-  const none: Around = { state, cameFrom: new Map(), wasControlledBy: new Map(), wasSpell: new Map(), laterCounters: () => 0, tappedAfter: (d) => d.tapped };
-  let n = 0;
-  for (const e of turnBefore(state, fact.seq)) {
-    const find = (id: ObjId): Derived | null => (findObject(state, id) ? characteristics.chars(state, lib, id) : lastKnown(state, id, e.seq));
-    if (factsOf(e, find, none).some((f) => triggerMatches(state, bare, f, ctx, lib))) n += 1;
+  const seen = new Set<number>();
+  // (One event counts once, whichever of its facts fit.)
+  for (const f of (readTurnLog(state)?.timed ?? []) as Fact[]) {
+    if (f.seq === undefined || f.seq >= fact.seq || seen.has(f.seq)) continue;
+    if (triggerMatches(state, bare, f, ctx, lib)) seen.add(f.seq);
   }
-  return n;
+  return seen.size;
 }
 
 function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
@@ -1324,6 +1354,16 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
       if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'exile' || ofItself(a.ir.when)))) out.push({ d, entered: exiled.get(d.id) ?? -1, left: null, zone: 'exile' });
     }
   }
+  // A card discarded to anywhere else, or that has moved on since: its own ability triggers from wherever it wound up
+  // (CR 702.29c, 701.9), told by what it last was in the hand. In a hidden zone nothing finds the card any more (CR 400.7e).
+  for (const e of events) {
+    const b = e.e;
+    if (b.k !== 'zone' || b.from !== 'hand' || (b.cause !== 'discard' && b.cause !== 'cycle')) continue;
+    if (!b.lki.abilities.some((a) => a.ir.kind === 'triggered' && ofItself(a.ir.when))) continue;
+    const now = b.new === null ? undefined : findObject(state, b.new);
+    if (now && (now.zone === 'graveyard' || now.zone === 'exile' || now.zone === 'battlefield')) continue;
+    out.push({ d: { ...clone(b.lki), id: now?.zone === 'command' ? now.id : b.old }, entered: e.seq, left: null, zone: 'graveyard' });
+  }
   return { pool: out, runs };
 }
 
@@ -1495,6 +1535,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return Object.fromEntries(fit.map((obj, i) => [i === 0 ? 'it' : 'also' + i, { obj }]));
   };
 
+  const timed = new Set(Object.values(lib.defs).flatMap(timedEvents));
   for (const [at, e] of events.entries()) {
     // (A resolving effect that asked about the turn has counted some of them already: syncTurnLog.)
     const counted = readTurnLog(state)?.noted ?? 0;
@@ -1506,7 +1547,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // Of those counted already, the ones after this event are not part of its count (CR 603.2h).
     const later = e.seq < counted ? events.slice(at + 1).filter((x) => x.seq < counted) : [];
     const range = nthRange(state, e, later);
-    for (const fact of factsOf(e, find, around)) {
+    const facts = factsOf(e, find, around);
+    if (timed.size > 0) noteTimed(state, e, facts, timed);
+    for (const fact of facts) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
       if (fact.ev === 'tapped' && e.e.k === 'tap') fact.nth = readTurnLog(state)?.tappedTimes?.[e.e.obj] ?? 1;

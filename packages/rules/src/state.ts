@@ -841,6 +841,8 @@ export interface TurnLog {
   combatDamagedPlayers?: Record<ObjId, Seat[]>;
   /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
   castPermissionsUsed?: string[];
+  /** What happened this turn of the kinds of event a card of the game asks the time of ("for the first time each turn"), in order: facts of triggers.ts, each with the number of its event. */
+  timed?: { ev: string; seq?: number }[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Nonland permanents that left the battlefield, and spells cast for their warp cost (Happening void). */
   voided?: number;

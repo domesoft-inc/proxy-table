@@ -19,6 +19,7 @@ const tapped = (t: PlayTable, name: string): boolean => t.sc.find(name).status.t
 describe('read whole', () => {
   it.each([
     'Whenever equipped creature becomes blocked by a creature, you may draw two cards.',
+    'Whenever you discard one or more cards for the first time each turn, draw that many cards.',
     'Whenever a player attacks with two or more creatures, scry 1.',
     'Whenever two or more creatures you control attack a player, scry 1.',
     'Whenever you cast an Artificer or artifact spell, scry 1.',
@@ -33,7 +34,6 @@ describe('read whole', () => {
   });
 
   it.each([
-    'Whenever you discard one or more cards for the first time each turn, draw that many cards.',
     'Whenever equipped creature deals damage to a creature, it gets +1/+0 until end of turn.',
     'Whenever equipped creature deals damage to a creature, ~ deals 1 damage to each other creature.',
     'Whenever you cast a spell that targets a creature you control, copy that spell and tap that creature.',

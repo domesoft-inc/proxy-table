@@ -1,7 +1,6 @@
 // What a trigger event asks beyond the plain fields of TriggerIR (ir.ts TriggerMore), judged for one
 // event: how much damage, what a spell is aimed at and by what mana it was paid, the first time each turn.
 import type { ObjectFilter, TriggerIR } from './ir.js';
-import type { GameEvent } from './events.js';
 import type { Derived, GameState, ObjId, Target } from './state.js';
 import { findObject } from './state.js';
 
@@ -73,21 +72,3 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   }
   return true;
 }
-
-/** An object that has left since, as it last was: what an earlier event of the turn was about. */
-export function lastKnown(state: GameState, id: ObjId, after: number): Derived | null {
-  for (const e of state.events) if (e.seq > after && e.e.k === 'zone' && e.e.old === id) return e.e.lki;
-  return null;
-}
-
-/** The events of this turn before that one, oldest first (as far back as the state remembers them, events.ts). */
-export function turnBefore(state: GameState, seq: number): GameEvent[] {
-  const out: GameEvent[] = [];
-  for (let i = state.events.length - 1; i >= 0; i--) {
-    const e = state.events[i] as GameEvent;
-    if (e.e.k === 'step' && e.e.step === 'untap') break;
-    if (e.seq < seq) out.push(e);
-  }
-  return out.reverse();
-}
-

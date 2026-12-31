@@ -16,6 +16,7 @@ const there = (t: PlayTable, name: string): boolean => t.names(t.sc.state.zones.
 describe('read whole', () => {
   it.each([
     'Whenever you discard one or more cards, draw that many cards.',
+    'Whenever you discard one or more cards for the first time each turn, draw that many cards.',
     'Whenever one or more creature cards are put into your graveyard from anywhere, you gain that much life.',
     'At the beginning of your upkeep, any number of target players each mill two cards.',
     'At the beginning of your upkeep, draw a card unless target opponent sacrifices a creature of their choice or pays 3 life.',
@@ -27,7 +28,6 @@ describe('read whole', () => {
   });
 
   it.each([
-    'Whenever you discard one or more cards for the first time each turn, draw that many cards.',
     'Whenever you discard one or more cards or sacrifice a creature, draw that many cards.',
     'Whenever ~ attacks, defending player loses 3 life unless they sacrifice another creature of their choice.',
     'When ~ enters, it deals 5 damage to target opponent unless that player sacrifices a creature of their choice.',

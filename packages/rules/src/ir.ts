@@ -342,7 +342,7 @@ export const NO_COST: CostIR = { parts: [] };
 export const dealsAny = (w: { ev: string; whose?: unknown; victim?: unknown; oneOrMore?: true }): boolean => w.ev === 'dealsDamage' && w.whose === undefined && w.victim === undefined && !w.oneOrMore;
 
 /** "Whenever you discard one or more cards", "... one or more creature cards are put into your graveyard": the ability knows how many (CR 603.2c), "that many" in what follows. */
-export const countsMoved = (w: TriggerIR): boolean => w.oneOrMore === true && w.nth === undefined && w.more?.time === undefined && ['discards', 'putIntoGraveyard', 'leavesGraveyard', 'exiled', 'dies', 'leaves', 'enters', 'sacrificed', 'mills'].includes(w.ev);
+export const countsMoved = (w: TriggerIR): boolean => w.oneOrMore === true && w.nth === undefined && (w.more?.time === undefined || (w.more.time[0] === '=' && w.more.time[1] === 1)) && ['discards', 'putIntoGraveyard', 'leavesGraveyard', 'exiled', 'dies', 'leaves', 'enters', 'sacrificed', 'mills'].includes(w.ev);
 
 /** The instructions of a spell or ability, carried out in order (CR 608.2c). */
 export interface EffectIR { steps: StepIR[] }
