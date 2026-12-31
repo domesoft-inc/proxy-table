@@ -31,7 +31,7 @@ import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
 import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
+import { describe, goneHost, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
@@ -56,7 +56,7 @@ import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { ifStep, flip, reflexive, delayed, grantRebound } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
-import { pick, splitOneOf } from './effects/pick.js';
+import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
@@ -161,7 +161,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const step = memo.q[0];
     if (!step) break;
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
-    const split = answers === null ? splitOneOf(step) : null;
+    const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
     if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
       memo.did = fingerprint(state, obj.id) !== memo.pre;
@@ -174,8 +174,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const watched = next !== undefined && next.op === 'if' && next.cond.c === 'couldNot';
     if (watched && typeof memo.pre !== 'number') memo.pre = fingerprint(state, obj.id);
     const before = state.eventSeq;
+    const host = goneHost(run, step);
     let out = exec(run, step, answers);
     answers = null;
+    if (host !== null && out === 'next') memo.them = [host];
     // Whatever this instruction did, this spell or ability's card did it.
     const source = st.kind === 'spell' ? obj.id : st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
@@ -327,6 +329,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   may,
   _reflexive: reflexive,
   _pick: pick,
+  _whichToken: whichToken,
   _player: bindPlayer,
   eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,

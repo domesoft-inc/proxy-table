@@ -286,8 +286,10 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
  * loyalty; then lifelink for each source (CR 702.15b). Emits 'damage', 'life' and 'counters'
  * events. combat: this is combat damage (commander damage, CR 903.10a; toxic, CR 702.164c).
  * Returns what each hit really dealt, parallel to hits.
+ * since: this is the second half of one instruction whose first half began at that event: what a
+ * source dealt since then it dealt at the same time.
  */
-export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly Hit[], combat: boolean, picks: readonly number[] = []): number[] {
+export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly Hit[], combat: boolean, picks: readonly number[] = [], since?: number): number[] {
   const board = allChars(state, lib, 'battlefield');
   const byId = new Map(board.map((d) => [d.id, d]));
   // The effects that change the amounts, in the order the affected players chose (CR 614.1a, 616.1).
@@ -302,6 +304,15 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const force = rulesInForce(state, lib);
   /** What a shield counter protected in this damage (CR 122.1c). */
   const guarded = new Set<ObjId>();
+  /** The first event of the damage each source deals now ('damage'.with, events.ts). */
+  const firstOf = new Map<ObjId, number>();
+  if (since !== undefined) for (const ev of eventsSince(state, since)) if (ev.e.k === 'damage' && !firstOf.has(ev.e.src)) firstOf.set(ev.e.src, ev.seq);
+  const together = (src: ObjId): { with?: number } => {
+    const first = firstOf.get(src);
+    if (first !== undefined) return { with: first };
+    firstOf.set(src, state.eventSeq);
+    return {};
+  };
   /** What prevention dealt back, once this damage is done. */
   const back: Hit[] = [];
   for (const hit of hits) {
@@ -353,7 +364,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (!p) continue;
       const srcObj = findObject(state, src.id);
       const card = combat && srcObj && isCommander(state, srcObj) ? srcObj.card : null;
-      emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card });
+      emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card, ...together(src.id) });
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
       if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
@@ -379,7 +390,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     const obj = findObject(state, hit.to.obj);
     if (!obj || !target) continue;
     noteExcess(state, obj, target, src, n, sofar);
-    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null });
+    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id) });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
       if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id, src.controller); }   // CR 120.3d: that player puts them there.

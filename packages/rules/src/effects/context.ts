@@ -22,7 +22,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, targetCount, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -42,6 +42,8 @@ export type QStep = StepIR
   | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref; only?: ObjectFilter }
+  /** "That token", where the instruction before made several (effects/pick.ts splitToken): which one it is for the instruction that follows, which the words what are of. handed: of what a "when you do" was handed. */
+  | { op: '_whichToken'; ids: ObjId[]; what: string; handed?: true }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
@@ -92,6 +94,8 @@ export interface Memo {
   paid?: boolean | null;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
+  /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
+  struckAt?: number | null;
   /** What the instructions so far really did, for "this way" (results.ts). */
   res?: ResultLog;
   /** Whom each source of the damage instruction now running hits, picked at random (StepIR damage.random), while a question about shields is open. */
@@ -262,6 +266,23 @@ export function speakOf(run: Run, ref: Ref, ids: readonly ObjId[]): void {
   const none = ref.t === 'each' || (ref.t === 'target' && ref.req.what !== 'player' && !(run.st.targets[ref.i] ?? []).some((t) => 'player' in t));
   if (ids.length > 0 || none) run.memo.them = [...ids];
   else if (ref.t === 'self' && run.st.source !== null) run.memo.them = [run.st.source];
+}
+
+/**
+ * What the source of this ability was attached to, when an instruction is about that ("tap enchanted
+ * creature") and it is no longer there: nothing is done to it, but "its controller" after that is who
+ * last controlled it (CR 608.2h). Null in every other case.
+ */
+export function goneHost(run: Run, step: object): ObjId | null {
+  const s = step as { what?: unknown; on?: unknown; to?: unknown };
+  const ref = [s.what, s.on, s.to].find((r): r is Ref => typeof r === 'object' && r !== null && ((r as Ref).t === 'enchanted' || (r as Ref).t === 'equipped'));
+  if (!ref || objectsOf(run, ref).length > 0) return null;
+  // It fell off as what it was on left ('attach' with nothing to be on), or both left together.
+  const was = run.st.source ?? run.self;
+  const off = was === null ? undefined : [...run.state.events].reverse().find((e) => e.e.k === 'attach' && e.e.obj === was)?.e;
+  const lki = run.st.sourceLki?.attachedTo ?? null;
+  const host = off?.k === 'attach' && off.to === null ? off.from ?? null : lki && 'obj' in lki ? lki.obj : null;
+  return host !== null && findObject(run.state, host) === undefined && leftAs(run.state, host) !== null ? host : null;
 }
 
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
@@ -673,7 +694,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
     return seats.size;
   }
-  if ('targets' in q) return Math.max(0, run.st.targets.reduce((n, ts) => n + ts.length, 0) - 1);
+  if ('targets' in q) return Math.max(0, targetCount(run.st.targets) - 1);
   if ('spent' in q) {
     // CR 106.4, 601.2h: the mana this spell or ability, or the spell its source was, was paid with.
     // "It enters with ... for each color of mana spent to cast it", of a spell just cast.

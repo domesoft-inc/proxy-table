@@ -115,8 +115,11 @@ export type EventBody =
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
   /** The last chapter ability of a Saga has resolved (CR 715.2e). */
   | { k: 'chapterResolved'; saga: ObjId }
-  /** Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a). */
-  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
+  /**
+   * Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a).
+   * with: on all but the first of what one source deals at the same time (CR 510.2, 608.2f), the seq of that first event.
+   */
+  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }

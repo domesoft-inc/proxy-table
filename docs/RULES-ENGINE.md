@@ -136,7 +136,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
 | `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order, a "may" at their start decided by all first (CR 101.4); eachOne: the same for each of several objects |
-| `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
+| `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil (a card meant for the battlefield that can't enter, such as an Aura with nothing to enchant, goes where the rest go, CR 303.4g); and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
 | `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target ..." and nothing more; what follows speaks of it), and what an Aura put onto the battlefield by an effect, or a token that is a copy of one, enchants (CR 303.4f) |
 | `raceExile.ts` | revealSwap (each of two players reveals a card and loses life by the other's), exileEach and keepOut (each player exiles until a card of a kind; one of the cards is taken out of what may be cast) |
 | `keepOnly.ts` | keepOnly: each player keeps one permanent of each kind and the rest is sacrificed (CR 701.21) |
@@ -144,7 +144,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `piles.ts` | piles (one player separates cards into two piles, another chooses one of them, CR 701.33) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
-| `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
+| `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`); `_whichToken` (which one is "that token" where an effect that doubles tokens made several: asked by an instruction only one can carry out, such as attaching something to it, fighting or dealing damage; what can be done to all is done to all, unasked) |
 | `reselect.ts` | reselect (what an attacking creature attacks is chosen again, CR 508.7) |
 | `ring.ts` | ringTempts (the Ring's level and its bearer; the emblem's abilities are in `src/ring.ts`, CR 701.54) |
 | `dealOut.ts` | dealOut (one of the top cards to each place named: hand, bottom, graveyard, exile; only who looks sees them) |
@@ -854,7 +854,9 @@ a partly understood one asks only for the part that was not read.
   can ask in the middle and is resumed from the agenda; a fix while it waits asks again.
 - **Targets** for spells, activated abilities and triggered abilities (chosen as the trigger is put
   on the stack; with no legal target it is removed, 603.3d): "up to N", "another", players,
-  "any target". Hexproof, shroud and protection decide legality; ward is a triggered
+  "any target". What is counted "for each target" of a spell counts an object or player chosen for two of
+  its targets once (`targetCount`; a spell "with a single target" still counts how often, 115.9a).
+  Hexproof, shroud and protection decide legality; ward is a triggered
   counter-unless-pay. A cast or an activation is offered only when its targets are there.
 - **Static abilities** are read from the permanents on the battlefield each time (`statics.ts`):
   anthems and keyword grants with filters, "equipped creature" and "enchanted creature", control,
@@ -871,7 +873,9 @@ a partly understood one asks only for the part that was not read.
   attached (303.4), falling off (704.5m, 704.5n, and by protection 702.16c-d).
 - **Keywords:** the list in §3.4. Two commanders with partner are accepted at setup.
 - **Triggers:** leaves-the-battlefield and dies triggers look back with last known information
-  (603.10), "one or more" fires once per batch, "attacks alone", "becomes blocked", "whenever you
+  (603.10), "one or more" fires once per batch, "~ deals damage" with nothing said of what is damaged
+  once for all that one source deals at the same time ("that much" is the total, "it" the source; 603.2c,
+  the 'damage' event's `with`; the forms that name what is damaged once for each that fits), "attacks alone", "becomes blocked", "whenever you
   attack", the attached creature as subject, "triggers only once each turn", reflexive triggers.
   "Blocks" and "becomes blocked" trigger once for a creature (509.3a, 509.3c); "blocks a creature"
   and "becomes blocked by a creature" once for each creature on the other side, which is then
@@ -939,7 +943,9 @@ a partly understood one asks only for the part that was not read.
   places that could not judge it (static abilities that compare, keywords, replacements): those
   stay unread. Amounts: "the difference", "plus N" and "minus N" (`Quantity` `minus`), "for each
   player being attacked" (506.2), every kind of counter together (`countersOn` kind `'*'`), "the
-  sacrificed creature's power" (as it last was, 608.2h, from the event of its leaving), and
+  sacrificed creature's power" (as it last was, 608.2h, from the event of its leaving; so too "its
+  controller" after an instruction about the enchanted or equipped permanent that has gone: who last
+  controlled it), and
   "each other opponent" after an event that names a player.
 - **Power in an earlier layer:** a filter of a layer before 7a that reads power or toughness
   ("creatures with power 3 or greater have trample") is matched against the power and toughness

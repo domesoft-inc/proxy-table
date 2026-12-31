@@ -193,17 +193,17 @@ const damage: P<Steps> = longest(
   // "deals 4 damage to any target and 3 damage to each of up to two other targets": each amount to its own targets (CR 115.3, 120.1).
   // Never with "it" as the source: after the first damage "it" is what was damaged, not the source.
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), target, word('and'), amount, word('damage'), word('to'), opt(lit('each of')), target),
-    ([from, , n, , , to, , m, , , , also]) => (from?.t === 'target' || from?.t === 'it' ? null : [withFrom({ op: 'damage', n, to }, from), withFrom({ op: 'damage', n: m, to: also }, from)])),
+    ([from, , n, , , to, , m, , , , also]) => (from?.t === 'target' || from?.t === 'it' ? null : [withFrom({ op: 'damage', n, to, withNext: true }, from), withFrom({ op: 'damage', n: m, to: also }, from)])),
   // "deals 4 damage to each creature you don't control and each opponent": the same damage to both (CR 120.1).
   // Never with a target in it: "and" between targets may divide or repeat, which is not read.
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, word('and'), damageGroup, not(lit('they control'))),
   // With "it" as the source the first half is marked, so that what it damages is not "it" for the second (ir.ts keepIt).
-    ([from, , n, , , to, , also]) => (to.t === 'target' || from?.t === 'target' ? null : [withFrom({ op: 'damage', n, to, ...(from?.t === 'it' ? { keepIt: true as const } : {}) }, from), withFrom({ op: 'damage', n, to: also }, from)])),
+    ([from, , n, , , to, , also]) => (to.t === 'target' || from?.t === 'target' ? null : [withFrom({ op: 'damage', n, to, withNext: true, ...(from?.t === 'it' ? { keepIt: true as const } : {}) }, from), withFrom({ op: 'damage', n, to: also }, from)])),
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, forEach),
     ([from, , n, , , to, each]) => { const q = eachAfter(n, each); return q === null ? null : one(withFrom({ op: 'damage', n: q, to }, from)); }),
   // "Target creature you control deals damage equal to its power to each other creature and each opponent": the same creature deals both.
   map(seq(target, word('deals'), lit('damage equal to its power to'), damageRecipient, word('and'), damageGroup), ([from, , , to, , also]): Steps | null =>
-    (to.t !== 'each' ? null : [{ op: 'damage', n: { stat: 'power', of: { t: 'it' } }, from, to: otherThanIt(to), keepIt: true }, { op: 'damage', n: { stat: 'power', of: { t: 'it' } }, from: { t: 'it' }, to: also }])),
+    (to.t !== 'each' ? null : [{ op: 'damage', n: { stat: 'power', of: { t: 'it' } }, from, to: otherThanIt(to), withNext: true, keepIt: true }, { op: 'damage', n: { stat: 'power', of: { t: 'it' } }, from: { t: 'it' }, to: also }])),
   map(seq(opt(damageSource), word('deal', 'deals'), word('damage'), equalTo, word('to'), damageRecipient),
     ([from, , , n, , to]) => one(withFrom({ op: 'damage', n, to }, from))),
   map(seq(opt(damageSource), word('deal', 'deals'), word('damage'), word('to'), damageRecipient, equalTo),

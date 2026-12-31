@@ -299,6 +299,9 @@ export const NO_COST: CostIR = { parts: [] };
 // Effects (CR 608.2, 610, 701)
 // ---------------------------------------------------------------------------------------------
 
+/** "Whenever ~ deals (combat) damage", with nothing said of what is damaged: once for all that one source deals at the same time (CR 603.2c). */
+export const dealsAny = (w: { ev: string; whose?: unknown; victim?: unknown; oneOrMore?: true }): boolean => w.ev === 'dealsDamage' && w.whose === undefined && w.victim === undefined && !w.oneOrMore;
+
 /** The instructions of a spell or ability, carried out in order (CR 608.2c). */
 export interface EffectIR { steps: StepIR[] }
 
@@ -320,6 +323,8 @@ export type StepIR =
        * second has the same source (CR 120.1). Means nothing with any other source.
        */
       keepIt?: true;
+      /** On the first of the two instructions one sentence becomes, whatever its source: all of it is dealt at the same time (CR 608.2f), one event for "whenever ~ deals damage" (603.2c). */
+      withNext?: true;
       /**
        * "to another creature chosen at random": of what to describes, the generator picks one for
        * each source, never the source itself; the damage is dealt all at once (CR 120.1).
@@ -1766,6 +1771,8 @@ export interface TriggerIR {
   opposing?: ObjectFilter;
   /** Damage events: what was dealt the damage ("deals combat damage to a creature"). */
   victim?: ObjectFilter;
+  /** For "whenever ~ deals damage", which names nothing that is damaged: the effect says "that creature", every one ~ damaged; without this "it" is what dealt the damage. */
+  damagedIt?: true;
   /**
    * With oneOrMore on a damage event: a counter of this kind on each creature the source dealt that
    * damage to, as further instructions of the one ability ("for each creature dealt combat damage this way").

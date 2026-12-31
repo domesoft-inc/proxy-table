@@ -6,6 +6,7 @@ import { allChars, chars } from '../characteristics.js';
 import type { TotalStat } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { makePrompt } from '../agenda.js';
+import { enterForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
 import type { ObjId, Seat, Target, TokenDef } from '../state.js';
@@ -78,9 +79,10 @@ export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
   return hostsFor({ ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } }, id, seat)?.length !== 0;
 }
 
-/** Of cards an instruction is about to put onto the battlefield, those that can go there: not an Aura with nothing to enchant, which stays where it is (CR 303.4g). One that is attached by what follows is not judged here. */
+/** Of cards an instruction is about to put onto the battlefield, those that can go there: not one that a rule keeps from entering (CR 614.17a), nor an Aura with nothing to enchant, which stays where it is (CR 303.4g) or goes where the instruction puts the rest. One that is attached by what follows is not judged here. */
 export function ableToEnter(run: Run, ids: readonly ObjId[], seat: Seat): ObjId[] {
-  return attachedNext(run) ? [...ids] : ids.filter((id) => hostsFor(run, id, seat)?.length !== 0);
+  const next = attachedNext(run);
+  return ids.filter((id) => !enterForbidden(run.state, run.lib, getObject(run.state, id), seat) && (next || hostsFor(run, id, seat)?.length !== 0));
 }
 
 /** "Put it onto the battlefield, then attach it to ...": what an Aura enchants is said by a later instruction. */

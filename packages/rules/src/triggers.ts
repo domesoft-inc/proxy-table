@@ -36,7 +36,7 @@ import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
 import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
-import { dataSpan, minConfidence, worksIn } from './ir.js';
+import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
@@ -44,7 +44,7 @@ import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, 
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
-  apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
+  apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf, targetCount,
 } from './state.js';
 import { ownedTogether } from './meld.js';
 import { newId, nextInt } from './rng.js';
@@ -557,6 +557,8 @@ interface Around {
   cameFrom: Map<ObjId, ZoneName>;
   /** Who controlled each object that changed zones in this batch, by its old id: a spell is gone once it has resolved. */
   wasControlledBy: Map<ObjId, Seat>;
+  /** What left the stack in this batch as it was there, by its old id: a spell that dealt damage is gone once it has resolved (CR 608.2h). */
+  wasSpell: Map<ObjId, Derived>;
   /** The counters of a kind put on an object by events of this batch after seq: what it has now less this is what it had then. */
   laterCounters: (id: ObjId, kind: string, seq: number) => number;
   /** Whether a permanent was tapped after the event seq: what the next event of this batch that taps or untaps it changed, else as it is now. */
@@ -833,7 +835,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: targetCount(cast?.targets ?? []), mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
@@ -859,7 +861,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'damage': {
       const out: Fact[] = [];
-      const src = find(b.src);
+      const src = find(b.src) ?? around.wasSpell.get(b.src) ?? null;
       const toPlayer = 'player' in b.to ? b.to.player : null;
       const amount: Binding = { n: b.n };
       const sourceSeat = src?.controller ?? around.wasControlledBy.get(b.src);
@@ -1266,11 +1268,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
   const wasControlledBy = new Map<ObjId, Seat>(events.flatMap((x) => (x.e.k === 'zone' ? [[x.e.old, x.e.lki.controller] as [ObjId, Seat]] : [])));
+  const wasSpell = new Map<ObjId, Derived>(events.flatMap((x) => (x.e.k === 'zone' && x.e.from === 'stack' ? [[x.e.old, x.e.lki] as [ObjId, Derived]] : [])));
   const tappedAfter = (d: Derived, seq: number): boolean => {
     const next = events.find((e) => e.seq > seq && (e.e.k === 'tap' || e.e.k === 'untap') && e.e.obj === d.id);
     return next ? next.e.k === 'untap' : d.tapped;
   };
-  const around: Around = { state, cameFrom, wasControlledBy, laterCounters, tappedAfter };
+  const around: Around = { state, cameFrom, wasControlledBy, wasSpell, laterCounters, tappedAfter };
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
@@ -1317,6 +1320,27 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       for (const f of factsOf(x, find, around)) if (f.ev === 'dealsDamage' && triggerMatches(state, when, f, ctx, lib)) n += x.e.n;
     }
     return n;
+  };
+
+  /**
+   * "Whenever ~ deals damage" speaks of all that one source deals at the same time, and triggers once for it (CR 603.2c,
+   * 510.2): the first event of it, and what the ability is told. "That much" is the total; "it" is what dealt the
+   * damage, or with "that creature" said of ~ every permanent it damaged (TriggerIR.damagedIt).
+   */
+  const damageRun = (e: GameEvent): number => (e.e.k === 'damage' ? e.e.with ?? e.seq : e.seq);
+  const dealtAtOnce = (e: GameEvent, damagedIt: boolean): Record<string, Binding> => {
+    const out: Record<string, Binding> = {};
+    const hit: ObjId[] = [];
+    let n = 0;
+    for (const x of events) {
+      if (x.e.k !== 'damage' || damageRun(x) !== damageRun(e)) continue;
+      n += x.e.n;
+      out.source = { obj: x.e.src };
+      if ('obj' in x.e.to) hit.push(x.e.to.obj);
+      else if (!damagedIt) out.player ??= { player: x.e.to.player };
+    }
+    (damagedIt ? [...new Set(hit)] : e.e.k === 'damage' ? [e.e.src] : []).forEach((id, i) => { out[i === 0 ? 'it' : 'also' + i] = { obj: id }; });
+    return { ...out, amount: { n } };
   };
 
   /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
@@ -1384,6 +1408,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
             const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
+            if (once.has(key)) return;
+            once.add(key);
+          }
+          const atOnce = dealsAny(when) && e.e.k === 'damage' ? dealtAtOnce(e, ir.when.damagedIt === true) : null;
+          if (atOnce) {
+            const key = c.d.id + '/' + index + '/dealt' + damageRun(e);
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1485,7 +1515,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings({ ...fact, ...(paid === undefined ? {} : { paid }), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
+                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
@@ -1508,13 +1538,19 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         // "When it dies this turn, if you control your commander, ...": asked as it would trigger too, not only as it resolves (CR 603.4).
         const meanwhile = fits.while;
         if (meanwhile && condition(state, lib, meanwhile, { ...ctx, it: fact.subject }) === false) continue;
+        const atOnce = e.e.k === 'damage' && eventsOf(dt.when).some((w) => dealsAny(w) && triggerMatches(state, w, fact, ctx, lib)) ? dealtAtOnce(e, false) : null;
+        if (atOnce) {
+          const key = 'delayed/' + dt.id + '/dealt' + damageRun(e);
+          if (once.has(key)) continue;
+          once.add(key);
+        }
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
         };
         const src = dt.source === null ? null : find(dt.source);
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? clone(fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

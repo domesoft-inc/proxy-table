@@ -191,7 +191,10 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   if (asked) return asked;
   memo.random = null;
   began(run, 'damage');
-  const dealt = dealDamage(state, lib, hits, false, picks);
+  const since = memo.struckAt ?? undefined;
+  if (step.withNext) memo.struckAt = since ?? state.eventSeq;
+  else if (since !== undefined) memo.struckAt = null;
+  const dealt = dealDamage(state, lib, hits, false, picks, since);
   // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
   // sources that hit one permanent at once are taken together (CR 120.10): its excess is what they
   // dealt beyond what was enough, and 1 is enough once a source with deathtouch has dealt some
