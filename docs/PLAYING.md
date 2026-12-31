@@ -316,7 +316,9 @@ Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you h
 there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
 **Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
 you unlock the challenge board it appears down the right side of the main screen. It starts with
-three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
+three challenges and gains one more every ten levels (four at level 10, five at level 20), until it
+holds ten at level 70. Ten is the most it ever holds. If yours was longer in an earlier version, the
+first ten stay on it. You can
 use the Store, the Inventory and your chests whether or not anybody is hosting.
 
 **New screens arrive as drops.** The **Sportsbook** (level 1) and the **Casino** (level 10) stay hidden
