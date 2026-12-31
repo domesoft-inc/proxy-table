@@ -1742,7 +1742,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     });
   }
   // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
-  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
+  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if [^.]+, (?:you may )?choose (?:both|two|any number|one or more)(?: instead)?\.?)$/i.exec(p.text) : null;
   if (inHeader) piece = { ...p, text: (inHeader[1] as string) + ' —', rider: inHeader[2] as string };
   if (override && 'as' in override) {
     const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, pool: f.pool, typos: f.typos }, p.line);
@@ -1916,7 +1916,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */
-const RIDER = /^if (.+?)(?: as you cast (?:~|this spell))?, you may choose (both|two|three|all three|any number|up to (\w+))(?: instead)?\.?$/i;
+const RIDER = /^if (.+?)(?: as you cast (?:~|this spell))?, (you may )?choose (both|two|three|all three|any number|one or more|up to (\w+))(?: instead)?\.?$/i;
 
 /**
  * Puts a line about the number of modes into the modal instruction (StepIR modal.maxIf, CR 700.2).
@@ -1932,10 +1932,12 @@ function withRider(body: AbilityBody, rider: string | undefined, c: ParseCtx): A
   const modal = body.effect.steps[at];
   const steps = [...body.effect.steps];
   if (m && cond && modal && modal.op === 'modal' && !modal.maxIf) {
-    const how = (m[2] as string).toLowerCase();
-    const n = how === 'both' || how === 'two' ? 2 : how.endsWith('three') ? 3 : how === 'any number' ? modal.modes.length : lex(m[3] as string).map((tk) => (tk.k === 'num' ? tk.n : tk.k === 'word' ? tk.n : undefined))[0];
-    if (n !== undefined && n > modal.max && n <= modal.modes.length) {
-      steps[at] = { ...modal, maxIf: { cond, max: n } };
+    const how = (m[3] as string).toLowerCase();
+    const n = how === 'both' || how === 'two' ? 2 : how.endsWith('three') ? 3 : how === 'any number' || how === 'one or more' ? modal.modes.length : lex(m[4] as string).map((tk) => (tk.k === 'num' ? tk.n : tk.k === 'word' ? tk.n : undefined))[0];
+    // "Choose both instead" leaves no choice of fewer; it is said of a spell alone, whose modes are chosen as its costs are (CR 601.2b).
+    const must = m[2] === undefined && ['both', 'two', 'three', 'all three'].includes(how);
+    if (n !== undefined && n > modal.max && n <= modal.modes.length && (!must || body.kind === 'spell')) {
+      steps[at] = { ...modal, maxIf: { cond, max: n, ...(must ? { min: n } : {}) } };
       return { ...body, effect: { steps } } as AbilityBody;
     }
   }

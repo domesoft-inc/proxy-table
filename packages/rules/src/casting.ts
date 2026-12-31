@@ -833,7 +833,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
             settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
             continue;
           }
-          const min = Math.min(modal.min, modal.modes.length);
+          const min = modalMin(state, lib, obj, modal);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '') + (modal.entwine ? ' (with every other mode, additional cost: ' + costText(modal.entwine) + ')' : ''))) },
@@ -1422,6 +1422,13 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
   return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length);
 }
 
+/** The fewest: as printed, or all of "choose both instead" while its condition holds. */
+export function modalMin(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): number {
+  const all = modal.maxIf?.min;
+  const min = all !== undefined && modalMax(state, lib, obj, modal) >= all && condition(state, lib, (modal.maxIf as NonNullable<typeof modal.maxIf>).cond, { controller: obj.controller, source: obj.id }) === true ? all : modal.min;
+  return Math.min(min, modal.modes.length);
+}
+
 /**
  * Whether what a requirement needs is there to be targeted (CR 601.2c). without: what its caster
  * could not pay for targeting (dearTargets, dearBefore) is no target to count on. "For each
@@ -1442,7 +1449,7 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
-  const min = Math.min(modal.min, modal.modes.length);
+  const min = modalMin(state, lib, as, modal);
   const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);

@@ -317,6 +317,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(excess damage (?:was )?dealt) to a permanent this way\b/g, '$1 this way'],
   [/^([^\n]*damage to target creature\b(?![^\n]*(?:any target|each))[^\n]*?)\b((?:the amount of )?)(excess damage (?:was )?dealt) to (?:that|a) creature this way\b/gm, '$1$3 this way'],
   [/\b([Ee])xile cards from the top of your library equal to ([^.,]+)\. You may play those cards\b/g, '$1xile the top X cards of your library, where X is $2. You may play those cards'],
+  // "They" is the player the instruction is about, and the greatest is said of what they control.
+  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the (?:number of|greatest (?:power|toughness|mana value) among) [a-z ]+?) they control\./gi, '$1 that player controls.'],
+  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the number of cards in) their (hand|graveyard)\./gi, "$1 that player's $2."],
+  [/\b(sacrifices an? )(creature|permanent|artifact|enchantment) they control with the greatest (power|toughness|mana value)\./gi, '$1$2 with the greatest $3 among $2s they control.'],
+  [/\bexile all opponents' graveyards\b/gi, "exile each opponent's graveyard"],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
   [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).

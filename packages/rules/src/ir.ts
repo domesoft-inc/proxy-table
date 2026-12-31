@@ -1045,8 +1045,8 @@ export type StepIR =
       names?: string[];
       /** A split card with fuse (CR 702.102): the modes are its halves and the costs their mana costs, paid even by a free cast; both only from the hand. */
       halves?: true;
-      /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead. */
-      maxIf?: { cond: ConditionIR; max: number };
+      /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead; min: "choose both instead", no fewer than that then. */
+      maxIf?: { cond: ConditionIR; max: number; min?: number };
       /**
         * "Choose one that hasn't been chosen this turn": of an activated or triggered ability of a permanent, a mode
        * chosen earlier this turn cannot be chosen again (CR 700.2); with every mode chosen the ability
