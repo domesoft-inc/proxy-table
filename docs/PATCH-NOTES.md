@@ -9,8 +9,9 @@ Only headings, lists, bold and `code` are shown as such (`packages/client/src/ui
 
 ## Next version
 
-In short: the app leaves your Documents folder alone and asks where to save things, searching your
-library is one window instead of two, and long games with music on use less memory.
+In short: every deck has an evil score, the app leaves your Documents folder alone and asks where to
+save things, searching your library is one window instead of two, and long games with music on use less
+memory.
 
 ### If you used the Proxy Table Decks folder, read this
 
@@ -20,6 +21,19 @@ library is one window instead of two, and long games with music on use less memo
 - To go on as before, open the deck editor, press "Open…", then **Also keep copies in a folder…**, and
   choose that same folder.
 - If you do not need the files, you can delete the folder.
+
+### Evil score
+
+- **How annoying is your deck to play against?** Every deck now has an evil score from 0.00 to 100.00, from
+  **Pure of Heart** to **Evil Incarnate, Banned from Game Night**. It is only for fun: any deck can be played.
+- **Long turns, misery and denial count the most:** extra turns, mass discard and sacrifice, stealing cards,
+  destroying lands and stopping others from casting. A plain removal spell or counterspell counts a little.
+- **Every card has a score from 0 to 10**, with the reasons. Point at a card in the deck editor and look under
+  its picture. Homemade cards are scored too, from their text.
+- **Deck Analytics** has a new **Evil score** section with your worst offenders.
+- **In the waiting room** you see the score of each deck you can choose. Only you see it, until you tick **Show
+  my deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**.
+- The scores are estimates. If a card's score looks wrong, tell us which one.
 
 ### Your files go where you choose
 

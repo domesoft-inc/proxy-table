@@ -1,7 +1,7 @@
 // The deck picker: the searchable list of decks, what each row tells about its deck, the chosen
 // deck, and what the player is told when a deck cannot be read.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DeckLoadError, type CardIndex } from '../data/cardIndex.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { byClass, deckIndex, indexCard, lookup, SOLDIERS, settle, useFakeDom } from '../testing/tableKit.js';
@@ -31,6 +31,12 @@ const fails = (error: unknown) => () => {
   throw error;
 };
 const AGAIN = 'Choose your Cockatrice folder again';
+
+it('says how evil each deck is, to the player choosing one', async () => {
+  const picker = new DeckPicker(deckIndex(async () => SOLDIERS), () => {});
+  await picker.open();
+  await vi.waitFor(() => expect(row(asFake(picker.element), 'Soldiers.cod').textContent).toMatch(/Evil \d+\.\d\d/));
+});
 
 describe('a deck that cannot be read', () => {
   it('tells a stale file (a folder chosen as a snapshot) to choose the folder again, without the raw error', async () => {

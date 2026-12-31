@@ -120,6 +120,8 @@ export class Room {
   /** Who has pressed Ready, and each player's level, by the connection, since seats move. */
   private readonly readied = new Set<Peer>();
   private readonly levels = new WeakMap<Peer, number>();
+  /** How evil each player says their deck is; only of those who share it. */
+  private readonly evils = new WeakMap<Peer, number>();
   private botOptions: BotOptions = { personalities: true, chat: true, cosmetics: true };
   /** The group's own lines for the computer players, as the host's app sent them. */
   private extraLines: ExtraLines = {};
@@ -387,6 +389,21 @@ export class Room {
     if (peer && typeof level === 'number' && Number.isFinite(level) && level >= 0) this.levels.set(peer, Math.min(MAX_LEVEL, Math.floor(level)));
   }
 
+  /** Null, or anything that is no score, takes it back. True when what the room is told has changed. */
+  setEvil(from: number, score: unknown): boolean {
+    const peer = this.peers.get(from);
+    if (!peer) return false;
+    const before = this.evils.get(peer);
+    const now = typeof score === 'number' && score >= 0 && score <= 100 ? Math.round(score * 100) / 100 : undefined;
+    if (now === undefined) this.evils.delete(peer);
+    else this.evils.set(peer, now);
+    return now !== before;
+  }
+
+  private sharedEvils(): [number, number][] {
+    return [...this.peers].flatMap(([seat, peer]): [number, number][] => (this.evils.has(peer) ? [[seat, this.evils.get(peer)!]] : [])).sort((a, b) => a[0] - b[0]);
+  }
+
   /** One of the built-in mats, a different one for each seat. */
   private giveBotMat(seat: number): void {
     const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
@@ -511,7 +528,7 @@ export class Room {
    */
   private info(): { msg: AnyServerMsg; json: string } {
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions } } : {};
-    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), ...bots };
+    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.sharedEvils(), ...bots };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
     return this.lastInfo;

@@ -69,6 +69,8 @@ export interface RoomInfo {
   bots?: BotInfo[] | undefined;
   /** The seats that have readied up; undefined from a server that takes no votes. */
   ready?: number[] | undefined;
+  /** How evil the decks are whose players share it, by seat. */
+  evil?: [seat: number, score: number][] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;
 }
@@ -234,7 +236,7 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions };
       changed();
     } else if (message.t === 'roomList') return;
     else if (message.t === 'state') {

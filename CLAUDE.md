@@ -107,7 +107,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   open them through `screens.ts`.
 - New table features register through `ui/features.ts`, `ui/tableFeatures.ts` and
   `ui/settingsDialog.ts`.
-- After changing the store's items run `node scripts/build-items.mjs`.
+- After changing the store's items run `node scripts/build-items.mjs`; after changing the patterns in
+  `client/src/data/evil.ts`, `node scripts/build-evil.mjs`.
 - The server stores nothing about players. A profile lives on the player's own computer
   (`progress/profile.ts`; in the app `desktop/profileFile.ts`).
 - Code comments cite section numbers of `docs/RULES-ENGINE.md`: keep the numbering.

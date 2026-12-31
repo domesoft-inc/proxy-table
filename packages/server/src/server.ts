@@ -160,6 +160,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   back: true,
   ready: true,
   myLevel: true,
+  myEvil: true,
   matchReceipt: true,
   rulesCards: true,
   rulesOverrides: true,

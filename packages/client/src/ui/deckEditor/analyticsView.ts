@@ -3,6 +3,8 @@
 // drawing them, the Commander deck check and how much of it the rules engine plays by itself.
 // Any number that stands for cards can be pressed to see which.
 import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared';
+import { EVILS, evilText } from '../../data/evil.js';
+import { evilOfDeck } from '../../data/evilList.js';
 import { h, setChildren } from '../dom.js';
 import { buildCastOdds, type CastOdds } from './castOdds.js';
 import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
@@ -25,7 +27,7 @@ const series = (i: number): string => SERIES[i % SERIES.length] as string;
 const TYPE_COLOR: Record<TypeKey, string> = { Creature: series(0), Instant: series(1), Sorcery: series(2), Artifact: series(3), Enchantment: series(4), Planeswalker: series(5), Land: series(6), Other: series(7) };
 const RARITY_ORDER = ['common', 'uncommon', 'rare', 'mythic', 'special', 'unknown'];
 
-const SECTIONS = [['overview', 'Overview'], ['curve', 'Mana curve'], ['mana', 'Colors & mana'], ['types', 'Card types'], ['creatures', 'Creatures'], ['roles', 'What it does'], ['odds', 'Odds'], ['check', 'Deck check']] as const;
+const SECTIONS = [['overview', 'Overview'], ['curve', 'Mana curve'], ['mana', 'Colors & mana'], ['types', 'Card types'], ['creatures', 'Creatures'], ['roles', 'What it does'], ['evil', 'Evil score'], ['odds', 'Odds'], ['check', 'Deck check']] as const;
 type SectionId = (typeof SECTIONS)[number][0];
 
 const title = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -193,6 +195,8 @@ export class AnalyticsView {
       types: this.types(report),
       creatures: this.creatures(report),
       roles: [...this.roles(report, numbers.rows), ...this.themes(numbers.rows)],
+      // Of the cards that are played, whatever is counted here, so that it is the score the waiting room shows.
+      evil: this.evil(deckNumbers(state.deck.entries, state.cardOf).rows),
       odds: [...this.odds(odds), ...(games ? [...this.castOdds(games.cast, numbers.rows), ...this.played(games.play)] : [])],
       check: [check, coverage],
     };
@@ -438,6 +442,29 @@ export class AnalyticsView {
       this.panel('Jobs your cards do', 'Estimated from the card text. A card can do more than one.', bars(this.host, roles)),
       this.keywords(rows),
       this.panel('Most expensive spells', 'By mana value.', r.costliest.length === 0 ? empty() : costliest),
+    ];
+  }
+
+  /** How annoying the deck is to play against, and which cards make it so. */
+  private evil(rows: readonly ReportRow[]): HTMLElement[] {
+    const { score, title: name, worst } = evilOfDeck(rows);
+    const kinds: Slice[] = EVILS.map((kind, i) => ({ label: kind, color: series(i), group: new Map(worst.filter((w) => w.evil.reasons.some((r) => r.kind === kind)).map((w) => [w.name, w.count])) }));
+    const list = h(
+      'ol.de-costly.de-evil-worst',
+      null,
+      ...worst.slice(0, 10).map((w) =>
+        h('li', null, h('span', null, h('button.de-link', { type: 'button', onclick: () => this.drill(w.name, new Map([[w.name, w.count]])) }, (w.count > 1 ? w.count + '× ' : '') + w.name), h('span.de-dim', null, ' ' + (w.commander ? 'Your commander, always at hand · ' : '') + w.evil.reasons.map((r) => r.why).join(' · '))), h('span', null, String(w.evil.shown))),
+      ),
+    );
+    return [
+      this.panel(
+        'Evil score',
+        'How annoying the deck is to play against, 0 to 100. Estimated, and only for fun.',
+        h('p.de-evil-score', null, h('strong', null, evilText(score)), h('span', null, name)),
+        h('div.de-evil-track', { role: 'img', 'aria-label': 'Evil score ' + evilText(score) + ' of 100' }, h('span', { style: { width: score + '%' } })),
+      ),
+      this.panel('What makes it evil', 'A card can be evil in more than one way.', bars(this.host, kinds)),
+      this.panel('Worst offenders', 'Each card from 0 to 10. A commander counts more, and so does everything else for each card that searches for any card.', worst.length === 0 ? empty('Nothing evil in here.') : list),
     ];
   }
 

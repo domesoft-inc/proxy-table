@@ -10,6 +10,8 @@
 //   cockatrice/src/interface/widgets/menus/deck_editor/deck_editor_menu.cpp
 import './deckEditor.css';
 import './analytics.css';
+import evilCards from '../../data/evilCards.txt?raw';
+import { learnEvil } from '../../data/evilList.js';
 import './deckView.css';
 import './dbView.css';
 import './printings.css';
@@ -123,6 +125,9 @@ export function openDeckEditor(host: HTMLElement, deps: DeckEditorDeps): () => v
 
   return close;
 }
+
+// The editor is fetched when it is opened, and brings the list with it.
+learnEvil(evilCards);
 
 function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl: HTMLElement, disposers: (() => void)[], close: () => void): void {
   const { state } = ctx;

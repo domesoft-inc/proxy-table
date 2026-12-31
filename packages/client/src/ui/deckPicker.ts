@@ -6,7 +6,9 @@ import { LIMITS, type CardRef, type Color } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { myDeckId } from '../data/myDecks.js';
+import { loadEvil } from '../data/evilList.js';
 import { h, setChildren, setText } from './dom.js';
+import { setEvil, summaryEvil } from './evilShare.js';
 import {
   commanderChoices, deckColors, deckMatches, deckProblem, missingWords, selectDeck, settleDeck, summarizeDeck,
   type DeckSelection, type DeckSummary,
@@ -28,6 +30,8 @@ interface Row {
   mine: boolean;
   item: HTMLLIElement;
   button: HTMLButtonElement;
+  /** How evil the deck is; not there until that is known. */
+  evil: HTMLElement;
 }
 
 /** Colour pips for a colour identity; colourless gets its own. */
@@ -160,7 +164,7 @@ export class DeckPicker {
   private addRow(file: string, name: string, mine = false): void {
     const button = h('button.ptl-deck', { type: 'button', dataset: { file }, tabIndex: -1, onclick: () => this.choose(file) });
     const item = h('li', null, button);
-    this.rows.push({ file, name, mine, item, button });
+    this.rows.push({ file, name, mine, item, button, evil: h('span.ptl-tag.evil', { hidden: true }) });
     this.list.append(item);
     this.drawRow(this.rows.at(-1)!);
   }
@@ -195,6 +199,11 @@ export class DeckPicker {
     if (row) this.drawRow(row);
     const first = commanders[0];
     if (row && first) void this.art(row, first);
+    // The rest of what a deck says does not wait for the list of scores.
+    if (row) void loadEvil().then(() => {
+      setEvil(row.evil, summaryEvil(summary, commanders, this.index).score);
+      row.evil.hidden = false;
+    });
   }
 
   /** The commander's picture on the row, when this computer has one. */
@@ -219,7 +228,7 @@ export class DeckPicker {
     if (preview?.state === 'ok') {
       const { summary } = preview;
       sub = h('span.ptl-deck-sub', null, preview.commanders.length > 0 ? preview.commanders.join(' & ') : 'No commander in the file');
-      meta.push(colorPips(preview.colors), h('span.ptl-deck-cards', null, `${summary.cards.length} cards`));
+      meta.push(colorPips(preview.colors), h('span.ptl-deck-cards', null, `${summary.cards.length} cards`), row.evil);
       if (summary.missing.length > 0) {
         meta.push(h('span.ptl-tag.warn', { title: missingWords(summary.missing) ?? '' }, `${summary.missing.length} missing`));
       }
