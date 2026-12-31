@@ -48,24 +48,17 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boole
     able.sort((a, b) => keep(a) - keep(b));
     for (let k = 0; k <= able.length; k++) {
       const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
-      // The mana is planned with those already tapped: one permanent can't do both.
+      // Tapped while the rest is paid, since one permanent can't do both; a payment that fails
+      // pays nothing, so they are untapped again (CR 118.3).
       const taps = able.slice(0, k).flatMap((id) => findObject(state, id) ?? []);
       for (const o of taps) o.status.tapped = true;
-      // The whole of the rest is judged before anything stays tapped (CR 118.3): a creature that
-      // waterbends can't also be what another part of the cost taps.
-      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null
-        || less.parts.length > 0 && !costs.canPay(state, lib, seat, less, source);
-      for (const o of taps) o.status.tapped = false;
-      if (short) continue;
-      for (const id of able.slice(0, k)) {
-        const o = findObject(state, id);
-        if (!o) continue;
-        o.status.tapped = true;
-        emit(state, 'public', { k: 'tap', obj: id });
+      if (!payNow(run, seat, less, source)) {
+        for (const o of taps) o.status.tapped = false;
+        continue;
       }
-      const paid = payNow(run, seat, less, source);
-      if (paid) noteBend(state, seat, 'water');
-      return paid;
+      for (const o of taps) emit(state, 'public', { k: 'tap', obj: o.id });
+      noteBend(state, seat, 'water');
+      return true;
     }
     return false;
   }

@@ -126,3 +126,24 @@ describe('a waterbend discount over two generic symbols (CR 601.2f)', () => {
     expect([used, cost.mana]).toEqual([3, [{ kind: 'generic', n: 1 }]]);
   });
 });
+
+describe('a source that changes color and then leaves (CR 608.2h, 702.16e)', () => {
+  it('is judged by protection as it last was', () => {
+    const poker = written('Poker', 'Creature — Goblin', '{R}', '{T}: Poker deals 1 damage to target creature.', { pt: '1/1' });
+    const moss = written('Moss', 'Creature — Ox', '{G}', 'Protection from green', { pt: '2/2' });
+    const paint = written('Paint', 'Instant', '{G}', 'Target creature becomes green until end of turn.');
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    expect(readings(paint)).toEqual(['understood']);
+    const t = playTable({ hands: [[paint, zap], []], battlefield: [[poker], [moss]] });
+    const id = t.sc.id('Poker');
+    const at = (who: unknown) => (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[who as never]] } : undefined);
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    const asked = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: asked.id, answer: { k: 'targets', chosen: [[{ obj: t.sc.id('Moss') }]] } });
+    t.put(0, 'Paint', at({ obj: id }));
+    t.d.pass(0);
+    t.d.pass(1);
+    t.cast(0, 'Zap', at({ obj: id }));
+    expect(t.sc.find('Moss').damage).toBe(0);
+  });
+});
