@@ -71,7 +71,7 @@ describe('what is left to the players', () => {
     'Target creature becomes an artifact until end of turn.',
     // An artifact type or a land type is no creature type (CR 205.3, 305.7).
     'Target creature becomes a Treasure until end of turn.',
-    'Target land becomes a Forest until end of turn.',
+    'Target creature becomes a Forest until end of turn.',
   ])('%s', (text) => {
     const a = one(text, true);
     expect(isAutomatic(a)).toBe(false);

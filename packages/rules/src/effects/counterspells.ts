@@ -145,29 +145,37 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     emit(state, 'public', { k: 'note', text: shown.name + ' is revealed, mana value ' + shown.manaValue + (match ? ': the same, so the spell is countered.' : ': not the same.') });
     if (!match) return 'next';
   }
-  if (step.unless) {
+  let unless = step.unless;
+  if (unless && step.x !== undefined) {
+    // "Its mana value" is the spell's (CR 608.2h).
+    memo.them = [id];
+    const x = whole(quantity(run, step.x));
+    if (x === null) return MANUAL('Offer the payment, and counter the spell if it is not made (the engine could not work out X).');
+    unless = withX(unless, x);
+  }
+  if (unless) {
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
-    if (!answers && isPlaying(state, payer) && canPayNow(run, payer, step.unless, target.id)) {
+    if (!answers && isPlaying(state, payer) && canPayNow(run, payer, unless, target.id)) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: payQuestion(costText(step.unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
       }));
     }
-    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, step.unless, target.id, target.id, ' Your spell or ability is countered.') : null;
+    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, unless, target.id, target.id, ' Your spell or ability is countered.') : null;
     if (short) return askFor(run, short);
     const a = answers?.[0];
     // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
-    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
+    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, unless, target.id) : null;
     if (which) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
-        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(step.unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
       }));
     }
-    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, step.unless, target.id, run.obj.id) : null;
+    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, unless, target.id, run.obj.id) : null;
     if (spread) return askFor(run, spread);
-    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
+    if (a && (a.k === 'divide' ? payNow(run, payer, unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, unless, target.id))) {
       memo.paid = true;
       return 'next';
     }

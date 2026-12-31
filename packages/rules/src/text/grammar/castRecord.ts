@@ -4,8 +4,9 @@
 //  - "if it's attacking the player with the most life or tied for most life" (CR 702.105a).
 import type { ConditionIR, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { countedNow } from './quantity.js';
 
 const thisCard = alt(lit('~'), lit('this spell'));
 /** "the player with the most life or tied for most life", "the monarch". */
@@ -27,10 +28,13 @@ export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 const stat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 /** "the greatest power among creatures you controlled as you cast this spell". */
-export const asCastAmount: P<Quantity> = map(
+export const asCastAmount: P<Quantity> = alt(map(
   seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, opt(lit('you controlled')), lit('as you cast'), thisCard),
   ([, , s, , f, past]) => {
     if (!f.plural || (past === undefined ? f.f.controller !== 'you' : f.f.controller !== undefined)) return null;
     return { asCast: { total: s, of: sortFilter({ ...f.f, controller: 'you' }), greatest: true as const } };
   },
+),
+  // "the number of Mountains you control as you cast ~" (CR 608.2h).
+  map(seq(lazy(() => countedNow), lit('as you cast'), thisCard), ([n]) => (typeof n === 'object' && 'count' in n && n.of === undefined ? { asCast: n } : null)),
 );

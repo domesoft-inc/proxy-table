@@ -450,3 +450,6 @@ export function sortFilter(f: ObjectFilter): ObjectFilter {
   return out as ObjectFilter;
 }
 LATER.filter = filterPhrase;
+
+/** "Up to" of a search is kept where it matters: of cards of no stated quality, as many as said must be found otherwise (CR 701.23d). */
+export const bareSearch = (filter: ObjectFilter, upTo: true | undefined): { upTo?: true } => (upTo && Object.keys(filter).length === 0 ? { upTo: true } : {});

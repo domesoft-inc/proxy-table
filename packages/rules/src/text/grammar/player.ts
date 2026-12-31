@@ -23,6 +23,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each player'), () => 'eachPlayer' as const),
   map(lit('target player'), () => 'targetPlayer' as const),
   map(lit('target opponent'), () => 'targetOpponent' as const),
+  map(lit("that player or that permanent's controller"), () => 'thatOrController' as const),
   map(lit('that player'), () => 'thatPlayer' as const),
   // The player chosen as the permanent entered (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(lit('the chosen player'), () => 'chosenPlayer' as const),
@@ -58,7 +59,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', attackingOpponent: 'each opponent attacking that player',
+  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

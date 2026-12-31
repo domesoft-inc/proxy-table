@@ -48,6 +48,7 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('renowned', 'monstrous', 'prepared', 'saddled', 'suspected'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' | 'saddled' | 'suspected' })),   // CR 702.112b, 701.37b, 723.3a
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
+  map(word('nonbasic'), () => ({ not: { supertypes: ['basic' as const] } })),
   // "if that creature is named Brass Warden" (CR 201.2).
   map(seq(word('named'), cardName), ([, name]) => ({ name })),
   // "if that creature is ~": the card itself (CR 201.5).

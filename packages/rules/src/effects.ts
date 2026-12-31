@@ -44,7 +44,7 @@ import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
 import { again, clash, process } from './effects/clash.js';
 import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep, unattachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
-import { behold } from './effects/behold.js';
+import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
 import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
@@ -77,7 +77,7 @@ import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
@@ -345,7 +345,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway, dealOut,
   replace,
   copySpell,
-  changeTarget,
+  changeTarget, newTargets, revealCards,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
   suspend, castSuspended,

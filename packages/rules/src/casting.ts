@@ -1448,8 +1448,9 @@ export function sourceDerivedOf(state: GameState, lib: CardLibrary, obj: GameObj
 }
 
 /** Says what a complete spell or ability targets (the 'target' event): "becomes the target" triggers and ward read it. */
-export function announceTargets(state: GameState, obj: GameObject): void {
-  const targets = (obj.stack?.targets ?? []).flat();
+export function announceTargets(state: GameState, obj: GameObject, except: readonly Target[] = []): void {
+  const had = new Set(except.map((t) => JSON.stringify(t)));
+  const targets = (obj.stack?.targets ?? []).flat().filter((t) => !had.has(JSON.stringify(t)));
   if (targets.length > 0) emit(state, 'public', { k: 'target', obj: obj.id, controller: obj.controller, targets: clone(targets) });
 }
 
@@ -1636,7 +1637,7 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'energy' || typeof part.n !== 'number') continue;
+        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }

@@ -10,7 +10,7 @@ import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { colorWord, keywordName } from './vocab.js';
 import { amount } from './quantity.js';
-import { itRef, objectRef, target } from './target.js';
+import { damageRecipient, itRef, objectRef, target } from './target.js';
 import { counterKind } from './counterWords.js';
 import { tokenPhrase } from './token.js';
 
@@ -56,6 +56,17 @@ export const preventChosen: P<Steps> = alt<P<Steps>[]>(
     ([, kind, , to, , , source]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source }]),
   // "Prevent all combat damage target creature would deal this turn": all it deals, to anything.
   map(seq(lit('prevent all'), kindOfDamage, target, lit('would deal'), THIS_TURN), ([, kind, what]): Steps => [{ op: 'prevent', side: 'by', ...kind, what }]),
+);
+const DEALT_INSTEAD: P<Ref> = map(seq(lit('is dealt to'), damageRecipient, word('instead')), ([, to]) =>
+  (to.t === 'self' || (to.t === 'target' && to.req.max === 1 && to.req.min === 1) || (to.t === 'player' && to.p === 'you') ? to : null));
+/** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead", "The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead" (CR 614.9). */
+export const redirectNext: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('the next'), amount, opt(word('combat')), lit('damage that would be dealt'), alt(map(seq(word('to'), whom, THIS_TURN), ([, w]) => w), map(seq(THIS_TURN, word('to'), whom), ([, , w]) => w)), DEALT_INSTEAD),
+    ([, n, combat, , w, to]): Steps => [{ op: 'redirect', to, next: { n, ...(combat ? { combat: true as const } : {}), ...w } }]),
+  map(seq(lit('the next time'), chosenSource, lit('would deal'), kindOfDamage, opt(seq(word('to'), whom)), THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),
+    ([, source, , kind, w, , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...(w ? w[1] : {}), chosenSource: source } }]),
+  map(seq(lit('the next time'), kindOfDamage, lit('would be dealt to'), whom, THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),
+    ([, kind, , w, , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...w } }]),
 );
 const head = seq(lit('prevent the'), word('next', 'first'), amount, opt(word('combat')), lit('damage that would be dealt'));
 

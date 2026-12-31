@@ -316,6 +316,49 @@ function damageSources(run: Run, filter: ObjectFilter): ObjId[] {
   return all.filter((id) => matchesFilter(state, filter, chars(state, lib, id), ctx)).map((id, i) => ({ id, i, r: rank(id) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.id);
 }
 
+/** The one source its controller chooses now (CR 609.7a), or the question which; null when there is none. */
+function sourceChosen(run: Run, filter: ObjectFilter, answers: Answer[] | null, text: string): ObjId | null | { ask: Out } {
+  const { state } = run;
+  const from = damageSources(run, filter);
+  if (!answers && from.length > 1) {
+    return { ask: askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: SOURCE_TITLE,
+      body: { k: 'chooseObjects', from, min: 1, max: 1, text },
+      default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+    })) };
+  }
+  const said = answers ? chosenOf(answers, 0)[0] : undefined;
+  return said !== undefined && from.includes(said) ? said : from[0] ?? null;
+}
+
+/** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead" (CR 614.9). */
+function redirectNext(run: Run, step: StepOf<'redirect'>, next: NonNullable<StepOf<'redirect'>['next']>, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const to = objectsOf(run, step.to).find((x) => findObject(state, x)?.zone === 'battlefield');
+  const toSeat = to === undefined ? playersMeant(run, step.to)[0] : undefined;
+  const objs = next.what ? objectsOf(run, next.what) : [];
+  const seats = [...(next.player ? players(run, next.player) : []), ...(next.what ? playersMeant(run, next.what) : [])];
+  const anyone = !next.what && !next.player;
+  if ((to === undefined && toSeat === undefined) || (!anyone && objs.length === 0 && seats.length === 0)) return 'next';
+  const n = next.n === undefined ? ALL_OF_IT : whole(quantity(run, next.n));
+  if (n === null) return MANUAL('Have that damage dealt elsewhere (the engine could not work out how much).');
+  let source: ObjId | null = null;
+  if (next.chosenSource) {
+    const chosen = sourceChosen(run, next.chosenSource, answers, 'Choose the source whose next damage is dealt elsewhere.');
+    if (chosen === null) return 'next';
+    if (typeof chosen !== 'string') return chosen.ask;
+    source = chosen;
+  }
+  const id = newId(state, 'rd', (x) => (state.redirects ?? []).some((r) => r.next?.id === x));
+  state.redirects = [...(state.redirects ?? []).filter((r) => r.turn === state.turn.number), {
+    turn: state.turn.number, seat: run.you, to: to ?? '', ...(toSeat !== undefined ? { toSeat } : {}),
+    next: { id, left: n, turn: state.turn.number, combat: next.combat === true, objs: anyone ? null : objs, side: 'to', ...(seats.length > 0 ? { seats } : {}), ...(next.andPermanents ? { withPermanents: true as const } : {}),
+      ...(next.n === undefined ? { nextTime: true as const } : {}), ...(source !== null && next.chosenSource ? { from: { id: source, filter: clone(next.chosenSource), you: run.you } } : {}) },
+  }];
+  if (to !== undefined) memo.them = [to];
+  return 'next';
+}
+
 /** A shield against one source its controller chooses now (CR 609.7a, 615.8, 615.9). */
 function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, answers: Answer[] | null): Out {
   const { state, memo } = run;
@@ -327,19 +370,12 @@ function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, a
   const objs = step.what ? objectsOf(run, step.what) : null;
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
   if (objs !== null && objs.length === 0 && seats.length === 0) return 'next';
-  const from = damageSources(run, filter);
-  if (from.length === 0) return 'next';
-  if (!answers && from.length > 1) {
-    return askFor(run, makePrompt(state, {
-      seat: run.you, for: run.obj.id, title: SOURCE_TITLE,
-      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose the source whose damage is prevented.' },
-      default: { k: 'chooseObjects', objs: from.slice(0, 1) },
-    }));
-  }
-  const said = answers ? chosenOf(answers, 0)[0] : undefined;
+  const chosen = sourceChosen(run, filter, answers, 'Choose the source whose damage is prevented.');
+  if (chosen === null) return 'next';
+  if (typeof chosen !== 'string') return chosen.ask;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
-    turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: said !== undefined && from.includes(said) ? said : from[0] as ObjId, filter: clone(filter), you: run.you },
+    turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: chosen, filter: clone(filter), you: run.you },
     ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : {}),
   }];
   memo.shield = step.nextTime ? id : null;
@@ -378,8 +414,9 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
 }
 
 /** "All damage that would be dealt to you and creatures you control is dealt to that creature instead" (CR 614.9), until the turn ends. */
-export function redirect(run: Run, step: StepOf<'redirect'>): Out {
+export function redirect(run: Run, step: StepOf<'redirect'>, answers: Answer[] | null = null): Out {
   const { state } = run;
+  if (step.next) return redirectNext(run, step, step.next, answers);
   const to = objectsOf(run, step.to);
   for (const id of to) if (findObject(state, id)?.zone === 'battlefield') state.redirects = [...(state.redirects ?? []).filter((r) => r.turn === state.turn.number), { turn: state.turn.number, seat: run.you, to: id }];
   run.memo.them = to;
