@@ -2219,6 +2219,10 @@ export type RuleModIR =
       planeswalkers?: true;
       /** mustAttack only: goaded by the controller of the source (CR 701.15b). */
       goad?: true }
+  /** "Creatures with islandwalk can be blocked as though they didn't have islandwalk" (CR 609.4, 509.1b): these keywords stop no blocker. */
+  | { k: 'blockedAsWithout'; affected: { filter: ObjectFilter } | Ref; kws: KeywordId[] }
+  /** "~ can block Dragons as though it had reach" (CR 609.4, 509.1b): it blocks those attackers as if it had the keyword. */
+  | { k: 'blocksAs'; affected: { filter: ObjectFilter } | Ref; kw: KeywordId; attackers: ObjectFilter }
   | { k: 'cantBeBlockedBy'; affected: { filter: ObjectFilter } | Ref; by: ObjectFilter;
       /**
        * Exceptions to by: a creature that fits one of these may block all the same ("except by

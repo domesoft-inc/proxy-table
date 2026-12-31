@@ -83,6 +83,12 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(word('unless'), lit('you pay'), manaRun, not(word('for'))), ([, , mana]) => (itself && mana.length > 0 ? manaCost(mana) : null)));
   return alt<P<StaticIR[]>[]>(
     map(seq(lit("can't be blocked"), blockedBy), ([, b]) => [rule({ k: 'cantBeBlockedBy', affected: who, ...b })]),
+    // CR 609.4, 509.1b: judged as though a keyword were not there, or were.
+    map(seq(lit("can be blocked as though (it|they) didn't have"), keywordName), ([, kw]) => [rule({ k: 'blockedAsWithout', affected: who, kws: [kw as KeywordId] })]),
+    map(seq(lit('can block creatures with'), keywordName, lit('as though'), alt(lit("they didn't have"), lit('(it|they) had')), keywordName), ([, kw, , , same]) =>
+      ((kw === 'shadow' || kw === 'horsemanship') && kw === same ? [rule({ k: 'blocksAs', affected: who, kw: kw as KeywordId, attackers: { types: ['creature'], keyword: kw as KeywordId } })] : null)),
+    map(seq(lit('can block'), filterPhrase, lit('as though (it|they) had'), word('reach', 'flying')), ([, f, , kw]) =>
+      (f.plural && f.f.zone === undefined ? [rule({ k: 'blocksAs', affected: who, kw: kw as KeywordId, attackers: f.f })] : null)),
     // CR 510.1a.
     map(alt(lit('(deals|deal) combat damage with (its|their) toughness rather than (its|their) power'), lit('(assigns|assign) combat damage equal to (its|their) toughness rather than (its|their) power')),
       () => [rule({ k: 'damageByToughness', affected: who })]),
@@ -117,10 +123,14 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
 export const otherThan: P<{ filter: ObjectFilter }> = map(seq(filterPhrase, lit('other than'), filterPhrase), ([a, , b]) =>
   (a.plural && b.plural && !a.f.not && !b.f.not && b.f.controller === undefined && b.f.zone === undefined ? { filter: sortFilter({ ...a.f, not: b.f }) } : null));
 
+const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+
 /** Static abilities that do not start with what they affect: "All creatures able to block ~ do so" (CR 509.1c). */
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
   alt<P<{ mods: StaticIR[] }>[]>(
     map(seq(lit('all creatures able to block'), affected, lit('do so')), ([, who]) => ({ mods: [rule({ k: 'lure', affected: who })] })),
+    // CR 702.14a, 609.4.
+    map(lit("creatures with landwalk abilities can be blocked as though they didn't have those abilities"), () => ({ mods: [rule({ k: 'blockedAsWithout', affected: { filter: { types: ['creature'] } }, kws: [...LANDWALKS] })] })),
     // CR 510.1c.
     map(seq(lit('you may have'), affected, lit("assign (its|their) combat damage as though (it|they) weren't blocked")), ([, who]) => ({ mods: [rule({ k: 'asUnblocked', affected: who })] })),
     // A commander's own exception to CR 903.9a.

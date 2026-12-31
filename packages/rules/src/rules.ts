@@ -7,7 +7,7 @@
 // by resolved effects are in GameState.ruleEffects.
 import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
-import type { Comparison, ConditionIR, CostIR, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { Comparison, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -256,11 +256,22 @@ export function untargetable(state: GameState, d: Derived, by: Seat, from: Deriv
 
 const LANDWALK: Partial<Record<string, string>> = { forestwalk: 'Forest', islandwalk: 'Island', swampwalk: 'Swamp', mountainwalk: 'Mountain', plainswalk: 'Plains' };
 
+/** The keywords of both as this block is judged: "can be blocked as though they didn't have islandwalk", "can block Dragons as though it had reach" (CR 609.4). */
+function asThough(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): { ak: readonly KeywordId[]; bk: readonly KeywordId[] } {
+  let ak: readonly KeywordId[] = attacker.keywords;
+  let bk: readonly KeywordId[] = blocker.keywords;
+  for (const { rule, src } of rb.mods) {
+    if (rule.k === 'blockedAsWithout' && affects(state, rule, src, attacker, rb.all)) ak = ak.filter((k) => !rule.kws.includes(k));
+    if (rule.k === 'blocksAs' && affects(state, rule, src, blocker, rb.all) && matchesObjectFilter(state, rule.attackers, attacker, src.controller, src.id, { all: rb.all })) bk = [...bk, rule.kw];
+  }
+  return { ak, bk };
+}
+
 /** Whether blocker may block attacker, as far as keywords and rule changes say (CR 509.1b, 702). */
 export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): boolean {
-  if (!evasionAllows(attacker.keywords, blocker.keywords)) return false;                       // CR 702.9b, 702.17b
+  const { ak, bk } = asThough(state, rb, attacker, blocker);
+  if (!evasionAllows(ak, bk)) return false;                                                    // CR 702.9b, 702.17b
   if (hasRule(state, rb, 'cantBlock', blocker) || hasRule(state, rb, 'cantBeBlocked', attacker)) return false;
-  const ak = attacker.keywords;
   const artifact = hasType(blocker, 'artifact');
   // CR 702.36b: fear; CR 702.13b: intimidate.
   if (ak.includes('fear') && !artifact && !blocker.colors.includes('B')) return false;
@@ -271,8 +282,8 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.
-  if (ak.includes('shadow') !== blocker.keywords.includes('shadow')) return false;
-  if (ak.includes('horsemanship') && !blocker.keywords.includes('horsemanship')) return false;
+  if (ak.includes('shadow') !== bk.includes('shadow')) return false;
+  if (ak.includes('horsemanship') && !bk.includes('horsemanship')) return false;
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
