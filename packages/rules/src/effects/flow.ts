@@ -91,6 +91,12 @@ export function flip(run: Run, step: StepOf<'flip'>): Out {
     run.st.bindings.flipsWon = { n: wins };
     return 'next';
   }
+  if (step.untilLost) {
+    let wins = 0;
+    while (wins < MAX_FLIPS && once()) wins += 1;
+    run.st.bindings.flipsWon = { n: wins };
+    return 'next';
+  }
   const won = once();
   run.st.bindings.flipsWon = { n: won ? 1 : 0 };
   return (won ? step.win : step.lose)?.steps ?? [];

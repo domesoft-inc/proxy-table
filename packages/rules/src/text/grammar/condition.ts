@@ -171,6 +171,9 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // (The comma must follow: "If they don't have flying, ..." is another sentence.)
   map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
+  // "That player sacrifices a creature of their choice. If the player can't, ...", "... discards a card at random. If the player does, ...".
+  map(seq(alt(lit("the player can't"), lit("that player can't"), lit("they can't")), ahead(punct(','))), () => ({ c: 'couldNot' as const, they: true as const })),
+  map(seq(alt(lit('the player does'), lit('that player does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'couldNot' as const, they: true as const } })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
   // "it's a commander or legendary creature": a commander (CR 903.3), or else what the rest says.
   map(seq(word("it's", 'its'), lit('a commander or'), opt(word('a', 'an')), filterPhrase), ([, , , f]) => (f.plural ? null : {

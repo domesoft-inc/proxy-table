@@ -697,6 +697,7 @@ function settleResults(body: AbilityBody): AbilityBody {
   const settle = (cond: Extract<StepIR, { op: 'if' }>['cond'], prev: StepIR | undefined): typeof cond => {
     // "If you can't choose an opponent this way": only where one was to be chosen.
     if (cond.c === 'nobodyChosen') return words.includes('"op":"choosePlayer"') ? cond : { c: 'manual', text: "you can't choose a player this way" };
+    if (cond.c === 'couldNot' && cond.they) return prev && (prev.op === 'playerSacrifices' || prev.op === 'discard') && !/^you|^each/.test(prev.who) ? cond : { c: 'manual', text: "that player can't" };
     if (cond.c === 'couldNot') return prev && !NOT_PLAIN.includes(prev.op) ? cond : { c: 'manual', text: "you can't" };
     if (cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: "they don't" };
     if (cond.c === 'is' && cond.what.t === 'bound' && cond.what.name === THAT_TARGET) {
@@ -714,7 +715,9 @@ function settleResults(body: AbilityBody): AbilityBody {
       case 'process': return { ...s, body: eff(s.body) as EffectIR };
       case 'flip': return { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) };
       case 'pay': return { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
-      case 'if': return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
+      // "If the player does, ...": the "if you can't" of effects.ts, which looks at the instruction before, the other way round.
+      case 'if': if (s.cond.c === 'not' && s.cond.cond.c === 'couldNot' && !s.otherwise) return fix([...steps.slice(0, i), { op: 'if', cond: s.cond.cond, then: { steps: [] }, otherwise: s.then }])[i] as StepIR;
+        return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
       case 'modal': return { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) };
       case 'delayed': return { ...s, body: eff(s.body) as EffectIR };
       default: return s;

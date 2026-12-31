@@ -135,6 +135,7 @@ export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to:
 const times: P<Quantity> = alt<P<Quantity>[]>(map(word('twice'), () => 2 as Quantity), map(seq(amount, word('times')), ([n]) => n));
 /** "flip a coin three times", "flip two coins": each flip is its own (CR 705). */
 const flips: P<Steps> = alt<P<Steps>[]>(
+  map(seq(opt(word('you')), lit('flip a coin until you lose a flip')), (): Steps => [{ op: 'flip', untilLost: true }]),
   map(seq(opt(word('you')), lit('flip a coin'), times), ([, , n]): Steps => [{ op: 'flip', n }]),
   map(seq(opt(word('you')), word('flip'), amount, word('coins')), ([, , n]): Steps | null => (n === 1 ? null : [{ op: 'flip', n }])),
 );

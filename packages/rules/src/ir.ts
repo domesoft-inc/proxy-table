@@ -870,7 +870,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity }
+  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
@@ -1853,7 +1853,7 @@ export type ConditionIR =
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
    */
-  | { c: 'couldNot' }
+  | { c: 'couldNot'; /** Said of another player, whom the instruction before told to do it. */ they?: true }
   /** "If you cast a creature spell this way", right after an instruction that let the player cast one (CR 608.2g). */
   | { c: 'castThisWay'; filter?: ObjectFilter }
   /** "If that card is still on top of your library": the cards set aside (Ref aside) are where they were left. */

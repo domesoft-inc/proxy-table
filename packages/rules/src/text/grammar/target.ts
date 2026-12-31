@@ -275,8 +275,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
 /** "target creature and all other creatures with the same name as that creature" (CR 201.2). */
-const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase, lit('with the same name as that'), word('creature', 'permanent', 'artifact', 'enchantment', 'land', 'token')), ([r, , how, f]): Ref | null =>
-  (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural !== (how === 'all other') ? null : { ...r, alike: f.f }));
+const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase), ([r, , how, f]): Ref | null => {
+  const { sharesNameWith: of, ...alike } = f.f;
+  return of?.t !== 'it' || r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (alike.zone ?? 'battlefield') !== 'battlefield' || alike.other || alike.notRef || f.plural !== (how === 'all other') ? null : { ...r, alike };
+});
 
 /** "target creature and each other creature that shares a color with it" (CR 105.2). */
 const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>

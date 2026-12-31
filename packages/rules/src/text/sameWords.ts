@@ -29,6 +29,9 @@ function writtenOut(text: string, card: Card): string {
   // CR 702.99a: the first of the two abilities; the other is the creature's (effects/cipher.ts).
   text = text.replace(/^Cipher[ \t]*(\([^)\n]*\))?[ \t]*$/gim, 'You may exile ~ encoded on a creature you control.');
   text = text.replace(/^Forecast [—-] ([^:\n]+, Reveal (?:this (?:card|creature|spell)|~) from your hand: [^(\n]+?)[ \t]*(\([^)\n]*\))?$/gim, (_line, ability: string) => ability + ' Activate only during your upkeep and only once each turn.');   // CR 702.57
+  // "Sacrifice this unless you pay its mana cost" (CR 202.1): what it is, a copy of the card has too. An {X} there is no plain cost.
+  const ownCost = /^(?:\{[^}]+\}|\d+|[WUBRGC])+$/.test(card.manaCost) && !/x/i.test(card.manaCost) ? (card.manaCost.match(/\{[^}]+\}|\d+|[WUBRGC]/g) ?? []).map((m) => (m.startsWith('{') ? m : '{' + m + '}')).join('') : '';
+  if (ownCost !== '') text = text.replace(/\bunless you pay (?:its|~'s) mana cost\b/g, 'unless you pay ' + ownCost);
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
   return text.replace(own, (line: string, word: string, rest: string) => {
     const cost = rest.replace(/\.$/, '').trim();
@@ -296,6 +299,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
   [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
   [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
+  // "Has base power and toughness 4/5 until end of turn and gains wither until end of turn": both for the turn (CR 611.2a).
+  [/\b((?:has|have) base power and toughness \d+\/\d+) until end of turn and (gains? [a-z ,]+ until end of turn)\b/g, '$1 and $2'],
   // Said in a longer way.
   [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
   [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],

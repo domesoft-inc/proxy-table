@@ -12,6 +12,7 @@ import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct
 import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
+import { saidOfPlayer } from './otherPlayers.js';
 import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
@@ -1213,7 +1214,10 @@ const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as con
 const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 /** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
-const unlessSo: P<ConditionIR> = alt(unless, map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
+const unlessSo: P<ConditionIR> = alt(unless,
+  // "... unless they control two or more basic lands": the player the event or the instruction is about.
+  map(seq(word('unless'), alt(word('they'), lit('that player')), saidOfPlayer), ([, , cond]): ConditionIR => ({ c: 'not', cond: { c: 'forPlayer', who: 'thatPlayer', cond } })),
+  map(seq(word('unless'), effectCondition), ([, c]): ConditionIR => ({ c: 'not', cond: c })));
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true }> = alt(
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
@@ -1939,9 +1943,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
-    if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;
+    if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
-    if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose ? { ...l, lose: body(lost) } : null))) return;
+    if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose && l.n === undefined && !l.untilLost ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
       // "Otherwise, put that card into your hand, then draw a card if you control another Dragon": a
@@ -2095,7 +2099,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         // "Sacrifice it unless {U} was spent to cast it".
         const so = unlessSo(t, u, c);
         const before = so && so.i === e ? chain(text, toks, s, u, c) : [];
-        if (so && calledOff(before)) { out.steps.push({ op: 'if', cond: so.v, then: { steps: before } }); return; }
+        // ("They" of the condition is the player of the event: not where the sentence names another, or several.)
+        const others = so !== null && JSON.stringify(so.v).includes('"who":"thatPlayer"') && /"t":"target"|"(?:each|target)(?:Other)?(?:Opponent|Player)|OfIt"/.test(JSON.stringify(before));
+        if (so && !others && calledOff(before)) { out.steps.push({ op: 'if', cond: so.v, then: { steps: before } }); return; }
       }
       if (!r || r.i !== e) continue;
       // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).
