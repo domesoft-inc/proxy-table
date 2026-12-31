@@ -35,6 +35,23 @@ describe('transform', () => {
     expect(errors(game, 0)).toEqual([]);
   });
 
+  it('returns to the original face when asked for it by name, and is no longer marked transformed', () => {
+    const { game, front } = table();
+    const was = onTable(game, 0).ref!;
+    transform(game, 0, BACK);
+    transform(game, 0, was);
+    expect(onTable(game, 1).ref!.name).toBe(front);
+    expect(onTable(game, 1).transformed).toBeUndefined();
+  });
+
+  it('takes the original face\'s name with no printing as the way back to it', () => {
+    const { game, front } = table();
+    transform(game, 0, BACK);
+    transform(game, 0, { name: front, set: '', num: '' });
+    expect(onTable(game, 1).transformed).toBeUndefined();
+    expect(onTable(game, 1).ref!.set).not.toBe('');
+  });
+
   it('returns to the original face with a null ref', () => {
     const { game, front } = table();
     transform(game, 0, BACK);

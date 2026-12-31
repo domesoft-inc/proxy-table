@@ -160,7 +160,10 @@ export class ChatPanel {
   /** Shows a server error briefly under the log (it is not part of view.log). */
   notice(text: string): void {
     const line = h('div.log-line.error', { role: 'alert' }, text);
+    // The line takes its height from the log: one that was at the bottom stays there, or it would stop following.
+    const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
     this.notices.append(line);
+    if (atBottom) this.list.scrollTop = this.list.scrollHeight;
     setTimeout(() => line.remove(), 8000);
   }
 }
