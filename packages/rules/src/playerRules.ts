@@ -34,7 +34,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'cantCauseSacrifice', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -335,6 +335,15 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
+}
+
+/** The same for an effect that would have it sacrificed: also "spells and abilities your opponents control can't cause you to sacrifice permanents", said of what resolves now (CR 101.2). */
+export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  if (cantBeSacrificed(state, lib, id)) return true;
+  const by = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '')?.controller;
+  if (by === undefined || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
 }
 
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */

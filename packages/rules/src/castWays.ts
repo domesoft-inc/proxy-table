@@ -552,7 +552,7 @@ export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, o
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
   // Its own "you may cast this spell as though it had flash if ...".
-  if (d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && condition(state, lib, m.rule.cond, { controller: seat, source: d.id }) === true))) return true;
+  if (d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && (m.rule.cond === undefined || condition(state, lib, m.rule.cond, { controller: seat, source: d.id }) === true)))) return true;
   // Or a resolved effect does, for the time it said, whatever is left on the battlefield.
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
   if (nextSpellGets(state, seat, d, 'flash')) return true;

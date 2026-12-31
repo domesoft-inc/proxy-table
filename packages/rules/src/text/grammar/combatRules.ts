@@ -3,7 +3,7 @@
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
 import type { CombatRuleIR, Comparison, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { manaRun } from './cost.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
@@ -77,7 +77,10 @@ const notAlone = (who: Affected): RuleModIR => ({ k: 'cantAttackUnless', affecte
 export const combatChange = (who: Affected): P<StaticIR[]> => {
   const many = 'filter' in who;
   // One creature's cost needs no "for each"; a group's must say it, or the cost could be for all of them together.
-  const paid: P<CostIR> = map(unlessPaid, (p) => (many && !p.each ? null : p.cost));
+  const itself = 't' in who && who.t === 'self';
+  const paid: P<CostIR> = alt(map(unlessPaid, (p) => (many && !p.each ? null : p.cost)),
+    // "~ can't attack or block unless you pay {2}": its controller, who alone attacks or blocks with it.
+    map(seq(word('unless'), lit('you pay'), manaRun, not(word('for'))), ([, , mana]) => (itself && mana.length > 0 ? manaCost(mana) : null)));
   return alt<P<StaticIR[]>[]>(
     map(seq(lit("can't be blocked"), blockedBy), ([, b]) => [rule({ k: 'cantBeBlockedBy', affected: who, ...b })]),
     // CR 510.1a.

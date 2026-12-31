@@ -47,6 +47,8 @@ const restOfLine: P<string> = (t, i) => {
 };
 
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
+  // "Ward—Pay life equal to ~'s power": as it is when the ward ability resolves (CR 702.21a, 608.2h).
+  map(seq(word('ward'), dash, lit("pay life equal to ~ 's power")), () => ({ kw: 'ward' as const, cost: { parts: [{ k: 'life' as const, n: { stat: 'power' as const, of: { t: 'self' as const } } }] } })),
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   // CR 702.6c: "Equip legendary creature {3}", "Equip Knight {1}": only such a creature.

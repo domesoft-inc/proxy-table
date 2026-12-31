@@ -3,7 +3,7 @@ import { allChars, chars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
 import { wholeHand } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
-import { cantBeSacrificed, countersForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, countersForbidden } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
@@ -73,7 +73,7 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   }
   if (s.op === 'playerSacrifices') {
     const seat = s.rest || s.elseDiscard !== undefined ? null : one(run, s);
-    return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   }
   // The top of a library that holds no card (how many cards it holds is no secret, CR 400.2, 401.3).
   if (s.op === 'look' && s.zone === 'library' && s.reveal === true) {

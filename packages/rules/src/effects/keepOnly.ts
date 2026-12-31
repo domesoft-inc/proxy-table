@@ -4,7 +4,7 @@
 import { makePrompt } from '../agenda.js';
 import { allChars } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import { cantBeMadeToSacrifice } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, opponentsOf } from '../state.js';
@@ -41,7 +41,7 @@ export function keepOnly(run: Run, step: Extract<StepIR, { op: 'keepOnly' }>, an
   }
   const safe = new Set(kept.flat());
   // What is not of a kind that is chosen from stays; only creatures go where only creatures are chosen.
-  const gone = seats.flatMap((seat) => theirs(seat).filter((d) => !safe.has(d.id) && (step.kinds === 'permanentTypes' || d.types.includes('creature')) && !cantBeSacrificed(state, lib, d.id)).map((d) => d.id));
+  const gone = seats.flatMap((seat) => theirs(seat).filter((d) => !safe.has(d.id) && (step.kinds === 'permanentTypes' || d.types.includes('creature')) && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id));
   memo.them = moveNoted(run, 'sacrificed', gone, 'graveyard', 'sacrifice');
   return 'next';
 }

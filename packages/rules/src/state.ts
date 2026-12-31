@@ -457,6 +457,8 @@ export interface StackData {
   castFrom: ZoneName | null;
   /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
   castInMain?: true;
+  /** It was cast when a sorcery couldn't have been; noted only for a card that asks (RuleModIR flashIf ifLate). */
+  castLate?: true;
   /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
   /** 'part': what a replacement or prevention effect does instead or besides; whatever it was a part of goes on after it (atOnce.ts). */
   atOnce?: true | 'part';

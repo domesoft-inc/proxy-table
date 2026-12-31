@@ -140,6 +140,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
   kindsOfTarget,
+  map(seq(fixed, word('target'), filterPhrase, lit('that share a (card|permanent) type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
   map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),

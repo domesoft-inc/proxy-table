@@ -276,6 +276,11 @@ const givenEach: P<CostPart> = alt<P<CostPart>[]>(
 
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
+  // "You may cast ~ as though it had flash. If you cast it any time a sorcery couldn't have been cast, ..." (CR 601.3b, 603.7).
+  map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), punct('.'), lit("if you cast it any time a sorcery couldn't have been cast"), punct(','), lit('the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step')),
+    () => ({ mods: [rule({ k: 'flashIf', ifLate: 'sacrifice' })] })),
+  map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
+  map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), alt(word('if'), lit('as long as')), lazy(() => condition)), ([, , , , cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   map(seq(word('if'), lazy(() => condition), punct(','), lit('you may cast'), thisSpell, lit('as though it had flash')), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),

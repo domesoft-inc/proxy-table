@@ -2018,6 +2018,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'mustBeBlocked': return 'must be blocked if able';
       case 'cantBlockAlone': return "can't block alone";
       case 'mustBlock': return many ? 'block each combat if able' : 'blocks each combat if able';
+      case 'keepsDamage': return "don't lose damage during cleanup steps".replace("don't", many ? "don't" : "doesn't");
       case 'cantActivate': return (many ? "can't have their activated abilities activated" : "can't have its activated abilities activated") + (r.exceptMana ? " unless they're mana abilities" : '');
       case 'crewBonus': return (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
@@ -2179,7 +2180,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'flashFor': return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'revealHands': return r.who === 'you' ? 'Play with your hand revealed' : (r.who === 'eachPlayer' ? 'Players' : 'Your opponents') + ' play with their hands revealed';
-    case 'flashIf': return 'You may cast ~ as though it had flash if ' + conditionText(r.cond);
+    case 'flashIf': return 'You may cast ~ as though it had flash' + (r.cond ? ' if ' + conditionText(r.cond) : '') + (r.ifLate ? ". If you cast it any time a sorcery couldn't have been cast, its controller sacrifices it at the beginning of the next cleanup step" : '');
+    case 'cantCauseSacrifice': return "Spells and abilities your opponents control can't cause you to sacrifice " + filterText(r.what, true);
     case 'altCostOf': return altCostOfText(r);
     case 'altCost':
       if (r.cost.mana === undefined || r.cost.parts.length > 0) {
@@ -2334,6 +2336,7 @@ function plainReplacementText(r: ReplacementIR): string {
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
+    case 'sacrificesForCounters': return 'As ~ enters, you may sacrifice any number of ' + filterText(r.apply.filter, true) + '. ~ enters with ' + (r.apply.each === 1 ? '' : r.apply.each + ' times ') + 'that many +1/+1 counters on it';
     case 'entersPrepared': return subject + ' prepared';
     case 'entersAsCopy': {
       const also = [...(r.apply.keepName ? ['its name is ~'] : []), ...(r.apply.except ? [exceptText(r.apply.except, false).replace(/^, except /, '')] : []),

@@ -174,6 +174,12 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     if (x === null) return MANUAL('Offer the payment, and counter the spell if it is not made (the engine could not work out X).');
     unless = withX(unless, x);
   }
+  // "Ward—Pay life equal to ~'s power": worked out as it resolves, by what the creature last was if it has gone (CR 608.2h).
+  if (unless && unless.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'stat' in p.n)) {
+    const parts = unless.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && 'stat' in p.n ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or counter the spell (the engine could not work out how much).');
+    unless = { ...unless, parts: parts as CostIR['parts'] };
+  }
   if (unless && step.unlessMore) {
     const more = withMore(run, step, unless, answers === null);
     if (more === null) return MANUAL(describe({ steps: [step] }));

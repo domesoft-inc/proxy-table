@@ -2199,6 +2199,10 @@ export type RuleModIR =
   | { k: 'cantAttackUnless'; affected: { filter: ObjectFilter } | Ref; cond: ConditionIR }
   /** "assigns combat damage equal to its toughness rather than its power" (CR 510.1a). */
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }
+  /** "Damage isn't removed from ~ during cleanup steps" (CR 514.2). */
+  | { k: 'keepsDamage'; affected: { filter: ObjectFilter } | Ref }
+  /** "Spells and abilities your opponents control can't cause you to sacrifice permanents" (CR 101.2, 701.21): what: of which permanents. Paying a cost is the player's own doing. */
+  | { k: 'cantCauseSacrifice'; what: ObjectFilter }
   /** "~ attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d): any one of those tied will do. */
   | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
@@ -2418,7 +2422,8 @@ export type RuleModIR =
   /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "You may cast this spell as though it had flash if you control a Human" (CR 601.3b): asked as it is cast. */
-  | { k: 'flashIf'; cond: ConditionIR }
+  /** ifLate: "if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step". cond absent: always. */
+  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice' }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
   /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
@@ -2591,6 +2596,8 @@ export type ReplacementOutcome =
   | { k: 'entersTapped' }
   /** "Lands you control enter untapped": whatever else says they enter tapped (their controller picks the order, CR 616.1). */
   | { k: 'entersUntapped' }
+  /** "As ~ enters, you may sacrifice any number of lands. It enters with three times that many +1/+1 counters on it": as devour does with creatures (CR 614.12, 702.82a; keywordEnters.ts). */
+  | { k: 'sacrificesForCounters'; filter: ObjectFilter; each: number }
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity;

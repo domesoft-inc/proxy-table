@@ -10,11 +10,12 @@ import { putCounters } from './replaceTasks.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit } from './events.js';
-import type { AbilityIR, AbilityOf } from './ir.js';
+import type { AbilityIR, AbilityOf, ObjectFilter } from './ir.js';
+import { matchesObjectFilter } from './layers.js';
 import { keywordAbility } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
-import type { GameObject, GameState, ObjId, Task } from './state.js';
+import type { GameObject, GameState, Json, ObjId, Task } from './state.js';
 import { findObject, makeMoveRequest, stamp } from './state.js';
 import { cantBeSacrificed } from './playerRules.js';
 import { enteredTogether, without } from './replace.js';
@@ -56,9 +57,9 @@ export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId)
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
   // A spell's permanent is looked at twice (stack.ts): it is asked once for each devour it has.
-  const devours = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && a.ir.n !== undefined ? [a.ir.n] : []));
+  const devours = d.abilities.flatMap((a): (number | { n: number; filter: ObjectFilter })[] => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && a.ir.n !== undefined ? [a.ir.n] : a.ir.kind === 'replacement' && a.ir.rep.apply.k === 'sacrificesForCounters' ? [{ n: a.ir.rep.apply.each, filter: a.ir.rep.apply.filter }] : []));
   if (devours.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'devour' && t.memo.obj === id)) {
-    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours } });
+    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours as unknown as Json } });
   }
   if (!d.keywords.includes('riot')) return;
   const n = d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
@@ -110,8 +111,11 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
  */
 export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
-  const left = Array.isArray(t.memo.left) ? t.memo.left.filter((x): x is number => typeof x === 'number') : [];
-  const n = left[0];
+  const left = Array.isArray(t.memo.left) ? (t.memo.left as unknown as (number | { n: number; filter: ObjectFilter })[]) : [];
+  const next = left[0];
+  const n = typeof next === 'object' ? next.n : next;
+  // What it may eat: creatures for devour, else what the card says.
+  const food = typeof next === 'object' ? next.filter : undefined;
   const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (n === undefined || findObject(state, id)?.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
@@ -122,12 +126,12 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const able = state.zones.battlefield.filter((x) => {
     if (x === id || beside.includes(x)) return false;
     const other = chars(before, lib, x);
-    return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(before, lib, x);   // CR 101.2
+    return other.controller === d.controller && (food ? matchesObjectFilter(before, food, other, d.controller, id) : other.types.includes('creature')) && !cantBeSacrificed(before, lib, x);   // CR 101.2
   });
   if (t.stage === 0 && able.length > 0) {
     ask(state, makePrompt(state, {
-      seat: d.controller, for: id, title: 'choosing creatures to devour',
-      body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: 'Devour: sacrifice any number of creatures. ' + d.name + ' enters with ' + n + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + ' for each.' },
+      seat: d.controller, for: id, title: food ? 'choosing what to sacrifice' : 'choosing creatures to devour',
+      body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: (food ? 'Sacrifice any number of these. ' : 'Devour: sacrifice any number of creatures. ') + d.name + ' enters with ' + n + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + ' for each.' },
       default: { k: 'chooseObjects', objs: [] },
     }), { ...t, stage: 1 });
     return;
@@ -141,7 +145,7 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
     state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
     putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
   }
-  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
+  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) as unknown as Json, ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */

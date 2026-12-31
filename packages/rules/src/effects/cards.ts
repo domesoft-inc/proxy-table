@@ -16,7 +16,7 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeSacrificed, cantWin, drawCards, searchForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, cantWin, drawCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
@@ -239,7 +239,7 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
   const { state, lib, memo } = run;
   const told = players(run, step.who);
   const seats = apnapOrder(state).filter((s) => told.includes(s) || (step.andYou === true && s === run.you));
-  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id)).map((d) => d.id)];
+  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
   if (!answers) {
     const asked = seats.filter((s) => own(s).length > 1);
     if (asked.length > 0) {
