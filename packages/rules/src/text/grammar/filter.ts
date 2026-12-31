@@ -405,7 +405,16 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   }
   // Two supertypes or colours side by side mean both, but the lists mean either.
   if ((f.supertypes?.length ?? 0) > 1 || ((f.colors?.length ?? 0) > 1 && !adjs.v.some((a) => 'colorsAny' in a))) return null;
-  const n = nouns.v;
+  let n = nouns.v;
+  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate.
+  const own = f.supertypes?.[0] === 'basic' && n.anyOf !== undefined || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
+  const { other: lone, ...said } = f;
+  if (own && Object.keys(said).length > 0) {
+    const kinds: ObjectFilter[] = n.anyOf ?? (n.subtypes.length === 0 ? n.types.map((x) => ({ types: [x] })) : n.types.length === 0 ? n.subtypes.map((x) => ({ subtypes: [x] })) : []);
+    if (kinds.length < 2 || said.anyOf || said.not && kinds[0]?.not) return null;
+    n = { ...n, types: [], subtypes: [], anyOf: [sortFilter({ ...kinds[0], ...said }), ...kinds.slice(1)] };
+    f = lone ? { other: true } : {};
+  }
   if (n.types.length > 0) f.types = n.types;
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
