@@ -11,11 +11,11 @@ let loading: Promise<void> | undefined;
 /** Each card is read once: the same ones are asked about at every hover and every change to a deck. */
 let read = new WeakMap<Scored, CardEvil>();
 
-/** One card a line, its score in tenths before its name: "98 Some Card". */
+/** One card a line, its score in hundredths before its name: "975 Some Card". */
 export function parseEvilList(text: string): Map<string, number> {
   return new Map(text.split(/\r?\n/).flatMap((line) => {
-    const [, tenths, name] = /^(\d+) (.+)$/.exec(line) ?? [];
-    return name === undefined ? [] : [[name, Number(tenths) / 10] as const];
+    const [, hundredths, name] = /^(\d+) (.+)$/.exec(line) ?? [];
+    return name === undefined ? [] : [[name, Number(hundredths) / 100] as const];
   }));
 }
 

@@ -1,6 +1,6 @@
 // The evil score on invented cards: what counts, what only reads alike, and how a deck adds up.
 import { describe, expect, it } from 'vitest';
-import { cardEvil, deckEvil, evilText, titleOf, titleOfCard, withVotes } from './evil.js';
+import { cardEvil, deckEvil, evilLabel, evilText, titleOf, titleOfCard, withVotes } from './evil.js';
 import { parseEvilList } from './evilList.js';
 
 const card = (text: string, typeLine = 'Enchantment', name = 'Grim Tidings') => ({ name, typeLine, text });
@@ -21,6 +21,15 @@ describe('a card', () => {
     ['Gain control of target creature.', 'Sorcery', 'Steals what others have'],
     ['Return target nonland permanent you don’t control to its owner’s hand.\nOverload {6}{U}', 'Instant', 'Hits everyone else at once'],
     ['Destroy all creatures.', 'Sorcery', 'Destroys everything'],
+    ["Creatures can't attack you unless their controller pays {2} for each.", 'Enchantment', "Others can't attack you"],
+    ["Enchanted creature can't attack or block.", 'Enchantment — Aura', 'Locks a creature down'],
+    ['Enchanted creature loses all abilities and has base power and toughness 0/1.', 'Enchantment — Aura', 'Locks a creature down'],
+    ["Enchanted creature gets +2/+2 and can't attack you or planeswalkers you control.", 'Enchantment — Aura', 'Keeps a creature off its player'],
+    ['Enchanted creature gets +1/+1 and is goaded.', 'Enchantment — Aura', 'Forces creatures to attack'],
+    ['Whenever you gain life, target opponent loses that much life.', 'Enchantment', 'Drains a player again and again'],
+    ['Whenever you cast an enchantment spell, you may draw a card.', 'Creature — Druid', 'Draws card after card'],
+    ['{T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and dealt by that creature this turn.', 'Land', 'Turns attackers aside, again and again'],
+    ['All damage that would be dealt to you is dealt to enchanted creature instead.', 'Enchantment — Aura', "Can't be hurt"],
   ])('%s', (text, typeLine, reason) => {
     expect(why(text, typeLine)[0]).toBe(reason);
   });
@@ -144,6 +153,13 @@ describe('a deck', () => {
     expect(both / 100).toBeGreaterThan(apart);
   });
 
+  it('minds a pile of locks more than its cards one by one', () => {
+    const lock = card("Enchanted creature can't attack or block.", 'Enchantment — Aura', 'Quiet Chains');
+    // The score turned back into the weight it came from, which adds up card by card but for the pile.
+    const weight = (count: number): number => -Math.log(1 - score({ card: lock, count }) / 100);
+    expect(weight(12)).toBeGreaterThan(weight(4) * 3);
+  });
+
   it('lists its worst cards first', () => {
     expect(deckEvil([{ card: mild, count: 1 }, { card: bear, count: 1 }, { card: nasty, count: 1 }]).worst.map((w) => w.name)).toEqual(['Bare Earth', 'Small Mercy']);
   });
@@ -151,9 +167,10 @@ describe('a deck', () => {
   it('has a name for every score', () => {
     for (let s = 0; s <= 100; s++) expect(titleOf(s)).toBeTruthy();
     for (let s = 0; s <= 10; s++) expect(titleOfCard(s)).toBeTruthy();
+    expect(evilLabel(titleOfCard(7), 7.25)).toBe('Vile · 7.25 Evil Score');
   });
 });
 
 it('reads the shipped list by its lines', () => {
-  expect([...parseEvilList('98 Some Card\r\n5 7 Wonders\n\nbroken\n')]).toEqual([['Some Card', 9.8], ['7 Wonders', 0.5]]);
+  expect([...parseEvilList('975 Some Card\r\n5 7 Wonders\n\nbroken\n')]).toEqual([['Some Card', 9.75], ['7 Wonders', 0.05]]);
 });

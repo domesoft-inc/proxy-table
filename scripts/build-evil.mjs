@@ -29,11 +29,11 @@ for (const [name, faces] of Object.entries(cards)) {
     // "X // X", the same card printed on both sides: nobody's folder has it under that name.
     if (/^(.+) \/\/ \1$/.test(card.name)) continue;
     const { value } = cardEvil(card);
-    const tenths = Math.round(withVotes(value, salt) * 10);
+    const hundredths = Math.round(withVotes(value, salt) * 100);
     // What the text says anyway needs no line.
-    if (tenths > Math.round(value * 10)) scores.set(card.name, tenths);
+    if (hundredths > Math.round(value * 100)) scores.set(card.name, hundredths);
   }
 }
-const lines = [...scores].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, tenths]) => `${tenths} ${name}`);
+const lines = [...scores].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, hundredths]) => `${hundredths} ${name}`);
 writeFileSync(path.join(data, 'evilCards.txt'), lines.join('\n') + '\n');
 console.log(`evilCards.txt: ${lines.length} cards`);

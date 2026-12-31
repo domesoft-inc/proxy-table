@@ -453,14 +453,14 @@ export class AnalyticsView {
       'ol.de-costly.de-evil-worst',
       null,
       ...worst.slice(0, 10).map((w) =>
-        h('li', null, h('span', null, h('button.de-link', { type: 'button', onclick: () => this.drill(w.name, new Map([[w.name, w.count]])) }, (w.count > 1 ? w.count + '× ' : '') + w.name), h('span.de-dim', null, ' ' + (w.commander ? 'Your commander, always at hand · ' : '') + w.evil.reasons.map((r) => r.why).join(' · '))), h('span', null, String(w.evil.shown))),
+        h('li', null, h('span', null, h('button.de-link', { type: 'button', onclick: () => this.drill(w.name, new Map([[w.name, w.count]])) }, (w.count > 1 ? w.count + '× ' : '') + w.name), h('span.de-dim', null, ' ' + (w.commander ? 'Your commander, always at hand · ' : '') + w.evil.reasons.map((r) => r.why).join(' · '))), h('span', null, evilText(w.evil.value))),
       ),
     );
     return [
       this.panel(
         'Evil score',
         'How annoying the deck is to play against, 0 to 100. Estimated, and only for fun.',
-        h('p.de-evil-score', null, h('strong', null, evilText(score)), h('span', null, name)),
+        h('p.de-evil-score', null, h('strong', null, evilText(score)), h('span', null, 'Evil Score · ' + name)),
         h('div.de-evil-track', { role: 'img', 'aria-label': 'Evil score ' + evilText(score) + ' of 100' }, h('span', { style: { width: score + '%' } })),
       ),
       this.panel('What makes it evil', 'A card can be evil in more than one way.', bars(this.host, kinds)),

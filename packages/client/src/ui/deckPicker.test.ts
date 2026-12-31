@@ -35,7 +35,7 @@ const AGAIN = 'Choose your Cockatrice folder again';
 it('says how evil each deck is, to the player choosing one', async () => {
   const picker = new DeckPicker(deckIndex(async () => SOLDIERS), () => {});
   await picker.open();
-  await vi.waitFor(() => expect(row(asFake(picker.element), 'Soldiers.cod').textContent).toMatch(/Evil \d+\.\d\d/));
+  await vi.waitFor(() => expect(row(asFake(picker.element), 'Soldiers.cod').textContent).toMatch(/ · \d+\.\d\d Evil Score/));
 });
 
 describe('a deck that cannot be read', () => {

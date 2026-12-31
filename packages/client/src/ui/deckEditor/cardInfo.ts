@@ -10,7 +10,7 @@
 // "How the game reads it" is ours.
 import type { CardRef } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
-import { titleOfCard } from '../../data/evil.js';
+import { evilLabel, titleOfCard } from '../../data/evil.js';
 import { evilOf } from '../../data/evilList.js';
 import { h, manaCostEl, setChildren } from '../dom.js';
 import { flipRef, flipTarget, relatedTokenNames } from '../viewModel.js';
@@ -102,10 +102,10 @@ export class CardInfo {
     const card = this.card();
     this.evil.hidden = !card;
     if (!card) return;
-    const { shown, reasons } = evilOf(card);
+    const { value, shown, reasons } = evilOf(card);
     this.evil.title = 'How annoying this card is to play against, estimated from its text';
     setChildren(this.evil, [
-      h('p.de-evil-line', null, h('strong', null, 'Evil ' + shown + ' / 10'), ' · ' + titleOfCard(shown)),
+      h('p.de-evil-line', null, h('strong', null, evilLabel(titleOfCard(shown), value))),
       reasons.length > 0 ? h('p.de-dim', null, reasons.map((r) => r.why).join(' · ')) : h('span'),
     ]);
   }

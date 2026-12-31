@@ -16,7 +16,7 @@ export interface EvilReason {
 }
 
 export interface CardEvil {
-  /** 0 to 10, exact; `shown` is the whole number a player sees. */
+  /** 0 to 10, shown with two decimals; `shown` is the step its title goes by. */
   value: number;
   shown: number;
   /** The worst first. */
@@ -71,7 +71,9 @@ const RULES: readonly Rule[] = [
   { why: 'Poison', kind: 'Misery', points: 3.5, test: /\binfect\b|\btoxic (?:[2-9]|\d\d)|\bgets? [^.]*\bpoison counters?\b/, not: /can't|or more poison/, group: 'poison' },
   { why: 'A little poison', kind: 'Misery', points: 2, test: /\btoxic 1\b/, group: 'poison' },
   { why: 'Profits from what others do', kind: 'Misery', points: 3, test: /\bwhenever (?:an opponent|another player|a player other than you) (?:draws|casts|searches|taps|discards|sacrifices)\b/ },
-  { why: 'Hurts everyone again and again', kind: 'Misery', points: 1.5, test: /^(?:whenever|at the beginning)[^.]*\b(?:each opponent loses|damage to each opponent|that player loses|damage to that player)\b/ },
+  { why: 'Hurts everyone again and again', kind: 'Misery', points: 1.5, test: /^(?:whenever|at the beginning)[^.]*\b(?:each opponent loses|damage to each opponent|damage to that player)\b/, group: 'drain' },
+  { why: 'Drains a player again and again', kind: 'Misery', points: 2, test: /^(?:whenever|at the beginning)[^.]*\b(?:(?:target|that) (?:opponent|player)|its controller) loses\b/, group: 'drain' },
+  { why: 'Forces creatures to attack', kind: 'Misery', points: 2, test: /\b(?:is|are) goaded\b|\bgoad (?:it|them|that|target|each|all|up to)\b|\b(?:enchanted creature|creatures your opponents control)\b[^.]*\battacks? each (?:combat|turn)\b/, again: 1.3 },
 
   // ---- denial ----
   { why: 'Destroys all lands', kind: 'Denial', points: 9, test: /\b(?:destroy|exile|return) (?:all|each|every)(?: nonbasic)? lands?\b(?! cards?)|\b(?:destroy|exile) all (?:nontoken )?permanents\b(?! (?:except|with|that|target|named))|\b(?:destroy|exile) all (?!nonland)[^.]*\band (?:all )?lands\b(?! cards?)|\breturn all permanents to their owners?'s? hands?|\bdestroy all (?:of )?(?:target|each) (?:opponent|player)'s lands\b|\bsacrifices (?:all|(?:three|four|five|six|x|half)) (?:of )?(?:the )?lands?\b|\bplayer chooses\b[^.]*\blands?\b[^.]*\bsacrifices the rest\b/, not: /except[^.]*\blands?\b|\byou control\b|\bfrom your\b|graveyard/, group: 'land' },
@@ -104,11 +106,16 @@ const RULES: readonly Rule[] = [
   { why: 'Keeps everything tapped', kind: 'Stalling', points: 6, test: /\b(?:permanents|creatures|artifacts|lands|plains|islands|swamps|mountains|forests)\b[^.]*\b(?:don't|can't) untap during their controllers?'|\bcan't untap more than\b/, not: /^(?:target|enchanted|those|that|up to)|you control/, group: 'untap' },
   { why: 'Keeps something tapped', kind: 'Stalling', points: 1.5, test: /\b(?:doesn't|don't) untap during (?:its|their) controllers?'/, not: /^this|your next/, group: 'untap' },
   { why: 'Others enter tapped', kind: 'Stalling', points: 3, test: /\b(?:your opponents control|players? controls?|opponents'?|artifacts|creatures|lands|permanents)\b[^.]*\benters? (?:the battlefield )?tapped\b/, not: /^this|tokens?|you control|under your control/ },
-  { why: "Others can't attack", kind: 'Stalling', points: 3, test: /\bcreatures?\b[^.]*\bcan't attack\b/, not: /^(?:this|enchanted|target|up to|that|it)\b|you control can't|defender/ },
-  { why: "Can't be hurt", kind: 'Stalling', points: 2.5, test: /\bprevent all damage that would be dealt to you\b|\byou gain protection from everything\b|\byour life total can't change\b/ },
-  { why: 'No combat damage', kind: 'Stalling', points: 1.5, test: /\bprevent all combat damage (?:that would be dealt )?this turn(?! by)/, again: 1.4 },
+  { why: "Others can't attack you", kind: 'Stalling', points: 4, test: /\bcreatures?\b[^.]*\bcan't attack you\b/, not: /^(?:this|enchanted|target|up to|that|it)\b|defender/, group: 'attack' },
+  { why: 'Locks a creature down', kind: 'Denial', points: 3, test: /\benchanted (?:creature|permanent|artifact|planeswalker)\b[^.]*(?:\bcan't attack\b(?! you\b| planeswalkers)|\bloses all (?:other )?abilities\b|\bactivated abilities can't be activated\b)/, not: /until end of turn/, group: 'attack' },
+  { why: "Keeps a creature off its player", kind: 'Stalling', points: 1.5, test: /\benchanted creature\b[^.]*\bcan't attack (?:you|planeswalkers you)\b/, group: 'attack' },
+  { why: "Others can't attack", kind: 'Stalling', points: 3, test: /\bcreatures?\b[^.]*\bcan't attack\b/, not: /^(?:this|enchanted|target|up to|that|it)\b|you control can't|defender/, group: 'attack' },
+  { why: 'Turns attackers aside', kind: 'Stalling', points: 2.5, test: /\bprevent all combat damage that would be dealt to and dealt by\b/, again: 1.2 },
+  { why: "Can't be hurt", kind: 'Stalling', points: 2.5, test: /\bprevent all damage that would be dealt to you\b|\byou gain protection from everything\b|\byour life total can't change\b|\ball damage that would be dealt to you is dealt to\b/ },
+  { why: 'No combat damage', kind: 'Stalling', points: 1.5, test: /\bprevent all combat damage (?:that would be dealt (?:to you )?)?this turn(?! by)/, again: 1.4 },
 
   // ---- fair play: what any deck does, worth a little ----
+  { why: 'Draws card after card', kind: 'Fair play', points: 2, test: /^whenever (?:you cast an? (?:enchantment|aura)\b|(?:this [a-z]+ or another |an )?enchantment (?:you control )?enters)[^.]*\bdraw/ },
   { why: 'Counters a spell', kind: 'Fair play', points: 1.5, test: /\bcounter target\b/, group: 'counter' },
   { why: 'Removes a card', kind: 'Fair play', points: 1, test: /\b(?:destroy|exile) (?:up to \w+ )?(?:another |other )?target (?!cards?|land)|\breturn (?:up to \w+ )?target\b[^.]*\bto its owner's hand\b/, not: /target [^.]*(?:you control\b|graveyard|card)/, again: 1.4 },
 ];
@@ -195,25 +202,34 @@ export interface DeckEvil {
 /** From which score on a deck is called what. */
 export const TITLES: readonly (readonly [from: number, title: string])[] = [
   [0, 'Pure of Heart'],
+  [3, 'Mostly Innocent'],
   [10, 'Slightly Tainted'],
+  [20, 'Suspiciously Smiling'],
   [30, 'Wicked Little Thing'],
+  [40, 'Hexed Houseguest'],
   [50, 'Corrupted Menace'],
+  [60, 'Dreaded Rules Lawyer'],
   [70, 'Abyssal Party Pooper'],
+  [78, 'Lich of the Endless Turn'],
   [85, 'Evil Incarnate, Banned from Game Night'],
 ];
 export const titleOf = (score: number): string => TITLES.filter(([from]) => score >= from).at(-1)![1];
 
-const CARD_TITLES = ['Harmless', 'Cheeky', 'Cheeky', 'Mischievous', 'Mischievous', 'Wicked', 'Wicked', 'Vile', 'Vile', 'Abyssal', 'Evil Incarnate'] as const;
+const CARD_TITLES = ['Harmless', 'Cheeky', 'Pesky', 'Mischievous', 'Sly', 'Wicked', 'Sinister', 'Vile', 'Dreadful', 'Abyssal', 'Evil Incarnate'] as const;
 /** What a card is called, by its whole-number score. */
 export const titleOfCard = (shown: number): string => CARD_TITLES[Math.max(0, Math.min(10, shown))]!;
 
 /** The score as it is shown, everywhere the same: "63.42". */
 export const evilText = (score: number): string => score.toFixed(2);
+/** The title and the score together, as a player sees them: "Vile · 7.25 Evil Score". */
+export const evilLabel = (title: string, score: number): string => `${title} · ${evilText(score)} Evil Score`;
 
 /** How much of a card's evil it takes to matter: one nasty card outweighs many that are a little so. */
 const BITE = 1.6;
 /** The weight at which a deck is 63 of 100. */
 const HALFWAY = 260;
+/** How much worse each further card that locks or denies makes it, past the first few: a prison is more than its bars. */
+const PILE = { free: 4, each: 0.015, most: 10 };
 /** A commander is always at hand. */
 const COMMANDER = 2.5;
 
@@ -225,16 +241,18 @@ const COMMANDER = 2.5;
 export function deckEvil(rows: readonly EvilRow[], evilOf: (card: NonNullable<EvilRow['card']>) => CardEvil = cardEvil): DeckEvil {
   const worst: DeckEvil['worst'] = [];
   let tutors = 0;
+  let locks = 0;
   for (const { card, count, commander = false } of rows) {
     if (!card || count < 1) continue;
     const evil = evilOf(card);
     if (evil.value === 0) continue;
     if (evil.reasons.some((r) => r.why.startsWith(TUTOR))) tutors += count;
+    if (evil.reasons.some((r) => r.kind === 'Denial' || r.kind === 'Stalling')) locks += count;
     worst.push({ name: card.name, count, commander, evil, weight: evil.value ** BITE * count * (commander ? COMMANDER : 1) });
   }
   worst.sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name, 'en'));
   // Every search for any card brings the worst ones to hand sooner.
-  const total = worst.reduce((sum, w) => sum + w.weight, 0) * (1 + Math.min(10, tutors) * 0.03);
+  const total = worst.reduce((sum, w) => sum + w.weight, 0) * (1 + Math.min(10, tutors) * 0.03) * (1 + Math.max(0, Math.min(PILE.most, locks - PILE.free)) * PILE.each);
   const score = 100 * (1 - Math.exp(-total / HALFWAY));
   return { score, title: titleOf(score), worst };
 }

@@ -3,7 +3,7 @@
 // the number, and only by a player who shares it.
 import type { CardRef, ClientMsg, ServerMsg } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
-import { evilText, titleOf, type DeckEvil } from '../data/evil.js';
+import { evilLabel, titleOf, type DeckEvil } from '../data/evil.js';
 import { evilOfDeck, loadEvil } from '../data/evilList.js';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, onPref, setPref } from '../prefs.js';
@@ -20,16 +20,18 @@ export function summaryEvil(summary: DeckSummary, commanders: readonly CardRef[]
   return evilOfDeck(summary.distinct.map(({ ref }) => ({ card: index.findCard(ref), count: copies.get(ref.name) ?? 0, commander: leads.has(ref.name) })));
 }
 
-/** "Evil 63.42", with what a deck of that score is called. */
+/** "Corrupted Menace · 63.42 Evil Score". */
 export function evilTag(score: number): HTMLElement {
   const tag = h('span.ptl-tag.evil');
   setEvil(tag, score);
   return tag;
 }
 export function setEvil(tag: HTMLElement, score: number): void {
-  tag.title = titleOf(score) + ' (how annoying it is to play against, from 0 to 100, estimated from its cards)';
+  const label = evilLabel(titleOf(score), score);
+  // The label again, in case a narrow place cuts it short.
+  tag.title = label + ' (how annoying it is to play against, from 0 to 100, estimated from its cards)';
   tag.dataset.evil = String(Math.min(9, Math.floor(score / 10)));
-  tag.textContent = 'Evil ' + evilText(score);
+  tag.textContent = label;
 }
 
 let send: ((m: ClientMsg) => boolean) | null = null;
