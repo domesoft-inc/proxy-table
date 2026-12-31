@@ -36,7 +36,7 @@ describe('a rules room from the lobby to the first turns', () => {
     expect(w.view(a).turn.priority).not.toBe(a);
   });
 
-  it('sends no pass when another seat acted first: the setting is refused as stale, and the table it was not chosen on gets nothing', async () => {
+  it('passes until the end of the turn even when another seat acted first: the setting is taken on the newer table', async () => {
     const { w, a, me } = await firstMain();
     const other = w.seats[1 - a]!;
     const before = rulesSent(me.sent).length;
@@ -48,10 +48,10 @@ describe('a rules room from the lobby to the first turns', () => {
     await flush();
     await flush();
     expect(rulesSent(me.sent).slice(before).map((m) => [m.action.t, m.v])).toEqual([['setStops', v]]);
-    expect(me.rules.refusal).toMatchObject({ stale: true });
-    // Still this player's priority, on a table they can now look at.
-    expect(w.view(a).turn.priority).toBe(a);
-    expect(w.view(a).v).toBe(v + 1);
+    expect(me.rules.refusal).toBeNull();
+    // The engine passes for them from the setting alone: no second pass that could meet something new.
+    expect(w.view(a).turn.priority).not.toBe(a);
+    expect(w.view(a).v).toBe(v + 2);
   });
 
   it('sends the card data before the deck, and each player gets their own report', async () => {

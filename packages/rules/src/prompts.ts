@@ -39,8 +39,11 @@ export interface TriggerOption { id: string; source: ObjId | null; text: string 
 
 /** What is being asked. The comment on each line is the rule and the answer it takes. */
 export type PromptBody =
-  /** CR 103.5: keep the hand of handSize cards or mulligan; free: this mulligan costs no card (103.5c). */
-  | { k: 'mulligan'; handSize: number; free: boolean }
+  /**
+   * CR 103.5: keep the hand of handSize cards or mulligan; free: this mulligan costs no card (103.5c).
+   * bottom: how many of them keeping puts on the bottom; not there from an older engine, nor when none.
+   */
+  | { k: 'mulligan'; handSize: number; free: boolean; bottom?: number }
   /** CR 103.5: put n cards from hand on the bottom of the library, in the order answered. */
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
@@ -86,7 +89,8 @@ export type PromptBody =
   | { k: 'commanderToCommand'; obj: ObjId; from: ZoneName; to: ZoneName }
   /** "You may ...". */
   /** pick: the answer is the player's own to give (a card played for free would be lost by a No they did not mean): a client offers no ready answer on its one-key button. */
-  | { k: 'yesNo'; text: string; pick?: true }
+  /** loop: whether another player's loop may be repeated (loops.ts); no is "I want to respond". Players are "Seat 1". */
+  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[] } }
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */

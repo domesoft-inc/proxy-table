@@ -212,7 +212,7 @@
 .bf.small .badge[class*='r-'] { font-size: 9px; line-height: 11px; padding: 0 2px; }
 .bf.small .badge.r-sick { display: none; }
 /* The other face of the card under the pointer (F): over the ordinary enlarged copy. */
-.hover-preview.r-flip-preview { z-index: 91; }
+.hover-preview.r-flip-preview { z-index: 97; }
 
 /* ---- players ---- */
 .rules-game .me > .bf.empty > .others::after { content: 'Your battlefield: click a card in your hand to play it'; }

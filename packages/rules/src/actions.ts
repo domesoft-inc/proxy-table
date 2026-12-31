@@ -32,6 +32,8 @@ export type Action =
   | { t: 'fix'; op: FixOp }
   /** Leave the game (CR 104.3a, 800.4a). */
   | { t: 'concede' }
+  /** Repeat the loop offered in SeatView.loop (its id) this many times, if nobody wants to respond (CR 733.2, loops.ts). */
+  | { t: 'loop'; id: string; times: number }
   /** Replace the sender's stop and auto-pass preferences. */
   | { t: 'setStops'; stops: StopPrefs };
 

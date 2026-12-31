@@ -125,6 +125,8 @@ describe('London mulligan, four players (first mulligan free, CR 103.5c)', () =>
     answer(sc, [[3, keep], [0, mull]]);
     expect(mulligan.cardsToBottom(sc.state, 3)).toBe(0);
     expect(askedSeats(sc.state)).toStrictEqual([0]);
+    // The question says what keeping costs by now.
+    expect(sc.state.pending?.prompts[0]!.body).toStrictEqual({ k: 'mulligan', handSize: 7, free: false, bottom: 1 });
     answer(sc, [[0, keep]]);
     expect(mulligan.cardsToBottom(sc.state, 0)).toBe(1);
     const p = openPrompts(sc.state, 0)[0]!;

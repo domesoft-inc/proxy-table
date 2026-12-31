@@ -15,6 +15,7 @@ import type { GameEvent } from './events.js';
 import { eventsSince } from './events.js';
 import * as fix from './fix.js';
 import type { CardLibrary } from './library.js';
+import * as loops from './loops.js';
 import { activateManaAbility } from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import * as priority from './priority.js';
@@ -70,6 +71,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
   if (v !== state.v) return no('The table changed before that arrived. Look again and retry.');
   if (!Number.isInteger(seat) || seat < 0 || seat >= state.seats) return no('There is no such seat.');
   if (typeof action !== 'object' || action === null || typeof action.t !== 'string') return no('That is not an action.');
+  if (loops.readyToRun(state) && action.t !== 'fix' && action.t !== 'concede' && action.t !== 'setStops') return no('A loop is being played out. Wait until it is done.');
   // A finished game, and a player who is out of it, can still be corrected, and nothing else.
   if (action.t !== 'fix') {
     if (state.stage === 'over') return no('The game is over.');
@@ -77,7 +79,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
   }
 
   try {
-    const draft = draftOf(state);
+    let draft = draftOf(state);
     const seq0 = draft.eventSeq;
     const outcome = carryOut(draft, lib, seat, action);
     if (!outcome.ok) {
@@ -86,6 +88,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       return gameAction && outcome.fix === null ? { ...outcome, fix: fix.fixFor(state, lib, seat, action) } : outcome;
     }
     draft.v = state.v + 1;
+    endWait(draft, seat, action);
     const castBegun = draft.casting?.obj ?? null;
     priority.advance(draft, lib);
     // A payment still being asked gets a proposal for the board as it is now.
@@ -93,6 +96,19 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
     if (action.t === 'fix') reaskStale(draft, lib);
 
     const events = eventsSince(draft, seq0);
+    let shown = false;
+    if (loops.readyToRun(state)) {
+      // A fix or a concession while a loop is played ends it where it is.
+      if (action.t !== 'setStops') {
+        delete draft.loops;
+        priority.advance(draft, lib);
+      }
+    } else if (loops.readyToRun(draft)) {
+      const ran = playLoop(draft, lib);
+      draft = ran.state;
+      shown = ran.final;
+      events.push(...ran.events);
+    } else loops.remember(draft, lib, loops.beforeAction(state, seat, action), events);
     if (castBegun !== null && draft.casting === null && findObject(draft, castBegun) === undefined
       && (action.t === 'cast' || action.t === 'activate' || action.t === 'answer')
       && events.some((ev) => ev.e.k === 'cancelled' && ev.e.obj === castBegun)) {
@@ -103,7 +119,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       if (least?.kind === 'activated' && (least.xMin ?? 0) > 0) return no("X can't be 0 here, and there is not enough to pay for more, or there is no legal target.");
       return no(action.t === 'answer' ? 'With that choice there is no legal target, so it cannot be cast.' : 'There is no legal target for that.');
     }
-    const final = events.some(isFinal);
+    const final = shown || events.some(isFinal);
     keepVerdict(state, draft, action, final);
     if (final && action.t === 'fix' && draft.casting !== null) {
       // CR 734.1: a cast can be taken back only while nothing hidden was shown since it began.
@@ -115,6 +131,45 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
     return no('That action could not be applied (' + (e instanceof Error ? e.message : 'engine error') + ').');
   }
 };
+
+/** Plays the next part of an agreed loop on the draft (loops.ts). */
+function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; events: GameEvent[]; final: boolean } {
+  let final = false;
+  const ran = loops.run(draft, lib, (s, seat, action) => {
+    const from = s.eventSeq;
+    const done = carryOut(s, lib, seat, action);
+    if (!done.ok) return done;
+    endWait(s, seat, action);
+    priority.advance(s, lib);
+    refreshPayPrompt(s, lib);
+    final ||= eventsSince(s, from).some(isFinal);
+    return done;
+  });
+  return { ...ran, final };
+}
+
+/** The next part of a loop the table agreed to, for the caller of apply to ask for until there is none (null). */
+export function goOn(state: GameState, lib: CardLibrary): Extract<ReturnType<EngineModule['apply']>, { ok: true }> | null {
+  if (!loops.readyToRun(state)) return null;
+  const draft = draftOf(state);
+  draft.v = state.v + 1;
+  try {
+    return { ok: true, ...playLoop(draft, lib) };
+  } catch {
+    // A bug: the loop ends where the last part left it.
+    const stopped = draftOf(state);
+    stopped.v = state.v + 1;
+    delete stopped.loops;
+    return { ok: true, state: stopped, events: [], final: false };
+  }
+}
+
+/** Doing something of one's own with priority ends one's "pass until my turn" or "until the end of the turn". */
+function endWait(draft: GameState, seat: Seat, action: Action): void {
+  const own = action.t === 'playLand' || action.t === 'cast' || action.t === 'activate' || (action.t === 'manaAbility' && draft.pending === null);
+  const stops = draft.players[seat]?.stops;
+  if (own && stops && stops.passUntil !== null && stops.passUntil.k !== 'change') stops.passUntil = null;
+}
 
 /**
  * The confirmation of a "wins the game" or "loses the game" effect (effects/gameEnd.ts). When this
@@ -199,6 +254,7 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
       const illegal = validateAnswer(draft, lib, prompt, action.answer);
       if (illegal !== null) return no(illegal);
       const refused = recordAnswer(draft, seat, prompt.id, action.answer);
+      if (refused === null) loops.answered(draft, seat, prompt.id, action.answer);
       return refused === null ? { ok: true } : no(refused);
     }
     case 'fix':
@@ -213,6 +269,7 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
       if (cast !== null && isPlaying(cast.checkpoint, seat)) multiplayer.concede(cast.checkpoint, lib, seat);
       return { ok: true };
     }
+    case 'loop': return loops.propose(draft, seat, action);
     case 'setStops': {
       if (!isStopPrefs(action.stops)) return no('Those are not stop settings.');
       const stops = clone(action.stops);
@@ -251,7 +308,7 @@ function isStopPrefs(v: unknown): v is StopPrefs {
 // ---------------------------------------------------------------------------------------------
 
 export const legalActions: EngineModule['legalActions'] = (state, lib, seat) => {
-  if (state.stage === 'over' || !isPlaying(state, seat)) return [];
+  if (state.stage === 'over' || !isPlaying(state, seat) || loops.readyToRun(state)) return [];
   return casting.playableActions(state, lib, seat);
 };
 
@@ -264,7 +321,7 @@ export const defaultAnswer: EngineModule['defaultAnswer'] = (state, lib, seat) =
     if (prompt.body.k === 'pay' && prompt.body.plan === null && casting.canCancel(state, seat)) return { t: 'cancel' };
     return { t: 'answer', prompt: prompt.id, answer: prompt.default };
   }
-  if (!isWaiting(state) && state.turn.priority === seat && casting.priorityProblem(state, seat) === null) return { t: 'pass' };
+  if (!isWaiting(state) && !loops.readyToRun(state) && state.turn.priority === seat && casting.priorityProblem(state, seat) === null) return { t: 'pass' };
   return null;
 };
 
@@ -273,5 +330,5 @@ export const waitingOn: EngineModule['waitingOn'] = (state) => {
   const open = openPrompts(state);
   if (open.length > 0) return open.map((p) => ({ seat: p.seat, what: p.title }));
   const holder = state.turn.priority;
-  return holder === null ? [] : [{ seat: holder, what: 'has priority' }];
+  return holder === null || loops.readyToRun(state) ? [] : [{ seat: holder, what: 'has priority' }];
 };

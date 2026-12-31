@@ -53,14 +53,15 @@ custom sets.
 Cockatrice folder by itself. To move a deck to another computer or into Cockatrice, press **Export .cod**
 and choose where to save it. **Export all**, under "Open…", saves every deck into a folder you pick.
 
-**Copies in a folder, if you want them.** Under "Open…", press **Also keep copies in a folder…** and
-pick one. Every deck you save is then also written there as a `.cod` file. It works the other way too: put
+**Your decks as files.** Every deck you save is also written as a `.cod` file, in the app's own folder. Under
+"Open…", **Open folder** shows you the files, and **⋯** beside a deck, then **Show file in folder**, shows
+that one. To have them somewhere else, press **Choose another folder…**. It works the other way too: put
 a `.cod` file in that folder and it shows up in My decks when you next come back to the app. Edit a file
 there and its deck takes the change (**Undo** takes it back). If you also changed that deck in the app, the
 file becomes a second deck, so that neither is lost. The app never writes over or removes a file you put
 there yourself: if you change that deck in the app, it writes its own copy beside yours. Deleting a deck
-removes the file the app wrote for it, unless you have edited it since. **Stop keeping copies** ends this
-and leaves the files where they are.
+removes the file the app wrote for it, unless you have edited it since. **Use the app's own folder** goes
+back, and leaves the files in the other folder where they are.
 
 Older versions kept these copies in **Proxy Table Decks** in your Documents without asking. The app no
 longer uses that folder. Your decks are all still in the app, so you can delete it if you do not want
@@ -648,9 +649,16 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   (or press **1** or **2**), so that you cannot turn it down by accident.
 - Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
   turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
-  something changes (press the button again to stop). The first two still stop if an opponent casts
-  something. **Cancel** appears while you
+  something changes (press the button again to stop). **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
+  The first two go on after an opponent's spell: you may respond, and once you pass the waiting continues.
+  Playing something yourself ends them.
+- **Repeat this loop…** appears when you have played the same loop three times by hand. Press it, type how many
+  times to repeat it (up to 500), and the others are shown the loop and what it does each time. When everyone
+  chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond**, nothing is repeated:
+  the loop goes on only until that player can act. It stops early when a player is out or something comes
+  out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the
+  offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
@@ -811,7 +819,7 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
   Under **Odds**, lands that enter tapped, and your average mana and creature power by turn. These
   are estimates read from card text and sample games.
 - **Evil score:** how annoying a deck is to play against, from 0.00 to 100.00, only for fun. **Deck
-  Analytics**, **Evil score** shows it with the worst offenders, and each card's own score, 0 to 10, stands
+  Analytics**, **Evil score** shows it with the worst offenders, and each card's own score, 0.00 to 10.00, stands
   under its picture in the deck editor. It is an estimate from the card text; for well-known cards it also
   counts how much players everywhere mind them. A commander counts more than other cards. You also
   see it on each deck you can choose in the waiting room. The others see yours only if you tick **Show my

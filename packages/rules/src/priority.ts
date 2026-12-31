@@ -18,6 +18,7 @@ import { TASK_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import * as loops from './loops.js';
 import * as mana from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import * as mulligan from './mulligan.js';
@@ -62,6 +63,8 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
   for (;;) {
     if (state.result !== null || state.stage === 'over') return;
     if (isWaiting(state)) return;
+    // A loop the table agreed to: engine.apply plays it (loops.ts).
+    if (loops.readyToRun(state)) return;
     // Nobody is left to play (multiplayer.checkGameEnd ends such a game; this only stops the loop).
     if (livingSeats(state).length === 0) return;
 
@@ -170,6 +173,8 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
     case 'mana': return mana.runTask(state, lib, t);
     // A player who starts over instead of losing, once it is known where their commander goes.
     case 'multiplayer': return multiplayer.runTask(state, lib, t);
+    // The custom task is the others agreeing to a loop (loops.ts).
+    case 'loops': return loops.runTask(state, lib, t as TaskOf<'custom'>);
     default: throw new Error('no module runs the task ' + t.k + (t.k === 'custom' ? ' of ' + t.module : ''));
   }
 }
@@ -243,28 +248,28 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   const stops = player.stops;
   const t = state.turn;
   const top = stackTop(state);
-  // The wait for the seat's own turn is over once that turn has begun, stack or no stack.
+  // The wait is over once the player's own turn has begun, or the turn it was for has ended, stack or no stack.
   if (stops.passUntil?.k === 'myTurn' && t.active === seat && t.number > stops.passUntil.turn) stops.passUntil = null;
+  if (stops.passUntil?.k === 'endOfTurn' && t.number > stops.passUntil.turn) stops.passUntil = null;
   // A step chosen by hand waits for its player to move on: no stop setting passes it.
   if (top === null && t.held === seat) return false;
+  if (loops.mustBeAsked(state, seat)) return false;
   let stop: boolean;
 
   if (top !== null) {
     const st = top.stack;
     if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
     if (top.controller !== seat) {
-      // Every kind of "pass until" ends when an opponent adds to the stack.
-      stops.passUntil = null;
+      // "Until something happens" ends here. The waits for a turn do not: the player may respond when
+      // they stop for opponents' spells at all, and goes on waiting once they have passed.
+      if (stops.passUntil?.k === 'change') stops.passUntil = null;
       stop = stops.onOpponentStack;
     } else {
       stop = stops.passUntil === null;
     }
   } else {
     const until = stops.passUntil;
-    if (until !== null && until.k === 'endOfTurn') {
-      if (t.number <= until.turn) return true;
-      stops.passUntil = null;
-    } else if (until !== null && until.k === 'myTurn') {
+    if (until !== null && (until.k === 'endOfTurn' || until.k === 'myTurn')) {
       return true;
     } else if (until !== null) {
       const changed = state.events.some((ev) =>

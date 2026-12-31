@@ -100,6 +100,7 @@ import type { Action, FixOp } from './actions.js';
 import type { GameEvent } from './events.js';
 import type { AbilityIR, Confidence, CostIR, KeywordId } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
+import type { LoopOffer } from './loops.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
@@ -304,6 +305,8 @@ export interface SeatView {
   myPrompt: Prompt | null;
   /** Who the game is waiting for, with public-safe text: "choosing blockers", "has priority". */
   waiting: { seat: Seat; what: string }[];
+  /** The viewer's own loop, just played for the third time, which the 'loop' action may repeat (loops.ts); absent otherwise. */
+  loop?: LoopOffer;
   /** What the viewer can do right now (engine.legalActions); empty for a spectator. */
   myActions: ActionHint[];
   /** How the engine reads each card the viewer can see, by def key. */

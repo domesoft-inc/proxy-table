@@ -35,6 +35,9 @@ export interface Peer {
  */
 export type RoomPhase = 'lobby' | 'playing' | 'over' | 'discarded';
 
+/** Between two parts of a repeated loop: other rooms and messages get their turn, and the table sees it count. */
+const LOOP_GAP_MS = 30;
+
 /**
  * Where a seat's player is: connected; away (the connection is gone, and they may come back); left
  * (they pressed Leave in a started game, and taking the seat again undoes it); or a computer player.
@@ -90,6 +93,8 @@ export class Room {
   /** Since when no person has been connected; null while somebody is. The timers do not count that time. */
   private nobodySince: number | null = null;
   private readonly rulesClock: RulesClock;
+  /** Until the next part of a loop the players agreed to repeat is played. */
+  private loopTimer: TimerId | undefined;
   idleTimer: TimerId | undefined;
   /** Seats of a started game whose player left it on purpose and has not come back. */
   private readonly left = new Set<number>();
@@ -572,6 +577,7 @@ export class Room {
     for (const { bot } of this.bots) bot.close();
     this.playmats.clear();
     this.rulesClock.clear();
+    this.timers.clearTimeout(this.loopTimer);
     this.game.close();
     for (const s of [...this.spectators]) s.close?.();
     this.spectators.clear();
@@ -819,8 +825,14 @@ export class Room {
     peer.send(msg, json);
   }
 
-  /** Rules rooms: brings the away and turn timers up to date. */
+  /** Rules rooms: brings the away and turn timers up to date, and keeps an agreed loop going a part at a time. */
   private syncRulesClock(): void {
+    if (this.game.playingLoop && this.loopTimer === undefined) {
+      this.loopTimer = this.timers.setTimeout(() => {
+        this.loopTimer = undefined;
+        if (!this.discarded && this.game.goOnWithLoop()) this.broadcast();
+      }, LOOP_GAP_MS);
+    }
     this.rulesClock.sync(
       this.game.rulesWaiting(),
       this.connected > 0,

@@ -26,6 +26,7 @@ import type { Confidence } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
+import { loopOffer } from './loops.js';
 import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
 import { HIDDEN_ZONES, findObject, hasKeyword, hasType, isSummoningSick, objectsIn, zoneList } from './state.js';
 import { exiledWith, hiddenFor } from './linked.js';
@@ -372,6 +373,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
   }
 
   const myPrompt = viewer === null ? null : openPrompts(state, viewer)[0] ?? null;
+  const loop = viewer === null ? null : loopOffer(state, viewer);
 
   return {
     v: state.v,
@@ -395,6 +397,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     combat: combat ? clone(combat) : null,
     myPrompt: myPrompt ? clone(myPrompt) : null,
     waiting: clone(waitingOn(state)),
+    ...(loop ? { loop } : {}),
     myActions,
     readings,
   };

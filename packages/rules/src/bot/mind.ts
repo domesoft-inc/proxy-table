@@ -566,6 +566,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'blockers': return chooseBlocks(t, b, nerve);
     case 'yesNo': {
+      // Another player's loop: he has had three rounds to answer it.
+      if (b.loop) return { k: 'yesNo', yes: true };
       // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
       if (endsGame(s)) return null;

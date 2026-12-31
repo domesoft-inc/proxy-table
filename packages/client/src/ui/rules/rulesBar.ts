@@ -13,6 +13,7 @@ import type { Ui } from '../uiTypes.js';
 import { NAG_MS } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { openShortcutSheet } from './keys.js';
+import { LoopOfferChip } from './loopOffer.js';
 import { refreshPictures, settlePictures } from './pickCards.js';
 import { renderPrompt } from './promptPanel.js';
 import { STEP_LABEL, forYou, seatName } from './words.js';
@@ -21,6 +22,8 @@ import { STEP_LABEL, forYou, seatName } from './words.js';
 const GROUP_START: readonly Step[] = ['main1', 'beginCombat', 'main2', 'end'];
 /** Steps where no player gets priority (CR 502.4, 514.3): no stop can be set on them. */
 const NO_STOP: readonly Step[] = ['untap', 'cleanup'];
+/** What still comes to a player who set "pass until". */
+const STILL_ASKED = " (you are still asked about opponents' spells, if you stop for those, and about blocks and choices)";
 
 const and = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
@@ -43,6 +46,7 @@ export class RulesBar {
   private readonly fix: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
   private readonly stops: HTMLButtonElement;
+  private readonly loops = new LoopOfferChip(() => this.ui().rules!);
   private promptKey = '';
 
   constructor(private readonly ui: () => Ui) {
@@ -53,12 +57,12 @@ export class RulesBar {
     this.primary = h('button.btn.accent.r-primary', { type: 'button', dataset: { key: 'Space' }, onclick: () => void rules().primary({ el: this.primary }) }, 'Pass');
     this.endTurn = h(
       'button.btn.small.r-sec',
-      { type: 'button', dataset: { key: 'E' }, title: 'Pass now and keep passing until this turn ends (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('endOfTurn', { el: this.endTurn }) },
+      { type: 'button', dataset: { key: 'E' }, onclick: () => void rules().passUntil('endOfTurn', { el: this.endTurn }) },
       'Pass to end of turn',
     );
     this.untilMine = h(
       'button.btn.small.r-sec',
-      { type: 'button', title: 'Pass now and keep passing until your next turn (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('myTurn', { el: this.untilMine }) },
+      { type: 'button', onclick: () => void rules().passUntil('myTurn', { el: this.untilMine }) },
       'Pass until your turn',
     );
     this.untilChange = h(
@@ -82,6 +86,7 @@ export class RulesBar {
       this.status,
       this.notice,
       this.promptBox,
+      this.loops.element,
       this.primary,
       h('div.r-secondary', null, this.endTurn, this.untilMine, this.untilChange, this.stopPassing, this.cancel, this.undo),
       h(
@@ -243,6 +248,7 @@ export class RulesBar {
       if (panel) settlePictures();
     } else if (view.myPrompt) refreshPictures();
     this.promptBox.hidden = !view.myPrompt;
+    this.loops.update(view, rules.names);
 
     // ---- the buttons ----
     const primary = rules.primaryAction();
@@ -269,7 +275,9 @@ export class RulesBar {
     this.primary.hidden = rules.spectator;
     this.stopPassing.hidden = passing === null;
     setText(this.stopPassing, passing?.k === 'endOfTurn' ? 'Passing to end of turn: stop' : passing?.k === 'myTurn' ? 'Passing until your turn: stop' : 'Passing until something happens: stop');
-    this.endTurn.title = canPass ? 'Pass now and keep passing until this turn ends' : 'Keep passing until this turn ends';
+    const now = canPass ? 'Pass now and keep passing' : 'Keep passing';
+    this.endTurn.title = now + ' until this turn ends' + STILL_ASKED;
+    this.untilMine.title = now + ' until your next turn begins' + STILL_ASKED;
     this.cancel.hidden = !view.myActions.some((x) => x.action.t === 'cancel');
     // Always in its place beside the pass buttons, greyed out when there is nothing to take back.
     this.undo.hidden = rules.spectator;

@@ -81,6 +81,10 @@ export interface RulesHost {
   waiting(): RulesWaiting | null;
   /** A timer fired: give the seat's default answer if the table is still at v. True when something was applied. */
   timeout(seat: number, v: number, present: boolean): boolean;
+  /** Plays the next part of a loop the table agreed to; false when none is being played. */
+  goOn(): boolean;
+  /** Whether goOn has more to play. */
+  playing(): boolean;
   /** The objects in the seat's hand, as that seat sees them, and their printings. */
   hand(seat: number): { objects: HandObjects; prints: Record<string, Print> };
   /** The ids of everything a spectator sees. */

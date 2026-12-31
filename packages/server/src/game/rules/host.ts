@@ -9,6 +9,8 @@ import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, undoLine, type
 import {
   apply,
   defaultAnswer,
+  goOn,
+  loopUnderWay,
   defKey,
   checkDeck,
   describeEvent,
@@ -59,6 +61,8 @@ interface Running {
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
   undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  /** A loop being agreed on or played: the table before it was proposed, which its player's undo goes back to. null: hidden cards were shown since. */
+  loop?: { undo: Running['undo'] };
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
   /** The printing each seat chose for its tokens. */
@@ -278,14 +282,17 @@ export class RulesRoom implements RulesHost {
       send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
-    if (m.v !== game.state.v) {
+    // A player's own stops are the same on any table: they never come too late.
+    if (m.v !== game.state.v && m.action.t !== 'setStops') {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
     const action = m.action as unknown as Action;
-    const r = apply(game.state, game.lib, seat, action, m.v);
+    const r = apply(game.state, game.lib, seat, action, game.state.v);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
+    if (action.t === 'fix' || action.t === 'concede') delete game.loop;
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
+    if (action.t === 'loop' && game.undo) game.loop = { undo: game.undo };
     this.automaticInARow = 0;
   }
 
@@ -304,6 +311,7 @@ export class RulesRoom implements RulesHost {
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
     game.undo = null;
+    delete game.loop;
     log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));
@@ -347,12 +355,25 @@ export class RulesRoom implements RulesHost {
     return true;
   }
 
+  goOn(): boolean {
+    const game = this.game;
+    const r = game && goOn(game.state, game.lib);
+    if (!r) return false;
+    this.commit(r, null);
+    return true;
+  }
+
+  playing(): boolean {
+    return this.game !== null && loopUnderWay(this.game.state) && this.game.state.pending === null;
+  }
+
   leave(seat: number): boolean {
     const game = this.game;
     if (!game) return false;
     const r = apply(game.state, game.lib, seat, { t: 'concede' }, game.state.v);
     if (!r.ok) return false;
     log(this.g, name(this.g, seat) + ' left the game and conceded.');
+    delete game.loop;
     this.commit(r, null);
     return true;
   }
@@ -372,6 +393,12 @@ export class RulesRoom implements RulesHost {
     if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
     game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
     game.state = r.state;
+    if (game.loop) {
+      // The others agreeing and the rounds played are all part of what the proposer may take back.
+      if (r.final) game.loop.undo = null;
+      game.undo = game.loop.undo;
+      if (!loopUnderWay(r.state)) delete game.loop;
+    }
     this.send(r.events, byHand);
     // A cancelled cast never happened (CR 601.2), the mana made for it included.
     if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) game.counts = structuredClone(game.beforeCast);

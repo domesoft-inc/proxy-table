@@ -1,0 +1,8 @@
+/* The loop shortcut in the dock: a chip, and once pressed the loop and how often to repeat it. */
+.r-loop { display: grid; gap: 5px; }
+.r-loop-chip { display: flex; gap: 4px; }
+.r-loop-chip > :first-child { flex: 1; border-color: var(--pt-gold); color: var(--pt-gold); }
+.r-loop-steps { margin: 0; padding-left: 18px; max-height: 130px; overflow-y: auto; font-size: var(--pt-fs-sm); }
+.r-loop-each { margin: 0; font-size: var(--pt-fs-sm); color: var(--pt-text-dim); }
+.r-loop-times { display: flex; align-items: center; gap: 6px; }
+.r-loop-times input { width: 72px; }

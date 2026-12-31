@@ -70,6 +70,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `events.ts` | `GameEvent` union, a ring of the last 512 with per-event visibility. `seq` only ever goes up, also through a cancel. Events are never changed once emitted, so a draft shares them with the state it came from | 603.2, 603.10 |
 | `turn.ts` | Steps, turn-based actions, land drop count, skipping the first draw, cleanup discard, extra cleanup | 500-514, 703, 103.8 |
 | `priority.ts` | `advance`, the only driver: agenda, turn-based actions, the SBA/trigger loop, auto-pass by stops (silent), the loop guard. `moveOn` is the one place a round of passes becomes "resolve the top" or "end the step" | 117, 733 |
+| `loops.ts` | The loop shortcut (section 2.7): notices a loop played three times, asks the others, repeats it as often as its player said. |
 | `stack.ts` | Stack objects, resolve top, target recheck on resolution (fizzle, 608.2b), intervening "if" recheck, countering, Auras entering attached, flashback exile, manual items; effects are carried out by `effects.ts` | 405, 608, 701.6 |
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
 | `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile | 118, 107.3 (X) |
@@ -368,6 +369,7 @@ apply(state: GameState, lib: CardLibrary, seat: Seat, a: Action, v: number):
    - the priority holder, for cast/activate/pass/playLand;
    - the seat of the head prompt (or of any parallel prompt), for `answer`;
    - anyone, for `fix`, `concede` and `setStops`;
+   - the player whose loop was noticed, for `loop` (section 2.7);
    - mana abilities follow 605.3a.
 3. Mutate `draft`, then call `advance(draft)`, refresh a waiting `pay` prompt's proposal (`costs.refreshPayPrompt`: the payer may have made mana), and return. Any exception throws `draft` away and comes back as a refusal; this is the same pattern as `Game.applyMessage`.
 4. `final` is true when the action drew, shuffled, revealed, looked, mulliganed or showed a hidden card. It plays the role of `showedHidden` and `FINAL` in `game/undo.ts`. It is decided from the events, not from the generator's state: new object ids and prompt ids use the generator on almost every action.
@@ -395,6 +397,8 @@ advance(s):
 `recordPass` does the 117.4 step. If everyone still in the game has passed in succession, it either pushes `resolveTop` or pushes `endStep`. Ending a step empties pools (500.5), expires effects (500.4) and moves to the next step.
 
 A seat is never passed for while its own spell or ability is on top of the stack, unless it set "pass until" or yields to that ability (CR 117.3c). Automatic passes emit nothing; a player's own `pass` emits `pass`.
+
+**"Pass until"** (`StopPrefs.passUntil`): `myTurn` lasts until the player's own next turn begins, `endOfTurn` until that turn ends. Both outlast opponents' spells: the player is still asked about one if `onOpponentStack` is on, and the wait goes on after the pass. Prompts (blocks, choices) are always asked. They also end when the player plays a land, casts or activates something, or clears the setting. `change` ends at the first visible event and when an opponent adds to the stack. The server takes `setStops` on any version of the table, so a wait is never lost to somebody faster.
 
 **A guard on every loop.** At most 500 rounds run within one step (a new step starts the count again, so a table that passes for many turns never trips it). If the cap is hit, or the same state hash repeats in rounds 25 to 56 (a do-nothing mandatory loop, 104.4b), automation stops. The active player then gets a `resolveByHand` prompt: "The engine stopped a loop. Fix the board or declare the game a draw."
 
@@ -478,6 +482,16 @@ Things the engine never sees:
 - **A static ability it cannot read** is ignored by the engine. Its effect is applied with fix (for example "add +1/+1 to these until end of turn").
 
 ---
+
+### 2.7 The loop shortcut (`loops.ts`, CR 733.2)
+
+- **Noticing.** Each accepted action of a step is remembered in `GameState.loops`, by what its objects are rather than their ids, with the table after it as counts. When the last actions are three equal rounds (at most 40 actions each) and every count moved by the same amount each round, it is a loop. Life may move either way; anything a round uses up (untapped permanents, counters, mana, cards in hand) means it is not one. A fix, a concession, a new step, and chance or hidden choices (shuffle, scry, coin, die) start the memory again; a cancelled cast leaves it as it was before. It is not offered when it makes another player draw. Loops that span steps (extra combats, extra turns) are not noticed.
+- **Offering.** `SeatView.loop` goes to the player whose loop it is only, while they have priority. The `loop {id, times}` action proposes 1 to 500 repeats. The number is that player's alone.
+- **Agreeing.** Every other living player gets a parallel `yesNo` prompt with `body.loop`. Yes lets it run (the default, which computer players and the timers give). One no is enough: the round is played only as far as that player's next priority, where no setting of theirs passes for them, and nothing is repeated.
+- **Carrying out.** The recorded actions are played through the ordinary path. It stops, with a log line, when the game ends, a player goes out, an action is refused (back to the start of that round), a new question comes up, chance comes in, or a round comes out differently. It is played in parts: `apply` plays the first, the caller asks `goOn(state, lib)` for the rest (`rooms.ts` does, on a timer). Meanwhile nobody may act; a fix, a concession or an undo ends it.
+- **Events.** Only the lines that matter are told (the proposal, answers, result, players going out), not every round, so match statistics do not count the repeated rounds.
+- **Undo.** The proposer's undo goes back to before the proposal, unless hidden cards were shown.
+- The guard of section 2.1 on loops that nobody has to act in stays as it is.
 
 ## 3. The card-behaviour layer
 

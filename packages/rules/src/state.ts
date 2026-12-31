@@ -576,7 +576,9 @@ export interface StopPrefs {
   /**
    * "Pass until": endOfTurn passes until that turn number ends; myTurn passes until my next turn
    * after that number; change passes until an event with seq at or after sinceSeq is visible to
-   * me. All end when an opponent adds to the stack.
+   * me, or an opponent adds to the stack. The first two outlast opponents' spells (the player is asked
+   * about those by onOpponentStack, and the wait goes on after the pass); they also end when the
+   * player plays a land, casts or activates something of their own (engine.ts).
    */
   passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'myTurn'; turn: number } | { k: 'change'; sinceSeq: number };
 }
@@ -1476,6 +1478,39 @@ export interface CastInProgress {
 
 export interface GameResult { winners: Seat[]; draw: boolean }
 
+/** One action played by hand in this step, as the loop shortcut remembers it (loops.ts). */
+export interface LoopEntry {
+  seat: Seat;
+  /** What was done, without ids: the same for the same action in another round. */
+  key: string;
+  /** The action with its objects described, to be played again. */
+  act: Json;
+  /** What was on the stack before it, and who controlled the top of it. */
+  stack: string;
+  top: Seat | null;
+  /** The table after it, as counts (JSON in a string, which copies for nothing). */
+  board: string;
+  /** Public log lines of what it put on the stack. */
+  said: string[];
+}
+
+/** An agreed loop: done of times rounds are played. respond: only as far as that seat's next priority. */
+export interface LoopRun { times: number; done: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat }
+
+/** The memory of the loop shortcut (loops.ts, CR 733.2); of one step only. */
+export interface LoopTrack {
+  place: string;
+  entries: LoopEntry[];
+  /** The last period actions were one round of a loop played for the third time; delta: what a round changes. */
+  found?: { id: string; seat: Seat; period: number; delta: Record<string, number> };
+  /** What the others are being asked to agree to. */
+  proposal?: { seat: Seat; times: number };
+  /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
+  run?: LoopRun;
+  /** Who wants to respond, until they have acted: no setting passes for them. */
+  ask?: Seat;
+}
+
 export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
   v: number;
@@ -1505,6 +1540,8 @@ export interface GameState {
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */
   verdict?: GameVerdict;
+  /** What was done in this step, for noticing and repeating loops (loops.ts); absent when there is nothing to remember. */
+  loops?: LoopTrack;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

@@ -9,16 +9,16 @@ Only headings, lists, bold and `code` are shown as such (`packages/client/src/ui
 
 ## Next version
 
-In short: every deck has an evil score, the app leaves your Documents folder alone and asks where to
-save things, searching your library is one window instead of two, and long games with music on use less
-memory.
+In short: every deck has an evil score, endless combos can be repeated with one number, passing until your
+turn works, your decks are files you can open the folder of, the app leaves your Documents folder alone,
+searching your library is one window, and long games with music on use less memory.
 
 ### If you used the Proxy Table Decks folder, read this
 
 - Your decks are all still in the app. Nothing was moved or deleted.
 - The files in **Documents\Proxy Table Decks** stay as they are, but the app no longer updates them and no
   longer reads changes you make there.
-- To go on as before, open the deck editor, press "Open…", then **Also keep copies in a folder…**, and
+- To go on as before, open the deck editor, press "Open…", then **Choose another folder…**, and
   choose that same folder.
 - If you do not need the files, you can delete the folder.
 
@@ -28,9 +28,10 @@ memory.
   **Pure of Heart** to **Evil Incarnate, Banned from Game Night**. It is only for fun: any deck can be played.
 - **Long turns, misery and denial count the most:** extra turns, mass discard and sacrifice, stealing cards,
   destroying lands and stopping others from casting. A plain removal spell or counterspell counts a little.
-- **Every card has a score from 0 to 10**, with the reasons. Point at a card in the deck editor and look under
-  its picture. Homemade cards are scored too, from their text.
-- **Deck Analytics** has a new **Evil score** section with your worst offenders.
+- **Your deck's title and score** stand above its cards in the deck editor and follow every change you make.
+  Click them to see your worst offenders in **Deck Analytics**.
+- **Every card has a score from 0.00 to 10.00**, with a title and the reasons. Point at a card in the deck
+  editor and look under its picture. Homemade cards are scored too, from their text.
 - **In the waiting room** you see the score of each deck you can choose. Only you see it, until you tick **Show
   my deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**.
 - The scores are estimates. If a card's score looks wrong, tell us which one.
@@ -44,20 +45,42 @@ memory.
 - **Export all** asks for a folder and puts every deck there. It never replaces a file: if another file
   has the same name, the new one gets a number.
 - **Exporting your mana settings** asks where to save them.
-- **Copies of your decks are up to you.** Under "Open…", **Also keep copies in a folder…** picks a folder
-  where every deck is also kept as a `.cod` file. Deck files you put there are added to My decks,
-  and the ones you exported there before are recognised, not added twice.
-  - **Change folder…** picks another one, and **Stop keeping copies** ends it. Files already there stay.
+- **Your decks as files, where you can find them.** Every deck is also kept as a `.cod` file in the app's own
+  folder. Under "Open…", **Open folder** shows them, and **⋯** then **Show file in folder** shows one deck's
+  file. The decks of your Cockatrice folder have an **Open folder** button too.
+  - **Choose another folder…** keeps the files where you like. Deck files you put there are added to My
+    decks, and the ones you exported there before are recognised, not added twice.
+  - **Use the app's own folder** goes back. Files already in the other folder stay.
   - A Cockatrice folder cannot be chosen: Proxy Table never changes those.
-  - If a copy cannot be written, the app says which folder it was. Your deck is still saved in the app.
+  - If a file cannot be written, the app says which folder it was. Your deck is still saved in the app.
 - **Card workshop:** **Copy current XMLs** asks where to put the copies, and **Files to upload** shows the
   edited set files in the app's own folder. The workshop makes no second copy any more.
+
+### Endless combos (rules games)
+
+- **Show it three times, then say how often.** When you have played the same loop three times, **Repeat this
+  loop…** appears beside your buttons. Type a number up to 500 instead of clicking through every round.
+- **Everyone gets a say first.** The others see the loop and what each round does, and choose **Let it run** or
+  **Respond**. One **Respond** is enough to stop it so that they can act.
+- It stops by itself when a player is out or a round comes out differently, and **Undo** takes it all back
+  unless hidden cards were shown.
+
+### Passing (rules games)
+
+- **Pass until your turn** and **Pass to end of turn** work again. They used to end at the first spell an
+  opponent cast. Now you may respond, and after you pass the waiting goes on.
+
+### Opening hands (rules games)
+
+- **The question says how many cards you would keep.** After mulligans it used to say 7, and then asked you to
+  put cards back. Now it says, for example, "Keep 5 of these 7 cards?" and what another mulligan would cost.
 
 ### Searching your library (rules games)
 
 - **One window.** The cards are shown as pictures inside the question itself. The second window that
   covered it is gone.
 - **Alphabetical order.** The cards you may take come first, by name.
+- **The enlarged card** you get by pointing at a card is no longer hidden behind the question.
 - **See the rest of your library** by ticking **Also show the cards you cannot choose**.
 - **A filter box** appears for eight cards or more. Type a name or a type to narrow them down. What you
   have chosen is listed below the pictures, even when the filter hides it.

@@ -10,6 +10,7 @@ import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
+import { loopQuestion } from './loopOffer.js';
 import { costPips } from './pay.js';
 import { cardPictures } from './pickCards.js';
 import { reportable } from './report.js';
@@ -222,13 +223,21 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
   ];
 }
 
+/** CR 103.5: always a full hand is drawn; what was mulliganed for goes back only from the hand that is kept. */
+function keepText(hand: number, bottom: number, free: boolean): string {
+  const cards = (n: number): string => n + ' card' + (n === 1 ? '' : 's');
+  const kept = hand - bottom;
+  const keep = bottom === 0 ? 'Keep this hand of ' + cards(hand) + '?' : 'Keep ' + kept + ' of these ' + cards(hand) + '? You choose ' + bottom + ' to put on the bottom of your library.';
+  return keep + (free ? ' This mulligan is free.' : ' After another mulligan you would keep ' + Math.max(0, kept - 1) + '.');
+}
+
 function body(c: Ctx): (HTMLElement | null)[] {
   const { prompt, draft, names } = c;
   const b = withNames(names, prompt.body);
   switch (b.k) {
     case 'mulligan':
       return [
-        h('p', null, 'Keep this hand of ' + b.handSize + ' cards?' + (b.free ? ' This mulligan is free.' : '')),
+        h('p', null, keepText(b.handSize, b.bottom ?? 0, b.free)),
         h('div.r-prompt-actions', null, option(c, 'Keep', { k: 'mulligan', keep: true }), option(c, 'Mulligan', { k: 'mulligan', keep: false })),
       ];
     case 'bottom':
@@ -377,6 +386,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     }
     case 'yesNo':
+      if (b.loop) return loopQuestion(names, b.loop, (label, answer) => option(c, label, answer));
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
     case 'chooseObjects': {
       const pictures = cardPictures(c.ui, () => draft.objs, (id) => (draft.toggleObj(id, b.max), c.redraw()));

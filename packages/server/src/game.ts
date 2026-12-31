@@ -306,6 +306,15 @@ export class Game {
     return this.g.rules?.waiting() ?? null;
   }
 
+  /** The next part of a loop the players agreed to repeat; false when none is being played. */
+  goOnWithLoop(): boolean {
+    return this.g.rules?.goOn() ?? false;
+  }
+
+  get playingLoop(): boolean {
+    return this.g.rules?.playing() ?? false;
+  }
+
   /** A rules timer fired for a seat at table version v. True when a default answer was applied. */
   rulesTimeout(seat: number, v: number, present: boolean): boolean {
     try {

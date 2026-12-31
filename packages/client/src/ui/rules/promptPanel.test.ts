@@ -525,3 +525,13 @@ describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)'
     expect(p.answer()).toEqual({ k: 'pay', plan: null, back: true });
   });
 });
+
+describe('the question whether to keep the opening hand', () => {
+  it.each<[string, Prompt['body'], string]>([
+    ['the first hand', { k: 'mulligan', handSize: 7, free: true }, 'Keep this hand of 7 cards? This mulligan is free.'],
+    ['after the free one', { k: 'mulligan', handSize: 7, free: false }, 'Keep this hand of 7 cards? After another mulligan you would keep 6.'],
+    ['after two more', { k: 'mulligan', handSize: 7, free: false, bottom: 2 }, 'Keep 5 of these 7 cards? You choose 2 to put on the bottom of your library. After another mulligan you would keep 4.'],
+  ])('says how many cards would be kept: %s', (_name, body, text) => {
+    expect(panel(prompt(body, { k: 'mulligan', keep: true })).root.textContent).toContain(text);
+  });
+});

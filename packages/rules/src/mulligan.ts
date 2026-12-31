@@ -85,6 +85,7 @@ function declare(state: GameState, t: MulliganTask): void {
         k: 'mulligan',
         handSize: handOf(state, seat).length,
         free: playerOf(state, seat).mulligans < freeMulligans(state),
+        ...(cardsToBottom(state, seat) > 0 ? { bottom: cardsToBottom(state, seat) } : {}),
       },
       default: { k: 'mulligan', keep: true },
     }));
