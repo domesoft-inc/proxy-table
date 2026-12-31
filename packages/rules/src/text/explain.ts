@@ -313,7 +313,7 @@ export function quantityText(q: Quantity): string {
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
   if ('yours' in q) return q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
-  if ('commandersValue' in q) return q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
+  if ('commandersValue' in q) return q.pick ? "that commander's mana value" : q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('commanderColors' in q) return "the number of colors in your commanders' color identity";
   if ('commanderCasts' in q && q.commanderCasts === 'it') return "the number of times it's been cast from the command zone this game";

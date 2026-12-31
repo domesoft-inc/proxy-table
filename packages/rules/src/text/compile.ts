@@ -587,6 +587,12 @@ function hasOwnTarget(e: EffectIR): boolean {
   return e.steps.length > 0 && JSON.stringify(e, (k, v: unknown) => (notItsOwn(k, v) ? undefined : v)).search(/"t":"target"|"target(?:Player|Opponent)"/) >= 0;
 }
 
+/** "The mana value of a commander you own": which of them is chosen first, once (CR 608.2d). */
+function chooseCommander(body: AbilityBody): AbilityBody {
+  if ((body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') || !JSON.stringify(body.effect).includes('"pick":true')) return body;
+  return { ...body, effect: { ...body.effect, steps: [{ op: 'chooseValue', of: 'number', commanders: true }, ...body.effect.steps] } };
+}
+
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
 
@@ -888,7 +894,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const subject = settleSubject(told);
   if (subject === null) return unread(span.text, span, 'which creature connives');
-  const designated = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const designated = settleDesignations(settleMore(settleThatPlayer(chooseCommander(subject)), span.text));
   const more = designated === null ? null : amountOfCondition(designated);
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);

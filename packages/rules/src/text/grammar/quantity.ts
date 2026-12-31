@@ -124,7 +124,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
-  map(alt(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), lit('the mana value of a commander you own on the battlefield or in the command zone')), () => ({ commandersValue: 'greatest' as const, here: true as const })),
+  map(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const })),
+  map(lit('the mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, pick: true as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
   map(seq(opt(word('the')), word('total'), stat, word('of'), alt(lit('those (cards|creatures|permanents)'), lit('the (milled|exiled|revealed) cards'))), ([, , s]) => ({ totalOf: { t: 'it' as const, noun: 'permanent' as const }, sum: s })),
   map(seq(lit('the number of'), filterPhrase, lit("in that player's graveyard")), ([, f]) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'graveyard') ? null : { count: sortFilter({ ...f.f, zone: 'graveyard' as const }), of: { t: 'player' as const, p: 'thatPlayer' as const } })),

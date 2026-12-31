@@ -136,15 +136,20 @@ export function commanderCasts(state: GameState, you: Seat): number {
 
 /** The greatest mana value among the commanders a player owns, in whichever zone each is (CR 903.3, 202.3b); 0 with none. */
 export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat, here?: true): number {
-  let most = 0;
+  return Math.max(0, ...commanderValues(state, lib, you, here));
+}
+
+/** The mana value of each commander the player owns, in no order that matters. */
+export function commanderValues(state: GameState, lib: CardLibrary, you: Seat, here?: true): number[] {
+  const all: number[] = [];
   for (const o of Object.values(state.objects)) {
     if (o.owner !== you || !isCommander(state, o) || (here && o.zone !== 'battlefield' && o.zone !== 'command')) continue;
     const v = printedValues(state, lib, o);
     // CR 202.3e: on the stack each {X} is the X announced.
     const x = o.zone === 'stack' && o.stack?.kind === 'spell' ? o.stack.x ?? 0 : 0;
-    if (v) most = Math.max(most, manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
+    if (v) all.push(manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
   }
-  return most;
+  return all;
 }
 
 export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId, also?: Color): number {

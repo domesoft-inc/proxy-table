@@ -15,6 +15,7 @@ import { nextInt } from '../rng.js';
 import { ruleBoard } from '../rules.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, players, quantity, whole } from './context.js';
+import { commanderValues } from '../statics.js';
 
 /** The most sides a die may have: far more than any card asks for, and well inside what the generator draws from. */
 export const MAX_SIDES = 1000;
@@ -92,6 +93,11 @@ export function roll(run: Run, step: StepOf<'roll'>): Out {
 export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answer[] | null): Out {
   const { state } = run;
   const say = (text: string): void => { emit(state, 'public', { k: 'choice', seat: run.you, text }); };
+  if (step.commanders) {
+    // The greatest first: it is the one taken when nobody answers. With none there it is 0.
+    const values = [...new Set(commanderValues(state, run.lib, run.you, true))].sort((a, b) => b - a);
+    return chooseValue(run, { op: 'chooseValue', of: 'number', values: values.length > 0 ? values : [0] }, answers);
+  }
   if (step.of === 'number' && step.values === undefined) {
     const min = step.min ?? 0;
     const max = step.max ?? min;

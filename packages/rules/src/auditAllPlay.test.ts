@@ -7,7 +7,7 @@ import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countNamed, fight, playTable, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic } from './testing/scenario.js';
+import { asCommander, basic } from './testing/scenario.js';
 
 const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const libraries = (): CardSpec[][] => [woods(), woods()];
@@ -158,6 +158,19 @@ describe('"Exile ~ with three time counters on it" on a sorcery with suspend (CR
     t.put(0, 'Test Refrain');
     t.cast(0, 'Test Echo', aimAt(['Test Refrain']));
     expect([lives(t), t.sc.state.zones.exile.length, byHand(t)]).toEqual([[42, 40], 1, 0]);
+  });
+});
+
+describe('"the mana value of a commander you own on the battlefield or in the command zone" (CR 608.2d)', () => {
+  const study = readCard('Test Lesson', 'Sorcery', '{B}', 'You draw X cards and you lose X life, where X is the mana value of a commander you own on the battlefield or in the command zone.');
+  const chief = (name: string, cost: string): CardSpec => asCommander(readCard(name, 'Legendary Creature — Bear', cost, '', '2/2'));
+  it('is that of the one chosen, asked once, and only where they differ', () => {
+    const t = playTable({ libraries: libraries(), hands: [[study], []], battlefield: [[chief('Test Chief', '{4}{G}'), chief('Test Aide', '{1}{G}')], []] });
+    t.cast(0, 'Test Lesson', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: '2' } : undefined));
+    expect([t.hand(0).length, t.life(0), byHand(t), t.asked.filter((p) => p.body.k === 'chooseType').length]).toEqual([2, 38, 0, 1]);
+    const one = playTable({ libraries: libraries(), hands: [[study], []], battlefield: [[chief('Test Chief', '{4}{G}')], []] });
+    one.cast(0, 'Test Lesson');
+    expect([one.hand(0).length, one.life(0), byHand(one), one.asked.filter((p) => p.body.k === 'chooseType').length]).toEqual([5, 35, 0, 0]);
   });
 });
 
