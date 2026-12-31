@@ -229,3 +229,32 @@ describe('looking at the top of an empty library', () => {
     expect([countersOf(t, 'Test Rock', 'charge'), events.filter((e) => e.e.k === 'proliferated').length]).toStrictEqual([3, 2]);
   });
 });
+
+// These two the engine here had right already.
+describe('what the deck branch had to mend and this engine did not', () => {
+  it('"when you do" does not follow the exile of a card that has gone (CR 603.12)', () => {
+    const crow = readCard('Test Crow', 'Enchantment', '{B}', 'Whenever a creature an opponent controls dies, exile it. When you do, you gain 1 life.');
+    const snuff = readCard('Test Snuff', 'Instant', '{B}', 'Destroy target creature.');
+    for (const [gone, life] of [[false, 41], [true, 40]] as const) {
+      const t = playTable({ hands: [[snuff], []], battlefield: [[crow], [creature('Test Ox', '{1}', 2, 2)]] });
+      t.put(0, 'Test Snuff', aimAt(['Test Ox']));
+      t.d.pass(0);
+      t.d.pass(1);
+      expect(t.sc.state.zones.stack).toHaveLength(1);
+      const ox = t.sc.find('Test Ox');
+      expect(ox.zone).toBe('graveyard');
+      if (gone) t.d.act(1, { t: 'fix', op: { op: 'move', obj: ox.id, to: 'hand', pos: 'top', controller: null, tapped: false } });
+      t.settle(say(true));
+      expect(t.life(0)).toBe(life);
+    }
+  });
+  it('a copy enters with its counters doubled once (CR 614.16, 707.2)', () => {
+    const mimic = readCard('Test Mimic', 'Creature — Shapeshifter', '{U}', 'You may have this creature enter as a copy of any creature on the battlefield.', '0/0');
+    const snake = readCard('Test Snake', 'Creature — Snake', '{G}', 'This creature enters with two +1/+1 counters on it.', '1/1');
+    const season = readCard('Test Season', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.');
+    const t = playTable({ hands: [[mimic], []], battlefield: [[season], [snake]] });
+    const copy: Chooser = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined);
+    t.cast(0, 'Test Mimic', both(say(true), copy));
+    expect(t.sc.find('Test Snake', { controller: 0 }).counters['+1/+1']).toBe(4);
+  });
+});
