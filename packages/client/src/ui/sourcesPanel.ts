@@ -2,6 +2,7 @@
 // parser cannot read, where the player says what each one makes (stored per card name). Any other
 // permanent can be set too, from its card menu; it stays listed once it has an override.
 import type { ManaChoice } from '@proxytable/shared';
+import { saveFile } from '../data/saveFile.js';
 import { manaSummary, unknownSources } from './castable.js';
 import { h, setChildren, setText } from './dom.js';
 import { describeProfile, overrideFromPicks } from './overrides.js';
@@ -51,7 +52,7 @@ export class SourcesPanel {
         {
           type: 'button',
           title: 'Save every override as a JSON file',
-          onclick: () => this.exportFile(),
+          onclick: () => void this.exportFile(),
         },
         'Export',
       ),
@@ -253,20 +254,13 @@ export class SourcesPanel {
     this.ui().rerender();
   }
 
-  private exportFile(): void {
-    const blob = new Blob([this.ui().overrides.export()], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = h('a', {
-      href: url,
-      download: 'proxy-table-mana-overrides.json',
-    });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  private async exportFile(): Promise<void> {
     this.say('');
+    try {
+      await saveFile(this.ui().overrides.export(), 'proxy-table-mana-overrides.json', { title: 'Save your mana settings', kind: 'Mana settings' });
+    } catch (error) {
+      this.say(`Could not save: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async importFile(input: HTMLInputElement): Promise<void> {

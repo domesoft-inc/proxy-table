@@ -50,7 +50,7 @@ export interface WorkshopDeps {
   /** Shows the player the files to upload; resolves with words to show beside that, or ''. */
   showUploads(): Promise<string>;
   /** Copies the set files as they are now; resolves with words saying where. */
-  copyCurrent(): Promise<string>;
+  copyCurrent(): Promise<string | null>;
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -1115,11 +1115,13 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
     if (!doc) return say('Choose a set first.');
     pasteCards().catch(notPasted);
   });
-  const copy = h('button.ws-btn', { type: 'button', title: 'Copy the set files as they are now to Documents, to edit by hand' }, 'Copy current XMLs');
+  const copy = h('button.ws-btn', { type: 'button', title: 'Copy the set files as they are now to a folder you choose, to edit by hand' }, 'Copy current XMLs');
   copy.addEventListener('click', () => {
     // One copy at a time, so that a double press does not make two folders.
     copy.disabled = true;
     void copyCurrent().then((words) => {
+      // Cancelled.
+      if (words === null) return;
       // Copied out, so they are listed here too until the workshop is closed.
       showAll = true;
       measure();

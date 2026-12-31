@@ -18,7 +18,7 @@ function folder(files: Record<string, string> = {}): DeckFolder & { files: Map<s
 }
 const named = (name: string) => ({ ...emptyDeck(name, 1), entries: [{ zone: 'main' as const, count: 2, name: 'Plains', set: '', num: '' }] });
 
-describe('the deck folder in Documents', () => {
+describe('the folder for deck copies', () => {
   it('writes a .cod file for each saved deck', async () => {
     const at = folder();
     await deckFolder(at, memoryStore()).save(named('Harbor'));
@@ -294,6 +294,21 @@ describe('the deck folder in Documents', () => {
     await both.fill();
     await both.fill();
     expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+  });
+
+  it('brings a file up to date with a deck saved while no copies were kept', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).fill();
+    await decks.save({ ...deck, comments: 'later' });
+    const again = deckFolder(at, store);
+    await again.scan();
+    await again.fill();
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+    expect(at.files.get('Harbor.cod')).toContain('later');
   });
 
   it('numbers a second file for a very long name', async () => {

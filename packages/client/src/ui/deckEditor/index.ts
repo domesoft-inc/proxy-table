@@ -21,6 +21,7 @@ import './extraTabs.css';
 import type { CardIndex } from '../../data/cardIndex.js';
 import { imageUrl } from '../../data/imageResolver.js';
 import { defaultStore, type KeyValueStore } from '../../data/kvStore.js';
+import { saveFile } from '../../data/saveFile.js';
 import { ImageCache, type ImageProvider } from '../cardFace.js';
 import { h, setChildren, setText } from '../dom.js';
 import { AnalyticsView } from './analyticsView.js';
@@ -28,7 +29,7 @@ import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
 import { DeckDock } from './deckDock.js';
 import { DeckView } from './deckView.js';
-import { DELETED_FROM, WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
+import { DELETED_FROM, WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, exportFile, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
 import { deckAsCod } from './importDeck.js';
 import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
@@ -55,8 +56,8 @@ export interface DeckEditorDeps {
   images?: ImageProvider;
   /** The decks of the Cockatrice folder, to open copies of. Default: the index's own (never written to). */
   folderDecks?: Pick<CardIndex, 'listDecks' | 'loadDeck'>;
-  /** Saves a text as a file. Default: a browser download. */
-  download?: (fileName: string, text: string) => void;
+  /** Saves a text as a file where the player chooses; false when they cancelled. Default: saveFile. */
+  download?: (fileName: string, text: string) => Promise<boolean>;
   /** For the tests: timers moved by hand. */
   timers?: Timers;
 }
@@ -72,15 +73,6 @@ const SAVED_WORDS: Record<SavedState, string> = {
   failed: 'Could not save in this browser. Export the deck to keep it.',
   empty: 'A new deck: it is saved once you change it',
 };
-
-function browserDownload(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
-  const link = h('a', { href: url, download: fileName, hidden: true });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
 
 /** Mounts the deck editor into host. Returns a function that takes it out again (saving first). */
 export function openDeckEditor(host: HTMLElement, deps: DeckEditorDeps): () => void {
@@ -103,7 +95,7 @@ export function openDeckEditor(host: HTMLElement, deps: DeckEditorDeps): () => v
       toastTimer = setTimeout(() => (toastEl.hidden = true), 6000);
     },
     folderDecks: deps.folderDecks ?? deps.index,
-    download: deps.download ?? browserDownload,
+    download: deps.download ?? ((name, text) => saveFile(text, name, { title: 'Save this deck', kind: name.endsWith('.txt') ? 'Text file' : 'Cockatrice deck' })),
   };
   const disposers: (() => void)[] = [];
   let closed = false;
@@ -203,8 +195,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
 
   const exportCod = async (): Promise<void> => {
     await state.saveNow();
-    ctx.download(codFileName(state.deck.name), deckAsCod(state.deck));
-    ctx.toast('Downloaded “' + codFileName(state.deck.name) + '”. Move it to your Cockatrice decks folder to use it there.');
+    await exportFile(ctx, codFileName(state.deck.name), deckAsCod(state.deck));
   };
   const deleteDeck = async (): Promise<void> => {
     const name = state.deck.name === '' ? 'this deck' : '“' + state.deck.name + '”';

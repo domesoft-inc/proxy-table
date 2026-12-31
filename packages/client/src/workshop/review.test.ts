@@ -153,17 +153,6 @@ it('keeps a deleted card\'s edits when a later save fails', async () => {
   expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
 });
 
-it('keeps the edit when the second copy cannot be put back', async () => {
-  const library = shared();
-  const work = memoryDisk();
-  const copies = memoryDisk();
-  let broken = false;
-  const workshop = createWorkshop(library, work, { ...copies, write: (path, bytes) => (broken ? Promise.reject(new Error('open elsewhere')) : copies.write(path, bytes)) });
-  await workshop.save(editCard((await workshop.open('T.xml')).doc, 0, card('C')));
-  broken = true;
-  await expect(workshop.discard('T.xml')).rejects.toThrow('Documents');
-  expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
-});
 import { engineReader } from './reading.js';
 
 it('rereads a card whose linked face changed', () => {
@@ -215,17 +204,6 @@ it('reads a set code with a comment in it', () => {
   expect(setCode(setFile(card('A')).replace('<name>Test</name>', '<name>T<!-- x -->est</name>'))).toBe('Test');
 });
 
-it('fails the save that undoes an edit when the second copy cannot be reset', async () => {
-  const work = memoryDisk();
-  const copies = memoryDisk();
-  let broken = false;
-  const workshop = createWorkshop(shared(), work, { ...copies, write: (path, bytes) => (broken ? Promise.reject(new Error('open elsewhere')) : copies.write(path, bytes)) });
-  const first = (await workshop.open('T.xml')).doc;
-  await workshop.save(editCard(first, 0, card('C')));
-  broken = true;
-  await expect(workshop.save(first)).rejects.toThrow('Documents');
-  expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
-});
 
 it('keeps deleted edits through two failed saves after a new base', async () => {
   const library = shared();

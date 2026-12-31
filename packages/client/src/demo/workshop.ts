@@ -96,7 +96,7 @@ function show(screen: Screen): void {
     library,
     copyCurrent: async () => {
       const { folder, files } = await copyCurrent(library, memoryDisk());
-      return `In the real app ${files.join(', ')} would now be in Documents\\Proxy Table Decks\\${folder}.`;
+      return `In the real app ${files.join(', ')} would now be in ${folder}, in a folder you pick.`;
     },
     showUploads: async () => {
       const offer = await workshop.offerUpload();
