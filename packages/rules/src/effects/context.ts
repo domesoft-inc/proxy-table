@@ -13,6 +13,7 @@ import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
+import { EXILED_FOR_COST } from '../ir.js';
 import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -238,6 +239,13 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
+      // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).
+      if (ref.name === EXILED_FOR_COST) {
+        const paid = run.st.paid.exiled[0];
+        if (paid === undefined) { run.blind = 'which card was exiled'; return []; }
+        const now = findObject(state, paid) ?? movedTo(run, paid);
+        return now?.zone === 'exile' ? [now.id] : [];
+      }
       const b = run.st.bindings[ref.name];
       // "That player" of a spell is the player it targeted, bound to nothing: playersOfRef finds them, or says that it cannot.
       if (b === undefined && ref.name !== 'player') run.blind = 'which object the text means';
@@ -480,6 +488,15 @@ export function lostTarget(run: Run, ref: Ref): boolean {
   if (run.blind != null || objectsOf(run, ref).length > 0) return false;
   if (ref.t === 'target') return ref.req.what === 'object';
   return ref.t === 'it' && run.st.targets.some((chosen, at) => chosen.some((x) => 'obj' in x) && chosenAt(run, at).length === 0);
+}
+
+/** The object something became when it last changed zones, if that is still there. */
+export function movedTo(run: Run, old: ObjId): GameObject | undefined {
+  for (let i = run.state.events.length - 1; i >= 0; i--) {
+    const e = run.state.events[i]?.e;
+    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
+  }
+  return undefined;
 }
 
 /** The characteristics a reference speaks of, also for an object that is gone (CR 608.2h). */

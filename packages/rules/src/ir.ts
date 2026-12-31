@@ -1280,6 +1280,9 @@ export type Ref =
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
   | { t: 'aside' };
 
+/** The binding name of the one card the cost of the ability exiled (the reader's "the exiled card", text/links.ts). */
+export const EXILED_FOR_COST = 'exiledForCost';
+
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
 

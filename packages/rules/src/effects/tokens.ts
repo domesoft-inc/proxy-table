@@ -17,7 +17,7 @@ import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
+import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -54,15 +54,6 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
-/** The card an object became when it changed zones, if it is still there. */
-export function movedTo(run: Run, old: ObjId): GameObject | undefined {
-  for (let i = run.state.events.length - 1; i >= 0; i--) {
-    const e = run.state.events[i]?.e;
-    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
-  }
-  return undefined;
-}
-
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
@@ -74,7 +65,10 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // "Exile target permanent. ... a token that's a copy of it": as it last was there, be it a token that is no more or a card that was a copy of something.
     const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
     if (left === null) return null;
-    const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // "The sacrificed creature": what the cost took, as it last was (CR 608.2h).
+    const gave = spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED ? run.st.paid.sacrificed[0] : undefined;
+    if (spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED && gave === undefined) return null;
+    const id = of ?? gave ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     // "Exile this card from your graveyard: create a token that's a copy of it": it is the card in exile now.
     const o = id === undefined ? undefined : findObject(state, id) ?? (run.st.paid.exiled.includes(id) ? movedTo(run, id) : undefined);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
