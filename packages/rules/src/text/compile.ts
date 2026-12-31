@@ -732,6 +732,7 @@ function settleResults(body: AbilityBody): AbilityBody {
     // "If you can't choose an opponent this way": only where one was to be chosen.
     if (cond.c === 'nobodyChosen') return words.includes('"op":"choosePlayer"') ? cond : { c: 'manual', text: "you can't choose a player this way" };
     if (cond.c === 'couldNot') return prev && !NOT_PLAIN.includes(prev.op) ? cond : { c: 'manual', text: "you can't" };
+    if (cond.c === 'not' && cond.cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: 'they do' };
     if (cond.c === 'unpaid') return prev && prev.op === 'counter' && prev.unless ? cond : { c: 'manual', text: "they don't" };
     if (cond.c === 'is' && cond.what.t === 'bound' && cond.what.name === THAT_TARGET) {
       const refs = prev ? targetRefsOf(prev) : [];

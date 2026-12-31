@@ -1915,6 +1915,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? (left ? ' had ' : ' has ') + has : (left ? ' was ' : ' is ') + is);
     }
     case 'not':
+      if (c.cond.c === 'unpaid') return 'they do';
       if (c.cond.c === 'is' && Object.keys(c.cond.filter).join() === 'controller' && c.cond.filter.controller === 'you') return conditionText(c.cond).replace('you control', "you don't control");
       if (c.cond.c === 'is' && c.cond.filter.designation === 'tributePaid') return "tribute wasn't paid";
       if (c.cond.c === 'is' && c.cond.what.t === 'self' && c.cond.filter.keyword && Object.keys(c.cond.filter).length === 1) return conditionText(c.cond).replace('~ has ', "~ doesn't have ");

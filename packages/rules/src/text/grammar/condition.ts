@@ -172,6 +172,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
+  // "Counter target spell unless its controller pays {2}. If they do, ..." (CR 118.12a, 608.2c): compile.ts checks that such a payment came before.
+  map(seq(alt(lit('they do'), lit('that player does'), lit('its controller does')), ahead(punct(','))), () => ({ c: 'not' as const, cond: { c: 'unpaid' as const } })),
   // "it's a commander or legendary creature": a commander (CR 903.3), or else what the rest says.
   map(seq(word("it's", 'its'), lit('a commander or'), opt(word('a', 'an')), filterPhrase), ([, , , f]) => (f.plural ? null : {
     c: 'any' as const,

@@ -19,6 +19,8 @@ const exiledPossessive = word("creature's", "card's", "permanent's", "artifact's
 /** "the mana value of the exiled creature", "the exiled card's power": thisWay.ts keeps it only where one instruction before exiled something. */
 export const exiledStat: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(word('the'), stat, lit('of the exiled'), exiledNoun), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
+  // "the power of the creature exiled this way" (CR 608.2h).
+  map(seq(word('the'), stat, lit('of the'), exiledNoun, lit('exiled this way')), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
   map(seq(lit('the exiled'), exiledPossessive, stat), ([, , s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
 );
 
