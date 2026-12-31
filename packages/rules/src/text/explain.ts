@@ -2372,6 +2372,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'prototype' && a.cost) return 'Prototype ' + costText(a.cost) + ' \u2014 ' + (a.arg ?? '');
   if (a.kw === 'gift') return 'Gift ' + (a.arg !== undefined && Object.hasOwn(GIFTS, a.arg) ? GIFTS[a.arg as keyof typeof GIFTS] : 'a card');
   if (a.kw === 'splice' && a.cost) return 'Splice onto ' + (a.filter?.subtypes ? 'Arcane' : 'instant or sorcery') + (a.cost.parts.length === 0 && !a.cost.tap ? ' ' : '—') + costText(a.cost);
+  if (a.kw === 'casualty' && a.arg === 'x') return "Casualty X. The copy isn't legendary and has starting loyalty X";
   if (a.kw === 'casualty' || a.kw === 'ripple') return KEYWORDS[a.kw].name + ' ' + (a.n ?? 0);
   if (a.kw === 'saddle') return 'Saddle ' + (a.n ?? 0);
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);

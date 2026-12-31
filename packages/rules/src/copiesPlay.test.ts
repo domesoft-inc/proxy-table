@@ -363,3 +363,27 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
     expectInvariants(t.sc.state, t.sc.lib);
   });
 });
+
+describe('the copy of a spell with an exception (CR 707.9)', () => {
+  const chief = () => written('Test Chief', 'Legendary Creature — Elf', '{G}', 'Trample', { pt: '3/3' });
+  const board = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.types.includes('creature')).map((d) => [d.name, d.supertypes.includes('legendary'), d.power, [...d.subtypes].sort().join(' '), [...d.colors].join('')]);
+  it('is no legend, so both stay', () => {
+    const t = playTable({ hands: [[chief()], []], battlefield: [[readCard('Test Mirror', 'Artifact', '{3}', "Whenever you cast a creature spell, you may copy it, except the copy isn't legendary. Do this only once each turn. (The copy becomes a token.)")], []] });
+    t.cast(0, 'Test Chief', say(true));
+    expect(board(t)).toStrictEqual([['Test Chief', false, 3, 'Elf', 'G'], ['Test Chief', true, 3, 'Elf', 'G']]);
+  });
+  it('has another size, type or color, which its own copies have too (CR 707.3)', () => {
+    const t = playTable({ hands: [[vanilla('Test Hog')], []], battlefield: [[readCard('Test Pool', 'Enchantment', '{3}', 'Whenever you cast an artifact or creature spell, copy it, except the copy is a 1/1 Fish creature in addition to its other types.')], []] });
+    t.cast(0, 'Test Hog');
+    expect(board(t)).toStrictEqual([['Test Hog', false, 1, 'Beast Fish', 'G'], ['Test Hog', false, 2, 'Beast', 'G']]);
+  });
+  it('is red whatever the spell is', () => {
+    const t = playTable({ battlefield: [[readCard('Test Prism', 'Artifact', '{3}', 'Whenever you cast an instant spell, copy it, except the copy is red. You may choose new targets for the copy.')], []], hands: [[sip()], []], libraries: [deck(), []] });
+    t.put(0, 'Test Sip');
+    playUntil(t, (s) => copiesOnStack(s).length === 1 && !s.pending);
+    expect(t.sc.state.zones.stack.map((id) => chars(t.sc.state, t.sc.lib, id).colors)).toStrictEqual([['U'], ['R']]);
+  });
+  it.each(["Whenever you cast a creature spell, copy it, except the copy has that name.", "Whenever you cast a creature spell, copy it, except the copy isn't blue.", "Copy it, except."])('is left by hand when the exception is not known: %s', (text) => {
+    expect(written('Test Odd', 'Enchantment', '{1}', text).extra.every((a) => a.conf === 'understood')).toBe(false);
+  });
+});

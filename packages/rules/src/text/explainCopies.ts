@@ -18,7 +18,7 @@ export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: 
   const subject = by === null ? (s.optional ? 'you may copy ' : 'copy ') : by + (s.optional ? ' may copy ' : ' copies ');
   const what = s.what.t === 'it' ? 'that spell' : refText(s.what);
   const who = by === null ? 'You' : 'They';
-  return subject + what + times(s.n, say) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
+  return subject + what + times(s.n, say) + exceptText(s.except, many) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
 }
 
 /** ", except it isn't legendary and it's a 1/1" (CR 707.9); '' with no exceptions. */

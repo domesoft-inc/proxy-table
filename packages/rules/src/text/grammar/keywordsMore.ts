@@ -64,6 +64,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
   map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
   map(word('conspire'), () => ({ kw: 'conspire' as const })),
+  map(seq(lit('casualty x'), punct('.'), lit("the copy isn't legendary and has starting loyalty x")), () => ({ kw: 'casualty' as const, arg: 'x' })),
   map(seq(word('casualty', 'ripple'), number), ([kw, n]) => ({ kw: kw as 'casualty' | 'ripple', n })),
   map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),

@@ -63,7 +63,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, disturbCost, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
-import { prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
+import { freePrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { PROTOTYPE_TAG, asPrototyped } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
 
@@ -645,7 +645,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of. */ instead?: CostIR; as?: string },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of, or that lets it be cast for nothing. */ instead?: CostIR; as?: string },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, { ...opts, free: opts.free === true || opts.instead !== undefined });
@@ -663,7 +663,7 @@ export function castDuringResolution(
   const merging = opts.free || opts.instead || opts.copy || face !== 'front' || !couldMutate(state, lib, seat, card) ? [] : mutateCosts(printed.abilities.map((a) => a.ir));
   // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
   const small = asPrototyped(printed);
-  const inset = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const inset = opts.instead || (opts.free && opts.as) || opts.copy || face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -692,13 +692,16 @@ export function castDuringResolution(
   if (castInMain(state, lib, spell)) said.castInMain = true;
   const via = opts.via ?? undefined;
   if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: opts.as ?? 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (opts.free) said.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
+  else if (opts.free) said.way = { cost: 'free', ...(opts.as ? { tag: opts.as } : {}), label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile || opts.anyMana) said.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
   if (opts.exile && said.way) said.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
-  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => prototypeWay(usual, c)), ...merging.map((c) => mutateWay(usual, c))]);
+  // Too much as the card is, and allowed as the prototyped spell (CR 719.3a): that is the only way.
+  const only = opts.free && inset[0] && usual && !(opts.fits?.(printed) ?? true) ? freePrototype(usual, inset[0]) : null;
+  if (only) { said.way = only.way as CastWay; queueCast(state, lib, spell.id, []); return { ok: true, spell: spell.id }; }
+  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (opts.free && usual ? freePrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
   return { ok: true, spell: spell.id };
 }
 

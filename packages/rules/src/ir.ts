@@ -585,7 +585,7 @@ export type StepIR =
        */
       copy?: true;
       /** "By paying {3} rather than paying its mana cost" (CR 118.9). as: the keyword whose cost it is. */
-      instead?: CostIR; as?: 'madness';
+      instead?: CostIR; as?: 'madness' | 'suspend';
       /** "Choose one of them at random": the seeded generator picks which of them is meant, before anything is asked. */
       random?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
@@ -664,6 +664,10 @@ export type StepIR =
    * A copy of a permanent spell becomes a token as it resolves (CR 707.10f, 608.3f).
    */
   | { op: 'copySpell'; what: Ref; n?: Quantity; newTargets?: true; by?: PlayerRef; optional?: true;
+      /** "Except the copy isn't legendary" (CR 707.9): part of its copiable values. Never of an ability. */
+      except?: Modification[];
+      /** "Has starting loyalty X" (casualty X, CR 702.153a): the power of the creature sacrificed for it, the most X could be. */
+      loyaltyX?: true;
       /** "Copy target instant or sorcery spell, then return it to its owner's hand": the spell itself, not the copy. */
       thenReturn?: true }
   /**

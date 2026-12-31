@@ -124,6 +124,16 @@ describe('Casualty and conspire (CR 702.153, 702.78)', () => {
     v.cast(0, 'Test Shipment', say(true));
     expect(v.life(0)).toBe(43);
   });
+  it('casualty X: the copy is not legendary and starts with that much loyalty', () => {
+    const planner = written('Test Planner', 'Legendary Planeswalker — Tamiyo', '{B}', "Casualty X. The copy isn't legendary and has starting loyalty X. (As you cast this spell, you may sacrifice a creature with power X. When you do, copy this spell. The copy becomes a token.)\n[+1]: You gain 1 life.", { loyalty: '3' });
+    expect(readings(planner)).toStrictEqual(['understood', 'understood']);
+    const run = (yes: boolean) => {
+      const t = table({ battlefield: [[creature('Test Giant', '{W}', 5, 5), mouse]], hands: [[planner]] });
+      t.cast(0, 'Test Planner', both(pick('Test Giant'), say(yes)));
+      return t.sc.state.zones.battlefield.flatMap((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.types.includes('planeswalker') ? [[d.supertypes.length, d.counters.loyalty]] : []; }).sort();
+    };
+    expect([run(true), run(false)]).toStrictEqual([[[0, 5], [1, 3]], [[1, 3]]]);
+  });
   it('conspire taps two creatures that share a color with the spell', () => {
     const plot = readCard('Test Plot', 'Sorcery', '{W}', 'You gain 3 life.\nConspire');
     const t = table({ battlefield: [[ox, mouse]], hands: [[plot]] });

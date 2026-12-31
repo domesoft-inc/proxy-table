@@ -59,7 +59,7 @@ describe('copying a spell (CR 707.10)', () => {
     // The sentence about targets with nothing copied before it is not an instruction of its own.
     ['Draw a card. You may choose new targets for the copy.', true],
     // An exception on a copied spell, a copy of an ability, a copy with a named target: not read.
-    ["Copy target creature spell you control, except it isn't legendary.", true],
+    ["Copy target creature spell you control, except it isn't blue.", true],
     ['Whenever you cast an instant spell, copy it for each creature you control.', false],
     ['Copy target instant spell for each spell cast before it this turn.', true],
     ['Whenever an opponent casts a spell, copy that spell. The copy targets that player.', false],
