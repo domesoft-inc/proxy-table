@@ -669,8 +669,10 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to 500,
   because each round has to be played. You can keep playing with the pop-up open;
   **Not now** shrinks it to the **Repeat this loop…** button. When everyone
-  chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond**, nothing is repeated:
-  the loop goes on only until that player can act. It stops early when a player is out or something comes
+  chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond now**, nothing is
+  repeated: the loop goes on only until that player can act. They can also type a number and choose
+  **Respond after that**: the loop runs that many times, and then they can act. If several players want to
+  respond, the earliest one decides. It stops early when a player is out or something comes
   out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the
   offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
 - **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack

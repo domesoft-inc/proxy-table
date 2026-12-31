@@ -1,8 +1,8 @@
 // The loop shortcut (CR 733.2, taking shortcuts; docs/RULES-ENGINE.md section 2.7).
 //
 // Three rounds of the same loop played by hand are noticed; the player whose loop it is may then say
-// how many times to repeat it. Every other player lets it run or asks to respond first, which stops it
-// so that they can. The repeating plays the recorded actions again through the ordinary rules, and
+// how many times to repeat it. Every other player lets it run, or says after how many of them (none, or
+// some) they want to respond: the fewest anyone said are played, and then that player can. The repeating plays the recorded actions again through the ordinary rules, and
 // ends at the first thing that is not as it was: it never answers a question nobody has seen.
 //
 // Past MAX_PLAYED repeats nobody could play each round: a loop that only moves numbers (life, counters,
@@ -475,7 +475,7 @@ export function propose(state: GameState, seat: Seat, action: ActionOf<'loop'>):
   if (!Number.isInteger(action.times) || action.times < 1 || action.times > offer.max) return { ok: false, reason: 'Repeat it 1 to ' + digits(offer.max) + ' times.', fix: null };
   const changes = offer.changes.join(', ');
   emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' wants to repeat a loop ' + times(action.times) + (changes ? '. Each time: ' + changes : '') + '.' });
-  const text = 'A loop, to be repeated ' + times(action.times) + ': ' + offer.steps.join(' ') + (changes ? ' Each time: ' + changes + '.' : '') + ' Yes lets it run. No stops it so that you can respond.';
+  const text = 'A loop, to be repeated ' + times(action.times) + ': ' + offer.steps.join(' ') + (changes ? ' Each time: ' + changes + '.' : '') + ' Yes lets it run. No stops it so that you can respond, at once or after as many times as you say.';
   const asked = livingSeats(state).filter((s) => s !== seat).map((s) => makePrompt(state, {
     seat: s, title: 'agreeing to a loop', default: { k: 'yesNo', yes: true },
     body: { k: 'yesNo', text, pick: true, loop: { by: seat, times: action.times, steps: offer.steps, changes: offer.changes } },
@@ -507,21 +507,25 @@ export function offerDraw(state: GameState): boolean {
   return true;
 }
 
-/** One player who wants to respond is enough: the others are not kept waiting for. */
+/** One player who wants to respond at once is enough: the others are not kept waiting for. Nobody can stop it sooner. */
 export function answered(state: GameState, seat: Seat, promptId: string, answer: Answer): void {
   const group = state.pending;
   const body = group?.prompts.find((p) => p.id === promptId)?.body;
   if (!group || answer.k !== 'yesNo' || body?.k !== 'yesNo' || !body.loop) return;
-  const said = body.loop.draw ? (answer.yes ? ' agrees to a draw.' : ' wants to stop the loop.') : answer.yes ? ' lets the loop run.' : ' wants to respond to the loop.';
+  const said = body.loop.draw ? (answer.yes ? ' agrees to a draw.' : ' wants to stop the loop.') : answer.yes ? ' lets the loop run.'
+    : answer.after ? ' lets the loop run ' + times(answer.after) + ', then wants to respond.' : ' wants to respond to the loop.';
   emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + said });
-  if (!answer.yes) group.answers = group.answers.map((a) => a ?? { k: 'yesNo', yes: true });
+  if (!answer.yes && !answer.after) group.answers = group.answers.map((a) => a ?? { k: 'yesNo', yes: true });
 }
 
 export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>): void {
   // Asked again by a fix: the table is not the one the loop was shown on.
   if (t.stage === 0) return void delete state.loops;
   const { prompts, answers } = takeAnswers(state);
-  const no = answers.findIndex((a) => a.k === 'yesNo' && !a.yes);
+  // CR 733.2b: whoever wants to act soonest decides how far it goes.
+  const limits = answers.map((a) => (a.k === 'yesNo' && !a.yes ? a.after ?? 0 : Infinity));
+  const least = Math.min(...limits);
+  const no = least === Infinity ? -1 : limits.indexOf(least);
   const track = state.loops;
   const proposal = track?.proposal;
   if (track) delete track.proposal;
@@ -544,7 +548,7 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
   }
   // Carried out by the engine once this task is done (engine.apply): it plays actions, which a task cannot.
   const { seat: owner, period, delta, round } = track.found;
-  track.run = { times: proposal.times, done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(no < 0 ? {} : { respond: (prompts[no] as Prompt).seat }) };
+  track.run = { times: Math.min(proposal.times, least), done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(no < 0 ? {} : { respond: (prompts[no] as Prompt).seat }) };
 }
 
 /** An agreed loop is being played: nobody may act until it is done, or a fix ends it. */
@@ -741,12 +745,18 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   const told: GameEvent[] = [];
   let state = start;
 
-  if (going.respond !== undefined) {
-    (state.loops as LoopTrack).ask = going.respond;
+  /** On to the next chance to act of the player who wants to respond, where nothing passes for them. */
+  const letRespond = (seat: Seat, play: boolean): void => {
+    if (state.stage !== 'playing' || !isPlaying(state, seat)) return;
+    state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), ask: seat };
+    if (!play) return;
     const safe = copyOf(state);
-    const r = going.settle ? settle(state, lib, perform, going.respond) : playRound(state, lib, perform, going, going.respond);
+    const r = going.settle ? settle(state, lib, perform, seat) : playRound(state, lib, perform, going, seat);
     if (r?.undone) state = safe;
     else told.push(...(r?.events ?? []));
+  };
+  if (going.respond !== undefined && going.times === 0) {
+    letRespond(going.respond, true);
     return { state, events: told };
   }
 
@@ -802,6 +812,7 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   notice(state, lib, perform);
   const text = why === '' ? 'The loop was repeated ' + times(done) + '.' : 'The loop stopped after ' + digits(done) + ' of ' + digits(going.times) + ' repeats: ' + why + '.';
   told.push(emit(state, 'public', { k: 'note', text }));
+  if (going.respond !== undefined) letRespond(going.respond, why === '');
   return { state, events: told };
 }
 

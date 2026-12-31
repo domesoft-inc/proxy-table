@@ -88,16 +88,37 @@ describe('the offer to repeat a loop', () => {
     expect(el.hidden).toBe(true);
   });
 
-  it('asks the others to let it run or to respond, with no number and no one-key answer', () => {
+  it('asks the others to let it run or to respond, with no one-key answer', () => {
     const body = { k: 'yesNo' as const, text: 'A loop', pick: true as const, loop: { by: 1, times: 40, steps: LOOP.steps, changes: LOOP.changes } };
     const view = seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) });
     const t = mountRulesView(view);
     tables.push(t);
     const box = t.dock().find('the question', (x) => x.classList.contains('r-prompt-box'));
-    expect(box.textContent).toContain('wants to repeat this loop 40 times');
+    expect(box.textContent).toContain('has an infinite loop and wants to repeat this loop 40 times');
     expect(box.button('Let it run')).toBeDefined();
-    expect(box.button('Respond')).toBeDefined();
-    expect(box.elements().some((x) => x.tagName.toLowerCase() === 'input')).toBe(false);
+    expect(box.button('Respond now')).toBeDefined();
     expect(fakeRules(view).controller.primaryAction()).toBeNull();
+  });
+
+  it('lets the others say after how many times they respond, fewer than were asked for', () => {
+    const ask = (times: number) => {
+      const body = { k: 'yesNo' as const, text: 'A loop', pick: true as const, loop: { by: 1, times, steps: LOOP.steps, changes: LOOP.changes } };
+      const t = mountRulesView(seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) }));
+      tables.push(t);
+      return { t, box: () => t.dock().find('the question', (x) => x.classList.contains('r-prompt-box')) };
+    };
+    const { t, box } = ask(40);
+    const input = () => box().find('the number', (x) => x.tagName.toLowerCase() === 'input');
+    for (const bad of ['', '0', '40', 'some']) {
+      input().value = bad;
+      press(box(), 'Respond after that');
+    }
+    expect(t.sent).toEqual([]);
+    expect(box().textContent).toContain('Type a whole number from 1 to 39.');
+    input().value = '10';
+    press(box(), 'Respond after that');
+    expect(t.sent.at(-1)).toMatchObject({ action: { t: 'answer', answer: { k: 'yesNo', yes: false, after: 10 } } });
+    // Once is all or nothing.
+    expect(ask(1).box().elements().some((x) => x.tagName.toLowerCase() === 'input')).toBe(false);
   });
 });

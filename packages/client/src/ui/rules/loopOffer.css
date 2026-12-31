@@ -6,6 +6,8 @@
 .r-loop-each { margin: 0; font-size: var(--pt-fs-sm); color: var(--pt-text-dim); }
 .r-loop-times { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .r-loop-times input { width: 210px; text-align: center; font-variant-numeric: tabular-nums; }
+.r-loop-after { flex-wrap: wrap; }
+.r-loop-after input { width: 120px; }
 .r-loop-ask .r-prompt-head { cursor: default; }
 .r-loop-ask .r-loop-steps { text-align: left; }
-.r-loop-ask .r-loop-wrong { color: var(--pt-danger, #ff8a80); }
+.r-loop-wrong { color: var(--pt-danger, #ff8a80); }

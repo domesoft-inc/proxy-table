@@ -1503,7 +1503,7 @@ export interface LoopEntry {
   said: string[];
 }
 
-/** An agreed loop: done of times rounds are played. respond: only as far as that seat's next priority. */
+/** An agreed loop: done of times rounds are played. respond: after those, on to that seat's next priority. */
 /** played: rounds played one by one since the last that were only counted. */
 export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat; /** What waits on the stack resolves first. */ settle?: true }
 

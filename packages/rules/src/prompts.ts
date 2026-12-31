@@ -138,7 +138,8 @@ export type Answer =
   /** The index of the chosen option. */
   | { k: 'replacement'; choice: number }
   | { k: 'commanderToCommand'; move: boolean }
-  | { k: 'yesNo'; yes: boolean }
+  /** after: only with a no to a loop: let it run so many times first, fewer than were asked for (CR 733.2b). */
+  | { k: 'yesNo'; yes: boolean; after?: number }
   | { k: 'chooseObjects'; objs: ObjId[] }
   | { k: 'choosePlayer'; seat: Seat }
   | { k: 'chooseColor'; color: Color }
@@ -238,7 +239,8 @@ export function isAnswerShape(body: PromptBody, answer: unknown): answer is Answ
     case 'assignDamage': return has('amounts') && isArrayOf(a.amounts, isCount) && a.amounts.length === body.recipients.length;
     case 'replacement': return has('choice') && isCount(a.choice);
     case 'commanderToCommand': return has('move') && isBool(a.move);
-    case 'yesNo': return has('yes') && isBool(a.yes);
+    case 'yesNo':
+      return (has('yes') && isBool(a.yes)) || (body.loop !== undefined && !body.loop.draw && has('yes', 'after') && a.yes === false && isCount(a.after));
     case 'chooseObjects': return has('objs') && isArrayOf(a.objs, isString);
     case 'choosePlayer': return has('seat') && isCount(a.seat);
     case 'chooseColor': return has('color') && isString(a.color) && ['W', 'U', 'B', 'R', 'G'].includes(a.color);

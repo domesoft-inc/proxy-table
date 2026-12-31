@@ -79,7 +79,8 @@ searching your library is one window, and long games with music on use less memo
   asked whether the game is a draw. Anyone who can stop it says so, and play goes on.
 - **Very large numbers are shortened** on the table (1.5M). Point at a life total to see all of it.
 - **Everyone gets a say first.** The others see the loop and what each round does, and choose **Let it run** or
-  **Respond**. One **Respond** is enough to stop it so that they can act.
+  **Respond now**, which stops it so that they can act. Or they type how many times it may run before they
+  respond. If several players want to respond, the earliest one decides.
 - It stops by itself when a player is out or a round comes out differently, and **Undo** takes it all back
   unless hidden cards were shown.
 

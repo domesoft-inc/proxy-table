@@ -26,8 +26,34 @@ export function typedTimes(text: string): number | null {
   return /^\d+$/.test(digits) ? Number(digits) : null;
 }
 
-/** What another player is shown of the loop, with the two answers they have. */
-export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement): HTMLElement[] {
+/** The number an opponent types: how far they let the loop run. It is kept while the pop-up is drawn again. */
+export interface TypedNumber {
+  text: string;
+  keep(text: string): void;
+  send(answer: Answer, el: Element): void;
+}
+
+/** "Let it run 10 times, then respond" (CR 733.2b). */
+function respondAfter(most: number, typed: TypedNumber): HTMLElement[] {
+  const number = h('input', { type: 'text', inputMode: 'numeric', value: typed.text, ariaLabel: 'How many times before you respond' }) as HTMLInputElement;
+  const wrong = h('p.r-loop-wrong', { role: 'alert', hidden: true }, 'Type a whole number from 1 to ' + whole(most) + '.');
+  const send = (): void => {
+    const after = typedTimes(number.value);
+    wrong.hidden = after !== null && after >= 1 && after <= most;
+    if (after !== null && wrong.hidden) typed.send({ k: 'yesNo', yes: false, after }, number);
+  };
+  number.addEventListener('input', () => typed.keep(number.value));
+  number.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter') send();
+  });
+  return [
+    h('div.r-loop-times.r-loop-after', null, h('span', null, 'Or let it run'), number, h('span', null, most === 1 ? 'time, then' : 'times, then'), h('button.btn', { type: 'button', onclick: send }, 'Respond after that')),
+    wrong,
+  ];
+}
+
+/** What another player is shown of the loop, with the answers they have. */
+export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement, typed: TypedNumber): HTMLElement[] {
   if (loop.draw) {
     return [
       h('p', null, 'Nobody chooses to go on with this loop, and nothing in it ends the game. It is a draw unless somebody can stop it.'),
@@ -37,10 +63,11 @@ export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody,
     ];
   }
   return [
-    h('p', null, seatName(names, loop.by) + ' wants to repeat this loop ' + (loop.times === 1 ? 'once' : whole(loop.times) + ' times') + ':'),
+    h('p', null, seatName(names, loop.by) + ' has an infinite loop and wants to repeat this loop ' + (loop.times === 1 ? 'once' : whole(loop.times) + ' times') + ':'),
     ...describeLoop(names, loop.steps, loop.changes),
-    h('p.r-loop-each', null, 'To cast something or use an ability, respond: the loop stops at your next chance to act.'),
-    h('div.r-prompt-actions', null, option('Let it run', { k: 'yesNo', yes: true }), option('Respond', { k: 'yesNo', yes: false })),
+    h('p.r-loop-each', null, 'To cast something or use an ability, respond: the loop stops at your next chance to act. If several players want to respond, the earliest one decides.'),
+    h('div.r-prompt-actions', null, option('Let it run', { k: 'yesNo', yes: true }), option('Respond now', { k: 'yesNo', yes: false })),
+    ...(loop.times > 1 ? respondAfter(loop.times - 1, typed) : []),
   ];
 }
 

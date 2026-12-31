@@ -387,7 +387,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     }
     case 'yesNo':
-      if (b.loop) return loopQuestion(names, b.loop, (label, answer) => option(c, label, answer));
+      if (b.loop) return loopQuestion(names, b.loop, (label, answer) => option(c, label, answer), { text: draft.text, keep: (text) => (draft.text = text), send: c.send });
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
     case 'chooseObjects': {
       const pictures = cardPictures(c.ui, () => draft.objs, (id) => (draft.toggleObj(id, b.max), c.redraw()));

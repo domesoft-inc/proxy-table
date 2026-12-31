@@ -48,9 +48,9 @@ function table(opts: ScenarioOptions) {
   let parts = 0;
   const say = (r: { events: ReturnType<typeof d.act>['events'] }): void => void lines.push(...r.events.map((e) => logLine(sc.state, sc.lib, e, ['Ann', 'Bob', 'Cy', 'Di']) ?? '').filter((l) => l !== ''));
   const propose = (times: number): void => say(d.act(0, { t: 'loop', id: offer()!.id, times }));
-  const reply = (seat: Seat, yes: boolean): void => {
+  const reply = (seat: Seat, yes: boolean, after?: number): void => {
     const p = sc.state.pending!.prompts.find((x) => x.seat === seat)!;
-    say(d.act(seat, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', yes } }));
+    say(d.act(seat, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', yes, ...(after === undefined ? {} : { after }) } }));
     parts = 0;
     for (let r = goOn(sc.state, sc.lib); r; r = goOn(sc.state, sc.lib)) {
       // While it is played nobody may act and nobody is waited for.
@@ -239,6 +239,17 @@ describe('a loop whose rounds are not played in the same order', () => {
     }
   });
 
+  it('resolves what waits before it runs as often as an opponent lets it', () => {
+    const t = combo();
+    for (let i = 0; i < 3; i++) t.pile();
+    t.propose(12);
+    t.reply(1, false, 4);
+    // Six drains were waiting, then four rounds of two; the fifth round has begun.
+    expect(t.life()).toEqual([54, 26]);
+    expect(t.sc.state.turn.priority).toBe(1);
+    expect(t.sc.state.zones.stack.length).toBeGreaterThan(0);
+  });
+
   it('kills with drains that piled up, and lets an opponent respond while they wait', () => {
     const t = combo(2, [40, 100_000]);
     for (let i = 0; i < 3; i++) t.pile();
@@ -313,6 +324,48 @@ describe('repeating a loop', () => {
     t.d.pass(2);
     t.settle(1);
     expect(t.life()[0]).toBe(44);
+  });
+
+  it('runs as often as the one who wants to respond soonest lets it, who then gets the chance, whatever their stops', () => {
+    for (const [asked, second, third, runs, first] of [[100, 30, 10, 10, 3], [1_000_000, 200_000, 700_000, 200_000, 2]] as const) {
+      const t = four();
+      for (const seat of [1, 2, 3]) t.d.act(seat, { t: 'setStops', stops: { ...t.sc.state.players[seat]!.stops, own: [], opponents: [], onOpponentStack: false } });
+      t.propose(asked);
+      t.reply(2, false, second);
+      // Everyone is still asked: somebody may want to respond sooner.
+      expect(t.sc.state.pending!.prompts).toHaveLength(3);
+      t.reply(1, true);
+      t.reply(3, false, third);
+      expect(t.life()[0]).toBe(43 + runs);
+      expect(t.lines.join()).toContain('lets the loop run ' + runs.toLocaleString('en-US') + ' times, then wants to respond.');
+      expect(t.lines.at(-1)).toBe('The loop was repeated ' + runs.toLocaleString('en-US') + ' times.');
+      // The next round has begun, and is theirs to respond to.
+      expect(t.sc.state.pending).toBeNull();
+      expect(t.sc.state.zones.stack).toHaveLength(1);
+      expect(t.sc.state.turn.priority).toBe(first);
+    }
+  });
+
+  it('is stopped at once by a plain no, whatever number another said', () => {
+    const t = four();
+    t.propose(100);
+    t.reply(1, false, 50);
+    t.reply(3, false);
+    expect(t.life()[0]).toBe(43);
+    expect(t.sc.state.turn.priority).toBe(3);
+  });
+
+  it('takes only a number below what was asked for, and only with a no to a loop', () => {
+    const t = four();
+    t.propose(20);
+    const p = t.sc.state.pending!.prompts[0]!;
+    for (const answer of [{ yes: false, after: 0 }, { yes: false, after: 20 }, { yes: false, after: 1.5 }, { yes: true, after: 3 }]) {
+      expect(t.d.refuse(p.seat, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', ...answer } })).not.toBe('');
+    }
+    t.reply(1, false, 19);
+    t.reply(2, true);
+    t.reply(3, true);
+    expect(t.life()[0]).toBe(62);
   });
 
   it('repeats mandatory triggers and stops at the first death', () => {
