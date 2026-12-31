@@ -79,6 +79,12 @@ const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(
 
 const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
   ([yours]) => ({ oncePerTurn: true as const, ...(yours ? { yourTurn: true as const } : {}) }));
+/** The same for a leave of a while (leaveForKind.ts). */
+export const manyKinds: P<{ whats: What[]; one?: true }> = map(many, (whats) => ({ whats }));
+export const oneKind: P<{ whats: What[]; one?: true }> = map(single, (whats) => ({ whats, one: true as const }));
+export { rider as kindRider };
+export const sameZone = (whats: What[], more: Partial<CastFrom>): Read | null => build(whats, false, more);
+
 const TOP = lit('from the top of your library');
 
 const build = (whats: What[], top: boolean, more: Partial<CastFrom>, cond?: ConditionIR): Read | null => {

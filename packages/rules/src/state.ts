@@ -1279,6 +1279,8 @@ export interface RuleEffect {
     anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */
     after?: 'exile' | 'bottom';
+    /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
+    only?: ObjectFilter; uses?: number;
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;

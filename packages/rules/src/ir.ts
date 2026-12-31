@@ -582,6 +582,8 @@ export type StepIR =
       free?: true;
       /** "You may play that card until you exile another card with ~": with dur 'permanent', until this permanent's ability exiles again. */
       untilNext?: true;
+      /** "You may cast red spells from among them": only spells of this description. uses: only so many of the cards ("one of those cards", "up to two of those cards"). */
+      only?: ObjectFilter; uses?: number;
       /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -596,6 +598,7 @@ export type StepIR =
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
+      only?: ObjectFilter; uses?: number;
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -867,7 +870,7 @@ export type StepIR =
    * control would deal damage, it deals that much plus 1 instead". what: the objects the event must
    * be about, fixed as the effect begins (CR 611.2c); from: the same for the source of damage.
    */
-  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref }
+  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; }
   /**
    * "Prevent all (combat) damage that would be dealt this turn" (CR 615.1): to what, by what, or
    * to and by what (side 'both'); to and by everything when what is absent.
@@ -1331,11 +1334,11 @@ export const SAID_BEFORE = -3;
 /** Which object or player an instruction acts on. */
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
+  /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
+  | { t: 'giver'; id?: string }
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
   | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
-  /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
-  | { t: 'giver'; id?: string }
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
       /** A note of the reader beside noun, taken off with it (text/settleThat.ts): "each of them", said of things that are still there. */ each?: true }
@@ -2661,7 +2664,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:

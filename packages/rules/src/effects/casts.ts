@@ -37,12 +37,15 @@ export function ownerMayCast(run: Run, step: StepOf<'ownerMayCast'>): Out {
   return 'next';
 }
 
+/** "A red spell from among them", "up to two of those cards": what the leave is narrowed to. */
+export const narrow = (s: { only?: ObjectFilter; uses?: number }): { only?: ObjectFilter; uses?: number } => ({ ...(s.only ? { only: s.only } : {}), ...(s.uses === undefined ? {} : { uses: s.uses }) });
+
 /** "You may cast that card this turn", "you may play it until the end of your next turn" (CR 611.2): a permission, for as long as it says. */
 export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;
   // "Cards exiled with ~": also those it exiles later, while the leave lasts.
   if (step.what.t === 'linked') {
-    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
+    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...narrow(step), ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
   const ids = objectsAfterCost(run, step.what);
@@ -54,6 +57,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   const lasts = tiedDur(step.dur);
   if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
+    ...narrow(step),
     ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;

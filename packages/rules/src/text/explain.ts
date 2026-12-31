@@ -1395,6 +1395,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(top + ', ' + pick.replace('card card', 'card') + ' and ' + rest);
     }
     case 'impulse':
+      if (s.only || s.uses !== undefined) {
+        const { only: _o, uses: _u, ...all } = s;
+        const plain = (chainText([all]) + (s.of && s.free ? ' without paying their mana costs' : '')).replace(/\b(?:play|cast) (?:it|them|that card|those cards)\b/, narrowText(s, s.castOnly ? 'cast' : 'play', 'them'));
+        return one(s.uses === 1 ? plain.replace('their mana costs', 'its mana cost') : plain);
+      }
       if (s.of) {
         const whose = s.of.t === 'target' ? (s.of.req.players === 'any' ? "target player's" : "target opponent's") : s.of.t === 'player' && (s.of.p === 'eachOpponent' || s.of.p === 'eachPlayer') ? PLAYER_WORDS[s.of.p] + "'s" : "that player's";
         const those = whose.startsWith('each ') || s.n !== 1 ? 'those cards' : 'that card';
@@ -1414,7 +1419,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
       return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.now ? '' : ', you may play ' + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
-    case 'mayCast': return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
+    case 'mayCast':
+      if (s.what.t === 'linked' && (s.only || s.uses !== undefined)) {
+        const mine = JSON.stringify(s.only) === '{"owner":"you"}';
+        return one((s.dur === 'untilEOT' ? 'until end of turn, ' : '') + 'you may ' + (mine ? 'play cards you own exiled with ~' : narrowText(s, s.play ? 'play' : 'cast', 'cards exiled with ~')) + (s.free ? ' without paying ' + (s.uses === 1 ? 'its mana cost' : 'their mana costs') : ''));
+      }
+      return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
@@ -1485,6 +1495,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (r.k === 'playerCant') {
         const group = GROUP_WORDS[s.who];
         return one((s.who === 'you' ? 'you' : s.who === 'eachOpponent' ? 'your opponents' : group !== undefined ? 'players' : PLAYER_WORDS[s.who]) + ' ' + playerCantText(r, group === undefined).replace(/^gain /, s.who === 'you' || s.who === 'eachOpponent' || group !== undefined ? 'gain ' : 'gains ') + when);
+      }
+      if (r.k === 'castFrom') {
+        const said = ruleText(r).replace(/^Once each turn, you may play/, 'you may play').replace(/^Once each turn, you/, 'you').replace(/^[A-Z]/, (ch) => ch.toLowerCase());
+        return one((s.dur === 'untilEOT' ? 'until end of turn' : durText(s.dur).trim()) + ', ' + said);
       }
       if (r.k === 'objectCant') return one('until end of turn, ' + affectedText(r.affected).text.replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + ' ' + objectCantText(r));
       return one(ruleText(r).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + when);
@@ -1615,10 +1629,19 @@ function anyNumberGiven(p: CostPart): string {
 }
 
 const ALIKE_TEXT = { cardType: ' that share a card type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
+/** A part about its own source or about things that are chosen: the permanent that gives the ability is said before. */
+type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' }> } : T;
 function costPartText(p: CostPart): string {
   if ('what' in p && p.what?.t === 'giver') return 'Sacrifice the permanent that gives this ability';
   if (p.k === 'unattach' && p.giver) return 'Unattach the permanent that gives this ability';
   return costPartWords(p as OwnPart<CostPart>) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
+}
+
+/** "Cast red spells from among them", "play one of them": a leave of so many cards, or of a kind. */
+function narrowText(s: { only?: ObjectFilter; uses?: number }, verb: string, those: string): string {
+  if (!s.only) return verb + (s.uses === 1 ? ' one of ' : ' up to ' + s.uses + ' of ') + those;
+  const f = { ...s.only, zone: 'stack' as const };
+  return verb + ' ' + (s.uses === 1 ? article(filterText(f)) : filterText(f, true)) + ' from among ' + those;
 }
 
 function costPartWords(p: OwnPart<CostPart>): string {
@@ -1632,8 +1655,6 @@ function costPartWords(p: OwnPart<CostPart>): string {
       return 'put a card from your hand on top of your library';
     case 'discard': return p.random ? 'discard ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards') + ' at random' : p.what.t === 'choose' && p.what.filter.namedAsSelf ? 'discard another card named ~' : p.all ? 'discard your hand' : p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
     case 'exile':
-/** A part about its own source or about things that are chosen: the permanent that gives the ability is said before. */
-type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' }> } : T;
       if (p.totalMana !== undefined) return 'collect evidence ' + p.totalMana;
       if (p.top && p.what.t === 'choose') return 'exile the top ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, false) + ' of your graveyard';
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
