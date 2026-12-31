@@ -1,0 +1,31 @@
+// How many different kinds there are among some objects, for amounts the cards count by kind: different
+// mana values (CR 202.3) and basic land types ("domain", an ability word, CR 207.2c, 305.6); and how many creatures a party has (CR 700.8). Asked by every place that works out an amount:
+// statics.ts from copiable values, triggers.ts, playerRules.ts and effects/context.ts from the layers.
+import type { Typed } from './creatureTypes.js';
+import { isOfSubtype } from './creatureTypes.js';
+
+export type KindCounted = 'manaValue' | 'basicLandType';
+export interface OfKind extends Typed { manaValue: number }
+
+const BASIC = ['plains', 'island', 'swamp', 'mountain', 'forest'];
+
+export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
+  if (kind === 'manaValue') return new Set(all.map((d) => d.manaValue)).size;
+  return new Set(all.flatMap((d) => d.subtypes).map((s) => s.toLowerCase()).filter((s) => BASIC.includes(s))).size;
+}
+
+const ROLES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'];
+/** The most of these creatures that can each stand for a different one of the four (CR 700.8a-b). */
+export function partySize(creatures: readonly Typed[]): number {
+  const can = creatures.map((d) => ROLES.filter((r) => isOfSubtype(d, r, ['creature']))).filter((r) => r.length > 0);
+  const holds = new Map<string, number>();
+  const place = (i: number, tried: Set<string>): boolean => (can[i] ?? []).some((role) => {
+    if (tried.has(role)) return false;
+    tried.add(role);
+    const now = holds.get(role);
+    if (now !== undefined && !place(now, tried)) return false;
+    holds.set(role, i);
+    return true;
+  });
+  return can.filter((_, i) => place(i, new Set())).length;
+}

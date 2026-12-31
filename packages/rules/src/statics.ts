@@ -29,6 +29,7 @@ import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Se
 import { paidExtra } from './kicker.js';
 import { LAYERS, apnapOrder, happened, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
+import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -107,11 +108,11 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
 }
 
 /** The devotion of a player to a colour (CR 700.5): each mana symbol of it among the costs of their permanents. */
-function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
+function devotionIn(all: readonly Printed[], you: Seat, color: Color, also?: Color): number {
   let n = 0;
   for (const p of all) {
     if (p.controller !== you) continue;
-    for (const s of p.v.manaCost) if (('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))) n += 1;
+    for (const s of p.v.manaCost) if ([color, ...(also ? [also] : [])].some((c) => ('c' in s && s.c === c) || ('options' in s && s.options?.includes(c)))) n += 1;   // CR 700.5a: a symbol of both counts once.
   }
   return n;
 }
@@ -140,8 +141,8 @@ export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat)
   return most;
 }
 
-export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId): number {
-  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color);
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId, also?: Color): number {
+  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color, also);
 }
 
 /** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */
@@ -176,7 +177,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
-  if ('devotion' in q) return devotionIn(all, you, q.devotion);
+  if ('devotion' in q) return devotionIn(all, you, q.devotion, q.also);
+  if ('kindsAmong' in q) {
+    const zone = q.kindsAmong.zone;
+    const found = zone === 'graveyard' || zone === 'hand' || zone === 'exile' ? (lib ? cardsIn(state, lib, q.kindsAmong, you, source, that) : null) : all.filter((p) => matchesPrinted(q.kindsAmong, p, you, source, that, all));
+    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, manaValue: manaValueOf(p.v.manaCost) })));
+  }
+  if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
   if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;

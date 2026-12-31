@@ -86,7 +86,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   combatChange(who),
   // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
   // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.
-  map(seq(word('get', 'gets'), addPT, forEach, opt(seq(word('and'), addPT, forEach))), ([, pt, n, more]) => {
+  map(seq(word('get', 'gets'), opt(lit('an additional')), addPT, forEach, opt(seq(word('and'), addPT, forEach))), ([, , pt, n, more]) => {
     const each = ([p, t]: [Quantity, Quantity], q: Quantity): StaticIR | null => {
       if (!staticAmount(q) || typeof p !== 'number' || typeof t !== 'number') return null;
       const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
@@ -96,7 +96,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     return mods.every((m): m is StaticIR => m !== null) ? mods : null;
   }),
   // "gains +0/+4" is a slip for "gets".
-  map(seq(word('get', 'gets', 'gain', 'gains'), addPT), ([, pt]) => [pumpMod(who, pt)]),
+  map(seq(word('get', 'gets', 'gain', 'gains'), opt(lit('an additional')), addPT), ([, , pt]) => [pumpMod(who, pt)]),
   map(seq(word('have', 'has', 'gain', 'gains'), granted), ([, ab]) => [grantMod(who, ab)]),
   map(lit("can't attack or block"), () => [rule({ k: 'cantAttack', affected: who }), rule({ k: 'cantBlock', affected: who })]),
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
@@ -163,6 +163,11 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   return { v: mods, i: at };
 };
 
+/** After what a static ability does: "as long as ...", "if ...", "during your turn", "during turns other than yours" (CR 611.3a). */
+const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as long as'), word('if')), condition), ([, k]) => k),
+  map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
+const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
+
 export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' };
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
@@ -193,7 +198,8 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     const ch = changes(a.v)(t, a.i, c);
     if (!ch) return null;
     // "~ can't be blocked if you control a Spacecraft": of a static ability "if" says what "as long as" says (CR 611.3a).
-    const cond = opt(alt(asLongAs, map(seq(word('if'), condition), ([, k]) => k)))(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
+    // "Each untapped creature you control gets +0/+2 as long as it's not attacking": "it" is each of them, which no condition here can say.
+    const cond = opt('t' in a.v && a.v.t === 'self' ? heldWhile : heldWhileOther)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {
@@ -264,6 +270,9 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 
+/** "As long as you control another Elf, you may play an additional land on each of your turns": the condition first, of any of them that has none of its own (CR 611.3a). */
+const ruleWhile: P<StaticRead> = map(seq(whileFirst, ruleChange), ([cond, r]) => (r.cond || r.zone ? null : { ...r, cond }));
+
 /** "Enchanted creature has protection from the chosen color. This effect doesn't remove ~" (CR 702.16c, 303.4c): the Aura stays on what it protects. */
 const protectsAndStays: P<StaticRead> = map(seq(affected, word('has', 'have'), granted, punct('.'), alt(lit("this effect doesn't remove ~"), lit("this effect doesn't remove this aura"))), ([who, , ab]) =>
   (ab.every((a) => a.kind === 'keyword' && a.kw === 'protection') && 't' in who && who.t === 'enchanted' ? { mods: [grantMod(who, ab.map((a) => ({ ...a, spares: true as const }) as AbilityIR))] } : null));
@@ -329,10 +338,10 @@ const allProtected: P<StaticRead> = alt<P<StaticRead>[]>(...PROTECTED_TYPES.map(
 
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
-  seq(lit('as long as your devotion to'), colorWord, lit('is less than'), number, punct(','), lit("~ isn't a creature")),
-  ([, c, , n]) => ({
+  seq(lit('as long as your devotion to'), colorWord, opt(seq(word('and'), colorWord)), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
+  ([, c, two, , n]) => ({
     mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'removeTypes' as const, supertypes: [], types: ['creature' as const], subtypes: [] } }],
-    cond: { c: 'compare' as const, a: { devotion: c }, cmp: '<' as const, b: n },
+    cond: { c: 'compare' as const, a: { devotion: c, ...(two ? { also: two[1] } : {}) }, cmp: '<' as const, b: n },
   }));
 
 /** "Creatures you control are every creature type. The same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
@@ -372,7 +381,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

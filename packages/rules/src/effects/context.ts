@@ -683,7 +683,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('totalOf' in q) return objectsOf(run, q.totalOf).reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), q.sum) ?? 0), 0);
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
-  if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
+  if ('devotion' in q || 'kindsAmong' in q || 'party' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);
   if ('opponentsWhoCouldNot' in q) return players(run, 'opponentsWhoCouldNot').length;

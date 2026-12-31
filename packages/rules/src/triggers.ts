@@ -53,7 +53,8 @@ import { seatWord } from './turnOrder.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
-import { isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { kindsAmong, partySize } from './kinds.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -270,7 +271,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
-  if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
+  if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
+  if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.allChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
+  if ('party' in q) return partySize(characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === ctx.controller && d.types.includes('creature')));
+  if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
   if ('commanderCasts' in q) return q.commanderCasts === 'targetPlayer' ? null : q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
@@ -661,12 +665,6 @@ export function syncTurnLog(state: GameState, lib: CardLibrary): void {
 }
 
 /** The facts of one event (one event can be several: a zone change to the graveyard is both "dies" and "leaves"). */
-/** CR 700.13: a spell, ability or permanent an opponent controls, or a card in an opponent's graveyard. */
-function againstOpponent(state: GameState, d: Derived | null, seat: Seat): boolean {
-  if (!d) return false;
-  if (d.zone === 'battlefield' || d.zone === 'stack') return d.controller !== seat;
-  return d.zone === 'graveyard' && (findObject(state, d.id)?.owner ?? d.owner) !== seat;
-}
 
 function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Around): Fact[] {
   const base = { player: null, looksBack: false, combat: false, step: null, times: 1 } as const;
@@ -811,7 +809,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // Named by two of the spell's targets, it still became the target of one spell.
       const same = new Set<string>();
       // CR 700.13: one crime however many of the targets make it one.
-      if (b.targets.some((x) => ('player' in x ? x.player !== b.controller : againstOpponent(around.state, find(x.obj), b.controller)))) out.push({ ...base, ev: 'crime', subject: null, player: b.controller, bindings: { player: { player: b.controller } } });
+      if (crimeAgainst(around.state, b.targets, find, b.controller)) out.push({ ...base, ev: 'crime', subject: null, player: b.controller, bindings: { player: { player: b.controller } } });
       for (const t of b.targets) {
         const key = 'obj' in t ? 'o' + t.obj : 'p' + t.player;
         if (same.has(key)) continue;

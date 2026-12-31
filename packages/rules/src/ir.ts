@@ -1497,7 +1497,12 @@ export type Quantity =
   /** "half X, rounded down" (up: rounded up). */
   | { half: Quantity; up?: true }
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
-  | { devotion: Color }
+  /** also: "your devotion to red and green": symbols that are either colour or both, each once (CR 700.5a). */
+  | { devotion: Color; also?: Color }
+  /** "Five or more mana values among cards in your graveyard", "for each basic land type among lands you control": how many different ones there are (kinds.ts). */
+  | { kindsAmong: ObjectFilter; kind: import('./kinds.js').KindCounted }
+  /** "The number of creatures in your party" (CR 700.8). */
+  | { party: 'you' }
   /** "each time you've cast your commander from the command zone this game" (CR 903.8). */
   /** 'it': of the commander the effect speaks of alone ("the number of times it's been cast from the command zone this game"). */
   | { commanderCasts: 'you' | 'it' | 'targetPlayer' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
@@ -1517,6 +1522,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** crime: crimes the player committed (CR 700.13). */
+  | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
   | 'toughnessDied'
   /** toYourYard: the creatures put into that player's graveyard from the battlefield, by owner (CR 400.3, 700.4). */
@@ -1557,6 +1564,8 @@ export type TurnFactIR =
   | { k: 'dealtDamage'; by: Ref | { filter: ObjectFilter }; combat?: true; to?: 'player' | 'opponent' }
   /** Of each of several players (Quantity playersWho): "who were dealt combat damage by ~ or a Dragon this turn"; what dealt it is judged as it was then. */
   | { k: 'wasDealtBy'; by: ObjectFilter[]; combat?: true }
+  /** "~ has dealt damage" (combat: combat damage), ever since it became this object (CR 400.7): kept with it (GameObject.dealt). */
+  | { k: 'dealtEver'; by: Ref; combat?: true }
   /** "a counter was put on ~ this turn", of any kind and by anyone (CR 122.6). */
   | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
