@@ -58,8 +58,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(manaRun, (mana) => ({ mana })),
   // "Waterbend {3}" (CR 701.67): mana that tapped artifacts and creatures may pay.
   map(seq(word('waterbend'), manaRun), ([, mana]) => ({ mana, waterbend: true as const })),
-  // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
-  map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "Remove three quest counters from ~ and sacrifice it": "it" is the card itself only after its own name.
+  map(seq(word('remove'), count, counterKind, word('counter', 'counters'), lit('from ~ and sacrifice it')), ([, n, kind]) =>
+    ({ part: { k: 'removeCounters' as const, kind, n }, also: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   // "Sacrifice a red creature, a green creature, and a white creature": three permanents, one of each, ~ perhaps among them (CR 118.3).
   map(seq(word('sacrifice'), oneGiven, punct(','), oneGiven, punct(','), word('and'), oneGiven), ([, a, , b, , , c]) => {
     const all = [a, b, c];
@@ -93,12 +94,20 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   })),
   // What bargain takes (CR 702.166a): a token is not a card type, so the three are said together.
   map(seq(lit('sacrifice an artifact'), punct(','), lit('enchantment'), punct(','), lit('or token')), () => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { anyOf: [{ types: ['artifact' as const] }, { types: ['enchantment' as const] }, { token: true as const }] } }, n: 1 } })),
+  // "Sacrifice half the lands you control, rounded up".
+  map(seq(lit('sacrifice half the'), filterPhrase, punct(','), word('rounded'), word('up', 'down')), ([, f, , , way]) => {
+    const { controller, zone, ...of } = f.f;
+    return !f.plural || controller !== 'you' || (zone !== undefined && zone !== 'battlefield') || Object.keys(of).some((k) => k !== 'types') ? null
+      : { part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { half: { count: f.f }, ...(way === 'up' ? { up: true as const } : {}) } } };
+  }),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), anotherOr), ([, filter]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter }, n: 1 } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard your hand": also with no card in it.
   map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
+  // What teamwork takes (CR 702.194a).
+  map(seq(lit('tap any number of creatures you control with total power'), number, lit('or more')), ([, n]) => ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], tapped: false } }, n: 0, totalPower: n, team: true as const } })),
   // "Collect evidence 4" (CR 701.59a).
   map(seq(lit('collect evidence'), number), ([, n]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { zone: 'graveyard' as const } }, n: 0, totalMana: n } })),
   map(seq(lit('exile the top'), opt(count), word('card', 'cards'), lit('of your library')), ([, n]) => ({ part: { k: 'mill' as const, n: n ?? 1, exile: true as const } })),
@@ -164,10 +173,13 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     (f.plural || f.f.zone !== 'hand' || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n: 1 } })),
   // A forecast ability (CR 702.57b): the card itself.
   map(lit('reveal ~ from your hand'), () => ({ part: { k: 'reveal' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "... and exile it": the exiled card is the permanent's own to speak of (CR 607.2a), once the spell has become one.
+  map(seq(word('behold'), word('a', 'an'), filterPhrase, lit('and exile it')), ([, , f]) =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n: 1, orYours: true as const, linked: true as const } })),
   map(seq(word('behold'), word('a', 'an'), filterPhrase), ([, , f]) =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: f.f }, n: 1, orYours: true as const } })),
   // "Blight 1" (CR 701.68a).
-  map(seq(word('blight'), count), ([, n]) => (typeof n !== 'number' || n < 1 ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n } } })),
+  map(seq(word('blight'), count), ([, n]) => ((typeof n === 'number' ? n < 1 : !('x' in n)) ? null : { part: { k: 'counterOn' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], controller: 'you' as const } }, n: 1, counter: { kind: '-1/-1', n: typeof n === 'number' ? n : { x: true as const } } } })),
   map(lit('exert ~'), () => ({ part: { k: 'exert' as const, n: 1 as const } })),
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(seq(lit('exile ~ from your'), word('graveyard', 'hand')), ([, z]) => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: z as 'graveyard' | 'hand' } })),

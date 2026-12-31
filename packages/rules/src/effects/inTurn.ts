@@ -141,12 +141,13 @@ export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
     if (seat === run.you) return [one, ...step.body.steps];
     const theirs = step.body.steps.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
     return [one, { op: '_player', binding: { player: seat } }, ...theirs, { op: '_player', binding: player }];
-  }), { op: '_it', binding: before }];
+  }), { op: '_it', binding: before, ...(step.what.t === 'target' ? { them: each } : {}) }];
 }
 
 export function setIt(run: Run, step: StepOf<'_it'>): Out {
   if (step.binding === null) delete run.st.bindings.it;
   else run.st.bindings.it = step.binding;
-  run.memo.them = step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
+  // "Target creature connives. It gains flying": that creature.
+  run.memo.them = step.them ? [...step.them] : step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
   return 'next';
 }

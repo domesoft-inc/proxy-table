@@ -165,9 +165,25 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
-  // Teamwork (CR 702.194a-b), an optional additional cost too.
-  [/^Teamwork (\d+)(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may tap any number of untapped creatures you control with total power $1 or more.'],
-  [/\b(~|[Tt]his spell) was cast using teamwork\b/g, "$1's additional cost was paid"],
+  // "If this is the first time this ability has resolved this turn ... If it's the second time": the same question again.
+  [/(?<=\btime this ability has resolved this turn\b[^\n]*?\. )If it's the (second|third|fourth|fifth) time,/g, 'If this is the $1 time this ability has resolved this turn,'],
+  // "If the {1}{B} cost was paid" of a card that offers that cost instead of its mana cost, and what an opponent of your choice then does.
+  [/(^You may pay ((?:\{[^}\n]+\})+) rather than pay (?:~|this spell)'s mana cost\.\n[^]*?\bif )the \2 cost was paid\b/im, "$1this spell's own alternative cost was paid"],
+  [/(?<=\bthis spell's own alternative cost was paid, [^\n]*?\. )If that cost wasn't paid,/g, "If this spell's own alternative cost wasn't paid,"],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (draws|creates|discards|gains|chooses) ([^.\n]*?) and they (scry \d)\./gim, 'choose an opponent, then that player $1 $2, then that player $3.'],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
+  [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
+  [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
+  [/(?<=^(Creatures your opponents control) can be the targets of [^.\n]*\. )Ward abilities of those creatures don't trigger\./gm, '\nWard abilities of $1 don\'t trigger.'],
+  // "For each creature you control, you may have that creature assign its combat damage as though it weren't blocked" (CR 510.1c).
+  [/^For each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/gm, "You may have $1creatures $2 assign their combat damage as though they weren't blocked"],
+  [/\bfor each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/g, "you may have $1creatures $2 assign their combat damage as though they weren't blocked"],
+  // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
+  [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
+  [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],
+  [/\bChoose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. If (this spell was cast using teamwork), instead choose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. Return the chosen card to the battlefield\./g, 'If $3, return $4from$5 to the battlefield. Otherwise, return $1from$2 to the battlefield.'],
+  [/\b(~|this spell) was cast using teamwork\b/gi, "$1's additional cost was paid"],
+  [/\bif it's cast using teamwork\b/gi, "if this spell's additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
   [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],
@@ -184,6 +200,12 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^As (~|[^\n]+?) enters, choose a card type\.\nYou and creatures you control have protection from the chosen card type\.$/gm, 'As $1 enters, choose Artifact, Creature, Enchantment, Instant, Kindred, Land, Planeswalker, Sorcery, or Battle.\nArtifact — You and creatures you control have protection from artifacts.\nCreature — You and creatures you control have protection from creatures.\nEnchantment — You and creatures you control have protection from enchantments.\nInstant — You and creatures you control have protection from instants.\nKindred — You and creatures you control have protection from kindreds.\nLand — You and creatures you control have protection from lands.\nPlaneswalker — You and creatures you control have protection from planeswalkers.\nSorcery — You and creatures you control have protection from sorceries.\nBattle — You and creatures you control have protection from battles.'],
   // A basic land type chosen as it enters is one word of five, with a line under each.
   [/^As (~|[^\n]+?) enters, choose a basic land type\.\n(~|[^\n]+?) is the chosen type in addition to its other types\.$/gm, 'As $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $2 is a Plains in addition to its other types.\nIsland — $2 is an Island in addition to its other types.\nSwamp — $2 is a Swamp in addition to its other types.\nMountain — $2 is a Mountain in addition to its other types.\nForest — $2 is a Forest in addition to its other types.'],
+  // "... and {2} less for each other artifact or creature you've sacrificed this turn": what is given up for the spell itself is not sacrificed yet as its cost is worked out (CR 601.2f, 601.2h), so all there are by then are the others.
+  [/^((?:[^\n—.,]+ — )?)(As an additional cost to cast (?:~|this spell), you may sacrifice any number of artifacts and\/or creatures)\. (~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way and (\{\d+\}) less to cast for each other artifact or creature you've sacrificed this turn\.$/gim, "$1$2. $3 costs $4 less to cast for each permanent sacrificed this way.\n$3 costs $5 less to cast for each artifact or creature you've sacrificed this turn."],
+  // What X may be, on a line of its own.
+  [/^(As an additional cost to cast (?:~|this spell), blight X)\. (X can't be greater than [^.\n]+\.)(?=$| \()/gim, '$1.\n$2'],
+  // An ability word in front says nothing (CR 207.2c).
+  [/^[^\n—.,]+ — (As an additional cost to cast (?:~|this spell), you may (?:sacrifice|exile|tap|remove) any number of )/gim, '$1'],
   [/^(As an additional cost to cast (?:~|this spell), you may (?:sacrifice|exile|tap|remove) any number of (?!nonland permanents)[^.]+?)\. (?:~|This spell) costs (\{\d+\}) less to cast for each (?:permanent|creature|card|counter) (?:sacrificed|exiled|tapped|removed) this way\.$/gim, '$1, each taking $2 off.'],
   [/^(As an additional cost to cast (?:~|this spell), you may sacrifice any number of nonland permanents)\. (?:~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way\.$/gim, '$1, each taking $2 off.'],
   // What a paired pair both have, said of the two as a group.
@@ -288,6 +310,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Two reductions with a condition each are two abilities (CR 601.2f).
   [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
   [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // "You may put a Human card from among them onto the battlefield. It gains indestructible until end of turn. Put the rest ...": what is said of the
+  // card taken comes to the same after the others went where they go, which asks nobody anything but their order (CR 608.2c).
+  [/(You may (?:put|reveal) an? [^.\n]* from among them [^.\n]*\. )((?:It gains [\w ,]+ until end of turn|If it's [\w -]+, you gain \d+ life)\.) (Put the rest [^.\n]*\.)/g, '$1$3 $2'],
   // Two adjectives rather than a clause.
   [/\bnonland permanents that aren't legendary\b/g, 'nonland, nonlegendary permanents'],
   // One a turn, and what was cast before counts too (CR 601.2i).
@@ -295,6 +320,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
   [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
   [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
+  // The same instructions, each a sentence of its own with its own rounding (CR 107.1a).
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $3. Each player discards $1 the cards in their hand, rounded $3. Each player sacrifices $2, rounded $3.'],
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice), then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $4. Each player discards $1 the cards in their hand, rounded $4. Each player sacrifices $2, rounded $4. Each player sacrifices $3, rounded $4.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
   [/^(When (?:~|this (?:artifact|creature|enchantment|land|permanent)) (?:is put into a graveyard from the battlefield|dies)), its owner shuffles it into their library\./gm, "$1, shuffle ~ into its owner's library."],
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
@@ -350,6 +378,10 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Without teams "your team" is you (CR 102.4): Commander is played so.
   [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
+  [/\byour team controls\b/g, 'you control'],
+  [/\bYour team may sacrifice any number of creatures\./g, 'You may sacrifice any number of creatures.'],
+  [/\bFor each creature sacrificed this way, you add ((?:\{[WUBRGC]\})+)\./g, 'Add $1 for each creature sacrificed this way.'],
+  [/\beach player on your team may discard a card, then each player who discarded a card this way draws a card\./g, 'you may discard a card. If you do, draw a card.'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
   [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
@@ -557,7 +589,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Creatures you control gain) afterlife 1 until end of turn\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying" until end of turn'],
   [/\bChoose (up to two target creatures you don't control)\. For each of those creatures, create a token that's a copy of that creature\./g, "For each of $1, create a token that's a copy of that creature."],
   // An effect with no end said lasts as long as the thing is there (CR 611.2a).
-  [/(^|[.] )(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
+  // "It" and "those tokens" only where the line names such a thing before.
+  [/((?<=\b(?:creature|artifact|permanent|token)s?\b[^\n]*)[.] (?=It |That |Those )|(?:^|[.] )(?=Creatures ))(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

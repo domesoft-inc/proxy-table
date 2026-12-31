@@ -129,6 +129,9 @@ const dealers: P<ObjectFilter[]> = many(alt<P<ObjectFilter>[]>(
 export const wereDealtBy: P<ConditionIR> = map(seq(lit('(was|were) dealt'), opt(word('combat')), lit('damage by'), dealers, thisTurn), ([, combat, , by]) =>
   fact({ k: 'wasDealtBy', by, ...(combat !== undefined ? { combat: true as const } : {}) }));
 
+/** "(the number of opponents that) were dealt combat damage this turn", by whatever it was (CR 510.2). */
+export const wereDealt: P<ConditionIR> = map(seq(lit('(was|were) dealt combat damage'), thisTurn), () => fact({ k: 'wasDealtBy', by: [{}], combat: true }));
+
 /** "~ was blocking or blocked this turn", "~ blocked this turn", "~ was blocked this turn" (CR 509.1). */
 const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: SELF })),
@@ -141,6 +144,9 @@ const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** "this is the second time this ability has resolved this turn" (CR 608.2h). Without "this turn" the words are left unread: over which time is the card's author's to say. */
 const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, opt(seq(word('or'), ordinal)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
+/** "If it's the third time", after a sentence that asked it with all the words. */
+const timesAgain: P<ConditionIR> = map(seq(lit("it's the"), ordinal, word('time')), ([, nth]) => fact({ k: 'resolved', nth }));
+const resolvedAgain: P<ConditionIR> = (t, i, c) => (c.times ? timesAgain(t, i, c) : null);
 
 /** "it entered the battlefield this turn", "~ entered this turn" (CR 400.7). */
 const entered: P<ConditionIR> = map(
@@ -197,7 +203,7 @@ const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a creature card was put into'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit('a graveyard'), () => 'anyone' as const)), lit('from anywhere'), thisTurn), ([, who]) => did('creatureCardBuried', who)),
   map(seq(atLeast, lit('creature cards were put into your graveyard from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'you', n)),
 );
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, excess, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

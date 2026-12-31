@@ -174,6 +174,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
+  // "with no abilities", "with abilities" (CR 113.3).
+  map(lit('with no abilities'), (): Part => ({ plain: true })),
+  map(lit('with abilities'), (): Part => ({ not: { plain: true } })),
   // "with three or more different colors" (CR 105.2).
   map(seq(word('with'), number, lit('or more'), opt(word('different')), word('colors')), ([, n]): Part => ({ colorCount: ['>=', n] })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),

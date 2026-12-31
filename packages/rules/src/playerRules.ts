@@ -36,7 +36,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -347,6 +347,17 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
 
+/** Whether a rule keeps players from paying life to cast spells or activate abilities (CR 601.2h, 602.2b); no life at all can always be paid (CR 119.4b). */
+export const lifeBarred = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'payBan');
+
+/** Whether a rule keeps this permanent from being sacrificed to cast a spell or activate an ability. */
+export function sacrificeBarred(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'payBan');
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'payBan' && matchesObjectFilter(state, f.rule.sacrifice, d, f.controller, f.source));
+}
+
 /** The same for an effect that would have it sacrificed: also "spells and abilities your opponents control can't cause you to sacrifice permanents", said of what resolves now (CR 101.2). */
 export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: ObjId): boolean {
   if (cantBeSacrificed(state, lib, id)) return true;
@@ -403,7 +414,7 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     const what = source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki ?? null;
     if (cants(state, lib, target.player, 'protected').some(({ f, rule }) => qualityFits(rule.filter, what, f.controller, chosenFor(state, f.source)))) return true;
     return cants(state, lib, target.player, 'beTargeted').some(({ rule }) =>
-      (rule.by !== 'opponents' || by.controller !== target.player) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
+      (rule.by !== 'opponents' || (by.controller !== target.player && !ignoresHexproof(state, lib, by.controller, target.player))) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
   }
   const it = findObject(state, target.obj);
   if (!it || it.zone !== 'battlefield') return false;
@@ -469,8 +480,8 @@ export function startsOver(state: GameState, lib: CardLibrary, seat: Seat): bool
 }
 
 /** Whether the seat may target hexproof things as though they had none. */
-export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'ignoreHexproof').length > 0;
+export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat, whose: Derived | Seat): boolean {
+  return cants(state, lib, seat, 'ignoreHexproof').some(({ f, rule }) => (typeof whose === 'number' ? rule.players === true && whose !== f.controller : rule.filter === undefined || matchBody(state, rule.filter, whose, f.controller, f.source)));
 }
 
 /** Whether a rule says the seat doesn't lose for having 0 or less life (CR 704.5a); it still loses to everything else. */
@@ -610,7 +621,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       const said = findObject(state, d.id)?.stack?.lifeFor;
       if (said !== undefined && !said.includes(source)) return;
       // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
-      if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment'))) return;
+      if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment') || lifeBarred(state, lib))) return;
       if (said === undefined) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
       else (found.parts ??= []).push({ k: 'life', n: rule.forLife });
     }

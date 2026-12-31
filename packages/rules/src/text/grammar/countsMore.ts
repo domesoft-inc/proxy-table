@@ -157,6 +157,7 @@ export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
 export const countEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(alt(lit('for each permanent sacrificed'), lit('for each permanent players have sacrificed')), thisTurn), () => ({ happened: 'sacrificed' as const, who: 'anyone' as const })),
   map(seq(alt(lit("for each permanent you've sacrificed"), lit('for each permanent you sacrificed')), thisTurn), () => ({ happened: 'sacrificed' as const, who: 'you' as const })),
+  map(seq(alt(lit("for each artifact or creature you've sacrificed"), lit('for each artifact or creature you sacrificed')), thisTurn), () => ({ happened: 'artifactOrCreatureSacrificed' as const, who: 'you' as const })),
   map(seq(lit('for each'), ofOneSide(false)), ([, q]) => q),
   map(seq(lit('for each'), opt(number), word('life'), theyLost, thisTurn), ([, n, , q]) => (n === undefined || n === 1 ? q : null)),
   map(seq(lit('for each 1 damage dealt to you'), thisTurn), () => ({ happened: 'damageTaken' as const, who: 'you' as const })),

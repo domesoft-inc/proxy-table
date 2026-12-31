@@ -23,15 +23,15 @@ const bare = (f: ObjectFilter): ObjectFilter | null => {
 };
 
 /** "land or legendary Turtle card", "Knight, Aura, Equipment, or legendary artifact card": each word group is a kind of its own, said of a card. */
-const unlikeKinds: P<Kind> = (t, i, c) => {
+const unlikeOf = (nouns: readonly [string, string]): P<Kind> => (t, i, c) => {
   let end = i;
-  while (end < i + 16 && t[end] && !(t[end]?.k === 'word' && ['card', 'cards'].includes((t[end] as { w: string }).w))) {
+  while (end < i + 16 && t[end] && !(t[end]?.k === 'word' && nouns.includes((t[end] as { w: string }).w))) {
     const tk = t[end] as Token;
     if (tk.k === 'punct' && tk.p !== ',') return null;
     end += 1;
   }
   const noun = t[end];
-  if (noun?.k !== 'word' || !['card', 'cards'].includes(noun.w)) return null;
+  if (noun?.k !== 'word' || !nouns.includes(noun.w)) return null;
   const items: Token[][] = [[]];
   for (const tk of t.slice(i, end)) {
     if ((tk.k === 'punct' && tk.p === ',') || (tk.k === 'word' && tk.w === 'or')) { if ((items[items.length - 1] as Token[]).length > 0) items.push([]); } else (items[items.length - 1] as Token[]).push(tk);
@@ -40,12 +40,15 @@ const unlikeKinds: P<Kind> = (t, i, c) => {
   const anyOf: ObjectFilter[] = [];
   for (const item of items) {
     const r = filterPhrase([...item, noun], 0, c);
-    const f = r && r.i === item.length + 1 && r.v.plural === (noun.w === 'cards') ? bare(r.v.f) : null;
+    const f = r && r.i === item.length + 1 && r.v.plural === (noun.w === nouns[1]) ? bare(r.v.f) : null;
     if (!f) return null;
     anyOf.push(f);
   }
-  return { v: { f: { anyOf }, plural: noun.w === 'cards' }, i: end + 1 };
+  return { v: { f: { anyOf }, plural: noun.w === nouns[1] }, i: end + 1 };
 };
+const unlikeKinds = unlikeOf(['card', 'cards']);
+/** "Vehicle or artifact creature spell": the same, said of a spell. */
+export const unlikeSpells: P<ObjectFilter> = map(unlikeOf(['spell', 'spells']), (k) => k.f);
 
 const among = alt(lit('from among them'), lit('from among those cards'), lit('from among the revealed cards'), lit('revealed this way'));
 /** A description that goes right up to "from among them". */
@@ -76,7 +79,7 @@ const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   }
 };
 
-type To = 'hand' | 'battlefield' | 'graveyard' | 'library';
+type To = 'hand' | 'battlefield' | 'graveyard' | 'library' | 'exile';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
 interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true }
@@ -125,6 +128,8 @@ const described: P<Take> = alt<P<Take>[]>(
   map(seq(may, word('reveal'), kinds, among, opt(punct(',')), opt(word('and', 'then')), word('put'), alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('the revealed cards')), to),
     // (Without "you may" one of them would have to be shown, and nobody could tell that it was there.)
     ([mayTake, , k, , , , , , t]): Take | null => (!mayTake && (k.take === 1 || k.oneOf) ? null : { ...k, ...t, shown: true })),
+  // "You may exile a nonland card from among them": face up, and what follows says what may be done with it.
+  map(seq(lit('you may exile'), kinds, among), ([, k]): Take | null => (k.take === 1 && !k.oneOf ? { ...k, to: 'exile' } : null)),
   map(seq(may, word('put'), kinds, among, to), ([mayTake, , k, , t]): Take | null => ({ ...k, ...t, ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
 );
 

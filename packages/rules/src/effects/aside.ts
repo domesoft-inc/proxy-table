@@ -76,6 +76,9 @@ export function auraMayGoOn(run: Run, id: ObjId, seat: Seat, host: ObjId): boole
   return hostsFor(run, id, seat)?.some((h) => 'obj' in h && h.obj === host) ?? true;
 }
 
+/** Whether it is an Aura that can enchant that player (CR 303.4, 702.5d). */
+export const auraMayGoOnPlayer = (run: Run, id: ObjId, controller: Seat, player: Seat): boolean => hostsFor(run, id, controller)?.some((h) => 'player' in h && h.player === player) ?? false;
+
 /** Whether a token of that kind has something to enchant as it is created; true of any that is no Aura, and of one the engine cannot judge. One that has nothing is not created (CR 303.4g). */
 export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
   if (!def.values.subtypes.includes('Aura')) return true;

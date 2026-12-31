@@ -1,17 +1,20 @@
 // Dice and values chosen as an effect resolves (CR 706, 608.2d). Every roll comes from the seeded
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
+import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
 import { namesToOffer, rememberColor, rememberName, rememberType, rememberWord, typesToOffer } from '../enterChoice.js';
 import { nameKindText } from '../text/grammar/searchTheirs.js';
-import { chosenWords } from '../chosen.js';
-import { COLORS } from '../state.js';
+import { chosenWords, typeWord } from '../chosen.js';
+import { allChars } from '../characteristics.js';
+import { COLORS, hasSubtype } from '../state.js';
+import type { Derived } from '../state.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
 import { ruleBoard } from '../rules.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, quantity, whole } from './context.js';
+import { MANUAL, askFor, players, quantity, whole } from './context.js';
 
 /** The most sides a die may have: far more than any card asks for, and well inside what the generator draws from. */
 export const MAX_SIDES = 1000;
@@ -45,6 +48,27 @@ function rolled(run: Run, sides: number, n: number, by = 0, best = false): numbe
   }
   for (const result of kept) emit(state, 'public', { k: 'roll', seat: run.you, sides, result });
   return kept;
+}
+
+/** "Each player chooses a creature type", "a color", in turn order and for all to see (CR 101.4); then the objects those choices single out are "it" (StepIR eachNames). */
+export function eachNames(run: Run, step: StepOf<'eachNames'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const seats = players(run, 'eachPlayer');
+  const types = typesToOffer(state, lib);
+  if (!answers) {
+    return askFor(run, seats.map((seat) => makePrompt(state, {
+      seat, for: run.obj.id, ...(step.of === 'color'
+        ? { title: 'choosing a color', body: { k: 'chooseColor' as const, options: [...COLORS], text: 'Choose a color.' }, default: { k: 'chooseColor' as const, color: 'W' as const } }
+        : { title: 'choosing a creature type', body: { k: 'chooseType' as const, options: types.options, free: true, text: 'Choose a creature type (one shown, or type any other).' }, default: { k: 'chooseType' as const, type: types.fallback } }),
+    })));
+  }
+  const said = seats.map((_s, i) => { const a = answers[i]; return a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' ? typeWord(a.type) : step.of === 'color' ? 'W' : types.fallback; });
+  seats.forEach((seat, i) => emit(state, 'public', { k: 'choice', seat, text: step.of === 'color' ? chosenWords({ color: said[i] as Color }) : said[i] as string }));
+  const ofThem = (d: Derived): boolean => said.some((type) => hasSubtype(d, type));
+  run.memo.them = (step.take === 'cardsOfThem' ? allChars(state, lib, 'graveyard').filter((d) => d.types.includes('creature') && ofThem(d))
+    : step.take === 'creaturesOfNone' ? allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature') && !ofThem(d))
+      : allChars(state, lib, 'battlefield').filter((d) => d.colors.length > 0 && !(d.colors.length === 1 && d.colors[0] === said[seats.indexOf(d.controller)]))).map((d) => d.id);
+  return 'next';
 }
 
 export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = null): Out {

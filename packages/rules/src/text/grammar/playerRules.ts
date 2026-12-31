@@ -117,11 +117,18 @@ const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[]
 
 const lifeFloor: P<Rule<'lifeCantChange'>> = map(seq(lit('damage that would reduce your life total to less than'), number, lit('reduces it to'), number, word('instead')), ([, n, , same]) =>
   (n !== same ? null : { k: 'lifeCantChange' as const, who: 'you' as const, floor: n }));
+/** "Your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof", "creatures your opponents control can be ...", then by whoever (CR 702.11). */
+const hexproofSeen: P<Rule<'playerCant'>> = map(seq(opt(lit('your opponents and')), filterPhrase, lit('can be the targets of spells and abilities'), opt(lit('you control')), lit("as though they didn't have hexproof")), ([players, f, , mine]) => {
+  const { keyword, ...of } = f.f;
+  // "With hexproof" or not, it comes to the same.
+  return !f.plural || of.controller !== 'opponent' || (of.zone ?? 'battlefield') !== 'battlefield' || (keyword !== undefined && keyword !== 'hexproof') ? null
+    : { k: 'playerCant', who: mine === undefined ? 'eachPlayer' : 'you', what: 'ignoreHexproof', filter: of, ...(players !== undefined ? { players: true as const } : {}) };
+});
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
   map(lit('you start over instead of losing the game'), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'startOver' as const })),
   map(lit("you don't lose the game for having 0 or less life"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'loseToLife' as const })),
-  map(lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'ignoreHexproof' as const })),
+  hexproofSeen,
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),
   map(lit('all damage is dealt as though its source had wither'), () => ({ k: 'damageAsWither' as const, who: 'eachPlayer' as const })),
   map(lit("damage can't be prevented"), () => ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const })),
@@ -481,7 +488,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
     ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
   ...shielded,
-  map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
+  map(seq(thisTurn, punct(','), hexproofSeen), ([, , r]) => [ruleStep('you', r, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
   // "You and permanents you control gain hexproof until end of turn" (CR 702.11b, 702.11d): what is controlled as it resolves (CR 611.2c).

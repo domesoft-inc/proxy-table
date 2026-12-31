@@ -13,7 +13,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { CIPHER_TITLE, ENLIST_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, FRIEND_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
@@ -577,6 +577,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
       if (p.title === PILE_TITLE) return null;
+      // Himself alone is a friend, as the engine proposes.
+      if (p.title === FRIEND_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).filter((x) => !b.texts[x.i]?.endsWith(NO_TARGET_NOTE)).sort((x, y) => y.score - x.score);
       const taken = chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y);
       // "You may choose two": none, when what he would have to take together does him no good, or draws him out of the game.

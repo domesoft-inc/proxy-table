@@ -475,6 +475,17 @@ describe('questions asked of a passing player as something happens to them', () 
       expect([at(saved).asks, at(saved).seat, why(saved, 0), until(saved, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
     }
   });
+  it('which effect on a scry applies first waits for the answer, and the passing goes on after it (CR 616.1)', () => {
+    const rules = [written('Test Seer', 'Enchantment', '{U}', 'If you would scry a number of cards, scry that many cards plus one instead.'), written('Test Reader', 'Enchantment', '{U}', 'If you would scry a number of cards, draw that many cards instead.')];
+    for (const kind of ['endOfTurn', 'myTurn', 'change'] as const) {
+      const t = asked(kind, 'Test Glance', null, { hands: [[], [written('Test Glance', 'Sorcery', '{U}', 'Target player scries 2.')]], battlefield: [rules, []] });
+      expect([at(t).asks, at(t).seat, why(t, 0), until(t, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
+      const { turn } = at(t);
+      t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'replacement', choice: 0 } });
+      expect(t.hand(0)).toHaveLength(3);
+      if (kind !== 'change') { others(t, 0, (s) => s.turn.number > turn); expect(at(t).turn).toBe(turn + 1); }
+    }
+  });
 });
 
 it('nobody else is told that a player is passing, or why that stopped', () => {

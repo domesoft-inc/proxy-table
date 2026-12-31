@@ -253,6 +253,11 @@ const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBe
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
 /** The size of the source, or of what it is attached to. */
 const OWN_SIZE = /\{"stat":"(?:power|toughness)","of":\{"t":"(?:self|equipped|enchanted)"\}\}/;
+/** A mana value compared with a number of things on the battlefield, or of counters on ~: castWays.ts counts those as it asks. */
+const comparedOnBoard = (f: unknown): boolean => {
+  const n = isRec(f) && isRec(f.manaValueVs) ? f.manaValueVs.n : undefined;
+  return isRec(n) && (isRec(n.count) ? Object.keys(n).length === 1 : isRec(n.countersOn) && n.countersOn.t === 'self') && !/"t":"(?!self)|"bound"|"zone"/.test(JSON.stringify(n));
+};
 const WORDS = /topCard|commonColor|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|sharesNameWith|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
@@ -352,7 +357,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // What is given up is chosen on the battlefield, and the turn's log knows it (costs.ts).
           if (k === 'additionalCost' && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn')) continue;
-          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(k === 'castFrom' && comparedOnBoard(rest.cards) ? ['manaValueVs'] : []), ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
         } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(/"trait":(?!\{"notYours":true\})/.test(JSON.stringify(mod.affected)) ? [] : ['trait']), ...(comparedWith(mod.affected).every((r) => r.t === 'self') ? ['inCombatWith'] : [])) || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf', ...((mod.modify as Rec).k === 'addActivatedOf' ? ['sameNameAsSource'] : []))) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn', 'traitSeen') ? body : null;
@@ -410,8 +415,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {
-        const { source, cause, ...rest } = rep.match as { source?: unknown; cause?: unknown };
-        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf') && only({ cause }, 'anyOf') ? body : null;
+        const { source, sourceSpell, cause, ...rest } = rep.match as { source?: unknown; sourceSpell?: unknown; cause?: unknown };
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf', 'trait') && only({ sourceSpell }) && only({ cause }, 'anyOf') ? body : null;
       }
       // What counters are put on, what would die, what would enter: judged with the whole matcher (replace.ts matchBody).
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {
@@ -422,7 +427,9 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;
       if (copied?.apply?.k === 'entersAsCopy') {
-        const { of, ...rest } = copied.apply;
+        const { of, except, ...others } = copied.apply;
+        // "Except it has '...'": an ability in quotes was read, and settled, as one of its own.
+        const rest = { ...others, except: (Array.isArray(except) ? except as Rec[] : []).map((e) => (e.k === 'addAbilities' && Array.isArray(e.abilities) ? { ...e, abilities: e.abilities.filter((a: Rec) => a.conf !== 'understood') } : e)) };
         return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
       }
       // "Enters with a +1/+1 counter on it for each other creature you control with a +1/+1 counter on it" (replace.ts anyAmount).

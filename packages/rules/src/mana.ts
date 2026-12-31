@@ -26,7 +26,7 @@ import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
-import { reducedActivation } from './costs.js';
+import { LIFE_BARRED, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { exert } from './exert.js';
@@ -40,7 +40,7 @@ import type { Json } from './state.js';
 type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
@@ -358,6 +358,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.owner === 'you' && d.owner !== (ctx.controller ?? d.controller)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
+  if (f.plain && d.abilities.length > 0) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
   if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
@@ -374,7 +375,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
  */
 const SPEND_FIELDS: ReadonlySet<string> = new Set([
   'types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'token', 'commander',
-  'keyword', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
+  'keyword', 'plain', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
 ]);
 
 /** Whether every field of f (and of what it excludes) is one maySpend can tell. */
@@ -485,6 +486,8 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
+  if (info.life > 0 && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
+  if (info.sacrificeSelf && sacrificeBarred(state, lib, id)) return refuse(d.name + " can't be sacrificed to activate an ability.");
   if (info.mana && poolFor(state, seat, info.mana, d) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
   if (info.energy !== undefined && info.energy > energyOf(state, seat)) return refuse(NO_ENERGY);
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');

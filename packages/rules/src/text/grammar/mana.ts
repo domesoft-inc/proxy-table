@@ -78,13 +78,18 @@ const anyColor: P<AddBody> = alt<P<AddBody>[]>(
 /** The lexer gives "and/or" as three tokens. */
 const andOr = seq(word('and'), punct('/'), word('or'));
 
+/** "that much {G}", "twice that much mana ...": of the number the event or the effect has (settleAmount.ts keeps it to those). */
+const thatMuch: P<Quantity> = map(seq(opt(word('twice')), lit('that much')), ([twice]) => (twice ? { times: 2, of: { bound: 'amount' } } : { bound: 'amount' }));
+
 /** "X mana in any combination of colors", "three mana in any combination of {R} and/or {G}". */
 const combination: P<AddBody> = map(
-  seq(amount, lit('mana in any combination of'), alt<P<ManaChoice[] | 'anyColor'>[]>(map(word('colors', 'colours'), () => 'anyColor' as const), map(many(group, alt(seq(opt(punct(',')), andOr), seq(opt(punct(',')), word('and')), punct(',')), 2), (gs) => gs))),
+  seq(alt<P<Quantity>[]>(thatMuch, amount), lit('mana in any combination of'), alt<P<ManaChoice[] | 'anyColor'>[]>(map(word('colors', 'colours'), () => 'anyColor' as const), map(many(group, alt(seq(opt(punct(',')), andOr), seq(opt(punct(',')), word('and')), punct(',')), 2), (gs) => gs))),
   ([n, , choices]) => ({ choices, n, combination: true as const }),
 );
 
 const amountOf: P<AddBody> = map(seq(lit('an amount of'), group, opt(word('mana')), equalTo), ([, g, , q]) => ({ choices: [g], n: q }));
+// "that much {G}": one symbol, as much of it as that. ("That much {G}{G}" is no wording of a card.)
+const thatMuchOf: P<AddBody> = map(seq(thatMuch, group), ([n, g]) => (g.length === 1 ? { choices: [g], n } : null));
 
 export const restriction: P<SpendRestrictionIR> = longest<P<SpendRestrictionIR>[]>(
   // The longer wordings first (spending.ts); effect.ts takes a restriction only when it reads its whole sentence.
@@ -107,7 +112,7 @@ const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), 
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));
 
 export const addMana: P<StepIR> = alt(eachColor, map(
-  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, thatMuchOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
     // "Add X {G} or X {W}, where X is ...": all of the one kind chosen.
     map(many(map(seq(word('x'), group), ([, g]) => g), word('or'), 1), (choices): AddBody => ({ choices, n: { x: true } })),
     map(soMany, (g): AddBody => ({ choices: [g], n: 1 })),

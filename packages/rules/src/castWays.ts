@@ -42,9 +42,9 @@ import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
-import { cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
+import { cameThisTurn, cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
-import { condition } from './triggers.js';
+import { condition, quantity as amountOf } from './triggers.js';
 
 /** One way a card can be cast now. way null: the ordinary way, its mana cost from where cards are cast. */
 export interface WayOption { way: CastWay | null; text: string }
@@ -61,10 +61,11 @@ function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
 }
 
 /** Whether a card fits the description of a permission, wherever the card is ("creature spells", "lands"). */
-function fits(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, source: ObjId): boolean {
+function fits(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, source: ObjId, lib?: CardLibrary): boolean {
   const { zone: _zone, ...rest } = f;
   if (rest.nameIsSelf) return d.id === source;
-  return matchBody(state, rest, d, controller, source);
+  // "With mana value less than or equal to the number of Elves you control": counted as it is asked.
+  return matchBody(state, rest, d, controller, source, lib && rest.manaValueVs ? { lib, amount: (n) => amountOf(state, lib, n, { controller, source, lki: null, lib }) } : undefined);
 }
 
 /** Nothing a rule in force could come from: no permanent, and no commander or emblem in the command zone (CR 113.6, 114.4). */
@@ -138,14 +139,21 @@ const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): R
 /** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile (CR 601.2a, 611.2). */
 export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
 
-/** The static abilities that let seat play this exiled card for the counter on it. */
+/** The static abilities that let seat play this exiled card for the counter on it, or as one their permanent exiled. */
 function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): CastFrom[] {
-  if (obj.zone !== 'exile' || Object.keys(obj.counters).length === 0 || nowhere(state)) return [];
-  return ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'castFrom' && m.rule.counter !== undefined && playerMatches(m.rule.who, m.src.controller, seat) && counterFits(m.rule, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)) ? [m.rule] : []));
+  if (obj.zone !== 'exile' || nowhere(state)) return [];
+  return ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'castFrom' && (m.rule.counter !== undefined || m.rule.cards.linkedTo === 'exiled') && playerMatches(m.rule.who, m.src.controller, seat) && poolFits(state, m.rule, m.src.id, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)) ? [m.rule] : []));
 }
 
-/** Whether a rule about cards with a counter is about this one; any other rule is about one's own cards. */
-const counterFits = (rule: CastFrom, seat: Seat, obj: GameObject): boolean => (rule.counter === undefined ? obj.owner === seat : (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat));
+/** Whether a card is one of those a rule speaks of by whose they are, a counter on them, what exiled them and how they came there this turn. A rule that says nothing of the kind is about one's own cards. */
+function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj: GameObject): boolean {
+  if (rule.own && obj.owner !== seat) return false;
+  if (rule.came !== undefined && !cameThisTurn(state, obj.id, rule.came)) return false;
+  // CR 607.2a: whoever owns them; one exiled face down only for a player who may look at it (CR 406.3).
+  if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || obj.revealedTo === 'all' || obj.revealedTo.includes(seat));
+  if (rule.counter === undefined) return obj.owner === seat;
+  return (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat);
+}
 
 /** "Mana of any type can be spent to cast it" (CR 609.4b): the cost as mana of any type pays it, after everything that changes it (CR 601.2f). */
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
@@ -217,12 +225,12 @@ function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
   if (zone === 'library' && (topCard(state, seat) !== obj.id || !seesHidden(state, lib, seat, obj))) return [];
   const out: Allowed[] = [];
   // "You may cast a creature spell from your graveyard this turn" (CR 611.2): one of them uses the effect up.
-  for (const e of leaves(state, seat)) if (e.rule.zone === zone && obj.owner === seat && fits(state, e.rule.cards, d, seat, e.source ?? obj.id)) out.push({ rule: e.rule, src: e.source ?? obj.id, key: usesOf(e.id) });
+  for (const e of leaves(state, seat)) if (e.rule.zone === zone && poolFits(state, e.rule, e.source ?? obj.id, seat, obj) && fits(state, e.rule.cards, d, seat, e.source ?? obj.id, lib)) out.push({ rule: e.rule, src: e.source ?? obj.id, key: usesOf(e.id) });
   for (const m of nowhere(state) ? [] : ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'castFrom' || m.rule.zone !== zone || !playerMatches(m.rule.who, m.src.controller, seat) || !counterFits(m.rule, seat, obj)) continue;
+    if (m.rule.k !== 'castFrom' || m.rule.zone !== zone || !playerMatches(m.rule.who, m.src.controller, seat) || !poolFits(state, m.rule, m.src.id, seat, obj)) continue;
     const key = permissionKey(m.src, m.rule);
     if (!inForceNow(state, m.rule, m.src.controller, key)) continue;
-    if (!(m.rule.orLand && d.types.includes('land')) && !fits(state, m.rule.cards, d, seat, m.src.id)) continue;
+    if (!(m.rule.orLand && d.types.includes('land')) && !fits(state, m.rule.cards, d, seat, m.src.id, lib)) continue;
     if (!m.rule.eachType) { out.push({ rule: m.rule, src: m.src.id, key }); continue; }
     // A land is played, whatever else it is; a spell uses up one of its permanent types (CR 110.4), its caster's choice.
     for (const type of d.types.includes('land') ? ['land'] : PERMANENT_TYPES.filter((x) => d.types.includes(x))) {
@@ -350,14 +358,16 @@ export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.a
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
+/** The tag of an alternative cost the card's own text gives ("You may pay {1}{B} rather than pay this spell's mana cost"), which the card may ask about (ConditionIR castHow). */
+const OWN_COST = 'own';
+const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: Allowed): Permission => ({
   via: s.src, ...(s.rule.oncePerTurn || s.rule.eachType ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}), ...(s.rule.thenOf ? { thenOf: s.rule.thenOf } : {}), ...(s.rule.payLife ? { payLife: true as const } : {}), ...onward(s.rule),
-  ...(s.rule.anyMana ? { anyMana: true as const, ...(s.rule.anyMana === 'color' ? { anyColor: true as const } : {}) } : {}), ...(s.rule.gains ? { gains: s.rule.gains } : {}), ...(s.as === undefined ? {} : { as: s.as }),
+  ...(s.rule.free ? { free: true as const } : {}), ...(s.rule.anyMana ? { anyMana: true as const, ...(s.rule.anyMana === 'color' ? { anyColor: true as const } : {}) } : {}), ...(s.rule.gains ? { gains: s.rule.gains } : {}), ...(s.as === undefined ? {} : { as: s.as }),
 });
 /** The same, onto the way. */
 function carry(way: CastWay, p: Permission): void {
@@ -537,7 +547,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
           // A condition the engine cannot judge offers nothing: the players pay by hand (a fix).
           if (m.rule.cond && condition(state, lib, m.rule.cond, { controller: seat, source: obj.id }) !== true) continue;
           if (a.cond && condition(state, lib, a.cond, { controller: seat, source: obj.id }) !== true) continue;
-          out.push(altWay('alternative', m.rule.cost, p));
+          out.push(altWay(OWN_COST, m.rule.cost, p));
         }
       }
     }
@@ -576,8 +586,8 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   const abilities = d.abilities.map((a) => a.ir);
   if (obj.zone === 'graveyard' && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, lib, obj)])) return true;
   if (ownZoneRule(state, lib, obj, abilities) || foretoldBefore(state, obj, seat)) return true;
-  if (obj.owner === seat && leaves(state, seat).some((e) => e.rule.zone === obj.zone)) return true;
-  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && counterFits(m.rule, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
+  if (leaves(state, seat).some((e) => e.rule.zone === obj.zone && poolFits(state, e.rule, e.source ?? obj.id, seat, obj))) return true;
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && poolFits(state, m.rule, m.src.id, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
 }
 
 /**
@@ -734,12 +744,24 @@ export function cannotPayPrompt(state: GameState, lib: CardLibrary, obj: GameObj
   });
 }
 
+/** "You may cast this spell as though it had flash if it's cast using teamwork" (CR 601.3c, 702.194b): cast at another time, the one additional cost it has is no longer up to its caster. */
+export const extraForFlash = (abilities: readonly AbilityIR[]): boolean => {
+  const rules = abilities.flatMap((a) => (a.kind === 'static' ? a.mods.flatMap((m) => ('rule' in m ? [m.rule] : [])) : []));
+  return rules.some((r) => r.k === 'flashIf' && r.cond?.c === 'extraPaid') && rules.filter((r) => r.k === 'additionalCost' && r.optional).length === 1;
+};
+const owesExtra = (state: GameState, lib: CardLibrary, obj: GameObject): boolean => {
+  const d = chars(state, lib, obj.id);
+  return extraForFlash(d.abilities.map((a) => a.ir)) && !timelyAnyway(state, lib, obj.controller, d);
+};
+
 /** The task that asks whether the optional additional costs are paid, or null for a spell with none the engine can pay. */
 export function extraTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   const all = optionalCosts(state, lib, spell);
   if (all.length === 0 || !all.every((c) => c.parts.every((p) => p.k !== 'unread'))) return null;
   // Asked only when one of them could be paid at all: a cost that cannot be paid cannot be chosen (CR 601.2b, 118.3).
-  const caster = findObject(state, spell)?.controller;
+  const obj = findObject(state, spell);
+  const caster = obj?.controller;
+  if (obj && owesExtra(state, lib, obj)) return { k: 'custom', module: 'casting', name: 'extra', stage: 0, memo: { obj: spell } };
   if (caster === undefined || !all.some((c) => canPay(state, lib, caster, c, spell) || secretlyShort(state, lib, caster, c, spell))) return null;
   return { k: 'custom', module: 'casting', name: 'extra', stage: 0, memo: { obj: spell } };
 }
@@ -762,6 +784,7 @@ export function runExtra(state: GameState, lib: CardLibrary, t: Task): void {
     return;
   }
   if (all.length === 0) return;
+  if (owesExtra(state, lib, obj)) { st.extras = [0]; return; }
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
   const prompt = all.length === 1

@@ -55,7 +55,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX, xOfItself } from './linkedX.js';
+import { settleLinkedX, strayX, ownX, xOfItself } from './linkedX.js';
 import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -625,7 +625,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           st.named = was;
           break;
         }
-        if (s.op === 'pay' && s.then && !s.together && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
+        if (s.op === 'pay' && s.then && !s.together && (s.named || s.who === 'eachOpponent' || s.who === 'eachPlayer')) {
           // "If a player does, ... that player": the one who paid or accepted, and nobody where nobody did.
           const was = st.named;
           st.named = true;
@@ -870,7 +870,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : aimed0 === null ? 'who the other players are' : 'other than which of them it counts');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
-  if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
+  // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
+  if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
@@ -1020,6 +1021,8 @@ function goesOnFrom(above: string, line: string): string | null {
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
 const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+const UP_TO_THAT_MANY = /^choose up to that many\s*[—:.-]?$/i;
+
 /** The least and the most modes to choose of n (CR 700.2). */
 function howMany(how: string, n: number): [number, number] {
   if (how.startsWith('up to ')) return [0, howMany(how.slice('up to '.length), n)[1]];
@@ -1046,6 +1049,14 @@ function underHeader(steps: readonly StepIR[], modes: readonly string[], c: Pars
   // "You may sacrifice another creature. When you do, choose two —": the modes of the ability that triggers then (CR 603.12, 700.2).
   const last = steps.at(-1);
   if (last?.op === 'may' && last.whenYouDo?.steps.length === 1 && modeHeader(last.whenYouDo.steps[0] as StepIR) && !steps.some(modeHeader)) return [...steps.slice(0, -1), { ...last, whenYouDo: { ...last.whenYouDo, steps: underHeader(last.whenYouDo.steps, modes, c) } }];
+  // "You may pay {1}. When you do, choose one —", and as many of them as a cost was paid times: "choose up to that many —".
+  const paid = last?.op === 'pay' && last.then?.steps.length === 1 && !steps.some(modeHeader) ? last.then.steps[0] : undefined;
+  if (last?.op === 'pay' && paid?.op === 'may' && paid.must && paid.whenYouDo?.steps.length === 1) {
+    const said = paid.whenYouDo.steps[0] as StepIR;
+    const upToX = last.times !== undefined && said.op === 'manual' && UP_TO_THAT_MANY.test(said.text.trim());
+    const made = upToX ? [{ ...modalStep('choose any number', modes, c), upToX: true as const } as StepIR] : modeHeader(said) ? underHeader([said], modes, c) : null;
+    if (made) return [...steps.slice(0, -1), { ...last, then: { steps: [{ ...paid, whenYouDo: { ...paid.whenYouDo, steps: made } }] } }];
+  }
   const head = steps.find(modeHeader);
   return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }
@@ -1396,6 +1407,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const a = readAbility((two[1] as string).trim() + ' ' + two[2] + (by ? (two[4] as string).slice(3) : two[4]), modes, f, c);
     const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+  }
+  // "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a
+  // creature card leaves your graveyard", "whenever ~ attacks, blocks, or becomes the target of a spell": one ability for each
+  // of the three events, with the same effect (CR 603.2). Not where the effect counts what "this ability" did.
+  const three = /\bthis ability\b|only once each turn/i.test(text) ? null
+    : /^(when(?:ever)?) ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+)(,.*)$/is.exec(text)
+      ?? /^(when(?:ever)? (?:~|equipped creature|enchanted creature|an? [a-z -]+? you control)) (enters|attacks|blocks|dies|becomes blocked), (attacks|blocks|dies|becomes blocked), or (attacks|blocks|dies|becomes blocked|becomes the target of a spell(?: or ability)?|is put into exile from the battlefield)(,.*)$/is.exec(text);
+  if (three) {
+    const each = [three[2], three[3], three[4]].map((event) => readAbility(three[1] + ' ' + event + three[5], modes, f, c));
+    const bodies = each.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
+    return bodies.length === 3 ? { bodies, loose: each.some((r) => r?.loose === true) } : null;
   }
   // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.
   const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
@@ -1894,7 +1916,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
   if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
   // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
-  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
+  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card')
+    // "You may exile a nonland card from among them. Put the rest on the bottom .... Until end of turn, you may cast the exiled card".
+    .replace(/\b(you may exile an? [^."]* from among them\. put the rest [^."]*\. (?:until end of turn, )?you may (?:play|cast) )the exiled card\b/i, '$1that card') };
   // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.
   piece = { ...piece, text: piece.text.replace(/(\bthe sacrificed creature's (?:power|toughness|mana value), then [a-z ]+ equal to )its (?=power|toughness|mana value)/i, "$1the sacrificed creature's ") };
   // "Return target nonland permanent card from your graveyard to your hand. If ..., you may return that nonland permanent card ...": the target, in the same words.
@@ -2480,8 +2504,8 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
   const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
-  const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or].some(sacrificeIn)));
-  const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or].filter((x): x is CostIR => x !== undefined) : []));
+  const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or, m.rule.orToo].some(sacrificeIn)));
+  const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or, m.rule.orToo].filter((x): x is CostIR => x !== undefined) : []));
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     .map((a) => (paidUnsaid(a, spellCosts) ? unread(a.span.text, a.span, 'which card or permanent given up is meant') : a))
     .map((a) => (whichSacrificed(a, paid) ? unread(a.span.text, a.span, 'which sacrifice "the sacrificed" speaks of') : a))

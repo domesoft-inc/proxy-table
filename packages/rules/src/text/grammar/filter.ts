@@ -226,6 +226,8 @@ const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P
   alt(
     // "With mana value 4 or 5": the one or the other.
     map(seq(lit('with ' + words), number, word('or'), number), ([, a, , b]): Suffix => ({ anyOf: [{ [name]: ['=', a] as [Comparison, number] }, { [name]: ['=', b] as [Comparison, number] }] })),
+    // "With power 4, 5, or 6".
+    map(seq(lit('with ' + words), many(number, punct(','), 2), punct(','), word('or'), number), ([, some, , , last]): Suffix => ({ anyOf: [...some, last].map((n) => ({ [name]: ['=', n] as [Comparison, number] })) })),
     map(seq(lit('with ' + words), number, cmp), ([, n, c]): Suffix => ({ [name]: [c, n] as [Comparison, number] })),
     map(seq(lit('with ' + words), number), ([, n]): Suffix => ({ [name]: ['=', n] as [Comparison, number] })),
   );
@@ -295,7 +297,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
   // (A Mount speaks of itself as "it": CR 702.171c.)
   map(alt(lit('that saddled ~ this turn'), lit('that saddled it this turn')), (): Suffix => ({ crewedSource: true })),
-  map(lit('that crewed ~ this turn'), (): Suffix => ({ crewedSource: true })),
+  map(alt(lit('that crewed ~ this turn'), lit('that crewed it this turn')), (): Suffix => ({ crewedSource: true })),
   // Megamorph is a kind of morph (CR 702.37b).
   map(alt(lit('with a morph ability'), lit('with morph abilities')), (): Suffix => ({ anyOf: [{ keyword: 'morph' }, { keyword: 'megamorph' }] })),
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
@@ -481,7 +483,7 @@ const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'sameNameAsSource', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'plain', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesNameWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesNameWith }); }

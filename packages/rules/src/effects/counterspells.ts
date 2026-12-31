@@ -34,7 +34,7 @@ export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): 
 
 /** Whether a seat could pay a cost right now, without choosing anything (the quick check behind the question). */
 function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
-  return costs.canPay(run.state, run.lib, seat, cost, source);
+  return costs.canPay(run.state, run.lib, seat, costs.freed(cost), source);
 }
 
 /** How many choices of so many permanents to waterbend with are tried for one payment. */
@@ -52,6 +52,7 @@ function* choicesOf(ids: readonly ObjId[], k: number, from = 0): Generator<ObjId
  */
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
+  cost = costs.freed(cost);
   if (cost.waterbend) {
     // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures,
     // and before either whatever could give mana instead.
@@ -100,7 +101,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
 
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
 function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number; evidence?: ReturnType<typeof costs.evidenceBody> } | null {
-  for (const part of cost.parts) {
+  for (const part of costs.freed(cost).parts) {
     if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
     const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
     // "Collect evidence 4": as many as add up (CR 701.59a).
@@ -304,7 +305,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const paid = (by?: Seat): Out => {
     if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
     // "If a player does, ... that player": the one of the group who did.
-    if (by !== undefined && step.then && (step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
+    if (by !== undefined && step.then && (step.named || step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
       return [{ op: '_player', binding: { player: by } }, ...clone(step.then.steps), { op: '_player', binding: run.st.bindings.player ?? null }];
     }
     return step.then?.steps ?? 'next';
@@ -324,8 +325,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
-    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
@@ -336,6 +337,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
     else return payChosen(run, step, cost, seats[0], answers);
   }
+  if (step.times) return payChosen(run, step, cost, seats[0], answers);
   if (!answers && !step.then && nothingAtStake(run, step)) return 'next';
   if (step.per !== undefined) {
     const n = whole(quantity(run, step.per));
@@ -372,7 +374,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       const plain = step.then !== undefined && step.cost.mana === undefined && isFree(cost);
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: plain ? 'deciding whether to allow something' : 'deciding whether to pay',
-        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(step.named ? { ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: { player: seat } } } } : run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
     } else {
       const short = cannotPay(run, seat, cost, run.self, run.obj.id, orElse(run, { ...step, then: undefined }, seat).replace(' If you do not: ', ' What follows: '));
@@ -411,14 +413,17 @@ function payJoined(run: Run, cost: CostIR, order: Seat[], answers: Answer[] | nu
 /** "You may pay {X}. If you do, ...": whether, then how much; X is that number for the rest of this ability. */
 function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seat: Seat | undefined, answers: Answer[] | null): Out {
   const { state } = run;
-  const least = step.least ?? 0;
+  const { times } = step;
+  const least = times ? 1 : step.least ?? 0;
+  /** The cost with X, or so many times over (CR 118.12); null where it cannot be repeated. */
+  const costOf = (x: number): CostIR | null => (times ? timesCost(cost, x) : withX(cost, x, step.xIn));
+  const payable = (x: number): boolean => { const c = costOf(x); return seat !== undefined && c !== null && canPayNow(run, seat, c, run.self); };
   // What follows may count what was paid ("deals that much damage"): of a payment declined it is nothing.
   const energy = cost.parts.some((p) => p.k === 'energy');
   const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
-  const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
-  if (seat === undefined || !able(least)) return refusal();
+  if (seat === undefined || !payable(least)) return refusal();
   let max = least;
-  while (max < 99 && able(max + 1)) max += 1;
+  while (max < (times?.max ?? 99) && payable(max + 1)) max += 1;
   const a = answers?.[0];
   if (!a) {
     return askFor(run, makePrompt(state, {
@@ -431,12 +436,13 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
     if (max > least) {
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'choosing X',
-        body: { k: 'chooseNumber', min: least, max, text: (energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
+        body: { k: 'chooseNumber', min: least, max, text: (times ? 'Choose how many times, from ' : energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
       }));
     }
   }
   const x = a.k === 'chooseNumber' ? Math.max(least, Math.min(max, Math.floor(a.n))) : least;
-  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refusal();
+  const owed = costOf(x);
+  if (owed === null || !payNow(run, seat, owed, run.self)) return refusal();
   if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
   run.st.x = x;
   return step.then?.steps ?? 'next';

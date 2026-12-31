@@ -31,21 +31,32 @@ export function replace(run: Run, step: StepOf<'replace'>): Out {
 }
 
 /**
- * What takes the place of this player's scry, carried out (CR 614.1a, 614.6: the scry does not
- * happen): only "that player loses N life", "that player gains N life" and "draw that many cards" are carried out; the
- * reader lets nothing else through as automatic. Returns false when no effect replaces it.
- * 'asked': two or more could, and the player was asked which applies (CR 616.1).
+ * What becomes of this player's scry of n cards (CR 614.1a, 616.1), each effect once, in the order that player chooses
+ * where two or more could apply (picks: what they said so far). The number of cards looked at; null when something else
+ * was carried out in its place (CR 614.6: the scry does not happen), of which only "that player loses N life", "that
+ * player gains N life" and "draw that many cards" get through the reader as automatic; 'asked'.
  */
-export function insteadOfScry(run: Run, seat: Seat, answers: Answer[] | null, n: number): boolean | 'asked' {
+export function scryBecomes(run: Run, seat: Seat, n: number, picks: number[]): number | null | 'asked' {
   const { state, lib } = run;
-  const cands = scryEffects(state, lib, seat);
-  if (cands.length === 0) return false;
-  const a = answers?.[0];
-  const next = chooseNext(cands, { picks: a && a.k === 'replacement' ? [a.choice] : [], used: 0 });
-  if (!next) return false;
-  if ('ask' in next) return askFor(run, orderPrompt(state, { seat, options: next.ask }));
-  carryOut(run, next.one, seat, n);
-  return true;
+  const p = { picks, used: 0 };
+  let left = scryEffects(state, lib, seat);
+  const more: Applicable[] = [];
+  for (;;) {
+    const next = chooseNext(left, p);
+    if (!next) break;
+    if ('ask' in next) return askFor(run, orderPrompt(state, { seat, options: next.ask.map((o) => o + ' (scry ' + n + ')') }));
+    const a = next.one.rep.apply;
+    if (a.k !== 'change') {
+      for (const c of more) markUsed(state, c);
+      carryOut(run, next.one, seat, n);
+      return null;
+    }
+    more.push(next.one);
+    n += typeof a.by === 'number' ? a.by : 0;
+    left = left.filter((c) => c !== next.one);
+  }
+  for (const c of more) markUsed(state, c);
+  return n;
 }
 
 function carryOut(run: Run, c: Applicable, seat: Seat, scried: number): void {

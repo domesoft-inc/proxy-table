@@ -37,6 +37,7 @@ import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } 
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
+import { friendOrFoe, side } from './effects/friendOrFoe.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -63,7 +64,7 @@ import { ifStep, flip, reflexive, delayed, grantRebound, uncounterable } from '.
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
-import { chooseValue, roll } from './effects/chance.js';
+import { chooseValue, eachNames, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
 import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
@@ -346,11 +347,12 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   again,
   exileEach,
   keepOut,
-  phaseOut: phaseOutStep, ownerMayCast, wheel, unattach: unattachStep,
+  phaseOut: phaseOutStep, ownerMayCast, wheel, eachNames, unattach: unattachStep,
   search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
   shuffle,
   shuffleInto,
   ownerTucks,
+  friendOrFoe, side,
   redirect,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,

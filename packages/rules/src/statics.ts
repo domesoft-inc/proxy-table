@@ -27,7 +27,7 @@ import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
-import { LAYERS, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
@@ -81,6 +81,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.toughness && (v.toughness === null || !cmp(v.toughness.n, f.toughness[0], f.toughness[1]))) return false;
   // Copiable values are the base ones here (CR 613.4).
   if (f.baseEither !== undefined && v.power?.n !== f.baseEither && v.toughness?.n !== f.baseEither) return false;
+  if (f.plain && v.abilities.length > 0) return false;
   if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) return false;
   if (f.zone !== undefined && f.zone !== 'battlefield' && f.zone !== p.obj.zone) return false;
   if (f.not && matchesPrinted(f.not, p, you, source, that, all)) return false;
@@ -231,7 +232,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('half' in q) {
     const v = quantityPrinted(state, q.half, all, you, source, that, lib);
-    return v === null ? null : q.up ? Math.ceil(v / 2) : Math.floor(v / 2);
+    return v === null ? null : partOf(q, v);
   }
   if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;

@@ -272,6 +272,7 @@ export const castSpellRules: P<StaticRead>[] = [
     () => ({ mods: [rule({ k: 'flashIf', ifLate: 'sacrifice' })] })),
   map(lit("spells and abilities your opponents control can't cause their controller to search their library"), () => ({ mods: [rule({ k: 'cantCauseSearch' })] })),
   map(seq(lit('if an opponent would search a library'), punct(','), lit('that player searches the top'), number, lit('cards of that library instead')), ([, , , n]) => ({ mods: [rule({ k: 'searchTop', n })] })),
+  map(seq(lit("players can't pay life or sacrifice"), lazy(() => filterPhrase), lit('to cast spells or activate abilities')), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'payBan', sacrifice: f.f })] } : null)),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
@@ -288,9 +289,6 @@ export const castSpellRules: P<StaticRead>[] = [
     const off = mana.length === 1 ? mana[0] : undefined;
     return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }), part })] } : null;
   }),
-  // Teamwork (CR 702.194a): untapped creatures you control, as for crew.
-  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may tap any number of untapped creatures you control with total power'), number, lit('or more')), ([, , , , n]) =>
-    ({ mods: [rule({ k: 'additionalCost', cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false } }, n: 0, totalPower: n }] }, optional: true })] })),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
@@ -480,8 +478,9 @@ const exiledLeave: P<Steps> = alt<P<Steps>[]>(
   // "Until end of turn, you may play a card exiled with ~": which one is chosen as this resolves (CR 608.2d).
   map(alt(map(seq(lit('until end of turn'), opt(punct(',')), lit('you may play'), oneExiled(filterPhrase)), ([, , , r]) => r), map(seq(lit('you may play'), oneExiled(filterPhrase), lit('this turn')), ([, r]) => r)),
     (what): Steps => [{ op: 'mayCast', what, dur: 'untilEOT', play: true }]),
-  map(seq(lit('until end of turn'), opt(punct(',')), lit('you may'), word('play', 'cast'), alt(lit('cards'), lit('spells from among cards')), lit('exiled with ~'), opt(seq(punct('.'), lit('spells you cast this way cost'), manaRun, lit('less to cast')))), ([, , , verb, , , less]): Steps =>
-    [{ op: 'mayCast', what: { t: 'linked', key: 'exiled', all: true }, dur: 'untilEOT', ...(verb === 'play' ? { play: true as const } : {}), ...(less ? { less: less[2] as CostSymbol[] } : {}) }]),
+  map(seq(lit('until end of turn'), opt(punct(',')), lit('you may'), word('play', 'cast'), alt(lit('cards'), lit('spells from among cards')), lit('exiled with ~'), opt(map(seq(punct(','), lit('and you may spend mana as though it were mana of any color to cast those spells')), () => true)), opt(seq(punct('.'), lit('spells you cast this way cost'), manaRun, lit('less to cast')))), ([, , , verb, , , any, less]): Steps | null => // (Both at once is on no card.)
+    any && less ? null :
+    [{ op: 'mayCast', what: { t: 'linked', key: 'exiled', all: true }, dur: 'untilEOT', ...(any ? { anyMana: 'color' as const } : {}), ...(verb === 'play' ? { play: true as const } : {}), ...(less ? { less: less[2] as CostSymbol[] } : {}) }]),
 );
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */

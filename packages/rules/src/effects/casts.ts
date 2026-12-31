@@ -46,7 +46,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;
   // "Cards exiled with ~": also those it exiles later, while the leave lasts.
   if (step.what.t === 'linked') {
-    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...narrow(step), ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
+    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...narrow(step), ...(step.anyMana ? { anyMana: true as const, ...(step.anyMana === 'color' ? { anyColor: true as const } : {}) } : {}), ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
   // (A token that was exiled is no card and nobody plays it, CR 111.7, 111.8.)

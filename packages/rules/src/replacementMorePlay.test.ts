@@ -1,6 +1,7 @@
 // More replacement effects read from invented card text and played (grammar/replacementMore.ts, enterInstead.ts):
 // counters of any kind, tokens with one more, abilities that trigger again, where what would die goes,
 // life totals that stop at a number, prevention from described sources, and what enters only at a price.
+import { compileText } from './text/compile.js';
 import { describe, expect, it } from 'vitest';
 import { aimAt, countersOf, countNamed, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
@@ -25,11 +26,13 @@ describe('counters of any kind (CR 122.6, 614.1a)', () => {
     const got = [effectOnly, always].map((by) => { const t = play(by); t.activate(0, 'Test Engine', 0); return countersOf(t, 'Test Engine', '-1/-1'); });
     expect(got).toStrictEqual([1, 2]);
   });
-  it('leaves other players\' permanents alone, and is not read of a team', () => {
+  it('leaves other players\' permanents alone; without teams, your team is you (CR 102.4)', () => {
     const t = playTable({ battlefield: [[always], [bear]], hands: [[drip], []] });
     t.cast(0, 'Test Drip', aimAt(['Test Bear']));
     expect(countersOf(t, 'Test Bear', 'charge')).toBe(1);
-    expect(conf('If one or more counters would be put on a permanent your team controls, that many plus one of each of those kinds of counters are put on that permanent instead.')).not.toContain('understood');
+    const said = (whose: string) => compileText('If one or more counters would be put on a permanent ' + whose + ', that many plus one of each of those kinds of counters are put on that permanent instead.');
+    expect(said('your team controls')).toStrictEqual(said('you control'));
+    expect(said('your team controls').map((a) => a.conf)).toStrictEqual(['understood']);
   });
   it('one fewer (CR 614.1a): never less than none', () => {
     const vizier = readCard('Test Vizier', 'Creature — Cleric', '{W}', 'If one or more -1/-1 counters would be put on a creature you control, that many -1/-1 counters minus one are put on it instead.', '1/1');

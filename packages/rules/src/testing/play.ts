@@ -247,3 +247,13 @@ export const both = (...choosers: Chooser[]): Chooser => (prompt, t) => {
   }
   return undefined;
 };
+
+/** A playTable that throws as soon as the engine leaves something to the players: for cards that are to be carried out whole. */
+export function playedWhole(opts: ScenarioOptions = {}): PlayTable {
+  const t = playTable(opts);
+  t.asked.push = (...prompts: Prompt[]): number => {
+    for (const p of prompts) if (p.body.k === 'resolveByHand') throw new Error('left to the players: ' + JSON.stringify(p.body));
+    return Array.prototype.push.apply(t.asked, prompts);
+  };
+  return t;
+}

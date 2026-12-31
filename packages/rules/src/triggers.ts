@@ -42,7 +42,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured } from './creatureTypes.js';
 import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
@@ -60,6 +60,9 @@ import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noMo
 import { kindsAmong, partySize } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
+
+/** Whether that ability of it is a ward ability (CR 702.21a). */
+const isWard = (d: Derived | null, index: number | null): boolean => { const from = index === null ? undefined : d?.abilities[index]?.origin; return from?.k === 'rule' && from.rule === 'ward'; };
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -270,7 +273,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || u.type === q.spent).length ?? null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
-    return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
+    return v === null ? null : partOf(q, v);
   }
   if ('times' in q) {
     const n = quantity(state, lib, q.of, ctx);
@@ -296,7 +299,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
-    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
+    // "Who were dealt combat damage this turn" is over and done: a player who has lost since is still one of them (CR 800.4i).
+    const w = q.playersWho;
+    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && w.what === 'damageTaken');
+    const vs = Array.from({ length: state.seats }, (_, s) => s as Seat).filter((s) => (past || isPlaying(state, s)) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
@@ -1503,8 +1509,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    if (causes && triggerStopped(state, lib, src, there(), causes)) return;
-    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
+    if (causes && triggerStopped(state, lib, src, there(), causes, isWard(src, t.abilityIndex))) return;
+    const times = 1 + (src && (src.zone === 'battlefield' || src.zone === 'stack' || src.kind === 'emblem') ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
   };
@@ -1694,7 +1700,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const paid = costOf !== null && fact.paidEach ? paidForInstance(c.d.abilities, index, costOf, fact.paidEach) : fact.paid;
           if (onlyIfPaid(ir) && !paid) return;
           // A trigger that is stopped spends no "once each turn" (CR 603.2g).
-          if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;
+          if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx), isWard(c.d, index))) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).
