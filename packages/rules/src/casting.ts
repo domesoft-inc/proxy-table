@@ -40,7 +40,7 @@ import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
+import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -1641,6 +1641,12 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
+/** Whether this way of casting a spell changes what its text says, and so what it targets: cleave (CR 702.148a), overload (CR 702.96a). */
+const rewords = (way: WayOption['way']): way is CastWay => way?.tag === 'cleave' || way?.tag === OVERLOAD_TAG;
+const rewordedWays = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo): CastWay[] => waysOf(state, lib, seat, card, face, info).map((w) => w.way).filter(rewords);
+/** The spell as it would be on the stack, cast this way. */
+const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? { ...spell, stack: { ...spell.stack, way } } : spell);
+
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
@@ -1791,11 +1797,14 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           const turned = turnedTo(state, lib, card, face);
           const part = castAsPart(state, lib, card);
           const asCast = chars(turned, lib, card.id);
-          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => !turnedDown(w));
+          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => !turnedDown(w) && !rewords(w));
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           // What it would cost more to target than its caster could pay is not counted among its targets.
           // Face down it needs no target.
-          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || targetsThere(turned, lib, seat, asSpell, dearBefore(turned, lib, seat, card, face, info, asCast, tax, asSpell)))) {
+          const aimable = (as: GameObject): boolean => targetsThere(turned, lib, seat, as, dearBefore(turned, lib, seat, card, face, info, asCast, tax, as));
+          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || aimable(asSpell))
+            // Cast for a cost that changes its text it has other targets, or none.
+            || asCast.abilities.some(({ ir }) => ir.kind === 'keyword' && (ir.kw === 'cleave' || ir.kw === 'overload')) && rewordedWays(state, lib, seat, card, face, info).some((way) => couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => w?.tag === way.tag) && aimable(castFor(asSpell, way)))) {
             // The parts of a card are told apart by their names.
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: part ? 'Cast ' + info.name : 'Cast' });
           }
@@ -1913,7 +1922,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
     if (tax > 0) add('That includes ' + tax + ' commander tax.');
   }
   const asSpell: GameObject = { ...card, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
-  if (!targetsThere(state, lib, seat, asSpell)) add('There is nothing legal for it to target.');
+  if (![asSpell, ...ways.map((w) => w.way).filter(rewords).map((way) => castFor(asSpell, way))].some((as) => targetsThere(state, lib, seat, as))) add('There is nothing legal for it to target.');
   // Targets there are, but each of them makes it cost more than can be paid (dearBefore). Said only when nothing else is in the way of paying.
   else if (reasons.length === 0 && !targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, 'front', info, d, tax, asSpell))) {
     add('You cannot pay what it costs more to target the only things it could target.');

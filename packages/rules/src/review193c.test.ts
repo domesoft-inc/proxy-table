@@ -116,6 +116,24 @@ describe('protection a player has from a certain level on (CR 611.3a, 702.16)', 
   });
 });
 
+describe('a spell whose text another cost changes is offered for what that text can target (CR 601.2c, 702.148a, 702.96b)', () => {
+  const cards = { cleave: written('Test Wash', 'Instant', '{U}', "Cleave {1}{U}\nReturn target nonland permanent [you control] to its owner's hand."), overload: spell('Burst', "Return target nonland permanent you control to its owner's hand.\nOverload {1}{U}", '{U}') };
+  const table = (card: CardSpec, pool: string, mine: CardSpec[] = []): PlayTable => playTable({ hands: [[card], []], battlefield: [mine, [ox('Ox')]], pools: [pool, ''] });
+  it('cleave, with nothing for the shorter text (G58)', () => {
+    const t = table(cards.cleave, 'UU');
+    expect(offers(t, 0, 'Test Wash', 'cast')).toBe(true);
+    t.cast(0, 'Test Wash', both(way(/cleave/i), aimAt(['Test Ox'])));
+    expect(t.sc.find('Test Ox').zone).toBe('hand');
+    // Without the mana for it there is nothing to cast it at.
+    expect(offers(table(cards.cleave, 'U'), 0, 'Test Wash', 'cast')).toBe(false);
+    expect(offers(table(cards.cleave, 'U', [ox('Elk')]), 0, 'Test Wash', 'cast')).toBe(true);
+  });
+  it('overload, which targets nothing (G58)', () => {
+    expect(offers(table(cards.overload, 'UU'), 0, 'Test Burst', 'cast')).toBe(true);
+    expect(offers(table(cards.overload, 'U'), 0, 'Test Burst', 'cast')).toBe(false);
+  });
+});
+
 describe('a card exiled with a counter, by a player who does not own it (CR 601.2a)', () => {
   const bones = being('Bones', 'Rogue', '1/3', "Whenever an opponent discards a card, exile it with a stash counter on it.\nDuring your turn, you may play cards you don't own with stash counters on them from exile, and mana of any type can be spent to cast those spells.");
   const rot = spell('Rot', 'Target opponent discards a card.');
