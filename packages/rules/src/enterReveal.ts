@@ -24,10 +24,11 @@ import { putCounters } from './replaceTasks.js';
 export const ENTER_REVEAL = 'enterReveal';
 
 /** What may be done as it enters so that it does not enter tapped: a card revealed, or life paid ("you may pay 2 life. If you don't, it enters tapped"). */
-export type EnterAsk = ObjectFilter | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number };
+export type EnterAsk = ObjectFilter | { payLife: number } | { /** "You may have ~ enter with a +1/+1 counter on it" (CR 702.98a): nothing to do with entering tapped. */ counter: string; n: number }
+  | { /** "With your choice of a deathtouch counter or a lifelink counter on it": n of these kinds. */ choice: string[]; n: number };
 /** The first payment asked for; each is asked on its own, and it stays tapped unless every one of them is made. */
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
-const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a));
+const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a));
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
 function queue(state: GameState, t: Task): void {
@@ -48,7 +49,8 @@ function fitting(state: GameState, lib: CardLibrary, seat: Seat, filters: readon
 export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, asks: readonly EnterAsk[]): void {
   const obj = findObject(state, id);
   for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
-  const filters = asks.filter((a) => !('counter' in a));
+  for (const a of asks) if ('choice' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), choice: [...a.choice], n: a.n } });
+  const filters = asks.filter((a) => !('counter' in a) && !('choice' in a));
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
   const seat = controllerOf(state, lib, obj);
@@ -75,6 +77,21 @@ function offerCounter(state: GameState, lib: CardLibrary, t: Task, obj: GameObje
   }), { ...t, stage: 1 });
 }
 
+/** "Your choice of ...": stage 0 asks which kinds, stage 1 puts one counter of each. */
+function chooseCounters(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat, kinds: readonly string[], n: number): void {
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    if (obj && answer?.k === 'modes') for (const i of new Set(answer.modes)) if (kinds[i] !== undefined) putCounters(state, lib, obj.id, kinds[i] as string, 1, seat);
+    return;
+  }
+  if (!obj) return;
+  ask(state, makePrompt(state, {
+    seat, for: obj.id, title: 'choosing ' + (n === 1 ? 'a counter' : n + ' counters') + ' for ' + chars(state, lib, obj.id).name + ' to enter with',
+    body: { k: 'modes', min: n, max: n, texts: kinds.map((kind) => (/^[aeiou]/i.test(kind) ? 'An ' : 'A ') + kind + ' counter') },
+    default: { k: 'modes', modes: Array.from({ length: n }, (_x, i) => i) },
+  }), { ...t, stage: 1 });
+}
+
 /** The 'enterReveal' task: stage 0 asks, stage 1 shows the card to everyone and has the permanent be untapped. */
 export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
@@ -85,6 +102,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
   const obj = findObject(state, id);
   const there = obj !== undefined && obj.zone === 'battlefield';
   if (typeof t.memo.counter === 'string') return offerCounter(state, lib, t, there ? obj : null, seat, t.memo.counter, typeof t.memo.n === 'number' ? t.memo.n : 1);
+  if (Array.isArray(t.memo.choice)) return chooseCounters(state, lib, t, there ? obj : null, seat, t.memo.choice as string[], typeof t.memo.n === 'number' ? t.memo.n : 1);
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     if (life !== null) {

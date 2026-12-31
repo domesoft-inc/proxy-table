@@ -79,6 +79,12 @@ function castInMain(state: GameState, lib: CardLibrary, spell: GameObject): bool
   return JSON.stringify(chars(state, lib, spell.id).abilities).includes('"yourMain"');
 }
 
+/** Whether it is cast at a time a sorcery couldn't have been (CR 307.1), for a card that asks. The spell itself is on the stack by now. */
+function castLate(state: GameState, lib: CardLibrary, spell: GameObject): boolean {
+  if (state.turn.active === spell.controller && (state.turn.step === 'main1' || state.turn.step === 'main2') && state.zones.stack.every((id) => id === spell.id)) return false;
+  return chars(state, lib, spell.id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && m.rule.ifLate !== undefined));
+}
+
 /** Why the seat cannot start anything that needs priority right now, or null. */
 export function priorityProblem(state: GameState, seat: Seat): string | null {
   if (state.stage !== 'playing') return 'The game is not being played right now.';
@@ -542,6 +548,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   if (foretold) spell.stack.foretold = true;
   if (castInMain(state, lib, spell)) spell.stack.castInMain = true;
+  if (castLate(state, lib, spell)) spell.stack.castLate = true;
   // One way only: that is how it is cast. Several: the caster says which first (CR 601.2b, 118.9a).
   const only = ways.length === 1 ? ways[0]?.way : null;
   if (only) spell.stack.way = clone(only);

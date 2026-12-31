@@ -510,6 +510,11 @@ function abilityEffects(
       const { chosen: _chosen, ...rest } = modify;
       modify = rest.k === 'addTypes' ? { ...rest, subtypes: [...rest.subtypes, ...types] } : { ...rest, subtypes: types };
     }
+    if (modify.k === 'setColors' && modify.chosenColor) {
+      const color = chosenFor(state, obj.id).color;
+      if (color === undefined) continue;
+      modify = { k: 'setColors', colors: [color] };
+    }
     if (modify.k === 'control') modify = { k: 'control', to: you };
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.

@@ -28,6 +28,16 @@ export function warpedEnters(state: GameState, now: GameObject): void {
   });
 }
 
+/** "The controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step", of a spell cast at instant speed (CR 603.7, 514.3a). */
+export function lateEnters(state: GameState, now: GameObject): void {
+  if (now.zone !== 'battlefield') return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: now.controller, source: now.id,
+    when: { ev: 'step', step: 'cleanup', whose: 'each' }, effect: { steps: [{ op: 'sacrifice', what: { t: 'it' }, byController: true }] },
+    bindings: { it: { obj: now.id } }, once: true, duration: 'permanent', confidence: 'understood', text: 'its controller sacrifices it',
+  });
+}
+
 /** Which of the two a spell was cast for, or null. */
 export const hastyWay = (tag: string | undefined): 'dash' | 'blitz' | null => (tag === DASH_TAG || tag === BLITZ_TAG ? tag : null);
 

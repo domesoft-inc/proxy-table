@@ -209,7 +209,10 @@ const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughn
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
 const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks.map((kw) => ({ kw })))]);
 const setColor = (verb: P<string>): P<BecomeMod[]> =>
-  map(seq(verb, colorList, not(inAddition)), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]);
+  alt<P<BecomeMod[]>[]>(
+    // "~ is all colors", "all Slivers are colorless" (CR 105.2).
+    map(seq(verb, alt(map(lit('all colors'), (): Color[] => ['W', 'U', 'B', 'R', 'G']), map(word('colorless'), (): Color[] => []))), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]),
+    map(seq(verb, colorList, not(inAddition)), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]));
 const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb, spec), ([, s]) => specMods(s, still));
 
 /** "gains all creature types", "loses all creature types" (CR 205.3m, 205.1b): set in layer 4. */

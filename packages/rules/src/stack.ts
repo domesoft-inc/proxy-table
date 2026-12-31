@@ -38,7 +38,7 @@ import { SUSPEND_TAG, gainsFrom, hasteFromSuspend, hasteThisTurn } from './suspe
 import { BESTOWED, isBestowed } from './bestow.js';
 import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
-import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
+import { WARP_TAG, lateEnters, dashedEnters, hastyWay, warpedEnters } from './dash.js';
 import { castMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
@@ -170,7 +170,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       if (st.atOnce) {
         // CR 605.3b, 605.3c: a mana ability is over, and whoever activated it goes on as before.
         const seat = obj.controller;
+        const part = st.atOnce === 'part';
         dropAtOnce(state, obj.id);
+        if (part) return;
         givePriority(state, seat);
         return;
       }
@@ -343,6 +345,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
     const gains = obj.stack?.way?.gains;
     const warped = obj.stack?.way?.tag === WARP_TAG;
+    const late = obj.stack?.castLate === true;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
@@ -381,6 +384,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
     if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && warped) warpedEnters(state, now);
+    if (now && late) lateEnters(state, now);
     if (now && door !== null) emit(state, 'public', { k: 'unlocked', obj: now.id, door });
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.

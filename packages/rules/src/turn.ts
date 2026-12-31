@@ -24,7 +24,7 @@ import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
-import { maxHandSize, ruleBoard } from './rules.js';
+import { affects, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
 import { phasingStep } from './phasing.js';
 import { runUntap, UNTAP, untapStep } from './untapStep.js';
@@ -514,8 +514,11 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   }
 
   // CR 514.2: at once, damage wears off and "until end of turn" and "this turn" effects end.
+  const rules = ruleBoard(state, lib);
+  const keeping = rules.mods.flatMap((m) => (m.rule.k === 'keepsDamage' ? [{ rule: m.rule, src: m.src }] : []));
+  const keeps = keeping.length === 0 ? [] : rules.all.filter((d) => keeping.some((m) => affects(state, m.rule, m.src, d, rules.all))).map((d) => d.id);
   for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
-    obj.damage = 0;
+    if (!keeps.includes(obj.id)) obj.damage = 0;
     obj.deathtouched = false;
     // CR 702.171b: saddled until end of turn.
     if (obj.designations?.includes('saddled')) obj.designations = obj.designations.filter((x) => x !== 'saddled');

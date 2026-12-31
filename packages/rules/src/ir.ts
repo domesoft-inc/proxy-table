@@ -2286,6 +2286,10 @@ export type RuleModIR =
   | { k: 'cantAttackUnless'; affected: { filter: ObjectFilter } | Ref; cond: ConditionIR }
   /** "assigns combat damage equal to its toughness rather than its power" (CR 510.1a). */
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }
+  /** "Damage isn't removed from ~ during cleanup steps" (CR 514.2). */
+  | { k: 'keepsDamage'; affected: { filter: ObjectFilter } | Ref }
+  /** "Spells and abilities your opponents control can't cause you to sacrifice permanents" (CR 101.2, 701.21): what: of which permanents. Paying a cost is the player's own doing. */
+  | { k: 'cantCauseSacrifice'; what: ObjectFilter }
   /** "~ attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d): any one of those tied will do. */
   | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
   /** "While voting, you may vote an additional time", "... you get an additional vote" (CR 701.38d; effects/vote.ts). may: the player may leave it. */
@@ -2344,7 +2348,8 @@ export type RuleModIR =
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
-      during?: 'ownMain';
+      /** "... during combat" (CR 506.1); "only during their own turns"; "only any time they could cast a sorcery" (CR 307.5): not when they could not. */
+      during?: 'ownMain' | 'combat' | 'othersTurns' | 'offSorcery';
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
@@ -2364,7 +2369,11 @@ export type RuleModIR =
         /** "Red spells or abilities from red sources": the spell, or what the ability is of (CR 113.7a). only: "abilities from artifact sources", "abilities", and no spell. */
         sources?: ObjectFilter; only?: 'abilities' } }
   /** "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast" (CR 118.9): from wherever they are cast. */
-  | { k: 'altCostOf'; who: 'you'; spells: ObjectFilter; cost: CostIR }
+  | { k: 'altCostOf'; who: 'you' | 'eachPlayer'; spells: ObjectFilter; cost: CostIR;
+      /** "Once each turn, you may pay {0} rather than ..." (CR 118.9): one spell a turn by this ability. */ once?: true;
+      /** "Once during each of your turns", "during each of their turns": only in the caster's own turns. */ ownTurn?: true;
+      /** "For a spell you cast from exile": only spells cast from one of these zones (CR 601.2a). */ from?: ZoneName[];
+      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
@@ -2502,6 +2511,8 @@ export type RuleModIR =
   | { k: 'lookAtFaceDown' }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
   | { k: 'revealTop'; who: PlayerRef }
+  /** "Your opponents play with their hands revealed" (CR 402.3, 701.20): everybody sees the hands of these players. */
+  | { k: 'revealHands'; who: PlayerRef }
   /**
    * On the card itself: "You may cast ~ for {W}{U} if ..." (CR 118.9): a cost that may be paid
    * rather than the mana cost while cond holds, from the zone from when said.
@@ -2516,6 +2527,9 @@ export type RuleModIR =
       forFlash?: true }
   /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */
   | { k: 'flashIfTargets'; filter: ObjectFilter }
+  /** "You may cast this spell as though it had flash if you control a Human" (CR 601.3b): asked as it is cast. */
+  /** ifLate: "if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step". cond absent: always. */
+  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice' }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
   /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
@@ -2690,9 +2704,13 @@ export type ReplacementOutcome =
   | { k: 'entersTapped' }
   /** "Lands you control enter untapped": whatever else says they enter tapped (their controller picks the order, CR 616.1). */
   | { k: 'entersUntapped' }
+  /** "As ~ enters, you may sacrifice any number of lands. It enters with three times that many +1/+1 counters on it": as devour does with creatures (CR 614.12, 702.82a; keywordEnters.ts). */
+  | { k: 'sacrificesForCounters'; filter: ObjectFilter; each: number }
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
-  | { k: 'entersWithCounters'; kind: string; n: Quantity }
+  | { k: 'entersWithCounters'; kind: string; n: Quantity;
+      /** "Your choice of a deathtouch counter or a lifelink counter": n different kinds of these, one counter each, as its controller chooses (kind is the first; enterReveal.ts asks). */
+      choice?: string[] }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
   | { k: 'loseInstead' }
   /** "Gates you control enter untapped": whatever would have it enter tapped (its controller applies this last, CR 616.1). */
@@ -2723,8 +2741,11 @@ export type ReplacementOutcome =
       /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */
       takes?: { kind: string; n: 'one' | 'thatMany' };
       /** "You gain life equal to the damage prevented this way." */
-      gain?: true }
-  | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
+      gain?: true;
+      /** "Prevent that damage and create that many tokens": carried out once the damage is dealt, bindings.amount what was prevented (CR 615.5; atOnce.ts). */
+      then?: EffectIR; /** "... for each 1 damage prevented this way": nothing of damage that can't be prevented (CR 615.12a). */ ofPrevented?: true }
+  /** "that much plus 1", "twice that many". then, of damage with times 0: "each opponent mills that many cards instead" of being dealt it (CR 614.6; atOnce.ts). */
+  | { k: 'change'; by: Quantity; times?: number; then?: EffectIR }
   /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9); to: "... is dealt to ~ instead". */
   | { k: 'redirect'; to?: 'self' }
   | { k: 'skip' }                                      // CR 614.10
@@ -2760,7 +2781,7 @@ export type ReplacementOutcome =
   | { k: 'also'; token: TokenSpec; n: Quantity }
   /** Tokens: "that many ... tokens are created instead", "instead create one of each": each of these, as many as the group had. */
   | { k: 'otherTokens'; tokens: TokenSpec[] }
-  /** "would scry, that player instead loses 2 life": these instructions take the event's place; "that player" is the player of the event. */
+  /** "would scry, that player instead loses 2 life", "would draw a card, return a card from your graveyard to your hand instead": these instructions take the event's place; "that player" is the player of the event. */
   | { k: 'instead'; effect: EffectIR }
   /** "As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12): its controller chooses as it enters (control.ts). */
   | { k: 'entersUnder'; who: 'chosenOpponent' }

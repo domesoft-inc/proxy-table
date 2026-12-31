@@ -72,6 +72,7 @@ export function settleSpent<T extends { kind: string }>(body: T): T | null {
 }
 
 export const spentCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(number, lit('or more colors of mana were spent'), paidFor), ([n, , of]): ConditionIR => ({ c: 'compare', a: { spent: 'colors', of }, cmp: '>=', b: n })),
   map(seq(lit('you spent mana from'), word('a', 'an'), filterPhrase, paidFor), ([, , f, of]): ConditionIR | null => (f.plural ? null : { c: 'spentFrom', filter: f.f, of })),
   map(seq(lit('mana from'), word('a', 'an'), filterPhrase, lit('was spent'), paidFor), ([, , f, , of]): ConditionIR | null => (f.plural ? null : { c: 'spentFrom', filter: f.f, of })),
   // Adamant (an ability word, CR 207.2c): "at least three white mana was spent to cast it", "... mana of the same color ...".

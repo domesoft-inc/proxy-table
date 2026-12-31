@@ -12,7 +12,7 @@ import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } f
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
-import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
+import { cantBeMadeToSacrifice, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -442,7 +442,7 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
     return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
   }
   if (!forSacrifice(next)) return from;
-  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
+  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeMadeToSacrifice(state, lib, id));
 }
 
 /** Whether what is chosen is sacrificed by the instruction that follows. */
