@@ -43,7 +43,7 @@ export const forEachSpent: P<Quantity> = alt<P<Quantity>[]>(
 /** "the amount of mana spent to cast it", "the amount of {R} spent to cast ~". */
 export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the number of colors of mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'colors', of })),
-  map(seq(alt(lit('the amount of mana'), lit('the mana'), lit('the total mana'), lit('the total amount of mana')), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'any', of })),
+  map(seq(alt(lit('the amount of mana'), lit('the mana'), lit('the total mana'), lit('the total amount of mana')), word('spent', 'used'), paidFor), ([, , of]): Quantity | null => of === 'spell' ? null : ({ spent: 'any', of })),
   map(seq(alt(lit('the amount of'), lit('the number of')), manaType, opt(word('mana')), word('spent', 'used'), paidFor), ([, type, , , of]): Quantity => ({ spent: type, of })),
 );
 
