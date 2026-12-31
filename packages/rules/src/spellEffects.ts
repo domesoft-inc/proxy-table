@@ -11,6 +11,8 @@ export function carryToPermanent(state: GameState, spell: ObjId, permanent: ObjI
     if (!('locked' in e.affected) || !e.affected.locked.includes(spell)) continue;
     e.affected = { locked: e.affected.locked.map((id) => (id === spell ? permanent : id)) };
   }
+  // CR 609.7a: a permanent spell chosen as the source of damage is also the permanent it becomes.
+  for (const s of state.shields ?? []) if (s.from?.id === spell) s.from = { ...s.from, id: permanent };
 }
 
 /** Whether an object is a spell on the stack that an effect may be fixed on (a card or a copy, not an ability). */

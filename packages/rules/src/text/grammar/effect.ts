@@ -43,7 +43,7 @@ import { controlClauses } from './control.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { preventNext, preventThen, shieldTrigger, whenPrevented } from './shields.js';
+import { preventChosen, preventNext, preventThen, shieldTrigger, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -1005,7 +1005,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "~ also gains ...", "They gain ..." (subjects.ts).
   lazy(() => longest(...subjectClauses)),
   // "prevent the next 2 damage that would be dealt to you this turn" (shields.ts).
-  preventNext,
+  preventNext, preventChosen,
   // "each player returns a creature they control to its owner's hand" (eachPlayer.ts).
   ...eachPlayerClauses,
   ...chanceClauses,

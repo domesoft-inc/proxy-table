@@ -1213,6 +1213,10 @@ export interface PreventionShield {
   withPermanents?: true;
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */
+  from?: { id: ObjId; filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** With left and from: the next damage of that source, however much, uses it up (CR 615.8); left is then ALL_OF_IT until it has. */
+  nextTime?: true;
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
   /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */

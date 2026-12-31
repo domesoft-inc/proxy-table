@@ -164,6 +164,14 @@ function cardsOfKind(f: ObjectFilter): string {
 }
 
 /** "a creature", "another Soldier you control", "an artifact". */
+/** "a red source of your choice", "a creature of your choice": the source a shield is against (CR 609.7a). */
+function sourceText(f: ObjectFilter): string {
+  const plain = Object.keys(f).every((k) => k === 'colors' || k === 'chosenColor');
+  if (!plain) return aFilter(f) + ' of your choice';
+  const colors = (f.colors ?? []).map((c) => COLOR_NAMES[c]).join(' or ');
+  return 'a ' + (colors ? colors + ' ' : '') + 'source of your choice' + (f.chosenColor ? ' of the chosen color' : '');
+}
+
 function aFilter(f: ObjectFilter): string {
   if (f.commander && f.owner === 'you' && Object.keys(f).every((k) => k === 'commander' || k === 'owner')) return 'your commander';
   const t = filterText(f, false);
@@ -1014,7 +1022,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
     case 'proliferate': return one('proliferate' + (s.n === undefined ? '' : ' ' + timesText(s.n) + ' times'));
     case 'flip': return one('flip a coin' + (s.win ? '. If you win the flip, ' + chainText(s.win.steps) : '') + (s.lose ? '. If you lose the flip, ' + chainText(s.lose.steps) : ''));
-    case 'prevent': if (s.avenge) return one("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back");
+    case 'prevent': if (s.chosenSource) {
+      const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? ' and/or permanents you control' : '') : refText(s.what as Ref)) : '';
+      const kind = (s.combat ? 'combat ' : '') + 'damage';
+      return one(s.nextTime ? 'the next time ' + sourceText(s.chosenSource) + ' would deal ' + kind + to + ' this turn, prevent that damage'
+        : 'prevent all ' + kind + ' that would be dealt' + to + ' this turn by ' + sourceText(s.chosenSource));
+    }
+      if (s.avenge) return one("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back");
       else if (s.n !== undefined) {
       // A shield that is used up (CR 615.7).
       const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? ' and/or permanents you control' : '') : s.what ? refText(s.what) : 'you';

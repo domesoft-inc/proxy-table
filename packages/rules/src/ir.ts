@@ -749,6 +749,10 @@ export type StepIR =
       andPermanents?: true;
       /** "by sources you don't control", "by creatures with power 3 or less": only damage from such a source, judged as it is dealt (CR 609.7b). */
       sources?: ObjectFilter;
+      /** "by a red source of your choice": one source, chosen as the instruction runs (CR 609.7a), that must still be this when it would deal the damage (609.7b). */
+      chosenSource?: ObjectFilter;
+      /** With chosenSource, "the next time ... would deal damage": all of its next damage, however much, and then no more (CR 615.8). */
+      nextTime?: true;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
       /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
