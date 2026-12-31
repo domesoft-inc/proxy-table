@@ -28,7 +28,7 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, targetCount, turnLog, zoneList } from './state.js';
+import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -170,7 +170,7 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   // Conditions, amounts that count, "the first spell each turn", the spell's own and those made for a turn: playerRules.ts.
   const obj = getObject(state, spell);
   const d = chars(state, lib, spell);
-  const changes = spellCostChanges(state, lib, d, obj.controller, targetCount(obj.stack?.targets ?? []));
+  const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
   // CR 601.2f: {1} less for each permanent the caster said they will sacrifice.
   const times = sacrificesForLess(d) ? obj.stack?.times ?? 0 : 0;
   return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
