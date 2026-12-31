@@ -822,6 +822,8 @@ export interface TurnLog {
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
+  /** Mana each seat spent to cast spells (CR 700.14). */
+  manaOnSpells?: number[];
   /** How many times each seat lost life (CR 119.3), whatever the amounts. */
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */

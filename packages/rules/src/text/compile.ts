@@ -562,7 +562,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
-    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined)
+    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
       || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
@@ -613,7 +613,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
           else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
-          else if (plain && theirs && st.prev === undefined) out = { ...s, who: 'controllerOfIt' } as StepIR;
+          // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
+          else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;

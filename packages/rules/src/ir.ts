@@ -1740,7 +1740,22 @@ export interface TriggerIR {
      * not created (CR 707.10f). crime: a player cast a spell, activated an ability or put a triggered
      * ability on the stack that targets an opponent, something one controls or a card in one's graveyard (CR 700.13).
      */
-    | 'copies' | 'createsToken' | 'crime';
+    | 'copies' | 'createsToken' | 'crime'
+    /** spendsMana: "whenever you expend eight" (CR 700.14): the mana spent on this spell brings what that player spent on spells this turn to nth or past it. */
+    | 'spendsMana'
+    /** becomesLevel: "when this Class becomes level 2" (CR 717.2b); level says which. */
+    | 'becomesLevel';
+  level?: number;
+  /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
+  looked?: 'scry' | 'surveil';
+  /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
+  toPlayer?: true;
+  /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
+  activated?: 'notMana' | 'loyalty' | 'exhaust';
+  /** For draws: "except the first one they draw in each of their draw steps". */
+  pastDrawStep?: true;
+  /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */
+  undying?: true;
   /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
   firstPostcombat?: true;
   /** For enters: only what was created there (CR 111.1: "whenever you create a token"), not what moved there. */
@@ -1764,6 +1779,8 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  /** For discards: only one that paid for a cycling ability (CR 702.29d): "whenever you cycle a card". (cycled is the card's own.) */
+  cycling?: true;
   result?: [Comparison, number];
   /** "When you unlock this door": set as a Room is put together, not by the reader. */
   door?: 0 | 1;

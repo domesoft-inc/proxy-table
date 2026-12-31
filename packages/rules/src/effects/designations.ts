@@ -47,7 +47,7 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
     if (step.as === 'prepared' && !copiableValuesOf(state, run.lib, o)?.inset) continue;
     o.designations = [...(o.designations ?? []), step.as];
     if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id, ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) });
-    else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
+    else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.', ...(/^level\d+$/.test(step.as) ? { level: { obj: id, n: Number(step.as.slice(5)) } } : {}) });
   }
   speakOf(run, step.what, ids);
   return 'next';

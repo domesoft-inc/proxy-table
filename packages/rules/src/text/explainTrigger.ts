@@ -50,7 +50,17 @@ function eventText(w: TriggerIR, h: Words): string | null {
   switch (w.ev) {
     // (What is sacrificed is a permanent, CR 701.21a.)
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : thing.replace(/\bcard$/, 'permanent'));
+    case 'spendsMana': return 'Whenever ' + who + ' expend' + s + ' ' + w.nth;
+    case 'becomesLevel': return 'When ~ becomes level ' + w.level;
+    case 'dealtDamage': return w.toPlayer ? 'Whenever ' + (w.whose === 'your' || w.whose === undefined ? "you're" : who + ' is') + ' dealt ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage'
+      : w.combat || w.noncombat ? 'Whenever ' + thing + ' is dealt ' + (w.combat ? 'combat' : 'noncombat') + ' damage' : null;
+    case 'dealsDamage': return f && !Object.keys(f).every((k) => k === 'controller' || k === 'colors' || k === 'colorless' || k === 'other') || w.oneOrMore || w.subject ? null
+      : 'Whenever ' + h.aFilter(f ?? {}).replace(/\bpermanent\b/, 'source') + ' deals ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage' + (w.victim ? ' to ' + h.aFilter(w.victim) : w.whose === 'each' ? ' to a player' : w.whose === 'opponent' ? ' to an opponent' : w.whose === 'your' ? ' to you' : '');
+    case 'scries': return w.looked ? 'Whenever ' + who + ' ' + (w.looked === 'surveil' ? 'surveil' + s : w.whose === 'your' ? 'scry' : 'scries') : null;
+    case 'draws': return w.pastDrawStep ? 'Whenever ' + who + ' draw' + s + ' a card except the first one drawn in each of their draw steps' : null;
+    case 'leaves': return w.undying ? 'Whenever ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) + ' leave' : thing + ' leaves') + ' the battlefield without dying' : null;
     case 'discards': if (w.cycled) return 'When you cycle ~';
+      if (w.cycling) return 'Whenever ' + who + ' cycle' + s + ' ' + card(false);
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
     case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
     case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
@@ -75,7 +85,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
     case 'losesLife': return 'Whenever ' + (w.oneOrMore ? 'one or more ' + (w.whose === 'opponent' ? 'opponents' : 'players') + ' lose life' : who + ' lose' + s + ' life');
     case 'tapsForMana': return 'Whenever ' + who + ' tap' + s + ' ' + thing + ' for mana';
-    case 'activates': return 'Whenever ' + who + ' activate' + s + ' an ability' + (f ? ' of ' + thing : '');
+    case 'activates': return 'Whenever ' + who + ' activate' + s + (w.activated === 'loyalty' ? ' a loyalty ability' : w.activated === 'exhaust' ? ' an exhaust ability' : ' an ability' + (f ? ' of ' + thing : '') + (w.activated ? " that isn't a mana ability" : ''));
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
     case 'attacks': {
       if (w.alongside) return 'Whenever ~ and at least ' + w.alongside[1] + ' other creatures attack';
