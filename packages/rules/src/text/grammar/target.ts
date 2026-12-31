@@ -3,6 +3,7 @@
 import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
+import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
@@ -51,8 +52,15 @@ const stackItem: P<ObjectFilter> = map(seq(alt(
   map(lit('activated or triggered ability'), (): ObjectFilter['onStack'] => ['activated', 'triggered']),
   map(lit('activated ability'), (): ObjectFilter['onStack'] => ['activated']),
   map(lit('triggered ability'), (): ObjectFilter['onStack'] => ['triggered']),
-), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const)))),
-([onStack, whose]) => ({ ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack }) as ObjectFilter);
+), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const))), opt(lazy(() => fromSource))),
+([onStack, whose, from]) => (from && onStack?.includes('spell') ? null : { ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack, ...(from ? { fromSource: from } : {}) } as ObjectFilter));
+
+/** "from an artifact source", "from a colorless source", "from another legendary source that's not a commander" (CR 113.7). */
+const fromSource: P<NonNullable<ObjectFilter['fromSource']>> = map(seq(word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), alt<P<NonNullable<ObjectFilter['fromSource']>>[]>(
+  map(word('artifact', 'creature', 'enchantment', 'planeswalker', 'land'), (w) => ({ types: [w as CardType] })),
+  map(word('colorless'), () => ({ colorless: true as const })),
+  map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
+), word('source'), opt(alt(lit("that's not a commander"), lit("that isn't a commander")))), ([, other, what, , not]) => ({ ...what, ...(other ? { other: true as const } : {}), ...(not ? { commander: false } : {}) }));
 
 const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () => 'any' as const), map(word('opponent', 'opponents'), () => 'opponent' as const));
 

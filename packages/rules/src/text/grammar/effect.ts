@@ -64,7 +64,7 @@ import { designationClauses } from './designations.js';
 import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
-import { copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
+import { choosesNewTargets, copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
@@ -1145,7 +1145,7 @@ function asThatPlayer(s: StepIR): StepIR | null {
 }
 
 /** Who pays in "unless ... pays": one player, never a group. */
-const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'targetPlayer', 'targetOpponent', 'defendingPlayer'];
+const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'thatOrController'];
 /** "unless they pay": the player the sentence was about, who must be somebody (compile.ts settles "that player"). */
 const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as const));
 const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true }> = alt(
@@ -1191,7 +1191,7 @@ function paidEnergy(steps: StepIR[], text: string): StepIR[] {
 const PAID_ENERGY = JSON.stringify({ bound: 'paidEnergy' });
 const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = alt(mayPayEnergy, map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
   (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null)));
-const ONE_OTHER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
+const ONE_OTHER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer', 'thatOrController'];
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 /** "You may discard one or more land cards. When you do, return up to that many ...": as many as were (CR 603.12, 608.2c). After "discard a card" the number is that of the event before. */
@@ -1248,7 +1248,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // "you may ...": the rest of the sentence is what may be done (CR 603.5 for triggers).
     // "you may have target creature fight ...": you decide, the other does it.
     // "You may play an additional land this turn": a permission for the turn, not an optional instruction (CR 305.2).
-    const land = landPermission(t, i, c) ?? castPermission(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
+    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? choosesNewTargets(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
     if (land && (land.i === to || at(t, land.i, joiner, c) !== null || at(t, land.i, end, c) !== null)) { steps.push(...land.v); i = land.i; continue; }
     // "Its controller may search their library ..., put that card ..., then shuffle": the rest of the
     // sentence is what that player may do, all of it or none (CR 608.2d; grammar/otherMay.ts).

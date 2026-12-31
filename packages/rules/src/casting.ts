@@ -1423,8 +1423,9 @@ export function sourceDerivedOf(state: GameState, lib: CardLibrary, obj: GameObj
 }
 
 /** Says what a complete spell or ability targets (the 'target' event): "becomes the target" triggers and ward read it. */
-export function announceTargets(state: GameState, obj: GameObject): void {
-  const targets = (obj.stack?.targets ?? []).flat();
+export function announceTargets(state: GameState, obj: GameObject, except: readonly Target[] = []): void {
+  const had = new Set(except.map((t) => JSON.stringify(t)));
+  const targets = (obj.stack?.targets ?? []).flat().filter((t) => !had.has(JSON.stringify(t)));
   if (targets.length > 0) emit(state, 'public', { k: 'target', obj: obj.id, controller: obj.controller, targets: clone(targets) });
 }
 

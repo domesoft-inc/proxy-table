@@ -40,6 +40,7 @@ import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
+import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
@@ -471,7 +472,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
-      case 'phaseOut': case 'changeTarget': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'phaseOut': case 'changeTarget': case 'newTargets': case 'colorShield': return { ...s, what: ref(s.what) };
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
@@ -804,7 +805,9 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
-  const aimed00 = settleTargeter(unsettled);
+  const either = settleThatOrController(unsettled);
+  if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
+  const aimed00 = settleTargeter(either);
   const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : 'who the other players are');

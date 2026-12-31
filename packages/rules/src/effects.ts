@@ -77,7 +77,7 @@ import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
@@ -343,7 +343,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway, dealOut,
   replace,
   copySpell,
-  changeTarget,
+  changeTarget, newTargets,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
   suspend, castSuspended,

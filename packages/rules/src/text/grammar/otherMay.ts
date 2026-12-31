@@ -8,7 +8,7 @@ import { map, seq, word, type P } from './kit.js';
 import { player } from './player.js';
 
 /** One player: one the engine finds without a target of its own, or the one that was targeted. */
-const OFFERED: readonly PlayerRef[] = ['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'defendingPlayer', 'targetOpponent', 'targetPlayer'];
+const OFFERED: readonly PlayerRef[] = ['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'defendingPlayer', 'targetOpponent', 'targetPlayer', 'thatOrController'];
 
 /** "its controller may", "that player may": who is offered what follows. */
 export const otherMay: P<PlayerRef> = map(seq(player, word('may')), ([p]) => (OFFERED.includes(p) ? p : null));
@@ -23,6 +23,9 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
       if (s.op === 'search' && (s.zones !== undefined || s.split !== undefined || s.to === 'library')) return null;
       // Nothing in it may count what "you" have: that would now be the other player.
       if (JSON.stringify(s).includes('"you"', JSON.stringify(s).indexOf('"who":"you"') + 11)) return null;
+      out.push({ ...s, who });
+    } else if ((s.op === 'discard' || s.op === 'playerSacrifices') && s.who === 'you' && s.whoRef === undefined && typeof s.n === 'number' && !JSON.stringify(s).includes('"controller"')) {
+      // "... may discard a card", "... may sacrifice a land of their choice" (CR 701.9a, 701.21a).
       out.push({ ...s, who });
     } else return null;
   }
