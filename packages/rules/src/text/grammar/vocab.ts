@@ -96,13 +96,14 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
  */
 export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
   let made = SUBTYPE_WORDS.get(ownSubtypes);
-  if (!made) SUBTYPE_WORDS.set(ownSubtypes, made = subtypeWordOf(ownSubtypes));
-  return made;
+  // A list a caller keeps and adds to is read again: its reader knew only the words of the day it was made.
+  if (!made || made.n !== ownSubtypes.length) SUBTYPE_WORDS.set(ownSubtypes, made = { n: ownSubtypes.length, read: subtypeWordOf(ownSubtypes) });
+  return made.read;
 }
 /** The same with the card's own subtypes, for a grammar that is made once. */
 export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c);
 /** One reader for each list: the list holds every subtype of the card pool, and the grammars ask for its reader at every noun. */
-const SUBTYPE_WORDS = new WeakMap<readonly string[], P<{ subtype: string; plural: boolean }>>();
+const SUBTYPE_WORDS = new WeakMap<readonly string[], { n: number; read: P<{ subtype: string; plural: boolean }> }>();
 function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
   const own = new Set(ownSubtypes.map((s) => s.toLowerCase()));
   return tok((tk: Token) => {
