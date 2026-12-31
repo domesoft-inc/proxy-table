@@ -331,6 +331,20 @@ function thatManyRemoved<T extends Body>(body: T): T {
   return words.includes('{"bound":"amount"}') ? { ...body, effect: { steps: [JSON.parse(words.split('{"bound":"amount"}').join('{"x":true}')) as StepIR, ...rest] } } : body;
 }
 
+/** "Each opponent loses 1 life and you gain that much life" (extort, CR 702.101a): that much is all the life just lost, not an amount of the event that triggered it. Where "that much" was lost already, both are the same amount. */
+function gainsWhatWasLost<T extends Body>(body: T): T {
+  if (!body.effect || !JSON.stringify(body.effect).includes('"op":"gainLife"')) return body;
+  const lost = (s: unknown): boolean => { const l = s as { op?: string; n?: Quantity } | undefined; return l?.op === 'loseLife' && l.n !== undefined && (typeof l.n === 'number' || isX(l.n)); };
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map((x, i) => {
+      const gain = x as { op?: string; n?: unknown } | null;
+      return gain?.op === 'gainLife' && JSON.stringify(gain.n) === '{"bound":"amount"}' && lost(v[i - 1]) ? { ...gain, n: { result: 'lifeLost' } } : walk(x);
+    });
+    return typeof v !== 'object' || v === null ? v : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+  };
+  return { ...body, effect: walk(body.effect) as EffectIR };
+}
+
 /**
  * Keeps "this way" only where the engine can answer it (CR 608.2c), and leaves the words by hand
  * anywhere else, never guessed:
@@ -347,7 +361,7 @@ function thatManyRemoved<T extends Body>(body: T): T {
  * Runs after the targets are numbered.
  */
 export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
-  const body = thatManyRemoved(given);
+  const body = gainsWhatWasLost(thatManyRemoved(given));
   if (!body.effect) return body;
   const words = JSON.stringify(body.effect);
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"t":"dealt"') && !words.includes('"bound":"amount"')) return body;
