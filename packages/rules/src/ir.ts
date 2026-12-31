@@ -2157,6 +2157,8 @@ export type RuleModIR =
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }
   /** "~ attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d): any one of those tied will do. */
   | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
+  /** "While voting, you may vote an additional time", "... you get an additional vote" (CR 701.38d; effects/vote.ts). may: the player may leave it. */
+  | { k: 'extraVote'; may?: true }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */
