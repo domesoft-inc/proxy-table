@@ -3114,7 +3114,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
   /** "For as long as ~ remains tapped", and with "you control ~ and" (CR 611.2b): it ends for good as the source untaps or leaves. */
   | 'whileSourceTapped' | 'whileYouControlSourceTapped'
   /** "Until this card is cast from exile" (CR 611.2a), of the card its cost exiled: for good if it never is (ContinuousEffect.untilCast). */
-  | 'untilSelfCast';
+  | 'untilSelfCast'
+  /** "For as long as it has a flood counter on it" (CR 611.2b): of each thing affected, over for good once it has none (ContinuousEffect.whileCounter). Only of the instructions WHILE_COUNTER names (effects/automatic.ts). */
+  | `whileCounter:${string}`;
 
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)

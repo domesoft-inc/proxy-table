@@ -236,9 +236,9 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d1, d2);
       return dur === null || what.t !== 'each' || !paid.each ? null : [step(what, { k: 'attackCost', cost: paid.cost, defender }, dur)];
     }),
-    map(seq(cantAttackYours, opt(duration)), ([whose, d]) => {
+    map(seq(cantAttackYours, opt(duration), not(lit('for as long as'))), ([whose, d]) => {
       const dur = one(d);
-      return dur === null ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
+      return dur === null || dur.startsWith('whileCounter:') ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
     }),
     // "... for as long as it has a vow counter on it" (CR 611.2b).
     map(seq(cantAttackYours, lit('for as long as (it|they) (has|have)'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([whose, , , kind]) =>

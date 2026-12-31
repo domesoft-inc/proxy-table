@@ -1235,6 +1235,8 @@ export interface ContinuousEffect {
   youControl?: true;
   /** "For as long as ~ remains tapped" (CR 611.2b): it also ends as source untaps. */
   sourceTapped?: true;
+  /** "For as long as it has a flood counter on it" (CR 611.2b): of each of the objects, over once it has none of this kind (control.settleControl). */
+  whileCounter?: string;
   /** "Until this card is cast from exile": the card in exile; it ends as that is cast (casting.ts), and is the spell while that is being cast. */
   untilCast?: ObjId;
 }

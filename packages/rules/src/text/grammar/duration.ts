@@ -1,7 +1,8 @@
 // Durations of one-shot continuous effects (CR 611.2a, 514.2).
 import type { Duration } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, seq, word } from './kit.js';
+import { counterKind } from './counterWords.js';
+import { alt, lit, map, opt, seq, word } from './kit.js';
 
 export const duration: P<Duration> = alt<P<Duration>[]>(
   map(lit('until end of turn'), () => 'untilEOT' as const),
@@ -21,6 +22,8 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
   map(alt(lit('until ~ leaves the battlefield'), lit('for as long as ~ is on the battlefield')), () => 'whileSource' as const),
   map(lit('until ~ is cast from exile'), () => 'untilSelfCast' as const),
+  // CR 611.2b: which instructions may say it is settled in effects/automatic.ts.
+  map(seq(lit('for as long as (it|they|that)'), opt(word('creature', 'land', 'artifact', 'permanent')), word('has', 'have'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([, , , , kind]): Duration => `whileCounter:${kind}`),
 );
 
 export const DURATION_WORDS: Readonly<Record<Duration, string>> = {

@@ -147,6 +147,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.not?.keyword) out.push('without ' + KEYWORDS[f.not.keyword].name.toLowerCase());
   if (f.not?.anyOf?.length && f.not.anyOf.every((n) => Object.keys(n).join() === 'keyword')) out.push('without ' + list(f.not.anyOf.map((n) => KEYWORDS[n.keyword as keyof typeof KEYWORDS].name.toLowerCase()), 'or'));
   if (f.not?.owner === 'you') out.push("you don't own");
+  for (const x of f.not?.anyOf ?? []) if (x.counters && Object.keys(x).length === 1) out.push('without ' + article(x.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
   if (f.not?.counters) out.push('without ' + article(f.not.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
   if (f.zone === 'graveyard') out.push(f.controller === 'you' ? 'in your graveyard' : 'in a graveyard');
   if (f.zone === 'hand' && f.controller === 'you') out.push('in your hand');
@@ -824,6 +825,7 @@ function movedText(s: Extract<StepIR, { op: 'move' }>): string {
 const tiedWords = (d: string): string | undefined => (d === 'whileSource' ? ' for as long as ~ remains on the battlefield' : d === 'whileYouControlSource' ? ' for as long as you control ~' : undefined);
 
 function durText(d: string): string {
+  if (d.startsWith('whileCounter:')) return ' for as long as it has ' + article(d.slice('whileCounter:'.length) + ' counter') + ' on it';
   const w = DURATION_WORDS[d as keyof typeof DURATION_WORDS];
   return w === '' || w === undefined ? '' : ' ' + w;
 }
@@ -1457,13 +1459,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
-    case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'digTheirs': {
       const it = s.take === 1 ? 'one of them' : s.take === 'any' ? 'any number of them' : timesText(s.take) + ' of them';
       const own = s.who === 'thatPlayer' ? "that player's" : PLAYER_WORDS[s.who] + "'s";
       return one('look at the top ' + (isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
         + (s.rest === 'stay' ? '' : ', then put the rest ' + (s.rest === 'graveyard' ? "into that player's graveyard" : s.rest === 'top' ? 'back on top of that library in any order' : 'on the bottom of that library in ' + (s.rest === 'bottom' ? 'any' : 'a random') + ' order')));
     }
+    case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'uncounterable': return one(refText(s.what) + " can't be countered");
     case 'grantRebound': return one('it gains rebound');

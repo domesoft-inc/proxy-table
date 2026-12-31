@@ -8,6 +8,7 @@
 import type { Color } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
+import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
@@ -289,7 +290,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(word('without'), keywordName, word('or'), keywordName, not(lit("can't block"))), ([, a, , b]) => ({ not: { anyOf: [{ keyword: a as KeywordId }, { keyword: b as KeywordId }] } })),
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
-  map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
+  map(seq(word('without'), word('a', 'an'), lazy(() => counterKind), lit('counter on (it|them)')), ([, , kind]) => ({ not: { counters: { kind } } })),
   map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
   // (A Mount speaks of itself as "it": CR 702.171c.)

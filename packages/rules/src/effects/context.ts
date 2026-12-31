@@ -835,10 +835,13 @@ export function tiedDur(dur: unknown): Pick<ContinuousEffect, 'youControl' | 'so
   }
 }
 
+/** The counter named by "for as long as it has a flood counter on it"; undefined for any other time. */
+export const counterOf = (dur: unknown): string | undefined => (typeof dur === 'string' && dur.startsWith('whileCounter:') ? dur.slice('whileCounter:'.length) : undefined);
+
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
-  if (dur === 'untilSelfCast') return 'permanent';
+  if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
@@ -859,7 +862,7 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
     layer, timestamp: stamp(state), source: run.self, controller: run.you,
     // CR 611.2c: the set of objects is fixed when the effect begins.
     affected: { locked: [...objs] }, modify, cda: false, duration: durationOf(run, dur), createdTurn: state.turn.number, origin: 'resolved',
-    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }),
+    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }), ...(counterOf(dur) === undefined ? {} : { whileCounter: counterOf(dur) as string }),
   });
 }
 

@@ -501,6 +501,14 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(Put a \+1\/\+1 counter on target creature you control), then it (fights target creature you don't control)\.(?: \([^)\n]*\))?\n(?:Adamant \u2014 )?(If [^.\n]*?), the creature you control ([^.\n]*)\./gm, '$1. $3, it $4. It $2.'],
   [/^(Target creature you control deals damage equal to )(its power to target creature an opponent controls)\. (If [^.\n]*?), the creature you control deals twice that much damage instead\./gm, '$3, target creature you control deals damage equal to twice $2. Otherwise, target creature you control deals damage equal to $2.'],
   [/^(Choose (target creature you control) and (target creature an opponent controls)\.)\n(?:Delirium \u2014 )?(If [^.\n]*?), (put [^.\n]*?) on the creature you control\.\nThe creature you control deals damage equal to its power to the creature an opponent controls\./gm, 'Choose $2. $4, $5 on it. It deals damage equal to its power to $3.'],
+  // The players who are opponents of a permanent's controller.
+  [/\beach opponent of its controller\b/g, "each of its controller's opponents"],
+  // What a thing is or has for as long as a counter is on it, said as something it becomes or gains for that long (CR 611.2b).
+  [/\b(For as long as )(?:that (?:creature|land|permanent)|it) has (an? [\w-]+ counter on it, )(?:that (?:creature|land|permanent) is|it(?:'s| is)) (?!goaded)/g, '$1it has $2it becomes '],
+  [/\b(For as long as )(?:that (?:creature|land|permanent)|it) has (an? [\w-]+ counter on it, )(?:that (?:creature|land|permanent)|it) has /g, '$1it has $2it gains '],
+  [/\b(That (?:creature|land|permanent) is|It's) (an? [^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, (_all, said, rest = '') => (said === "It's" ? 'It' : said.slice(0, -3)) + ' becomes ' + rest],
+  [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) has ((?!base )[^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 gains $2'],
+  [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) (has base power and toughness \d+\/\d+ and )has ([^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 $2gains $3'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
