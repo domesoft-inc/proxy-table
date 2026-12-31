@@ -5,7 +5,8 @@ server; everyone else joins. It shuffles, draws, untaps, keeps life totals and s
 At a **Free table** it never stops you from making a play. At a **Rules table** the game also runs the
 rules, and you can still put anything right by hand.
 
-There are two ways to play: the **Windows app**, which is the simplest, and a **web browser**.
+The group plays with the **Windows app**. Playing in a **web browser** still works, but nobody looks
+after it or tries it before a new version, so use the app.
 
 ## The Windows app
 
@@ -26,7 +27,7 @@ send the address it shows to whoever keeps the group's card folder, so that ever
 Until then friends can type it under **Use a different address**.
 
 App players can skip to [Decks and commander](#decks-and-commander). The next sections are for
-playing in a browser.
+playing in a browser, which is no longer looked after.
 
 ## What browser players need
 
