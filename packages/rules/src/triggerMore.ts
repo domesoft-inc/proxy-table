@@ -64,6 +64,8 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   }
   // A battle is neither a player nor a planeswalker (CR 310.5).
   if (m.atBattle && !(fact.attacked === null && (fact.attackedOf ?? null) === null)) return false;
+  if (m.onlyThere && (state.turn.combat?.attackers ?? []).some((a) => a.id !== fact.subject?.id && a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) return false;
+  if (m.chosen && fact.bindings.it === undefined) return false;
   if (m.highest && fact.result !== fact.sides) return false;
   if (m.won && !fact.won) return false;
   if (m.time) {

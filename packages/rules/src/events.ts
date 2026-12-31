@@ -202,9 +202,11 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'fights' | 'evolves' | 'becomesRenowned';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number }
+  /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */
+  | { k: 'did'; act: 'searches' | 'facesDilemma'; seat: Seat }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
   | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */

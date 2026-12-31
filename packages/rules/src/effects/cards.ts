@@ -21,6 +21,7 @@ import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponent
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
+import { noteSearch } from './acted.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { eachKindText } from '../text/explain.js';
@@ -426,6 +427,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (scr.found === undefined) {
     if (!answers) {
       const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
+      if (scr.lib) noteSearch(state, seat);
       if (scr.lib && library.length === 0 && other.length === 0) {
         // Nothing was found: "it" after this is no card, not what was spoken of before the search.
         memo.them = [];
@@ -541,6 +543,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
+        noteSearch(state, seat);
         showTo(state, [...zoneList(state, 'library', seat)], [seat]);
         const from = fits(seat);
         const must = mustFind(s, Math.min(n, from.length));

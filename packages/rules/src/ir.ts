@@ -1312,7 +1312,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'fights' | 'evolves' | 'becomesRenowned';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1877,6 +1877,10 @@ export interface TriggerMore {
   /** For rolls: "a die's highest natural result". For clashes: "you clash and win". */
   highest?: true;
   won?: true;
+  /** For attacks: nothing else attacks the player it attacks ("attacks a player alone", CR 508.1). */
+  onlyThere?: true;
+  /** For ringTempts: only when a creature was chosen as the Ring-bearer (CR 701.54a). */
+  chosen?: true;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }
@@ -1943,7 +1947,11 @@ export interface TriggerIR {
     /** attachedTo: an Aura or Equipment became attached to a permanent (CR 701.3a), the one opposing describes. crews: a creature crewed a Vehicle (CR 702.122d), opposing. */
     | 'attachedTo' | 'crews'
     /** phasesIn, phasesOut: CR 702.26. losesGame: a player lost the game (CR 104.3). clashes: CR 701.30. */
-    | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes';
+    | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes'
+    /** searches, shuffles: a player searched, or shuffled, their library (CR 701.23f, 701.24). facesDilemma: a player chose modes for a spell or ability (CR 700.17). paysLife: CR 119.4. */
+    | 'searches' | 'shuffles' | 'facesDilemma' | 'paysLife'
+    /** fights: CR 701.14, each of the two. evolves: CR 702.100b. becomesRenowned: CR 702.112b. */
+    | 'fights' | 'evolves' | 'becomesRenowned';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
   looked?: 'scry' | 'surveil';

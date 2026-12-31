@@ -151,7 +151,8 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
 
 /** "nontoken creature an opponent controls"; with many, "nontoken creatures your opponents control". */
 /** "another creature or an artifact" (filter.ts anotherOr): each half with an article of its own. */
-const ownWords = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf' && f.anyOf?.length === 2 && f.anyOf[0]?.other === true && f.anyOf[1]?.other !== true;
+const ownWords = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf' && f.anyOf?.length === 2
+  && ((f.anyOf[0]?.other === true && f.anyOf[1]?.other !== true) || f.anyOf[0]?.nameIsSelf === true || f.anyOf.every((g) => g.controller !== undefined && Object.keys(g).length > 1));
 
 export function filterText(f: ObjectFilter, many = false): string {
   if (f.nameIsSelf) return '~';

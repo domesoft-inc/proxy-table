@@ -169,7 +169,7 @@ const EVOKE: AbilityIR[] = [made('Evoke (when it enters, if its evoke cost was p
 const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
   kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, optional: false,
   ifCond: { c: 'any', conds: [bigger('power'), bigger('toughness')] },
-  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }, { op: 'acted', what: ME, act: 'evolves' }] },
 })];
 
 /** CR 702.123a: the counters if chosen; otherwise, or if it has gone, the Servos. */

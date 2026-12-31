@@ -733,6 +733,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     return null;
   };
   const b = e.e;
+  /** CR 700.17: modes were chosen for the spell or ability as it was cast or activated. */
+  const dilemma = (modes: readonly number[]): Fact[] => (modes.length > 0 && 'controller' in b ? [{ ...base, ev: 'facesDilemma', subject: null, player: b.controller, bindings: { player: { player: b.controller } } }] : []);
   switch (b.k) {
     case 'chapterResolved': {
       const f = objFact('chapterResolved', b.saga);
@@ -849,6 +851,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (now && on) out.push({ ...now, opposing: on });
       return out;
     }
+    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
+    case 'shuffle': return [{ ...base, ev: 'shuffles', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
     case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
     case 'lost': return [{ ...base, ev: 'losesGame', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
@@ -894,13 +898,13 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }, { ...base, ev: 'spendsMana', subject: null, player: b.controller, bindings: { player: { player: b.controller } } }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }, { ...base, ev: 'spendsMana', subject: null, player: b.controller, bindings: { player: { player: b.controller } } }, ...dilemma(modes)];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
       const st = findObject(around.state, b.obj)?.stack;
       const subject = st ? (st.source !== null ? find(st.source) : null) ?? st.sourceLki : null;
-      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }];
+      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.
@@ -972,7 +976,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return b.n > 0 ? [{ ...base, ev: 'draws', subject: null, player: b.seat, times: b.n, bindings: { player: { player: b.seat } } }] : [];
     case 'life':
       // CR 119.3: damage and payments are losses of life too.
-      if (b.delta < 0 && b.cause !== 'fix') return [{ ...base, ev: 'losesLife', subject: null, player: b.seat, bindings: { player: { player: b.seat }, amount: { n: -b.delta } } }];
+      if (b.delta < 0 && b.cause !== 'fix') return (b.cause === 'payment' ? ['losesLife', 'paysLife'] as const : ['losesLife'] as const).map((ev) => ({ ...base, ev, subject: null, player: b.seat, bindings: { player: { player: b.seat }, amount: { n: -b.delta } } }));
       return b.delta > 0 && b.cause !== 'fix'
         ? [{ ...base, ev: 'gainsLife', subject: null, player: b.seat, bindings: { player: { player: b.seat }, amount: { n: b.delta } } }]
         : [];
@@ -1322,7 +1326,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   const arrived = new Map<ObjId, number>();
   for (const e of events) if (e.e.k === 'zone' && e.e.to === 'graveyard' && e.e.new !== null) arrived.set(e.e.new, e.seq);
   for (const d of characteristics.allChars(state, lib, 'graveyard')) {
-    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || ofItself(a.ir.when)))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
+    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || ofItself(a.ir.when) || ownBurial(a.ir.when)))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
   }
   // A spell just cast, for its own "when you cast this spell" (storm, cascade; CR 113.6d, 601.2i): it sees its own casting and nothing else.
   for (const e of events) {
@@ -1370,6 +1374,11 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
 /** "When you cycle ~", "when ... causes you to discard ~": of the discard of the card that says it. */
 const ofItself = (w: TriggerIR): boolean => w.cycled === true || w.itself === true;
 
+/** "When ~ is put into a graveyard from anywhere", "... into your graveyard from your library": the arrival of the card that says it. */
+const ownBurial = (w: TriggerIR): boolean => w.ev === 'putIntoGraveyard' && w.filter?.nameIsSelf === true && !w.oneOrMore;
+/** The card in the graveyard this very event put there, from anywhere but the battlefield: that one is told by what left (CR 603.10a). */
+const buriedNow = (c: Candidate, e: GameEvent, fact: Fact): boolean => c.zone === 'graveyard' && fact.ev === 'putIntoGraveyard' && c.entered === e.seq && fact.from !== 'battlefield';
+
 /** "When you cast this spell": the one trigger event an ability of a spell on the stack answers to. */
 const ownCasting = (w: TriggerIR): boolean => w.ev === 'cast' && w.filter?.nameIsSelf === true && !w.or;
 
@@ -1392,7 +1401,7 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
   if (c.zone === 'hand') return e.e.k === 'miracle' && e.e.obj === c.d.id;
   // Cycled or discarded: the card sees the discard that put it where it is (CR 702.29c); collect keeps that to its own.
-  if (c.zone !== undefined) return c.entered < e.seq || (fact.ev === 'discards' && c.entered === e.seq);
+  if (c.zone !== undefined) return c.entered < e.seq || (fact.ev === 'discards' && c.entered === e.seq) || buriedNow(c, e, fact);
   // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
   // The same of life paid as it enters.
   if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters === c.d.id) return false;
@@ -1568,15 +1577,20 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (a.ir.kind !== 'triggered') return;
           const ir = a.ir;
           // CR 113.6: an ability works from the battlefield unless it says where else.
-          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ofItself(ir.when) && c.zone !== 'command')) return; }
+          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ofItself(ir.when) && c.zone !== 'command') && !(ownBurial(ir.when) && buriedNow(c, e, fact))) return; }
           else if ((ir.zone === 'hand') !== (c.zone === 'hand')) return;
           else if (ir.zone === 'graveyard' || ir.zone === 'exile' || ir.zone === 'command') { if (!ir.alsoIn?.includes('battlefield')) return; }
           if (c.zone === 'stack' && !ownCasting(ir.when)) return;
           if (ofItself(ir.when) ? c.entered !== e.seq : c.zone !== undefined && c.zone !== 'stack' && fact.ev === 'discards' && c.entered === e.seq) return;
+          // Any other ability that works from the graveyard sees only what comes after the card (CR 603.6).
+          const burial = buriedNow(c, e, fact);
+          if (burial && (!ownBurial(ir.when) || fact.subject?.id !== (e.e.k === 'zone' && e.e.new === c.d.id ? e.e.old : null))) return;
           const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);
-          const which = all.findIndex((w) => triggerMatches(state, w, fact, ctx, lib));
+          // (The card that arrived is a new object, CR 400.7; "~" is the one it was.)
+          const seenBy: Ctx = burial && fact.subject ? { ...ctx, source: fact.subject.id } : ctx;
+          const which = all.findIndex((w) => triggerMatches(state, w, fact, seenBy, lib));
           const when = all[which];
           if (!when) return;
           if (all.length > 1) {
@@ -1856,6 +1870,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
         return;
       }
       settleModes(steps, st, list, a.modes);
+      if (a.modes.length > 0 && list === 0) emit(state, 'public', { k: 'did', act: 'facesDilemma', seat: obj.controller });   // CR 700.17
       if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
     }
   }
