@@ -36,7 +36,7 @@ import type { CardLibrary } from './library.js';
 import { faceOf, getDef } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
-import { nextSpellGets } from './playerRules.js';
+import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
 import { cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
@@ -85,6 +85,18 @@ export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | nu
   // the announcement can still be taken back (CR 601.2, 734.1).
   const before = state.casting?.checkpoint.zones.library;
   for (const m of ruleBoard(state, lib).mods) {
+    // CR 402.3: "your opponents play with their hands revealed" shows every card of those hands to everybody.
+    if (m.rule.k === 'revealHands') {
+      for (let s = 0; s < state.seats; s++) if (playerMatches(m.rule.who, m.src.controller, s)) for (const id of state.zones.hand[s] ?? []) if (!out.includes(id)) out.push(id);
+      continue;
+    }
+    if (m.rule.k === 'revealTop' && m.rule.who === 'eachPlayer') {
+      for (let s = 0; s < state.seats; s++) {
+        const top = topCard(state, s);
+        if (top !== null && !(before && before[s]?.at(-1) !== top) && !out.includes(top)) out.push(top);
+      }
+      continue;
+    }
     const shown = m.rule.k === 'revealTop';
     if (!shown && (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you')) continue;
     const whose = shown || seat === null ? m.src.controller : seat;
@@ -429,7 +441,15 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       }
     }
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
-    for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'altCostOf' && m.src.controller === seat && fits(state, m.rule.spells, d, seat, m.src.id)) out.push(altWay('alternative', m.rule.cost, { ...p, plain: undefined, via: p.via ?? m.src.id }));
+    for (const m of ruleBoard(state, lib).mods) {
+      const r = m.rule;
+      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id)) continue;
+      if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
+      const key = m.src.id + '#' + JSON.stringify(r.spells);
+      // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
+      if (r.once && (p.once || (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key))) continue;
+      out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));
+    }
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
     for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : [])]) {
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
@@ -531,6 +551,8 @@ export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, o
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
+  // Its own "you may cast this spell as though it had flash if ...".
+  if (d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && condition(state, lib, m.rule.cond, { controller: seat, source: d.id }) === true))) return true;
   // Or a resolved effect does, for the time it said, whatever is left on the battlefield.
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
   if (nextSpellGets(state, seat, d, 'flash')) return true;

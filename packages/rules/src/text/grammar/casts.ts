@@ -13,6 +13,7 @@
 //  - "Whenever you cast a spell from exile this way": the trigger of the permission before it.
 // keyword.ts, static.ts, effect.ts, condition.ts and compile.ts each list theirs with one line.
 import type { CostSymbol } from '@proxytable/shared';
+import type { ZoneName } from '../../state.js';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
@@ -108,12 +109,48 @@ export const gainsFlashback: P<StepIR[]> = map(seq(objectRef, word('gain', 'gain
   ((what.t === 'each' && what.filter.zone === 'graveyard') || (what.t === 'target' && what.req.filter?.zone === 'graveyard') ? [{ op: 'grant', what, abilities: [keywordAbility('flashback', { ownManaCost: true })], dur }] : null));
 
 /** "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast", "... eight {E} ... for permanent spells you cast" (CR 118.9). */
-const altCostOf: P<StaticRead> = map(seq(lit('you may'), alt<P<CostIR>[]>(map(seq(word('pay'), manaRun), ([, mana]) => ({ mana, parts: [] })), lazy(() => cost)), lit('rather than pay the mana cost for'), filterPhrase, opt(lit('you cast'))), ([, c, , f]) => {
+const plainAltCostOf: P<StaticRead> = map(seq(lit('you may'), alt<P<CostIR>[]>(map(seq(word('pay'), manaRun), ([, mana]) => ({ mana, parts: [] })), lazy(() => cost)), lit('rather than pay the mana cost for'), filterPhrase, opt(lit('you cast'))), ([, c, , f]) => {
   const { zone, controller, ...spells } = f.f;
   return !f.plural || zone !== 'stack' || (controller !== undefined && controller !== 'you') || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'altCostOf', who: 'you', spells: sortFilter(spells), cost: c })] };
 });
 
+/** "Once each turn", "once during each of your turns": how often such a leave is good. */
+const howOften: P<{ once: true; ownTurn?: true }> = map(seq(alt(map(lit('once each turn'), () => false), map(lit('once during each of your turns'), () => true)), punct(',')), ([own]) => ({ once: true as const, ...(own ? { ownTurn: true as const } : {}) }));
+const freely = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
+/** "a colorless spell you cast from your hand", "Dragon spells": what the leave is for, and from where they are cast. */
+const leaveFor: P<{ spells: ObjectFilter; from?: ZoneName[]; one: boolean }> = map(seq(opt(word('a', 'an')), alt(
+  // "A noncreature or Robot spell": of either kind.
+  map(seq(filterPhrase, word('or'), filterPhrase), ([a, , b]) => (a.f.zone === undefined && !a.plural && b.f.controller === undefined ? { ...b, f: { ...(b.f.zone === undefined ? {} : { zone: b.f.zone }), anyOf: [a.f, withoutZone(b.f)] } as ObjectFilter } : null)),
+  filterPhrase), opt(lit('you cast')), opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from exile'), () => 'exile' as const)))), ([one, f, , at]) => {
+  const { zone, controller, ...spells } = f.f;
+  if (f.plural === (one !== undefined) || (controller !== undefined && controller !== 'you')) return null;
+  const from = at ?? (zone === 'hand' || zone === 'exile' ? zone : undefined);
+  return (zone !== 'stack' && from === undefined) || (at !== undefined && zone !== 'stack') ? null : { spells: sortFilter(spells), one: one !== undefined, ...(from === undefined ? {} : { from: [from] }) };
+});
+type LeaveSaid = { spells: ObjectFilter; from?: ZoneName[]; one: boolean };
+const leave = (often: { once: true; ownTurn?: true } | undefined, f: LeaveSaid, cost: CostIR): StaticRead | null =>
+  // One spell is said with how often, and only then.
+  (f.one !== (often !== undefined) ? null : { mods: [rule({ k: 'altCostOf', who: 'you', spells: f.spells, cost, ...(often ?? {}), ...(f.from ? { from: f.from } : {}) })] });
+const altCostOf: P<StaticRead> = alt<P<StaticRead>[]>(
+  plainAltCostOf,
+  // "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile" (CR 118.9, 601.2a).
+  map(seq(howOften, lit('you may pay'), manaRun, lit('rather than pay the mana cost for'), leaveFor), ([often, , mana, , f]) => leave(often, f, { mana, parts: [] })),
+  // "You may cast Dragon spells without paying their mana costs", "once during each of your turns, you may cast a noncreature spell from your hand without paying its mana cost".
+  map(seq(opt(howOften), lit('you may cast'), leaveFor, freely), ([often, , f]) => leave(often, f, { parts: [] })),
+  map(lit('the first spell each player casts during each of their turns may be cast without paying its mana cost'), () => ({ mods: [rule({ k: 'altCostOf', who: 'eachPlayer', spells: {}, cost: { parts: [] }, ownTurn: true, firstOfTurn: true })] })),
+  // "Any player may cast creature spells with mana value 3 or less without paying their mana costs and as though they had flash" (CR 118.9, 601.3b).
+  map(seq(lit('any player may cast'), leaveFor, freely, opt(lit('and as though they had flash'))), ([, f, , flash]) => (f.one || f.from ? null
+    : { mods: [rule({ k: 'altCostOf', who: 'eachPlayer', spells: f.spells, cost: { parts: [] } }), ...(flash === undefined ? [] : [rule({ k: 'flashFor', spells: f.spells, who: 'eachPlayer' })])] })),
+);
+const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
+/** Whose hands are open. */
+const openHands: P<StaticRead> = map(alt(
+  map(lit('your opponents play with their hands revealed'), () => 'eachOpponent' as const), map(lit('players play with their hands revealed'), () => 'eachPlayer' as const),
+  map(lit('play with your hand revealed'), () => 'you' as const)), (who) => ({ mods: [rule({ k: 'revealHands', who })] }));
+
 export const castStatics: P<StaticRead>[] = [
+  openHands,
+  map(alt(lit('players play with the top card of their libraries revealed'), lit('each player plays with the top card of their library revealed')), () => ({ mods: [rule({ k: 'revealTop', who: 'eachPlayer' })] })),
   altCostOf,
   map(seq(word('each'), filterPhrase, word('has'), word('flashback'), ownFlashbackCost), ([, f]) => {
     const { zone, controller, ...cards } = f.f;
@@ -217,6 +254,8 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
     const more: ConditionIR = { c: 'compare', a: { cards: 'hand', of: 'you' }, cmp: '<', b: { cards: 'hand', of: 'thatPlayer' } };
     return { c: 'forPlayer', who: 'anOpponent', cond: { c: 'any', conds: [first.cond, more] } };
   }),
+  // "An opponent controls a Forest and you control a Swamp": both.
+  map(seq(lazy(() => condition), word('and'), lazy(() => condition)), ([a, , b]): ConditionIR => ({ c: 'all', conds: [a, b] })),
   lazy(() => condition),
 );
 
@@ -237,6 +276,9 @@ const givenEach: P<CostPart> = alt<P<CostPart>[]>(
 
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
+  // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
+  map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), alt(word('if'), lit('as long as')), lazy(() => condition)), ([, , , , cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
+  map(seq(word('if'), lazy(() => condition), punct(','), lit('you may cast'), thisSpell, lit('as though it had flash')), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   // "You may cast this card from your graveyard by paying {2}{W} rather than paying its mana cost" (CR 118.9, 113.6b).
   map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by paying'), manaRun, lit('rather than paying its mana cost')), ([, , , mana]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', instead: { mana, parts: [] } })], zone: 'graveyard' as const })),

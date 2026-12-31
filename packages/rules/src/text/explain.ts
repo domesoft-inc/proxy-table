@@ -1920,6 +1920,7 @@ export function conditionText(c: ConditionIR): string {
 }
 
 function affectedText(a: Extract<StaticIR, { layer: unknown }>['affected']): { text: string; many: boolean } {
+  if ('filter' in a && a.filter.onStack?.length === 3) return { text: 'Spells and abilities', many: true };
   // "Creatures you control other than legendary Knights": a group without another.
   if ('filter' in a && a.filter.not && Object.keys(a.filter.not).length > 1) {
     const { not, ...rest } = a.filter;
@@ -1944,7 +1945,7 @@ function staticText(mods: readonly StaticIR[]): string {
       // CR 509.1c: said of the creatures that could block, not of the one they must block.
       if (r.k === 'untapsWithOthers') { sentences.push('Untap all ' + filterText(r.affected.filter, true) + " during each other player's untap step"); i++; continue; }
       if (r.k === 'mayStayTapped') { sentences.push('You may choose not to untap ~ during your untap step'); i++; continue; }
-      if (r.k === 'noLegendRule') { sentences.push('The "legend rule" doesn\'t apply to ' + filterText('filter' in r.affected ? r.affected.filter : {}, true)); i++; continue; }
+      if (r.k === 'noLegendRule') { sentences.push('The "legend rule" doesn\'t apply' + ('filter' in r.affected && Object.keys(r.affected.filter).length > 0 ? ' to ' + filterText(r.affected.filter, true) : '')); i++; continue; }
       if (r.k === 'asUnblocked') { sentences.push('You may have ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' assign ' + ('filter' in r.affected ? "their combat damage as though they weren't blocked" : "its combat damage as though it weren't blocked")); i++; continue; }
       if (r.k === 'lure') { sentences.push('All creatures able to block ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' do so'); i++; continue; }
       if (r.k === 'activatesHasty') { sentences.push(ruleText(r)); i++; continue; }
@@ -2125,7 +2126,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       if (r.damageOnly) return "Damage doesn't cause you to lose life";
       if (r.floor !== undefined) return 'Damage that would reduce your life total to less than ' + r.floor + ' reduces it to ' + r.floor + ' instead';
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
-    case 'revealTop': return 'Play with the top card of your library revealed';
+    case 'revealTop': return r.who === 'eachPlayer' ? 'Players play with the top card of their libraries revealed' : 'Play with the top card of your library revealed';
     case 'tapMade': {
       const when = 'If ' + (r.youTap ? 'you tap ' + aFilter(r.of) + ' for mana' : aFilter(r.of) + ' is tapped for ' + (r.atLeast ? r.atLeast + ' or more mana' : 'mana'));
       if (r.times !== undefined) return when + ', it produces ' + (r.times === 2 ? 'twice' : r.times + ' times') + ' as much of that mana instead';
@@ -2177,7 +2178,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'nextSpell': return 'The next ' + filterText({ ...r.spells, zone: 'stack' }) + ' you cast ' + { uncounterable: "can't be countered", flash: 'can be cast as though it had flash', convoke: 'has convoke', improvise: 'has improvise' }[r.gets];
     case 'flashFor': return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
-    case 'altCostOf': return 'You may pay ' + costText(r.cost).replace(/^Pay /, '') + ' rather than pay the mana cost for ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' you cast';
+    case 'revealHands': return r.who === 'you' ? 'Play with your hand revealed' : (r.who === 'eachPlayer' ? 'Players' : 'Your opponents') + ' play with their hands revealed';
+    case 'flashIf': return 'You may cast ~ as though it had flash if ' + conditionText(r.cond);
+    case 'altCostOf': return altCostOfText(r);
     case 'altCost':
       if (r.cost.mana === undefined || r.cost.parts.length > 0) {
         const lead = r.cond ? 'If ' + conditionText(r.cond) + ', you may ' : 'You may ';
@@ -2197,8 +2200,23 @@ const GROUP_WORDS: Readonly<Partial<Record<PlayerRef, string>>> = { you: 'You', 
 /** "can't gain life", "can't cast more than one spell each turn"; one: said of a single player ("has hexproof"). */
 const HEXPROOF_SEEN = "your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof";
 
+/** "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile", "you may cast Dragon spells without paying their mana costs". */
+function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
+  const free = r.cost.mana === undefined && r.cost.parts.length === 0;
+  if (r.firstOfTurn) return 'The first spell each player casts during each of their turns may be cast without paying its mana cost';
+  const often = !r.once ? '' : r.ownTurn ? 'once during each of your turns, ' : 'once each turn, ';
+  const one = filterText({ ...r.spells, zone: 'stack' }, !r.once);
+  const spells = (r.once ? (/^[aeiou]/i.test(one) ? 'an ' : 'a ') : '') + one + (r.who === 'you' && !free ? ' you cast' : '') + (r.from ? ' from ' + r.from.map((z) => (z === 'hand' ? 'your hand' : z)).join(' or ') : '');
+  const who = r.who === 'eachPlayer' ? 'any player may ' : 'you may ';
+  const text = often + who + (free ? 'cast ' + spells + ' without paying ' + (r.once ? 'its mana cost' : 'their mana costs')
+    : 'pay ' + costText(r.cost).replace(/^Pay /, '') + ' rather than pay the mana cost for ' + spells);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean): string {
   const { during, exceptMana, ...rest } = r;
+  if (during === 'othersTurns' || during === 'offSorcery') return playerCantText(rest, one).replace(/^can't/, 'can') + (during === 'othersTurns' ? ' only during their own turns' : ' only any time they could cast a sorcery');
+  if (during === 'combat') return playerCantText(rest, one) + ' during combat';
   if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + (exceptMana ? " unless they're mana abilities" : '');
   switch (r.what) {
     case 'ignoreHexproof': return HEXPROOF_SEEN;
@@ -2211,10 +2229,10 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
     case 'getCounters': return "can't get " + (r.counterKind ?? 'any') + ' counters';
     case 'cast':
       if (r.limitPerTurn !== undefined) return "can't cast more than " + r.limitPerTurn + ' ' + filterText({ ...r.filter, zone: 'stack' }, r.limitPerTurn !== 1) + ' each turn';
-      return "can't cast " + filterText({ ...r.filter, zone: 'stack' }, true) + (r.from && !r.from.includes('hand') ? ' from anywhere other than hands' : '');
+      return "can't cast " + filterText({ ...r.filter, zone: 'stack' }, true) + (!r.from ? '' : r.from.length === 4 ? ' from anywhere other than hands' : ' from ' + r.from.map((z) => ({ graveyard: 'graveyards', library: 'libraries', hand: 'their hands' } as Record<string, string>)[z] ?? z).join(' or '));
     case 'activate': if (r.loyalty) return "can't activate planeswalkers' loyalty abilities";
-      return "can't activate abilities" + (r.filter ? ' of ' + filterText(r.filter, true) : '');
-    case 'playLand': return r.from ? "can't play lands from graveyards" : "can't play lands";
+      return "can't activate abilities" + (r.from ? ' of cards in graveyards' : r.filter ? ' of ' + filterText(r.filter, true) : '');
+    case 'playLand': return r.from ? "can't play lands from " + (r.from[0] === 'hand' ? 'their hands' : 'graveyards') : "can't play lands";
     case 'loseGame': return "can't lose the game";
     case 'loseToLife': return "don't lose the game for having 0 or less life";
     case 'winGame': return "can't win the game";

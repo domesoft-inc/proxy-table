@@ -2255,7 +2255,8 @@ export type RuleModIR =
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
-      during?: 'ownMain';
+      /** "... during combat" (CR 506.1); "only during their own turns"; "only any time they could cast a sorcery" (CR 307.5): not when they could not. */
+      during?: 'ownMain' | 'combat' | 'othersTurns' | 'offSorcery';
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
@@ -2275,7 +2276,11 @@ export type RuleModIR =
         /** "Red spells or abilities from red sources": the spell, or what the ability is of (CR 113.7a). only: "abilities from artifact sources", "abilities", and no spell. */
         sources?: ObjectFilter; only?: 'abilities' } }
   /** "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast" (CR 118.9): from wherever they are cast. */
-  | { k: 'altCostOf'; who: 'you'; spells: ObjectFilter; cost: CostIR }
+  | { k: 'altCostOf'; who: 'you' | 'eachPlayer'; spells: ObjectFilter; cost: CostIR;
+      /** "Once each turn, you may pay {0} rather than ..." (CR 118.9): one spell a turn by this ability. */ once?: true;
+      /** "Once during each of your turns", "during each of their turns": only in the caster's own turns. */ ownTurn?: true;
+      /** "For a spell you cast from exile": only spells cast from one of these zones (CR 601.2a). */ from?: ZoneName[];
+      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
@@ -2396,6 +2401,8 @@ export type RuleModIR =
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
   | { k: 'revealTop'; who: PlayerRef }
+  /** "Your opponents play with their hands revealed" (CR 402.3, 701.20): everybody sees the hands of these players. */
+  | { k: 'revealHands'; who: PlayerRef }
   /**
    * On the card itself: "You may cast ~ for {W}{U} if ..." (CR 118.9): a cost that may be paid
    * rather than the mana cost while cond holds, from the zone from when said.
@@ -2410,6 +2417,8 @@ export type RuleModIR =
       forFlash?: true }
   /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */
   | { k: 'flashIfTargets'; filter: ObjectFilter }
+  /** "You may cast this spell as though it had flash if you control a Human" (CR 601.3b): asked as it is cast. */
+  | { k: 'flashIf'; cond: ConditionIR }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
   /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */

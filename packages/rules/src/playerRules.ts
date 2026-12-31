@@ -16,15 +16,16 @@ import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
 import { clone } from './clone.js';
+import { sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { AbilityIR, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
-import { mostOfOpponent, statFor } from './filterMore.js';
+import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, happened, phaseOf, playerOf, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -75,6 +76,9 @@ function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playe
     if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat)) continue;
     // "... during their main phases" (CR 505.1).
     if (f.rule.during === 'ownMain' && !(state.turn.active === seat && (state.turn.step === 'main1' || state.turn.step === 'main2'))) continue;
+    if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
+    if (f.rule.during === 'othersTurns' && state.turn.active === seat) continue;
+    if (f.rule.during === 'offSorcery' && sorceryNow(state, seat, state.casting?.obj ?? '')) continue;
     out.push({ f, rule: f.rule });
   }
   return out;
@@ -177,6 +181,7 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
+    if (rule.from && !rule.from.includes(source.zone)) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
   return null;
@@ -355,7 +360,8 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
   const obj = findObject(state, id);
   if (!obj) return false;
   const d = chars(state, lib, id);
-  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered' && affects(state, f, f.rule, d));
+  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered'
+    && (!('filter' in f.rule.affected) || kindOnStack(state, f.rule.affected.filter, d)) && affects(state, f, f.rule, d));
 }
 
 /** What a stack object is or comes from: a spell itself, the source of an ability as it is or last was (CR 113.7a, 608.2h). */

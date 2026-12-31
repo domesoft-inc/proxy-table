@@ -97,6 +97,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.
   map(seq(word('get', 'gets'), opt(lit('an additional')), addPT, forEach, opt(seq(word('and'), addPT, forEach))), ([, , pt, n, more]) => {
     const each = ([p, t]: [Quantity, Quantity], q: Quantity): StaticIR | null => {
+      // "~ gets +1/+1 for each oil counter on it": on itself.
+      if ('t' in who && who.t === 'self' && typeof q === 'object' && 'countersOn' in q && q.countersOn.t === 'it') q = { ...q, countersOn: { t: 'self' } };
       if (!staticAmount(q) || typeof p !== 'number' || typeof t !== 'number') return null;
       const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
       return pumpMod(who, [times(p), times(t)]);
@@ -311,6 +313,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
   map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
+  map(lit("the legend rule doesn't apply"), () => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: {} } })] })),
   map(seq(lit('if you would draw a card while your library has no cards in it'), punct(','), lit('you win the game instead')), () => ({ mods: [rule({ k: 'winOnEmptyDraw', who: 'you' })] })),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
   map(seq(lit('your maximum hand size is'), number), ([, n]) => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n })] })),
@@ -456,6 +459,8 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   }),
   map(seq(lit('as long as ~ is attached to a creature'), punct(','), lit('the first time you would create one or more tokens each turn'), punct(','), lit('you may instead create that many tokens that are copies of equipped creature')), () => ({ mods: [rule({ k: 'copyEquippedTokens' })] })),
   map(lit('~ has a companion condition'), () => ({ mods: [rule({ k: 'companion', text: 'This card has a companion condition' })] })),
+  // "~ has flash as long as you control a Merfolk" on an instant or sorcery card, which nothing in the layers looks at (CR 113.6).
+  map(seq(lit('~ has flash'), lazy(() => asLongAs)), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if it targets a commander')), () => ({ mods: [rule({ k: 'flashIfTargets', filter: { commander: true } })] })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),

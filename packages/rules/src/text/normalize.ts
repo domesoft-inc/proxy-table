@@ -159,7 +159,9 @@ const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent'
   'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'spacecraft', 'planet', 'class', 'case', 'room', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
 const THIS_OBJECT = OBJECT_WORDS.map((o) => wordRe('this ' + o));
-const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
+const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady',
+  // Kinds of permanents the list of known ones does not have, that cards are named after ("Allies you control", CR 205.3m).
+  'ally', 'phyrexian', 'sliver', 'tiefling', 'eldrazi', 'kobold', 'myr']);
 
 /** How a card's text may name the card: exact names, short forms, and the name's words. */
 export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[] }
