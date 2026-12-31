@@ -367,7 +367,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   lazy(() => exiledLeave),
   lazy(() => leaveForKind),
   // "Until end of turn, you may play cards exiled this way that other players own", "you may cast spells from among cards exiled this way this turn": they lie face up in exile; each goes to its owner's graveyard afterwards (CR 400.3, 601.2a).
-  map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), exiledThisWay, opt(anyMana)), ([d, , , verb, what, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
+  map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), exiledThisWay, opt(anyMana), opt(unpaid)), ([d, , , verb, what, any, free]) => (verb === 'play' && free !== undefined ? null : mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined, free: free !== undefined }))),
   map(seq(lit('you may'), word('cast', 'play'), exiledThisWay, dur, opt(anyMana)), ([, verb, what, d, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
   // "Then you may cast a Hero or noncreature spell from among cards exiled with ~ without paying its mana cost" (CR 406.3b).
   map(seq(opt(word('then')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('from among cards'), opt(lit('you own')), lit('exiled with ~'), opt(unpaid)), ([, , , f, , own, , free]): Steps | null => {
