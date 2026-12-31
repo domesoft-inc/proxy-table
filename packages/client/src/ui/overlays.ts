@@ -258,6 +258,8 @@ export class Overlays {
     this.searching ??= looking.length >= total && total > 1;
     const search = this.searching;
     const shown = filterCards(looking, ui.index, lookQuery(search, this.lookFilter.value));
+    // A search goes by name, as in a rules game's question (pickCards.ts). Cards looked at keep their order: it matters.
+    if (search) shown.sort((a, b) => (a.ref?.name ?? '').localeCompare(b.ref?.name ?? ''));
 
     for (const iid of this.lookTiles.keys()) if (!looking.some((c) => c.iid === iid)) this.lookTiles.delete(iid);
     setChildren(this.lookGrid, shown.map((card) => this.lookTile(card, looking.indexOf(card))));

@@ -151,3 +151,27 @@ describe('the Mana panel import note', () => {
     expect(t.root.textContent).not.toContain('Import failed');
   });
 });
+
+describe('the order of the look panel', () => {
+  const names = (t: ReturnType<typeof mountTable>, looked: number) => {
+    t.happen(DEMO_SEAT, { t: 'look', n: looked });
+    const { looking } = t.game.viewFor(DEMO_SEAT);
+    const byId = new Map(looking.map((c) => [c.iid, c.ref!.name]));
+    const shown = t.panel('look-panel').elements().flatMap((el) => byId.get(el.dataset.iid ?? '') ?? []);
+    return { shown, inDeck: looking.map((c) => c.ref!.name) };
+  };
+
+  it('a search of the whole library goes by name', () => {
+    const t = mountTable();
+    const { shown, inDeck } = names(t, t.me().libraryCount);
+    const sorted = [...inDeck].sort((a, b) => a.localeCompare(b));
+    expect(inDeck).not.toEqual(sorted);
+    expect(shown).toEqual(sorted);
+  });
+
+  it('cards looked at from the top stay in their order', () => {
+    const { shown, inDeck } = names(mountTable(), 5);
+    expect(inDeck).toHaveLength(5);
+    expect(shown).toEqual(inDeck);
+  });
+});
