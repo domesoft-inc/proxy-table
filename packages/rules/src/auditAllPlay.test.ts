@@ -3,8 +3,9 @@
 // play also says that nobody was asked to carry anything out by hand.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, playTable, readCard } from './testing/play.js';
+import { aimAt, countNamed, fight, playTable, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -40,5 +41,23 @@ describe('several sources of damage and "its controller" (CR 120.3a, 608.2h)', (
     t.cast(0, 'Test Hunt', aimAt(['Test Cub']));
     expect(lives(t)).toEqual([39, 36]);
     expect(byHand(t)).toBe(0);
+  });
+});
+
+describe('"sacrifice that token unless you pay an amount of {E} equal to its mana value" (CR 603.7c, 608.2h)', () => {
+  const engine = (): CardSpec => readCard('Test Copier', 'Creature — Artificer', '{R}', "Whenever this creature attacks, create a tapped and attacking token that's a copy of up to one other target nontoken creature you control. You get {E}{E} (two energy counters). At the beginning of the next end step, sacrifice that token unless you pay an amount of {E} equal to its mana value.", '2/2');
+  const round = (aim: Chooser): PlayTable => {
+    const t = playTable({ libraries: libraries(), battlefield: [[engine(), bear('Test Bear')], []] });
+    fight(t, [['Test Copier', 1]], [], aim);
+    advance(t, (s) => s.turn.active === 1, say(true));
+    return t;
+  };
+  it('with no target there is no token, and nobody is asked for anything', () => {
+    const t = round((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[]] } : undefined));
+    expect([byHand(t), t.sc.state.players[0]!.counters.energy, countNamed(t, 'Test Bear')]).toEqual([0, 2, 1]);
+  });
+  it('with one it is paid for', () => {
+    const t = round(aimAt(['Test Bear']));
+    expect([byHand(t), t.sc.state.players[0]!.counters.energy, countNamed(t, 'Test Bear')]).toEqual([0, 1, 2]);
   });
 });
