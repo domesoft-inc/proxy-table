@@ -974,7 +974,17 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const also = [...(s.keepName ? ['its name is ~'] : []), ...(s.except ? [exceptText(s.except.mods, false).replace(/^, except /, '')] : []), ...(s.keepAbility ? ['it has this ability'] : [])];
       return one((s.ifFound ? 'if you do, ' : '') + refText(s.what) + ' becomes a copy of ' + refText(s.of) + (s.dur === 'untilEOT' ? ' until end of turn' : '') + (also.length > 0 ? ', except ' + also.join(' and ') : ''));
     }
-    case 'redirect': return one('until end of turn, all damage that would be dealt to you and creatures you control is dealt to ' + refText(s.to) + ' instead');
+    case 'redirect': if (s.next) {
+      const { n, player, andPermanents, what, chosenSource, combat } = s.next;
+      const whom = player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or permanents you control' : '') : what ? refText(what) : null;
+      const kind = (combat ? 'combat ' : '') + 'damage';
+      if (n !== undefined) {
+        if (!isNum(n) && !('x' in n)) pendingX = n;
+        return one('the next ' + (isNum(n) ? String(n) : 'X') + ' ' + kind + ' that would be dealt to ' + (whom ?? 'anything') + ' this turn is dealt to ' + refText(s.to) + ' instead');
+      }
+      return one('the next time ' + (chosenSource ? chosenSourceText(chosenSource) + ' would deal ' + kind + (whom === null ? '' : ' to ' + whom) : kind + ' would be dealt to ' + (whom ?? 'anything')) + ' this turn, that damage is dealt to ' + refText(s.to) + ' instead');
+    }
+      return one('until end of turn, all damage that would be dealt to you and creatures you control is dealt to ' + refText(s.to) + ' instead');
     case 'ownerTucks': return one('the owner of ' + refText(s.what) + ' puts it on their choice of the top or bottom of their library');
     case 'shuffleInto': return s.what.t === 'each' && s.what.filter.zone === 'graveyard' ? one('shuffle your graveyard into your library') : one('the owner of ' + refText(s.what) + ' shuffles it into their library');
     case 'move':

@@ -1236,7 +1236,11 @@ export interface PreventionShield {
 }
 
 /** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
-export interface DamageRedirect { turn: number; seat: Seat; to: ObjId }
+export interface DamageRedirect { turn: number; seat: Seat; to: ObjId;
+  /** To this player instead of a permanent (to is then ''). */
+  toSeat?: Seat;
+  /** For the next damage only: what it covers and how much is left, kept as a prevention shield is (shields.ts covers). */
+  next?: PreventionShield & { left: number; id: string } }
 
 /** A delayed triggered ability (CR 603.7). */
 export interface DelayedTrigger {

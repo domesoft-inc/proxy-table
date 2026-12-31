@@ -182,11 +182,49 @@ function redirected(state: GameState, lib: CardLibrary, board: readonly Derived[
   }
 }
 
+/** The effects for the next damage only that still have some left this turn (CR 614.9). */
+const nextRedirects = (state: GameState): (DamageRedirect & { next: NonNullable<DamageRedirect['next']> })[] =>
+  (state.redirects ?? []).filter((r): r is DamageRedirect & { next: NonNullable<DamageRedirect['next']> } => r.next !== undefined && r.turn === state.turn.number && r.next.left > 0);
+
+/**
+ * What the effects for the next damage make of these hits: each takes as much of the damage it is
+ * about as it has left, in the order they were made, once for any one part of it (CR 614.5), and the
+ * part goes where it says. A hit may come apart: from says which of the hits given each one is of.
+ * Damage that would all be prevented where it was stays there, as its player would have it (CR 616.1).
+ */
+function partsRedirected(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean): { hits: Hit[]; from: number[]; used: Map<string, number> } {
+  const effects = nextRedirects(state);
+  const used = new Map<string, number>();
+  if (effects.length === 0) return { hits: [...given], from: given.map((_h, i) => i), used };
+  const hits: Hit[] = [];
+  const from: number[] = [];
+  const queue = given.map((hit, i) => ({ hit, i, seen: [] as string[] }));
+  for (let part = queue.shift(); part !== undefined; part = queue.shift()) {
+    const { hit, i, seen } = part;
+    const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+    const kept = !hit.unpreventable && prevention(state, lib, board, hit, target, combat).all;
+    const r = kept || hit.n <= 0 ? undefined : effects.find((x) => {
+      if (seen.includes(x.next.id) || x.next.left - (used.get(x.next.id) ?? 0) <= 0) return false;
+      const to = byId.get(x.to);
+      if (x.toSeat !== undefined ? !isPlaying(state, x.toSeat) || ('player' in hit.to && hit.to.player === x.toSeat)
+        : !to || target?.id === x.to || !(hasType(to, 'creature') || hasType(to, 'planeswalker') || hasType(to, 'battle'))) return false;
+      return covers(state, x.next, { ...hit, unpreventable: undefined }, target, combat);
+    });
+    if (!r) { hits.push(hit); from.push(i); continue; }
+    const n = r.next.nextTime ? hit.n : Math.min(hit.n, r.next.left - (used.get(r.next.id) ?? 0));
+    used.set(r.next.id, (used.get(r.next.id) ?? 0) + n);
+    const now = [...seen, r.next.id];
+    if (n < hit.n) queue.unshift({ hit: { ...hit, n: hit.n - n }, i, seen: now });
+    queue.unshift({ hit: { ...hit, n, to: r.toSeat !== undefined ? { player: r.toSeat } : { obj: r.to } }, i, seen: now });
+  }
+  return { hits, from, used };
+}
+
 /** The hit as one of those effects changes it, or null where it does not apply. */
 function redirectedBy(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean, r: DamageRedirect): Hit | null {
   const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
   const to = byId.get(r.to);
-  if (r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return null;
+  if (r.next !== undefined || r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return null;
   if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) return null;
   if (!hit.unpreventable && prevention(state, lib, board, hit, target, combat).all) return null;
   return { ...hit, to: { obj: r.to } };
@@ -197,9 +235,10 @@ function redirectedBy(state: GameState, lib: CardLibrary, board: readonly Derive
  * damage"; CR 614.1a), with what the affected players decided about their order (CR 616.1): the
  * hits with their new amounts, and the plan, whose 'after' is applied to what prevention leaves.
  */
-function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
+function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan; from: number[]; used: Map<string, number> } {
   // CR 615.12: "damage can't be prevented".
-  const hits = redirectedByAura(state, lib, board, byId, (damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given).map((h) => redirected(state, lib, board, byId, h, combat)),
+  const { hits: parts, from, used } = partsRedirected(state, lib, board, byId, damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given, combat);
+  const hits = redirectedByAura(state, lib, board, byId, parts.map((h) => redirected(state, lib, board, byId, h, combat)),
     (h) => !h.unpreventable && prevention(state, lib, board, h, 'obj' in h.to ? byId.get(h.to.obj) ?? null : null, combat).all);
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
@@ -209,7 +248,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(state, s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p, from, used };
 }
 
 /**
@@ -294,9 +333,10 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const board = allChars(state, lib, 'battlefield');
   const byId = new Map(board.map((d) => [d.id, d]));
   // The effects that change the amounts, in the order the affected players chose (CR 614.1a, 616.1).
-  const { hits, plan: changes } = replaced(state, lib, board, byId, asked, combat, picks);
+  const { hits, plan: changes, from, used } = replaced(state, lib, board, byId, asked, combat, picks);
   // Shields that are used up, with what the affected players decided about them (CR 615.7, 616.1).
   const shielded = shieldPlan(state, lib, board, byId, hits, combat, picks.slice(changes.used));
+  for (const r of nextRedirects(state)) { const n = used.get(r.next.id); if (n !== undefined) r.next.left = r.next.nextTime ? 0 : r.next.left - n; }
   const dealt: number[] = [];
   /** What the hits before in this list dealt to each permanent, for excess damage (CR 120.10). */
   const sofar = new Map<ObjId, number>();
@@ -454,5 +494,6 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     for (const ev of eventsSince(state, before)) ev.source ??= src.id;
   }
   if (back.length > 0) dealDamage(state, lib, back, false);
-  return dealt;
+  // Of a hit that came apart, what all its parts dealt.
+  return asked.map((_h, i) => dealt.reduce((sum, n, k) => (from[k] === i ? sum + n : sum), 0));
 }

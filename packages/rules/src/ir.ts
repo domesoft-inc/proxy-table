@@ -784,7 +784,13 @@ export type StepIR =
    * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
    * this turn (CR 614.9): damage to its controller, and to creatures that player controls as it would be dealt.
    */
-  | { op: 'redirect'; to: Ref }
+  | { op: 'redirect'; to: Ref;
+      /**
+       * "The next 1 damage that would be dealt to ~ this turn is dealt to target creature instead", "The next time a source
+       * of your choice would deal damage to you this turn, that damage is dealt to ~ instead" (CR 614.9): damage to these only,
+       * that much (n) or all of the next time, and then no more; without next, everything of its controller's until the turn ends.
+       */
+      next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
   /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
   | { op: 'ownerTucks'; what: Ref }
   /**
