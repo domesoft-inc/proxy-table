@@ -15,9 +15,9 @@ const sizeOf = (t: PlayTable, id: string): string => { const c = chars(t.sc.stat
 const size = (t: PlayTable, name: string): string => sizeOf(t, t.sc.id(name));
 
 it.each([
-  ["Creatures you don't control get -1/-1 for each slime counter on them.", 'Creatures your opponents control get -X/-X, where X is the number of slime counters on it.'],
-  ['Each other multicolored creature you control gets +1/+1 for each of its colors.', 'Other multicolored creatures you control get +X/+X, where X is the number of its colors.'],
-  ['Each nontoken creature you control gets +1/+1 for each other creature you control with the same name as that creature.', 'Nontoken creatures you control get +X/+X, where X is the number of other creatures you control with the same name as it.'],
+  ["Creatures you don't control get -1/-1 for each slime counter on them.", 'Each creature an opponent controls gets -X/-X, where X is the number of slime counters on it.'],
+  ['Each other multicolored creature you control gets +1/+1 for each of its colors.', 'Each other multicolored creature you control gets +X/+X, where X is the number of its colors.'],
+  ['Each nontoken creature you control gets +1/+1 for each other creature you control with the same name as that creature.', 'Each nontoken creature you control gets +X/+X, where X is the number of other creatures you control with the same name as it.'],
   ['Creatures you control have base power and toughness each equal to the number of creatures you control.', 'Creatures you control have base power and toughness each equal to the number of creatures you control.'],
   ["~'s power and toughness are each equal to half the highest life total among your opponents, rounded up.", "~'s power and toughness are each equal to half the highest life total among your opponents, rounded up."],
   ['~ gets +1/+1 for each card your opponents own in exile.', '~ gets +1/+1 for each card your opponents own in exile.'],

@@ -6,7 +6,7 @@
 // copiable values): anything else would be a static ability that silently does nothing.
 import type { ObjectFilter, Quantity, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { map, seq, tok, word } from './kit.js';
+import { alt, lit, map, punct, seq, tok, word } from './kit.js';
 import { whereX } from './quantity.js';
 import { affected } from './static.js';
 import type { StaticRead } from './static.js';
@@ -74,7 +74,11 @@ export function staticAmount(q: Quantity): boolean {
 export const ofItsDefender = (who: { t?: string } | object, q: Quantity): Quantity =>
   ('t' in who && who.t === 'self' && typeof q === 'object' && 'count' in q && q.of === undefined && q.count.controller === 'defendingPlayer' && staticAmount({ count: { ...q.count, controller: 'opponent' } }) ? 0 : q);
 
-export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, whereX), ([who, , [p, tg], x]): StaticRead | null => {
+/** "Equipped creature gets +X/+X, where X is its mana value": that creature's (CR 202.3). */
+const itsManaValue: P<Quantity> = map(seq(punct(','), lit('where x is its mana value')), () => ({ ofEach: 'manaValue' }));
+
+export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, alt(itsManaValue, whereX)), ([who, , [p, tg], x]): StaticRead | null => {
+  if (typeof x === 'object' && 'ofEach' in x && 't' in who && who.t === 'self') return null;
   if (!staticAmount(ofItsDefender(who, x))) return null;
   const side = (s: string | number): Quantity => (s === 'X' ? x : s === '-X' ? { times: -1, of: x } : s as number);
   const mod: StaticIR = { layer: '7c', affected: who, modify: { k: 'addPT', power: side(p), toughness: side(tg) } };

@@ -1219,7 +1219,7 @@ export interface ContinuousEffect {
   source: ObjId | null;
   controller: Seat;
   /** locked: the set fixed when the effect began (CR 611.2c). filter: re-evaluated every time. */
-  affected: { locked: ObjId[] } | { filter: ObjectFilter };
+  affected: ({ locked: ObjId[] } | { filter: ObjectFilter }) & { /** Of those, only what fits this too as the effect applies (StaticIR fits). */ fits?: ObjectFilter };
   modify: Modification;
   /**
    * From a characteristic-defining ability (CR 604.3): within its layer it applies before every

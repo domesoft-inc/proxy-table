@@ -33,11 +33,11 @@ describe('reading', () => {
     'As long as you control another Elf, you may play an additional land on each of your turns.',
     "As long as your devotion to red and green is less than seven, ~ isn't a creature.",
     '~ gets +1/+1 for each basic land type among lands you control.',
+    // "It" is each of those creatures (itselfStaticPlay.test.ts).
+    "Each untapped creature you control gets +0/+2 as long as it's not attacking.",
   ])('is read: %s', (text) => expect(auto(text)).toBe(true));
 
   it.each([
-    // "It" is each of those creatures, not the source.
-    "Each untapped creature you control gets +0/+2 as long as it's not attacking.",
     '~ gets +1/+1 as long as there are four or more card colors among cards in your graveyard.',
     '~ gets +1/+1 as long as an opponent has committed a crime this turn.',
     "~ has first strike as long as it's lonely.",

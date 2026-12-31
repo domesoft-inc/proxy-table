@@ -28,6 +28,7 @@ import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenFor, chosenOf } from './chosen.js';
 import { linkedValues } from './linked.js';
+import { creatureTypesOf, shareCreatureType } from './creatureTypes.js';
 import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
@@ -228,6 +229,18 @@ function readsOf(f: ObjectFilter): number {
   if (f.not) m |= readsOf(f.not);
   return m;
 }
+const readsAffected = (a: ContinuousEffect['affected']): number => ('filter' in a ? readsOf(a.filter) | (a.fits ? readsOf(a.fits) : 0) : 0);
+
+/** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). */
+const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' : 'times' in q && countsBoard(q.of));
+const asksBoard = (m: Modification): m is Extract<Modification, { k: 'addPT' }> => m.k === 'addPT' && (countsBoard(m.power) || countsBoard(m.toughness));
+function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Quantity {
+  if (typeof q !== 'object') return q;
+  if ('times' in q) return countsBoard(q) ? { ...q, of: boardCount(pass, e, d, q.of) } : q;
+  if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached')) return q;
+  const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
+  return pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env)).length;
+}
 
 /** The characteristics a modification changes. */
 function writesOf(m: Modification): number {
@@ -361,10 +374,10 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     // A copy of a Room has the doors it has unlocked itself (CR 709.5, 707.2).
     const target = e.modify.k === 'copy' && e.modify.values.room !== undefined && 'locked' in e.affected ? findObject(state, e.affected.locked[0]!) : undefined;
     const shown = target && e.modify.k === 'copy' ? { ...e, modify: { k: 'copy' as const, values: ownDoors(lib, target, e.modify.values) } } : e;
-    list.push({ e: shown, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
+    list.push({ e: shown, reads: readsAffected(e.affected), writes: writesOf(e.modify), from });
     if (e.modify.k === 'addAbilities' && e.modify.abilities.some(changesCharacteristics)) grants = true;
     if (removesAll(e.modify)) removes = true;
-    if (waitsForAll(e.modify) || asksQuality(e.modify)) gathers = true;
+    if (waitsForAll(e.modify) || asksQuality(e.modify) || asksBoard(e.modify)) gathers = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
   const parts = new Map<string, Prepared[]>();
@@ -399,6 +412,8 @@ function number_(q: Quantity, d: Derived): number {
   // "For each time it has attacked this turn": worked out by statics.ts for every permanent.
   if (('timesAttacked' in q || 'ofEach' in q) && 'now' in q && q.now) return q.now[d.id] ?? 0;
   if ('ofEach' in q && q.ofEach === 'colors') return d.colors.length;
+  if ('ofEach' in q && q.ofEach === 'manaValue') return d.manaValue;
+  if ('ofEach' in q && q.ofEach === 'creatureTypes') return Math.min(q.max, d.everyCreatureType || d.keywords.includes('changeling') ? q.max : creatureTypesOf(d).length);
   if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
@@ -551,6 +566,7 @@ interface Pass {
 /** Whether effect p applies to d as d is now (CR 613.5), in the layer with that index. */
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
+  if (affected.fits && !matchesObjectFilter(pass.state, affected.fits, d, p.e.controller, p.e.source, pass.env)) return false;
   if ('locked' in affected) return affected.locked.includes(d.id);
   const begun = p.one === undefined ? undefined : pass.begun.get(p.one);
   if (begun) return begun.has(d.id);
@@ -568,7 +584,7 @@ function affectedBy(pass: Pass, p: Prepared, index: number): Derived[] {
     const out: Derived[] = [];
     for (const id of affected.locked) {
       const d = pass.base[id];
-      if (d && d.zone === 'battlefield') out.push(d);
+      if (d && d.zone === 'battlefield' && appliesTo(pass, p, d, index)) out.push(d);
     }
     return out;
   }
@@ -719,7 +735,8 @@ function runLayers(
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
         const had = d.abilities;
-        applyMod(waitsForAll(m) ? { ...p.e, modify: activatedNow(pass, p.e, d) } : asksQuality(m) ? { ...p.e, modify: withQualities(pass, p.e, d) } : p.e, d, pass.retype, held);
+        applyMod(waitsForAll(m) ? { ...p.e, modify: activatedNow(pass, p.e, d) } : asksQuality(m) ? { ...p.e, modify: withQualities(pass, p.e, d) }
+          : asksBoard(m) ? { ...p.e, modify: { ...m, power: boardCount(pass, p.e, d, m.power), toughness: boardCount(pass, p.e, d, m.toughness) } } : p.e, d, pass.retype, held);
         // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
         if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
           const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));
@@ -779,7 +796,7 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       for (const p of plan.lists[LAYER_6] ?? []) if (p.e.id === origin.effect) at = p.e.timestamp;
       for (const e of grantedStaticEffects(state, lib, d.id, d.controller, a.ir, origin.effect + ':' + i, at)) {
         if (e.layer === '6') given.push(e);
-        else out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
+        else out.push({ e, reads: readsAffected(e.affected), writes: writesOf(e.modify), from: null });
       }
     }
   }
