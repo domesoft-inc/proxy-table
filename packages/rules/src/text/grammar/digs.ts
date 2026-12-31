@@ -76,7 +76,7 @@ const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   }
 };
 
-type To = 'hand' | 'battlefield' | 'graveyard' | 'library';
+type To = 'hand' | 'battlefield' | 'graveyard' | 'library' | 'exile';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
 interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true }
@@ -125,6 +125,8 @@ const described: P<Take> = alt<P<Take>[]>(
   map(seq(may, word('reveal'), kinds, among, opt(punct(',')), opt(word('and', 'then')), word('put'), alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('the revealed cards')), to),
     // (Without "you may" one of them would have to be shown, and nobody could tell that it was there.)
     ([mayTake, , k, , , , , , t]): Take | null => (!mayTake && (k.take === 1 || k.oneOf) ? null : { ...k, ...t, shown: true })),
+  // "You may exile a nonland card from among them": face up, and what follows says what may be done with it.
+  map(seq(lit('you may exile'), kinds, among), ([, k]): Take | null => (k.take === 1 && !k.oneOf ? { ...k, to: 'exile' } : null)),
   map(seq(may, word('put'), kinds, among, to), ([mayTake, , k, , t]): Take | null => ({ ...k, ...t, ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
 );
 
