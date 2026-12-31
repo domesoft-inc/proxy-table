@@ -983,6 +983,8 @@ export type StepIR =
       shareLandType?: true;
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
       differentNames?: true;
+      /** "with total mana value 6 or less": what the cards found have between them (CR 701.23a). */
+      atMost?: { stat: TotalStat; n: number };
       /** "put one of them into your hand and the other onto the battlefield": n of the cards found go to each of these places, the rest to to. */
       split?: { to: 'hand' | 'battlefield' | 'graveyard'; n: number; tapped?: true }[];
       /** "with the same name as target nontoken creature" (CR 201.2): the name that has, or last had. */

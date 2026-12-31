@@ -27,7 +27,7 @@ import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule,
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { tuck } from './tuck.js';
-import { ableToEnter, thenEnchant } from './aside.js';
+import { ableToEnter, statsOf, thenEnchant } from './aside.js';
 import { OVER_IN_ORDER, UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
@@ -469,7 +469,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       const must = mustFind(step, max);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: must, max, text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: must, max, ...(step.atMost ? { atMost: { ...step.atMost, values: statsOf(run, from, step.atMost.stat) } } : {}), text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.atMost ? ' with total ' + (step.atMost.stat === 'manaValue' ? 'mana value' : step.atMost.stat) + ' ' + step.atMost.n + ' or less' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: from.slice(0, must) },
       }));
     }

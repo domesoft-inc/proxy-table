@@ -22,6 +22,7 @@ import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { untilLeaves } from './linked.js';
+import { together } from './together.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -260,13 +261,14 @@ const searchBoth: P<Steps> = map(
 );
 
 const searches: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, tail),
-  ([p, verb, zones, , n, f, named, either, differ, alike, t]): Steps | null => {
+  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, opt(together), tail),
+  ([p, verb, zones, , n, f, named, either, differ, alike, total, t]): Steps | null => {
     const same = named === 'same' ? named : undefined;
     // Names differ only among several cards.
     if (differ !== undefined && n.n === 1 && !n.anyNumber) return null;
     if (alike !== undefined && (differ !== undefined || (n.n === 1 && !n.anyNumber) || !(f.f.types ?? []).includes('land'))) return null;
     const who = p ?? 'you';
+    if (total !== undefined && (who !== 'you' || !n.anyNumber || total.atMost === undefined || total.atMost.by !== undefined || differ !== undefined || alike !== undefined || t.split)) return null;
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     // Only your own cards, and only one place for somebody else's search.
     if (who !== 'you' && (zones !== undefined || t.split || t.to === 'library')) return null;
@@ -286,7 +288,7 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
-      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
+      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}), ...(total?.atMost ? { atMost: { stat: total.atMost.stat, n: total.atMost.n } } : {}),
       ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...bareSearch(filter, n.upTo),
     }];
   },
