@@ -529,7 +529,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         const made = s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s;
         const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made;
         if (copied.under !== 'targetPlayer' && copied.under !== 'targetOpponent') return copied;
-        const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under });
+        const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under, ...(copied.underRef ? { whoRef: copied.underRef } : {}) });
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
