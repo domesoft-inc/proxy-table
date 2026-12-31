@@ -143,3 +143,20 @@ describe('"target creature you control deals damage equal to its power" in an en
     expect([t.sc.find('Test Wall').damage, byHand(t)]).toEqual([dealt, 0]);
   });
 });
+
+describe('"Exile ~ with three time counters on it" on a sorcery with suspend (CR 608.2n, 702.62)', () => {
+  const refrain = (): CardSpec => readCard('Test Refrain', 'Sorcery', '{R}', 'You gain 1 life. Exile Test Refrain with three time counters on it.\nSuspend 3—{R}');
+  it('is exiled as it resolves, and cast again when the last counter comes off', () => {
+    const t = playTable({ libraries: libraries(), hands: [[refrain()], []] });
+    t.cast(0, 'Test Refrain');
+    expect([lives(t), t.sc.find('Test Refrain').zone, t.sc.find('Test Refrain').counters]).toEqual([[41, 40], 'exile', { time: 3 }]);
+    advance(t, (s) => s.players[0]!.life === 42, say(true));
+    expect([t.sc.find('Test Refrain').zone, t.sc.find('Test Refrain').counters, byHand(t)]).toEqual(['exile', { time: 3 }, 0]);
+  });
+  it('a copy of it only does the rest', () => {
+    const t = playTable({ libraries: libraries(), hands: [[refrain(), spell('Test Echo', 'Copy target sorcery spell.', 'Instant')], []] });
+    t.put(0, 'Test Refrain');
+    t.cast(0, 'Test Echo', aimAt(['Test Refrain']));
+    expect([lives(t), t.sc.state.zones.exile.length, byHand(t)]).toEqual([[42, 40], 1, 0]);
+  });
+});
