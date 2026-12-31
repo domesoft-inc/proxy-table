@@ -169,7 +169,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "creatures you control named ~"; "a card named ~" is a search's own (library.ts), but not "a card named ~ from your graveyard".
   (t, i, c) => { const b = t[i - 1]; const a = t[i + 2]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
   map(lit('with the same name as ~'), (): Part => ({ sameNameAsSource: true })),
-  map(lit("(that's|that is|that are) attacking one of your opponents"), (): Part => ({ attackingFoe: true })),
+  map(lit("that (don't|doesn't) have the same name as ~"), (): Part => ({ not: { sameNameAsSource: true } })),
+  map(alt(lit("that's attacking one of your opponents"), lit('that is attacking one of your opponents'), lit('that are attacking one of your opponents')), (): Part => ({ attackingFoe: true })),
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),

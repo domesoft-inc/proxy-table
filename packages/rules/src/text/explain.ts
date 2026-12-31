@@ -1857,6 +1857,7 @@ export function conditionText(c: ConditionIR): string {
     case 'designated': return c.as === 'initiative' ? 'you have the initiative' : c.as === 'noMonarch' ? 'there is no monarch' : c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'targeted': return 'a target was chosen';
     case 'controllerPoisoned': return 'its controller is poisoned';
+    case 'topCard': return 'the top card of your ' + c.zone + ' is ' + (Object.keys(c.filter).join() === 'colors' ? (c.filter.colors ?? []).map((x) => COLOR_NAMES[x]).join(' or ') : aFilter(c.filter) + ' card');
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
     case 'sinceLastUpkeep': return '~ came under your control since the beginning of your last upkeep';
@@ -2160,6 +2161,8 @@ function changeText(m: StaticIR, many: boolean): string {
     if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + ptText(each.p) + '/' + ptText(each.t) + ' for each ' + filterText(each.each);
     return (many ? 'get ' : 'gets ') + ptText(power) + '/' + ptText(toughness);
   }
+  if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all activated abilities of ' + (m.modify.of === 'topCard' ? 'that card' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
+  if (m.modify.k === 'addLinkedActivated' && m.modify.cards === 'any') return (many ? 'have' : 'has') + ' all activated abilities of all cards exiled with ~';
   if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';
   if (m.modify.k === 'addAbilities') return (many ? 'have ' : 'has ') + grantedText(m.modify.abilities);
   // CR 205.1b: "is a Wizard in addition to its other types".

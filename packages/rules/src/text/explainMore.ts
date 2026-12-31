@@ -92,6 +92,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');
   if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
+  if (f.not?.sameNameAsSource) out.push("that don't have the same name as ~");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');

@@ -162,6 +162,16 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
   return out;
 }
 
+/** The top card of a player's library or graveyard, by its printed values (CR 109.3); the last of the zone's list. */
+function topCardOf(state: GameState, lib: CardLibrary | undefined, you: Seat, zone: 'library' | 'graveyard'): Printed | null {
+  const obj = state.objects[state.zones[zone][you]?.at(-1) ?? ''];
+  const v = obj && lib ? printedValues(state, lib, obj) : null;
+  return obj && v ? { obj, v, controller: obj.owner, commander: isCommander(state, obj) } : null;
+}
+
+/** The activated abilities of a card away from the battlefield; a land card has the mana ability of each of its basic land types too (CR 305.6). */
+const activatedOf = (v: CopiableValues): AbilityIR[] => [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated');
+
 /** How many those are, by name when that is what is counted ("differently named"). */
 const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Printed[]): number =>
   (q.distinct ? differentNames(found.map((p) => p.v.name)) : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length);
@@ -313,6 +323,10 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'prime': {
       const n = quantityPrinted(state, c.of, all, you, source, that, lib);
       return n === null ? null : isPrime(n);
+    }
+    case 'topCard': {
+      const top = topCardOf(state, lib, you, c.zone);
+      return top !== null && matchesPrinted(c.filter, top, you, source, that);
     }
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
@@ -472,9 +486,14 @@ function abilityEffects(
       const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
         const card = state.objects[id];
         const v = card && !card.status.faceDown ? printedValues(state, lib, card) : null;
-        // A land card has the mana ability of each of its basic land types too (CR 305.6).
-        return v?.types.includes(wanted) ? [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated') : [];
+        return v && (wanted === 'any' || v.types.includes(wanted)) ? activatedOf(v) : [];
       });
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'addActivatedOf' && modify.of === 'topCard') {
+      const top = topCardOf(state, lib, you, 'library');
+      const theirs = top ? activatedOf(top.v) : [];
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };
     }

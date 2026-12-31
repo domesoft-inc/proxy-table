@@ -1130,7 +1130,13 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   /** cards: "of all land cards exiled with ~"; creature cards when absent. */
-  | { k: 'addLinkedActivated'; cards?: CardType }
+  | { k: 'addLinkedActivated'; cards?: CardType | 'any' }
+  /**
+   * "Has all activated abilities of all legendary creatures you control" (CR 613.1f): of permanents, with what other
+   * effects gave them (layers.ts reads them last in layer 6, as it depends on all of those, CR 613.8a); 'topCard': of
+   * the top card of its controller's library (statics.ts). except: "except mana abilities".
+   */
+  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
   /**
    * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.

@@ -388,6 +388,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       const n = quantity(state, lib, c.of, ctx);
       return n === null ? null : isPrime(n);
     }
+    case 'topCard': return null;   // Only a static ability asks (text/settleMore.ts).
     case 'yourTurn': return state.turn.active === ctx.controller;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);

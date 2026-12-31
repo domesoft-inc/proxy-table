@@ -1849,6 +1849,8 @@ export type ConditionIR =
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
   | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
+  /** "As long as the top card of your library is a Goblin card" (CR 401.6, 404.2): only a static ability asks, and the cards that print it show that card. */
+  | { c: 'topCard'; zone: 'library' | 'graveyard'; filter: ObjectFilter }
   /** "During extra turns": the turn being played is one an effect added (CR 500.7), whoever's it is. */
   | { c: 'extraTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */

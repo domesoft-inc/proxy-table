@@ -5,7 +5,7 @@
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
-import type { CardType } from '../../state.js';
+import type { CardType, Modification } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
@@ -126,6 +126,15 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit('(is|are) every basic land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
   map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
+  // "Of all cards exiled with it", "of the exiled card"; of permanents; of the top card a condition just named (settleMore.ts).
+  map(seq(lit('(has|have) all activated abilities of'), alt<P<Modification>[]>(
+    map(alt(seq(lit('all cards exiled with'), alt(lit('~'), word('it'))), lit('the exiled card')), () => ({ k: 'addLinkedActivated' as const, cards: 'any' as const })),
+    map(lit('that card'), () => ({ k: 'addActivatedOf' as const, of: 'topCard' as const })),
+    // "Each other creature with a +1/+1 counter on it".
+    map(seq(word('each'), filterPhrase), ([, f]) => (!f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f } : null)),
+    map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
+      (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
+  ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
   // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
   map(lit('(is|are) the chosen color'), () => [{ layer: '5' as const, affected: who, modify: { k: 'setColors' as const, colors: [], chosenColor: true as const } }]),
   // "~ is also a Cleric, Rogue, Warrior, and Wizard" (CR 205.1b).
