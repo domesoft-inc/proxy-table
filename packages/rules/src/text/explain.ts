@@ -1579,7 +1579,7 @@ export function conditionText(c: ConditionIR): string {
     case 'playerChosen': return 'a player was chosen this way';
     case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
-    case 'castHow': return 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
+    case 'castHow': return 'paid' in c ? "~'s " + c.paid + ' cost was paid' : 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
     case 'playerIs': return c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';
     case 'attackingPlayer': return "it's attacking " + (c.as === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life');
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";

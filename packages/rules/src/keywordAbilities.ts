@@ -337,7 +337,7 @@ function madnessAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   return [{
     kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), zone: 'exile', when: { ev: 'madness', filter: { nameIsSelf: true } }, optional: false,
     effect: { steps: [
-      { op: 'castNow', what: { t: 'self' }, optional: true, instead: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost },
+      { op: 'castNow', what: { t: 'self' }, optional: true, as: 'madness', instead: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost },
       { op: 'if', cond: { c: 'couldNot' }, then: { steps: [{ op: 'move', what: { t: 'self' }, to: 'graveyard' }] } },
     ] },
   }];

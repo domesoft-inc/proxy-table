@@ -55,6 +55,7 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
   const marks = obj.designations ?? [];
   if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
+  if ('paid' in c) return obj.stack?.way?.tag === c.paid || marks.includes(PAID + c.paid);
   // A copy of a spell was not cast (CR 707.10), unless an effect had the copy itself cast (CR 707.12).
   return obj.stack ? (obj.kind === 'card' || obj.stack.castCopy === true) && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
 }
@@ -67,6 +68,9 @@ export const settleCastInMain = (obj: GameObject, steps: StepIR[]): StepIR[] =>
   steps.flatMap((s): StepIR[] => (s.op === 'if' && s.cond.c === 'castHow' && 'yourMain' in s.cond ? (castHow(obj, s.cond) ? s.then : s.otherwise)?.steps ?? [] : [s]));
 
 const CAST_FROM = 'castFrom:';
+const PAID = 'paidCost:';
+/** The mark of a permanent whose own abilities ask whether that cost was paid ("if its prowl cost was paid"). */
+export const paidMarks = (tag: string | undefined, abilities: string): string[] => (tag !== undefined && abilities.includes('"castHow","paid":"' + tag + '"') ? [PAID + tag] : []);
 
 /** What the permanent a spell becomes keeps of how it was cast (only what a card can ask, grammar/castRecord.ts): marks to add to its designations. */
 export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined, asksHand = false): string[] =>

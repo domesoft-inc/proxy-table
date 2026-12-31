@@ -855,7 +855,7 @@ export interface TurnLog {
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
-  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  asDealt?: { by: Derived; to: Seat; combat: boolean; /** It was a commander (CR 702.173a). */ commander?: true }[];
   /** Permanents counters were put on this turn (CR 122.6). */
   gotCounters?: ObjId[];
   /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */

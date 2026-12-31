@@ -38,7 +38,7 @@ import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
-import { castMarks } from './foretell.js';
+import { castMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
@@ -312,7 +312,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
-    const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
+    const said = JSON.stringify(d.abilities);
+    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said.includes('"castHow","from":"hand"')), ...paidMarks(obj.stack?.way?.tag, said)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;

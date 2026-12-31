@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -290,7 +290,7 @@ export type CostPart =
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
-export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter };
+export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
 
 /** The parts that name objects to pay with. */
 export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
@@ -519,8 +519,8 @@ export type StepIR =
        * its place (CR 707.12); the card stays there, and one that is not cast is never made (CR 707.12a, 704.5e).
        */
       copy?: true;
-      /** "By paying {3} rather than paying its mana cost" (CR 118.9). */
-      instead?: CostIR;
+      /** "By paying {3} rather than paying its mana cost" (CR 118.9). as: the keyword whose cost it is. */
+      instead?: CostIR; as?: 'madness';
       /** "Choose one of them at random": the seeded generator picks which of them is meant, before anything is asked. */
       random?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
@@ -1683,6 +1683,8 @@ export type ConditionIR =
   | { c: 'castHow'; from: ZoneName } | { c: 'castHow'; foretold: true }
   /** "If you cast this spell during your main phase": noted as it was cast (StackData.castInMain). */
   | { c: 'castHow'; yourMain: true }
+  /** "~'s surge cost was paid": the way it was cast (StackData.way.tag). */
+  | { c: 'castHow'; paid: string }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
   | { c: 'playerIs'; as: 'mostLife' | 'monarch' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
@@ -2248,7 +2250,8 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
   /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
-  anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any';
+  anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any'
+    | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll';
   /** The object moved, damaged, entering or getting counters; 'self' is the source. */
   what?: ObjectFilter | 'self';
   /** Counters: who would put them ("if you would put", "if an opponent would put"), on a permanent or a player alike. */

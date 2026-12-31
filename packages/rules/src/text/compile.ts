@@ -231,15 +231,15 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'emerge',
-  'prowl', 'splice', 'surge', 'transmute',
-  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
+  'provoke', 
+  'splice', 'transmute',
+  'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
-  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'freerunning',
+  'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 
 ];
 
 /** A CR keyword without a KeywordId: its name, or null. */

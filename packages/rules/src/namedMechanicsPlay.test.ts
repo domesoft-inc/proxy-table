@@ -5,9 +5,9 @@ import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import type { GameState, Seat } from './state.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
-import { basic, creature } from './testing/scenario.js';
+import { asCommander, basic, creature } from './testing/scenario.js';
 
 const deck = (n = 12) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 /** A table whose players have cards to draw. */
@@ -110,5 +110,116 @@ describe('Entwine (CR 702.42)', () => {
   });
   it('a number of modes between the one said and all is never offered: such a card stays by hand', () => {
     expect(readings(written('Test Guile', 'Instant', '{1}{W}', 'Choose two —\n• You gain 3 life.\n• Draw a card.\n• Create a 1/1 white Spirit creature token.\n• You lose 1 life.\nEntwine {3}'))).toContain('none');
+  });
+});
+
+const HOW = 'choosing how to cast a spell';
+/** Which way a spell is cast, by the words of the option. */
+const way = (re: RegExp): Chooser => (p) => (p.title === HOW && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
+const waysAsked = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.title === HOW && p.body.k === 'modes' ? p.body.texts : []));
+const spent = (t: PlayTable, seat: Seat): number => 15 - (t.sc.state.players[seat]?.pool.length ?? 0);
+
+describe('Disturb (CR 702.146)', () => {
+  const back = written('Test Kindly Ghost', 'Creature — Spirit', '', 'Flying\nIf this creature would be put into a graveyard from anywhere, exile it instead.', { pt: '2/2' });
+  const pilgrim = written('Test Pilgrim', 'Creature — Human', '{4}{W}', 'Lifelink\nDisturb {1}{W} (You may cast this card from your graveyard transformed for its disturb cost.)', { pt: '1/3', back });
+  const shroud = written('Test Shroud', 'Enchantment — Aura', '', 'Enchant creature\nEnchanted creature gets +2/+2.\nIf this Aura would be put into a graveyard from anywhere, exile it instead.');
+  const geist = written('Test Geist', 'Creature — Spirit', '{2}{U}', 'Disturb {U}', { pt: '2/2', back: shroud });
+
+  it('is cast from the graveyard as its back face for the disturb cost, and is exiled when it dies', () => {
+    expect([...readings(pilgrim), ...back.extra.map((a) => a.conf)]).not.toContain('none');
+    const t = table({ graveyards: [[pilgrim]], hands: [[readCard('Test Doom', 'Sorcery', '{B}', 'Destroy target creature.')]] });
+    t.cast(0, 'Test Pilgrim', undefined, 'back');
+    const ghost = t.sc.state.zones.battlefield[0]!;
+    expect(chars(t.sc.state, t.sc.lib, ghost)).toMatchObject({ name: 'Test Kindly Ghost', power: 2, manaValue: 5 });
+    expect(spent(t, 0)).toBe(2);
+    t.cast(0, 'Test Doom', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: ghost }]] } : undefined));
+    expect(t.sc.state.zones.exile.length).toBe(1);
+  });
+  it('is not cast as its front face from there, nor as its back face from hand', () => {
+    const t = table({ graveyards: [[pilgrim]], hands: [[geist]] });
+    const casts = playableActions(t.sc.state, t.sc.lib, 0).flatMap((h) => (h.action.t === 'cast' ? [[t.names([h.action.obj])[0], h.action.face]] : []));
+    expect(casts).toStrictEqual([['Test Geist', 'front'], ['Test Pilgrim', 'back']]);
+  });
+  it('a back face that is an Aura is cast with a target, and not offered without one', () => {
+    const none = table({ graveyards: [[geist]] });
+    expect(offers(none, 0, 'Test Geist')).toBe(false);
+    const t = table({ graveyards: [[geist]], battlefield: [[creature('Test Plain Bear', '{G}', 2, 2)]] });
+    t.cast(0, 'Test Geist', aimAt(['Test Plain Bear']), 'back');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Plain Bear')).power).toBe(4);
+  });
+});
+
+describe('Prowl, surge and freerunning (CR 702.76, 702.117, 702.173)', () => {
+  const thief = readCard('Test Sneak Thief', 'Creature — Faerie Rogue', '{4}{U}', 'Prowl {U}\nWhen this creature enters, if its prowl cost was paid, draw a card.', '3/1');
+  const rogue = creature('Test Lookout', '{U}', 1, 1, { subtypes: ['Rogue'] });
+  const storm = readCard('Test Wave Rider', 'Creature — Ally', '{4}{R}', "Surge {R} (You may cast this spell for its surge cost if you or a teammate has cast another spell this turn.)\nWhen this creature enters, if its surge cost was paid, you gain 5 life.", '3/3');
+  const runner = readCard('Test Roof Runner', 'Creature — Human', '{4}{B}', 'Freerunning {B}', '3/3');
+  const cheap = readCard('Test Cantrip', 'Sorcery', '{G}', 'You gain 1 life.');
+
+  it('surge: only once another spell was cast this turn, and the permanent knows it was paid', () => {
+    const t = table({ hands: [[storm, cheap]] });
+    t.cast(0, 'Test Cantrip');
+    t.cast(0, 'Test Wave Rider', way(/surge/));
+    expect([t.life(0), spent(t, 0)]).toStrictEqual([46, 2]);
+    const u = table({ hands: [[storm, cheap]] });
+    u.cast(0, 'Test Wave Rider');
+    expect([waysAsked(u), u.life(0), spent(u, 0)]).toStrictEqual([[], 40, 5]);
+  });
+  it('prowl: after a creature of one of its types dealt combat damage to a player', () => {
+    for (const [attacker, asked] of [[rogue, true], [creature('Test Plain Bear', '{G}', 2, 2), false]] as const) {
+      const t = table({ hands: [[thief]], battlefield: [[attacker]] });
+      fight(t, [[attacker.card.name, 1]]);
+      t.d.run((s) => s.turn.step === 'main2' && s.turn.priority === 0, 100);
+      t.sc.state.players[0]!.pool = table({}).sc.state.players[0]!.pool;
+      t.cast(0, 'Test Sneak Thief', way(/prowl/));
+      expect([waysAsked(t).some((x) => /prowl/.test(x)), t.hand(0).length]).toStrictEqual([asked, asked ? 1 : 0]);
+    }
+  });
+  it('freerunning: after a commander or an Assassin did', () => {
+    const lead = asCommander(creature('Test Lead', '{B}', 2, 2));
+    for (const [attacker, asked] of [[lead, true], [creature('Test Plain Bear', '{G}', 2, 2), false], [readCard('Test Blade', 'Creature — Human Assassin', '{B}', '', '1/1'), true]] as const) {
+      const t = table({ hands: [[runner]], battlefield: [[attacker]] });
+      fight(t, [[attacker.card.name, 1]]);
+      t.d.run((s) => s.turn.step === 'main2' && s.turn.priority === 0, 100);
+      t.sc.state.players[0]!.pool = table({}).sc.state.players[0]!.pool;
+      t.cast(0, 'Test Roof Runner', way(/freerunning/));
+      expect(waysAsked(t).some((x) => /freerunning/.test(x))).toBe(asked);
+    }
+  });
+});
+
+describe('Emerge (CR 702.119)', () => {
+  const deep = readCard('Test Deep One', 'Creature — Eldrazi', '{9}', 'Emerge {6}{U} (You may cast this spell by sacrificing a creature and paying the emerge cost reduced by that creature\'s mana value.)', '5/6');
+  const crab = readCard('Test Scrap Crab', 'Creature — Crab', '{9}', 'Emerge from artifact {5}{B}', '5/6');
+  it('the creature is chosen with the cost, sacrificed, and its mana value comes off', () => {
+    const t = table({ hands: [[deep]], battlefield: [[creature('Test Plain Bear', '{1}{G}', 2, 2), creature('Test Ox', '{4}{G}', 4, 4)]] });
+    t.cast(0, 'Test Deep One', way(/sacrificing Test Ox/));
+    expect([t.sc.find('Test Ox').zone, t.sc.find('Test Plain Bear').zone, spent(t, 0), countNamed(t, 'Test Deep One')]).toStrictEqual(['graveyard', 'battlefield', 2, 1]);
+  });
+  it('with nothing to sacrifice only its mana cost is left; "from artifact" asks for an artifact', () => {
+    const t = table({ hands: [[deep]] });
+    t.cast(0, 'Test Deep One');
+    expect([waysAsked(t), spent(t, 0)]).toStrictEqual([[], 9]);
+    const u = table({ hands: [[crab]], battlefield: [[creature('Test Plain Bear', '{1}{G}', 2, 2), readCard('Test Relic', 'Artifact', '{3}', '{T}: Add {C}.')]] });
+    u.cast(0, 'Test Scrap Crab', way(/emerge/));
+    expect([waysAsked(u).filter((x) => /emerge/.test(x)).length, u.sc.find('Test Relic').zone, spent(u, 0)]).toStrictEqual([1, 'graveyard', 3]);
+  });
+});
+
+describe('"would be put into a graveyard from anywhere, exile it instead" (CR 614.6, 113.6)', () => {
+  const shade = readCard('Test Fading Shade', 'Creature — Shade', '{B}', 'If this creature would be put into a graveyard from anywhere, exile it instead.', '1/1');
+  const mill = readCard('Test Milling', 'Sorcery', '{U}', 'Each player mills a card.');
+  it('works from the library and as it dies, for that card alone', () => {
+    const t = table({ hands: [[mill, readCard('Test Doom', 'Sorcery', '{B}', 'Destroy target creature.')]], libraries: [[shade, ...deck()], deck()], battlefield: [[], [{ ...shade, card: { ...shade.card, name: 'Test Second Shade' } }]] });
+    t.cast(0, 'Test Milling');
+    expect([t.sc.find('Test Fading Shade').zone, t.sc.state.zones.graveyard[1]?.length]).toStrictEqual(['exile', 1]);
+    t.cast(0, 'Test Doom', aimAt(['Test Second Shade']));
+    expect(t.sc.find('Test Second Shade').zone).toBe('exile');
+  });
+  it('"a card would be put into your graveyard": its controller\'s cards only', () => {
+    const lantern = readCard('Test Lantern', 'Enchantment', '{W}', 'If a card would be put into your graveyard from anywhere, exile it instead.');
+    const t = table({ hands: [[mill]], battlefield: [[lantern]] });
+    t.cast(0, 'Test Milling');
+    expect([t.sc.state.zones.graveyard[0]?.length, t.sc.state.zones.graveyard[1]?.length]).toStrictEqual([0, 1]);
   });
 });

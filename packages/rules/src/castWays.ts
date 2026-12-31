@@ -25,18 +25,20 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { canPay, secretlyShort, sorceryNow } from './costs.js';
-import type { AbilityIR, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
+import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
+import { canPay, candidatesFor, secretlyShort, sorceryNow } from './costs.js';
+import type { AbilityIR, AbilityOf, CostIR, CostPart, ObjectFilter, RuleModIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
 import type { Prompt } from './prompts.js';
 import type { CardLibrary } from './library.js';
+import { faceOf, getDef } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
 import { ruleBoard } from './rules.js';
-import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, ZoneName } from './state.js';
-import { findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
+import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
+import { cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition } from './triggers.js';
 
@@ -237,15 +239,61 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
   if (a.kw === 'retrace') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { types: ['land'], zone: 'hand' } }, n: 1 }] };
   return null;
 }
+/** The disturb cost of a card (CR 702.146a), or null: read off its front face, whichever face is being looked at. */
+export function disturbCost(state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null {
+  const own = cardOf(state, obj);
+  const def = own ? getDef(lib, own.def) : null;
+  if (!def || obj.kind !== 'card' || def.faces.length < 2) return null;
+  for (const a of faceOf(def, 'front').abilities) if (a.kind === 'keyword' && a.kw === 'disturb' && a.cost) return a.cost;
+  return null;
+}
+
+/** A source this seat controlled dealt combat damage to a player this turn, and was then as fits says (CR 702.76a, 702.173a). */
+const struckWith = (state: GameState, seat: Seat, fits: (x: NonNullable<TurnLog['asDealt']>[number]) => boolean): boolean =>
+  (readTurnLog(state)?.asDealt ?? []).some((x) => x.combat && x.by.controller === seat && fits(x));
+
+/** What must have happened this turn for a prowl, surge or freerunning cost to be paid (CR 702.76a, 702.117a, 702.173a). */
+function earned(state: GameState, seat: Seat, kw: string, d: Derived): boolean {
+  if (kw === 'surge') return (readTurnLog(state)?.spells[seat] ?? 0) > 0;
+  if (kw === 'prowl') return struckWith(state, seat, (x) => shareCreatureType({ ...x.by, types: undefined }, { ...d, types: undefined }));
+  return struckWith(state, seat, (x) => x.commander === true || (x.by.types.includes('creature') && (x.by.subtypes.includes('Assassin') || everyCreatureType(x.by))));
+}
+
+/**
+ * Emerge (CR 702.119): one way for each permanent that could be sacrificed, since the sacrifice is chosen with the cost
+ * (702.119c) and its mana value comes off the total. The least first, so that the way suggested gives up no more than it must.
+ */
+function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf<'keyword'>, source: ObjId, p: Permission): WayOption[] {
+  const filter: ObjectFilter = a.filter ?? { types: ['creature'] };
+  const part = (only: ObjId): Extract<CostPart, { k: 'sacrifice' }> => ({ k: 'sacrifice', what: { t: 'choose', filter, only }, n: 1 } as Extract<CostPart, { k: 'sacrifice' }>);
+  const seen = new Set<string>();
+  return candidatesFor(state, lib, seat, { k: 'sacrifice', what: { t: 'choose', filter }, n: 1 }, source)
+    .map((id) => ({ id, d: chars(state, lib, id) }))
+    .sort((x, y) => x.d.manaValue - y.d.manaValue || (x.d.power ?? 0) - (y.d.power ?? 0))
+    .flatMap(({ id, d }) => {
+      const o = findObject(state, id);
+      const name = d.name || 'a face-down creature';
+      // Of tokens that are all the same one will do.
+      const key = o?.kind === 'token' && o.attachedTo === null && Object.keys(o.counters).length === 0 ? JSON.stringify([d.name, d.manaValue, d.power, d.toughness, o.status, o.damage]) : id;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const less: CostSymbol[] = [...(p.less ?? []), ...(d.manaValue > 0 ? [{ kind: 'generic', n: d.manaValue } as CostSymbol] : [])];
+      const cost = a.cost as CostIR;
+      const way = altWay('emerge', { ...cost, parts: [...cost.parts, part(id)] }, { ...p, ...(less.length > 0 ? { less } : {}) }).way as CastWay;
+      way.label = 'for its emerge cost, ' + costText(cost) + ', sacrificing ' + name;
+      return [{ way, text: 'Pay its emerge cost ' + inSentence(cost) + ', sacrificing ' + name + (d.manaValue > 0 ? ' for {' + d.manaValue + '} less' : '') + andPay(p) }];
+    });
+}
+
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
-const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
+const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
 interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', emerge: 'emerge' };
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
 const said = (s: Allowed): Permission => ({
@@ -297,6 +345,11 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   if (!copy && (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib))) return out;
   const zone = obj.zone;
   const perms: Permission[] = [];
+  // CR 702.146a: by disturb, and by nothing else, the back face of such a card is cast from its owner's graveyard.
+  if (d.face === 'back' && zone === 'graveyard') {
+    const turned = disturbCost(state, lib, obj);
+    if (turned) return [altWay('disturb', turned, {})];
+  }
   if (copy) perms.push({});
   else if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
     perms.push({ plain: true });
@@ -374,6 +427,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
+      } else if (a.kind === 'keyword' && (a.kw === 'prowl' || a.kw === 'surge' || a.kw === 'freerunning') && a.cost) {
+        if (earned(state, seat, a.kw, d)) out.push(altWay(a.kw, a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'emerge' && a.cost) {
+        out.push(...emergeWays(state, lib, seat, a, obj.id, p));
       } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'blitz' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
         // CR 702.109a, 702.152a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
