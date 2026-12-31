@@ -376,12 +376,15 @@ function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, a
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
     turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: chosen, filter: clone(filter), you: run.you },
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : {}),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : {}), ...riders(run, step),
   }];
   memo.shield = step.nextTime ? id : null;
   if (objs !== null && objs.length > 0) memo.them = objs;
   return 'next';
 }
+
+/** What follows the damage a shield prevents (CR 615.5). */
+const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'after'> => (step.after ? { after: { ...clone(step.after), you: run.you, source: run.self } } : {});
 
 export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
   const { state, memo } = run;
@@ -403,9 +406,8 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(open ? { ...open, you: run.you } : {}),
-    ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}),
+    ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}), ...riders(run, step),
   }];
-  if (step.after) (state.shields[state.shields.length - 1] as PreventionShield).after = { ...clone(step.after), you: run.you, source: run.self };
   // After "creatures other than target creature", "it" is that creature.
   const left = step.what?.t === 'each' ? step.what.filter.notRef : undefined;
   if (left) memo.them = objectsOf(run, left);
@@ -439,19 +441,22 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...riders(run, step),
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
   return 'next';
 }
 
-/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
-export function lifeToCreatures(run: Run): Out {
-  const { state, lib } = run;
-  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
-  // Counted for everybody first: it is one instruction (CR 608.2f).
-  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+/** CR 119.5: the player gains or loses what makes their life total that number; one who can't do that keeps theirs. */
+export function setLife(run: Run, step: StepOf<'setLife'>): Out {
+  const n = quantity(run, step.n);
+  if (n === null) return MANUAL('Set the life total (the engine could not work out to what).');
+  setLives(run, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: n - (run.state.players[seat]?.life ?? 0) })));
+  return 'next';
+}
+
+function setLives({ state, lib }: Run, wanted: { seat: Seat; n: number }[]): void {
   for (const { seat, n } of wanted) {
     if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
     if (n > 0) gainLife(state, lib, seat, n);
@@ -460,5 +465,14 @@ export function lifeToCreatures(run: Run): Out {
       emit(state, 'public', { k: 'life', seat, delta: n, cause: 'loss' });
     }
   }
+}
+
+/** Each life total becomes the number of creatures that player controls: the difference is gained or lost (CR 119.5). */
+export function lifeToCreatures(run: Run): Out {
+  const { state, lib } = run;
+  const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
+  // Counted for everybody first: it is one instruction (CR 608.2f).
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  setLives(run, wanted);
   return 'next';
 }

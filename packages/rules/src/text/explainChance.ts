@@ -70,6 +70,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
       if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);
+      if (s.of === 'color') return 'choose a color';
       if (s.of === 'creatureType') return 'choose a creature type';
       if (s.of === 'number' && s.values === undefined) return 'choose a number from ' + (s.min ?? 0) + ' to ' + (s.max ?? s.min ?? 0);
       return 'choose ' + orList(s.of === 'number' ? (s.values ?? []).map(String) : s.options ?? []);

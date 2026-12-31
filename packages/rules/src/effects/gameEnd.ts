@@ -84,7 +84,7 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   if (seats.length === 0) return 'next';
   const list = state.playerRules ?? [];
   let rule = clone(step.rule);
-  if (rule.k === 'costChange' && rule.next) {
+  if ((rule.k === 'costChange' || rule.k === 'nextSpell') && rule.next) {
     // "The next artifact spell you cast this turn": the one after those already cast.
     syncTurnLog(state, run.lib);
     const before = seats.length === 1 ? castThisTurn(state, seats[0] as Seat, rule.spells) : null;

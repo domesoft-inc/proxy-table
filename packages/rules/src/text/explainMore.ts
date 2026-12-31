@@ -66,7 +66,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
-  if (f.powerIs) out.push('with power ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
+  if (f.powerIs) out.push('with ' + (f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
   if (f.fromSource) out.push('from ' + (f.fromSource.other ? 'another' : /^[aeiou]/.test(sourceWords(f.fromSource)) ? 'an' : 'a') + ' ' + sourceWords(f.fromSource) + 'source' + (f.fromSource.commander === false ? " that's not a commander" : ''));

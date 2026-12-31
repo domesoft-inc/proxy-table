@@ -104,6 +104,15 @@ function amountOfTarget(s: StepIR, said: boolean): StepIR {
   return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, k === 'n' || k === 'p' || k === 't' ? put(v) : v])) as unknown as StepIR;
 }
 
+/** How a cost took the one thing "that <noun>" can mean, when it took one thing only and the noun fits it. */
+function costTook(cost: CostIR | undefined, noun: ThatNoun): 'sacrifice' | 'discard' | 'exile' | null {
+  const gave = cost?.parts.filter((p) => 'what' in p) ?? [];
+  const [p] = gave;
+  if (gave.length !== 1 || !p || !('what' in p) || (p.k !== 'sacrifice' && p.k !== 'discard' && p.k !== 'exile') || p.what.t !== 'choose' || p.n !== 1 || p.all || p.random) return null;
+  if (p.k === 'sacrifice') return fits(noun, kindsOfFilter(p.what.filter)) === 'yes' ? 'sacrifice' : null;
+  return noun === 'card' ? p.k : null;
+}
+
 /** Whether a cost takes anything but the source itself: "it" may then be that. */
 const hasObjects = (cost: CostIR | undefined): boolean => cost?.parts.some((p) => 'what' in p && p.what.t !== 'self') === true;
 
@@ -181,6 +190,13 @@ export function settleThat(said: Body): Settled {
     if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
+    // "Sacrifice another creature: Draw X cards, where X is that creature's power", "discard a card: ... that card's mana value": the one the cost took (CR 608.2h).
+    if (typeof rec.stat === 'string' && !st.any && !b.when) {
+      const of = rec.of as Rec;
+      const given = of?.t === 'it' && typeof of.noun === 'string' ? costTook(b.cost, of.noun as ThatNoun) : null;
+      if (given === 'sacrifice') return { ...rec, of: { t: 'bound', name: 'sacrificed' } };
+      if (given !== null) return { result: given === 'discard' ? 'discarded' : 'exiled', by: rec.stat, paid: true };
+    }
     // "~ and that creature": the other one is never ~ itself.
     if (rec.t === 'several' && Array.isArray(rec.of) && (rec.of as Rec[])[0]?.t === 'self') return { ...rec, of: own(rec.of, { ...st, cur: { ref: null, kinds: null, self: true } }, later) };
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
@@ -240,7 +256,8 @@ export function settleThat(said: Body): Settled {
   const runStep = (said: StepIR, st: State, later: boolean): StepIR => {
     const s = mine && !st.any && !later ? ownFirst(said) : said;
     // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
-    const own_ = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
+    // Named nowhere before: "that creature" is then the instruction's own target, unless the event or the cost was about one.
+    const own_ = own(st.cur === null && (st.any || (!b.when && !hasObjects(b.cost))) ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).

@@ -324,6 +324,17 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1'] });
   });
 
+  it('a choice that must reach a total (collect evidence) is not sent below it', () => {
+    const need = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    const p = panel(prompt(need, { k: 'chooseObjects', objs: [] }));
+    p.root.button('Grave Whisperer (3)').click();
+    expect(p.root.textContent).toContain('Total 3 of at least 4');
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 3: 4 or more is needed.');
+    p.root.button('Dawn Recruit (2)').click();
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1', 'a1'] });
+  });
+
   it('targets with a limit on their total are not sent above it', () => {
     const req = { what: 'object' as const, min: 0, max: 9, text: 'any number of target creatures with total power 3 or less', atMost: { stat: 'power' as const, n: 3, values: { a1: 2, b1: 2 } } };
     const p = panel(prompt({ k: 'targets', reqs: [req], legal: [[{ obj: 'a1' }, { obj: 'b1' }]] }, { k: 'targets', chosen: [[]] }));

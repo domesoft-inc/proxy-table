@@ -48,7 +48,7 @@ const blockedBy: P<By> = alt<P<By>[]>(
 /** The same, and the plain forms: a resolving effect reads them all here. */
 const anyBlockedBy: P<By> = alt<P<By>[]>(
   blockedBy,
-  map(seq(lit('except by'), pluralFilter), ([, f]) => (!f.not && Object.keys(f).length > 1 ? { by: { not: f } } : null)),
+  map(seq(lit('except by'), pluralFilter), ([, f]) => (!f.not && (Object.keys(f).length > 1 || f.subtypes !== undefined) ? { by: { not: f } } : null)),
   map(seq(word('by'), pluralFilter), ([, f]) => ({ by: f })),
 );
 

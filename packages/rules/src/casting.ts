@@ -34,7 +34,7 @@ import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -47,7 +47,7 @@ import {
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
-import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
+import { syncTurnLog, collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
@@ -833,6 +833,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
         const card = linkedIds(state, st.source, 'exiled')[0];
         st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2 && st.ability?.kind === 'activated' && st.source !== null && st.ability.cost.parts.some((p) => p.k === 'removeCounters' && p.all)) {
+        // "Remove all charge counters from ~": X is how many there are (CR 118.3).
+        const part = st.ability.cost.parts.find((p) => p.k === 'removeCounters' && p.all) as { kind: string };
+        st.x = findObject(state, st.source)?.counters[part.kind] ?? 0;
       } else if (stage === 2) {
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
@@ -927,6 +931,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
+        if ((state.playerRules ?? []).some((e) => e.rule.k === 'nextSpell')) {
+          syncTurnLog(state, lib);
+          if (nextSpellGets(state, seat, chars(state, lib, obj.id), 'uncounterable')) st.uncounterable = true;
+        }
         const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat, ...(typeof st.x === 'number' ? { x: st.x } : {}) });
         // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
         manaSpentTriggers(state, lib, obj, seat, cast.seq);
