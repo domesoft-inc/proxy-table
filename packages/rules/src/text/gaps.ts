@@ -369,7 +369,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'designations',
-    what: 'Designations a player has other than the monarch and the city\'s blessing, which are read (grammar/designations.ts; CR 726, 702.131): the initiative (CR 725), day and night (CR 730).',
+    what: 'Designations a player has other than the monarch and the city\'s blessing, which are read (grammar/designations.ts; CR 726, 702.131): the initiative (CR 725). Of day and night (CR 732, read): "it can\'t become night", "it stops being day or night".',
     example: 'When ~ enters, you take the initiative.',
     survey: 11,
     compiledAs: 'partial: manual step',

@@ -113,6 +113,9 @@ export function fieldControl(field: FieldSpec, values: Record<string, unknown>, 
     case 'step':
       control = select(STEP_LIST.map((s) => ({ value: s, label: STEP_LABEL[s as keyof typeof STEP_LABEL] ?? s })), String(value ?? 'main1'), set);
       break;
+    case 'dayNight':
+      control = select([{ value: 'day', label: 'day' }, { value: 'night', label: 'night' }, { value: '', label: 'neither' }], String(value ?? ''), (v) => set(v === '' ? null : v));
+      break;
     case 'target':
     case 'targetOrNone':
       control = select(

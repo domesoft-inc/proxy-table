@@ -8,12 +8,19 @@ import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, objectsOf, players, sourceDerived, speakOf } from './context.js';
 import { createEmblem } from '../emblems.js';
+import { becomeDayNight } from '../dayNight.js';
 import { becomeMonarch } from '../monarch.js';
 
 /**
  * The permanent has the designation until it leaves the battlefield: it is kept on the object,
  * which is a new one after any zone change (CR 400.7), and is no part of its copiable values.
  */
+/** "It becomes night" (CR 732.1). */
+export function dayNightStep(run: Run, step: StepOf<'dayNight'>): Out {
+  becomeDayNight(run.state, run.lib, step.is);
+  return 'next';
+}
+
 /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): one player; more than one named is left to the table. */
 export function becomeMonarchStep(run: Run, step: StepOf<'becomeMonarch'>): Out {
   const seats = players(run, step.who, step.whoRef);

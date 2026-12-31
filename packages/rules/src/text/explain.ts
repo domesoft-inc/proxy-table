@@ -1237,6 +1237,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'transform': return one('transform ' + refText(s.what));
     case 'designate': return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as);
+    case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
     case 'cloak': if (s.manifest) return one(s.who === 'you' ? 'manifest the top card of your library' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top card of their library');
       return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
@@ -1503,6 +1504,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'turnedFaceUp': return 'When ' + subject + ' is turned face up';
     case 'explores': case 'connives': return 'Whenever ' + subject + ' ' + w.ev;
     case 'exploits': return 'Whenever ' + subject + ' exploits a creature';
+    case 'dayNight': return 'Whenever ' + (w.becomes === undefined ? 'day becomes night or night becomes day' : w.becomes === 'day' ? 'night becomes day' : 'day becomes night');
     case 'madness': return 'When ' + subject + ' is exiled by its madness';
     case 'becomesPlotted': return 'When ' + subject + ' becomes plotted';
     case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
@@ -1592,6 +1594,7 @@ export function conditionText(c: ConditionIR): string {
     case 'theirTurn': return "it's that player's turn";
     case 'opponentOfYou': return 'that player is your opponent';
     case 'spellTargets': return 'it targets ' + (Object.keys(c.filter).length === 0 ? 'a permanent' : article(filterText(c.filter))) + (c.player ? ' or player' : '');
+    case 'dayNight': return c.is === 'neither' ? "it's neither day nor night" : "it's " + c.is;
     case 'designated': return c.as === 'noMonarch' ? 'there is no monarch' : c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'targeted': return 'a target was chosen';
     case 'controllerPoisoned': return 'its controller is poisoned';
@@ -1952,6 +1955,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'manual': return r.text;
     case 'flashIfTargets': return 'You may cast ~ as though it had flash if it targets a commander';
     case 'companion': return r.text;
+    case 'dayAsEnters': return "if it's neither day nor night, it becomes day as ~ enters";
     case 'openingHand': return !r.later ? 'If ~ is in your opening hand' + (r.notFirst ? " and you're not the starting player" : '') + ', you may begin the game with it on the battlefield'
       : 'You may reveal ~ from your opening hand. If you do, at the beginning of ' + (r.later.when.step === 'main1' ? 'your first main phase of the game' : r.later.when.whose === 'your' ? 'your first upkeep' : 'the first upkeep') + ', ' + effectText(r.later.effect).replace(/^[A-Z]/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
     case 'copyEquippedTokens': return 'as long as ~ is attached to a creature, the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of equipped creature';

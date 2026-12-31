@@ -25,6 +25,7 @@ export type FieldKind =
   | 'cardKey'
   | 'mana'
   | 'step'
+  | 'dayNight'
   | 'colors';
 
 export interface FieldSpec {
@@ -210,6 +211,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   },
   look: { label: 'Look at the top of a library', group: 'Players', fields: [{ key: 'seat', label: 'Whose library', kind: 'seat' }, { key: 'n', label: 'How many cards', kind: 'int', initial: 1 }] },
   setStep: { label: 'Go to a step', group: 'The game', fields: [{ key: 'step', label: 'Step', kind: 'step', initial: 'main1' }, { key: 'active', label: "Whose turn (none: as it is)", kind: 'seatOrNone', initial: null }] },
+  dayNight: { label: 'Make it day or night', group: 'The game', fields: [{ key: 'is', label: 'It is', kind: 'dayNight', initial: 'day' }] },
   setPriority: { label: 'Give priority to a player', group: 'The game', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
   monarch: { label: 'Say who the monarch is', group: 'Players', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
   blessing: { label: "Give or take the city's blessing", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },

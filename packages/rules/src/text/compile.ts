@@ -237,7 +237,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge',
-  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft', 'daybound',
+  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 

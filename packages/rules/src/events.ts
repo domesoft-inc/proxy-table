@@ -209,6 +209,8 @@ export type EventBody =
   | { k: 'ringTempts'; seat: Seat; bearer: ObjId | null }
   /** A card was exiled by its madness as it was discarded (CR 702.35a). */
   | { k: 'madness'; obj: ObjId }
+  /** It became day or night, or by a fix neither (CR 732.1); was: what it had been. */
+  | { k: 'dayNight'; is: 'day' | 'night' | null; was: 'day' | 'night' | null }
   /** A card in exile became plotted (CR 702.170). */
   | { k: 'plotted'; obj: ObjId }
   /** A permanent became monstrous (CR 701.37b). */

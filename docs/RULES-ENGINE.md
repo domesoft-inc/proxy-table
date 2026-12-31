@@ -103,6 +103,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `foretell.ts` | Foretell: a special action from the hand (finished in `suspend.ts`) that exiles the card face down, known to its owner only; the cast from exile on a later turn is one of the ways of `castWays.ts`. Also what a spell remembers of how it was cast (from exile, foretold, an amount worked out as it was cast) | 702.143, 116.2h |
 | `plot.ts` | Plot: a special action from the hand like suspend's (finished in `suspend.ts`), or an effect on a card in exile, makes a card plotted; the permission to cast it for nothing on a later turn, as a sorcery, is a `mayPlay` effect of `castWays.ts` | 702.170, 116.2k |
 | `opening.ts` | Actions from the opening hand, asked of every player in private between the mulligans and the first turn when any hand holds such a card: begin the game on the battlefield, or be revealed for a delayed trigger | 103.6 |
+| `dayNight.ts` | Day and night: `GameState.dayNight` (absent: neither), public, shown beside the turn number and corrected with the `dayNight` fix. The untap step checks it against the spells of the turn before (`turn.castBefore`); daybound and nightbound permanents turn over by `settleDayNight` (called where state-based actions are checked) and by nothing else, and a daybound card enters at night with its back face up (`zones.ts`) | 732, 502.2, 702.145 |
 | `umbra.ts` | Umbra armor (totem armor): an Aura is destroyed instead of what it enchants. Of several such Auras the oldest goes, without asking | 702.89 |
 | `dash.ts`, `spellEffects.ts` | Dash and blitz: the alternative cost (`castWays.ts`), haste and the return, or the sacrifice, at the next end step. What an effect gives a permanent spell on the stack, the permanent it becomes keeps | 702.109, 702.152, 400.7a |
 | `copies.ts` | Copies of spells: the copy is made on the stack with the modes, X and targets of the spell, is not cast, and may get new targets where the text says so (`copySpellOnStack`, `newTargetsOffer`); as it resolves a copy of a permanent spell becomes a token (`copyBecomesToken`, called by `stack.ts`); `withExceptions` (`exceptions.ts`) applies "except it isn't legendary" and the like to the copiable values of a token copy, and again to a copied Room as its doors open. `copyKeywords.ts` holds what storm, gravestorm, demonstrate and cascade stand for (the storm count is the binding `castBefore`, set by `triggers.ts` as the spell is cast); `effects/copies.ts` carries out `copySpell` and `cascade`; `text/grammar/copies.ts` reads the wordings. `triggers.ts` lets a spell on the stack see its own casting ("when you cast this spell") | 707.2, 707.9, 707.10, 702.40, 702.85, 111.12 |
@@ -614,7 +615,7 @@ invents and explains in reminder text is read from the explanation (3.2).
 
 **Alternative costs with a condition or a sacrifice** (`castWays.ts`): disturb (the back face, from the graveyard), prowl, surge, freerunning (what dealt combat damage this turn is in the turn's log) and emerge (one way for each creature that could be sacrificed). Madness is a move changed in `zones.ts` and a trigger from exile; entwine is a cost kept with the modes; level symbols are read by `text/compile.ts` like station symbols. Entwine where all the modes are two or more above the number said, and madness on a land, stay by hand.
 
-**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
+**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -1477,7 +1478,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
 - Mutate and merging (731), banding.
-- Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
+- Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.
 - Rewinding more than one undo step, and per-card hand-written scripts. Real cards from `cards.xml` use the same compiler, with no Oracle-specific code.

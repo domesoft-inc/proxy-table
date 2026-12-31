@@ -34,6 +34,7 @@ import {
 } from './state.js';
 import { collect, compare, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
+import { settleDayNight } from './dayNight.js';
 
 /** The state-based actions this module performs, by rule number. */
 export type SbaRule =
@@ -301,6 +302,8 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   leaveCombatUnlessCreature(state, lib);
   // Nor is this one (CR 702.131b): the city's blessing, for a player with ascend and ten permanents.
   checkAscend(state, lib);
+  // Nor these (CR 702.145c-g): day and night, and the permanents that turn over with them.
+  settleDayNight(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
   if (state.zones.battlefield.some((id) => { const o = findObject(state, id); return o !== undefined && (o.counters.defense ?? 0) <= 0 && characteristics.chars(state, lib, id).types.includes('battle'); })) collect(state, lib);
   // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 704.5s).

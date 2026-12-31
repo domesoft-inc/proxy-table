@@ -85,7 +85,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'emerge', 'levelUp', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -624,6 +624,8 @@ export type StepIR =
       | 'ignoresDefender'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
+  /** "It becomes night" (CR 732.1). */
+  | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
   | { op: 'becomeMonarch'; who: PlayerRef; whoRef?: Ref }
   /**
@@ -1700,6 +1702,8 @@ export type ConditionIR =
   | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' }
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
+  /** "If it's night" (CR 732.1). */
+  | { c: 'dayNight'; is: 'day' | 'night' | 'neither' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
@@ -1718,7 +1722,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'madness' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -1769,6 +1773,8 @@ export interface TriggerIR {
    * player casts a spell", CR 303.4m) or the monarch ("whenever the monarch draws a card", CR 726.1).
    */
   player?: 'enchanted' | 'monarch' | 'attachedController';
+  /** dayNight only: "night becomes day" is to day alone (CR 732.1a); absent: either change. */
+  becomes?: 'day' | 'night';
   filter?: ObjectFilter;
   /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
   targeting?: ObjectFilter;
@@ -2155,6 +2161,8 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
+  /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
+  | { k: 'dayAsEnters' }
   /**
    * On a card in hand, before the first turn (opening.ts, CR 103.6): it may begin the game on the battlefield, or, with
    * later, be revealed for a delayed triggered ability. notFirst: "and you're not the starting player".

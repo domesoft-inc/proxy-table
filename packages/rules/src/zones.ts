@@ -40,6 +40,7 @@ import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
+import { becomeDayNight, entersAtNight } from './dayNight.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -358,6 +359,11 @@ function moveOne(
   // well this one is taken: it comes to the same, and only this one lets its owner cast it (CR 616.1 leaves the choice to them).
   const mad = obj.zone === 'hand' && obj.kind === 'card' && req.to === 'graveyard' && (req.cause === 'discard' || req.cause === 'cycle') && chars(state, lib, obj.id).keywords.includes('madness');
   if (mad) req = { ...req, to: 'exile' };
+  // CR 702.145b: at night a card with daybound enters with its back face up, and everything about how it enters is asked of that face.
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix' && !req.faceDown && entersAtNight(state, lib, obj)) {
+    obj.face = 'back';
+    req = { ...req, face: 'back' };
+  }
   // CR 614: where it goes instead, and how it enters. Two or more effects on where it goes: its controller says which first (CR 616.1).
   const leaving = replaceLeaving(state, lib, obj, req);
   if ('ask' in leaving) {
@@ -424,6 +430,9 @@ function moveOne(
   // CR 310.9a: a battle gets its protector as it enters, by a fix too.
   if (battleTypes && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') chooseProtector(state, lib, result.obj, battleTypes);
   if (copier && result.k === 'moved' && result.obj !== null) { askEnterCopy(state, result.obj, spell, batchNo); return result; }
+  // "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1).
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix' && state.dayNight === undefined
+    && chars(state, lib, result.obj).abilities.some(({ ir }) => ir.kind === 'static' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'dayAsEnters'))) becomeDayNight(state, lib, 'day');
   // CR 702.136a: riot's choice, for a permanent that entered by the rules (a fix places it as the players say).
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') riotAfterEntering(state, lib, result.obj);
   // "As ~ enters, choose an opponent. ~ enters under their control" (control.ts), the same way.

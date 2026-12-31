@@ -387,6 +387,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       ...(state.turn.held !== undefined ? { held: state.turn.held } : {}),
       ...(state.turn.extra || state.turn.extraPhase ? { extra: { ...(state.turn.extra ? { turn: true as const } : {}), ...(state.turn.extraPhase ? { phase: true as const } : {}) } } : {}),
     },
+    ...(state.dayNight ? { dayNight: state.dayNight } : {}),
     players,
     battlefield: objectsIn(state, 'battlefield').map(objectView),
     ...(state.phased ? { phased: state.phased.flatMap((p) => { const o = findObject(state, p.id); return o ? [{ ...objectView(o), controller: p.seat }] : []; }) } : {}),

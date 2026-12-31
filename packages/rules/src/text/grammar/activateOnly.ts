@@ -8,7 +8,7 @@ import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
@@ -51,7 +51,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('once'), alt(lit('each turn'), lit('per turn'))), () => ({ oncePerTurn: true as const })),
   map(seq(word('twice'), alt(lit('each turn'), lit('per turn'))), () => ({ perTurn: 2 })),
   map(seq(number, word('times'), alt(lit('each turn'), lit('per turn'))), ([n]) => (n >= 2 ? { perTurn: n } : null)),
-  map(seq(word('if'), condition), ([, cond]) => ({ cond })),
+  map(seq(word('if'), lazy(() => condition)), ([, cond]) => ({ cond })),
 );
 
 /** Puts the parts together; saying one kind of thing twice in ways that cannot both hold is not read. */

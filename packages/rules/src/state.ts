@@ -749,6 +749,8 @@ export interface TurnState {
    * say, until it moves on with a pass of its own (or the step ends).
    */
   held?: Seat;
+  /** While it is day or night, from the start of a turn to its check in the untap step (CR 502.2): how many spells the player of the turn before cast in it. */
+  castBefore?: number;
   /** Seats with extra turns waiting, next first (CR 500.7). */
   extraTurns: Seat[];
   /**
@@ -1513,6 +1515,8 @@ export interface GameState {
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */
   verdict?: GameVerdict;
+  /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
+  dayNight?: 'day' | 'night';
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
   /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */

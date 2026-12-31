@@ -35,7 +35,7 @@ describe('the fix forms', () => {
     const all: FixKind[] = [
       'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
-      'setStep', 'setPriority', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
+      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'blessing', 'emblem', 'removeEmblem', 'duplicateToken',
     ];
     expect([...FIX_KINDS].sort()).toEqual([...all].sort());
     for (const kind of FIX_KINDS) expect(FIX_FORMS[kind]!.label).not.toBe('');
@@ -151,6 +151,7 @@ describe('the fix forms', () => {
       look: { seat: a, n: 2 },
       setStep: { step: 'main2', active: null },
       setPriority: { seat: a },
+      dayNight: { is: 'night' },
       monarch: { seat: 1 - a },
       blessing: { seat: a, has: true },
       emblem: { seat: a, text: 'Creatures you control get +1/+1.' },

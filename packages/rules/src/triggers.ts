@@ -454,6 +454,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
     case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
+    case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
@@ -479,6 +480,8 @@ interface Candidate {
 
 /** What one event is about, for matching. */
 interface Fact {
+  /** dayNight: which of the two it became. */
+  dayNight?: 'day' | 'night';
   ev: TriggerIR['ev'];
   /** The object concerned, if any, as it is (or last was). */
   subject: Derived | null;
@@ -876,6 +879,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
+    case 'dayNight':
+      // CR 732.1a: from one to the other; the first day or night of the game is no such change.
+      return b.is !== null && b.was !== null ? [{ ...base, ev: 'dayNight', subject: null, player: null, dayNight: b.is, bindings: {} }] : [];
     case 'plotted': case 'madness': {
       const f = objFact(b.k === 'madness' ? 'madness' : 'becomesPlotted', b.obj);
       return f ? [f] : [];
@@ -1040,6 +1046,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const until = ctx.source !== null && fact.held?.includes(ctx.source) === true;
     if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
+  if (when.becomes && fact.dayNight !== when.becomes) return false;
   if (when.made && !fact.made) return false;
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
   if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
