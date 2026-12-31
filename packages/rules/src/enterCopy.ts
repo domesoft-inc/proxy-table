@@ -18,7 +18,7 @@ import type { ReplacementIR, ReplacementOutcome } from './ir.js';
 import { matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
-import { enteredTogether } from './replace.js';
+import { enteredTogether, excused } from './replace.js';
 import type { Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
 import { newId } from './rng.js';
 import { findObject, stamp } from './state.js';
@@ -26,10 +26,10 @@ import { findObject, stamp } from './state.js';
 type AsCopy = Extract<ReplacementOutcome, { k: 'entersAsCopy' }>;
 
 /** The first ability by which it enters as a copy; null for none. */
-function copyAbility(d: Pick<Derived, 'abilities'>): AsCopy | null {
+function copyAbility(d: Pick<Derived, 'abilities'>, applies: (rep: ReplacementIR) => boolean = () => true): AsCopy | null {
   for (const a of d.abilities) {
     const ir = a.ir;
-    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy') return ir.rep.apply;
+    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy' && applies(ir.rep)) return ir.rep.apply;
   }
   return null;
 }
@@ -42,7 +42,8 @@ function models(state: GameState, lib: CardLibrary, c: AsCopy, seat: number, sel
 
 /** Whether a permanent about to enter has a copy to choose: with nothing there to copy it enters as itself. */
 export function entersAsCopy(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): boolean {
-  const c = copyAbility(chars(state, lib, obj.id));
+  // "If you attacked this turn, you may have ~ enter as a copy ...": asked as it is about to enter.
+  const c = copyAbility(chars(state, lib, obj.id), (rep) => !excused(state, lib, rep, seat, null));
   return c !== null && models(state, lib, c, seat, obj.id).length > 0;
 }
 

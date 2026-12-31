@@ -39,12 +39,14 @@ export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 
  */
 export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
   const a = rep.apply;
+  if (rep.optional && a.k === 'entersWithCounters') return rep.match.what === 'self';
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
     case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'entersPrepared' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self' && nested((a.except ?? []).flatMap((m) => (m.k === 'addAbilities' ? m.abilities : [])))) || (a.k === 'takesCounters' && rep.match.what === 'self') || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
-    case 'damage': return a.k === 'prevent' || a.k === 'redirect' || fixed;
+    // An amount to add is worked out as the damage would be dealt; what the reader takes is what triggers.ts can tell (grammar/damageInstead.ts).
+    case 'damage': return a.k === 'prevent' || a.k === 'redirect' || a.k === 'change';
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
     case 'counters': return fixed && ((rep.match.counter !== undefined && rep.match.what !== undefined) || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';

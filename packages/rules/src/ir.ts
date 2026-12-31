@@ -1503,7 +1503,12 @@ export type Quantity =
   /** "half X, rounded down" (up: rounded up). */
   | { half: Quantity; up?: true }
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
-  | { devotion: Color }
+  /** also: "your devotion to red and green": symbols that are either colour or both, each once (CR 700.5a). */
+  | { devotion: Color; also?: Color }
+  /** "Five or more mana values among cards in your graveyard", "for each basic land type among lands you control": how many different ones there are (kinds.ts). */
+  | { kindsAmong: ObjectFilter; kind: import('./kinds.js').KindCounted }
+  /** "The number of creatures in your party" (CR 700.8). */
+  | { party: 'you' }
   /** "each time you've cast your commander from the command zone this game" (CR 903.8). */
   /** 'it': of the commander the effect speaks of alone ("the number of times it's been cast from the command zone this game"). */
   | { commanderCasts: 'you' | 'it' | 'targetPlayer' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
@@ -1523,6 +1528,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** crime: crimes the player committed (CR 700.13). */
+  | 'crime'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
   | 'toughnessDied'
   /** toYourYard: the creatures put into that player's graveyard from the battlefield, by owner (CR 400.3, 700.4). */
@@ -1563,6 +1570,8 @@ export type TurnFactIR =
   | { k: 'dealtDamage'; by: Ref | { filter: ObjectFilter }; combat?: true; to?: 'player' | 'opponent' }
   /** Of each of several players (Quantity playersWho): "who were dealt combat damage by ~ or a Dragon this turn"; what dealt it is judged as it was then. */
   | { k: 'wasDealtBy'; by: ObjectFilter[]; combat?: true }
+  /** "~ has dealt damage" (combat: combat damage), ever since it became this object (CR 400.7): kept with it (GameObject.dealt). */
+  | { k: 'dealtEver'; by: Ref; combat?: true }
   /** "a counter was put on ~ this turn", of any kind and by anyone (CR 122.6). */
   | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
@@ -2275,6 +2284,8 @@ export interface EventFilter {
   recipient?: 'player' | 'permanent';
   /** Damage: "to an opponent or a permanent an opponent controls" (CR 120.1). */
   theirSide?: true;
+  /** Damage, with what: or to this permanent's controller ("to you or a permanent you control"). */
+  orYou?: true;
   /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
   toAttached?: true;
   /** Counters: only counters of this kind ("+1/+1"). */
@@ -2309,10 +2320,16 @@ export type ReplacementOutcome =
       /** "... instead exile it and you gain 2 life". */
       life?: number }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
-  | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string }   // CR 615
+  | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string;   // CR 615
+      /** With n 'all': "prevent all but 1 of that damage". */
+      but?: number;
+      /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */
+      takes?: { kind: string; n: 'one' | 'thatMany' };
+      /** "You gain life equal to the damage prevented this way." */
+      gain?: true }
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
-  /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9). */
-  | { k: 'redirect' }
+  /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9); to: "... is dealt to ~ instead". */
+  | { k: 'redirect'; to?: 'self' }
   | { k: 'skip' }                                      // CR 614.10
   /**
    * "As ~ enters, choose a color" (a creature type, a card name, a player, an opponent, one of the
@@ -2362,6 +2379,7 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
   unlessReveal?: ObjectFilter;
   /** With entersTapped on the permanent itself: "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (CR 614.1c, 119.4; enterReveal.ts). */
   unlessPayLife?: number;
+  // optional, with entersWithCounters on the permanent itself: "you may have ~ enter with a +1/+1 counter on it" (CR 702.98a), asked by enterReveal.ts.
   /** "Once each turn, if ...": it applies to one event a turn. */
   limit?: 'oncePerTurn' }
 

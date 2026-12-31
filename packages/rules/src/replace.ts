@@ -27,7 +27,7 @@ import { findObject, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
-import { condition } from './triggers.js';
+import { condition, quantity } from './triggers.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { enteringCountersForbidden } from './playerRules.js';
@@ -69,7 +69,7 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
-function excused(state: GameState, lib: CardLibrary, rep: ReplacementIR, controller: Seat, source: ObjId | null): boolean {
+export function excused(state: GameState, lib: CardLibrary, rep: ReplacementIR, controller: Seat, source: ObjId | null): boolean {
   return rep.unless !== undefined && condition(state, lib, rep.unless, { controller, source }) === true;
 }
 
@@ -151,7 +151,8 @@ function outcomeWords(rep: ReplacementIR): string {
       const times = a.times ?? 1;
       const by = typeof a.by === 'number' ? a.by : 0;
       if (rep.event === 'triggerFires') return 'it triggers an additional time';
-      return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
+      if (times === 0.5) return 'half that much instead';
+      return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : by < 0 ? ' minus ' + -by : '') + ' instead';
     }
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
@@ -495,6 +496,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
   }
   if (m.theirSide && !('player' in hit.to ? hit.to.player !== c.controller : target !== null && target.controller !== c.controller)) return false;
   if (c.objs) { if (!target || !c.objs.includes(target.id)) return false; }
+  else if (m.orYou && 'player' in hit.to) { if (hit.to.player !== c.controller) return false; }
   else if (m.what !== undefined) {
     if (!target) return false;
     if (m.what === 'self' ? c.source !== target.id : !matchBody(state, m.what, target, c.controller, c.source)) return false;
@@ -509,6 +511,19 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
  * (partial(i) says whether it is there). A missing pick is asked for; the plan then goes on with
  * the first choice so that it always has an answer.
  */
+/** Where such an effect sends damage that would be dealt there: to the enchanted creature or to its own permanent, while that can be dealt damage (CR 614.9, 120.1). */
+function aimedAt(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applicable, to: Target): ObjId | null {
+  const target = 'obj' in to ? byId.get(to.obj) : undefined;
+  const mine = 'player' in to ? to.player === c.controller : c.rep.match.orYou === true && target?.controller === c.controller;
+  if (!mine || c.source === null) return null;
+  if (c.rep.apply.k === 'redirect' && c.rep.apply.to === 'self') {
+    const d = byId.get(c.source);
+    return d && target?.id !== c.source && ['creature', 'planeswalker', 'battle'].some((t) => d.types.includes(t as 'creature')) ? c.source : null;
+  }
+  const on = findObject(state, c.source)?.attachedTo;
+  return on && 'obj' in on && on.obj !== target?.id && byId.get(on.obj)?.types.includes('creature') ? on.obj : null;
+}
+
 /**
  * Damage a player would take that is dealt to the creature an Aura of theirs enchants instead
  * (CR 614.9); with several, the earliest takes it. Nothing moves when that creature is gone, nor where
@@ -518,13 +533,16 @@ export function redirectedByAura<T extends ReplHit>(state: GameState, lib: CardL
   const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
   if (all.length === 0) return hits;
   return hits.map((hit) => {
-    if (!('player' in hit.to) || kept(hit)) return hit;
-    for (const c of all) {
-      if (c.controller !== hit.to.player || c.source === null) continue;
-      const on = findObject(state, c.source)?.attachedTo;
-      if (on && 'obj' in on && byId.get(on.obj)?.types.includes('creature')) return { ...hit, to: { obj: on.obj } };
+    let now = hit;
+    // Each such effect once, asked again of where the damage goes now (CR 614.5, 616.1f).
+    const left = [...all];
+    for (;;) {
+      if (kept(now)) return now;
+      const k = left.findIndex((c) => aimedAt(state, byId, c, now.to) !== null);
+      if (k < 0) return now;
+      const c = left.splice(k, 1)[0] as Applicable;
+      now = { ...now, to: { obj: aimedAt(state, byId, c, now.to) as ObjId } };
     }
-    return hit;
   });
 }
 
@@ -533,7 +551,13 @@ export function damagePlan(
   picks: readonly number[], partial: (i: number) => boolean,
 ): DamagePlan {
   const plan: DamagePlan = { n: hits.map((h) => h.n), after: hits.map(() => []), used: 0, ask: null };
-  const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'change');
+  // "That much damage plus X, where X is ~'s power": as it is now.
+  const all = effectsOn(state, lib, 'damage', board).flatMap((c): Applicable[] => {
+    const a = c.rep.apply;
+    if (a.k !== 'change' || typeof a.by === 'number') return a.k === 'change' ? [c] : [];
+    const by = quantity(state, lib, a.by, { controller: c.controller, source: c.source });
+    return by === null ? [] : [{ ...c, rep: { ...c.rep, apply: { ...a, by: Math.max(0, by) } } }];
+  });
   if (all.length === 0) return plan;
   const p: Picker = { picks, used: 0 };
   hits.forEach((hit, i) => {
@@ -656,7 +680,11 @@ export function enteringChanges(
   const out: Entering = { tapped: false, counters: { ...put }, later: [], reveal: [] };
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
-    if (excused(state, lib, rep, srcController, src)) return;
+    // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
+    if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
+      const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
+      if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
+    } else if (excused(state, lib, rep, srcController, src)) return;
     if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
@@ -668,6 +696,7 @@ export function enteringChanges(
       const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
+    else if (rep.apply.k === 'entersWithCounters' && rep.optional) out.reveal.push({ counter: rep.apply.kind, n: amount(state, lib, rep.apply.n, from, controller, d.id) });
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -717,7 +746,7 @@ export function enteringChanges(
     out.later = out.later.filter((l) => out.counters[l.kind] !== undefined);
   }
   // "Lands you control enter untapped": applied last, as the player who picks the order would have it (CR 616.1), so nothing is revealed for it either.
-  if (untapped) { out.tapped = false; out.untapped = true; out.reveal = []; }
+  if (untapped) { out.tapped = false; out.untapped = true; out.reveal = out.reveal.filter((a) => 'counter' in a); }
   return out;
 }
 

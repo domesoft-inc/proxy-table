@@ -20,6 +20,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
       const noun = c.of === 'nontoken' ? 'nontoken permanent' : c.of ?? 'permanent';
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
+    case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
@@ -36,6 +37,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
+    : q.happened === 'crime' ? 'the number of crimes you committed this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"
     : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
@@ -56,6 +58,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
       return ('filter' in fact.by ? aFilter(fact.by.filter) : name(fact.by)) + ' dealt ' + (fact.combat ? 'combat ' : '') + 'damage'
         + (fact.to === 'player' ? ' to a player' : fact.to === 'opponent' ? ' to an opponent' : '') + ' this turn';
     case 'wasDealtBy': return 'that player was dealt ' + dealtByText(fact, aFilter);
+    case 'dealtEver': return name(fact.by) + ' has dealt ' + (fact.combat ? 'combat ' : '') + 'damage since it entered';
     case 'gotCounter': return 'a counter was put on ' + name(fact.what) + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';

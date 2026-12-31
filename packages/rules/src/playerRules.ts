@@ -25,7 +25,7 @@ import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
 import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
-import { condition, matchesFilter } from './triggers.js';
+import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
@@ -464,7 +464,12 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][controller]?.length ?? 0 : null;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[controller]?.life ?? null : null;
-  return null;
+  if ('minus' in q) {
+    const [a, b] = q.minus.map((x) => counted(state, lib, x, controller, source, targets));
+    return a == null || b == null ? null : q.abs ? Math.abs(a - b) : a - b;
+  }
+  // The rest as a trigger's condition works it out: devotion, kinds, what entered this turn.
+  return quantity(state, lib, q, ctx);
 }
 
 /** Whether the player chosen for source (chosen.ts) is among the targets of the spell. No choice, or no targets yet: no. */
