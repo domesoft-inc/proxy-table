@@ -12,6 +12,7 @@
 //    in your graveyard. You may cast that card this turn", "sacrifice it unless it escaped";
 //  - "Whenever you cast a spell from exile this way": the trigger of the permission before it.
 // keyword.ts, static.ts, effect.ts, condition.ts and compile.ts each list theirs with one line.
+import { abilitiesCost } from './abilityCosts.js';
 import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
@@ -139,13 +140,7 @@ export const castStatics: P<StaticRead>[] = [
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;
     return s?.kind === 'generic' ? { mods: [rule({ k: 'equipLess', n: s.n, ...(self !== undefined ? { self: true as const } : {}) })] } : null;
   }),
-  // "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana" (CR 601.2f, 602.2b).
-  map(seq(alt<P<{ sources?: ObjectFilter; notMana?: true } | null>[]>(
-    map(seq(lit('activated abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'graveyard') ? { sources: f.f } : null)),
-    map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
-  ), word('cost'), alt<P<{ n: number } | 'x'>[]>(map(manaRun, (m) => (m.length === 1 && m[0]?.kind === 'generic' ? { n: m[0].n } : m.length === 1 && m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const)), lit('less to activate'),
-  opt(seq(punct(','), lit('where x is'), lazy(() => quantityPhrase))), opt(seq(punct('.'), lit("this effect can't reduce the mana in that cost to less than one mana")))), ([of, , n, , where, floor]) =>
-    (of === null || (n === 'x') !== (where !== undefined) ? null : { mods: [rule({ k: 'abilitiesLess', n: n === 'x' ? (where as [unknown, unknown, Quantity])[2] : n.n, ...of, ...(floor !== undefined ? { floor: true as const } : {}) })] })),
+  abilitiesCost,
   // "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate" (CR 601.2f, 602.2b).
   map(seq(alt(map(lit('the first activated ability you activate'), () => true), map(lit('activated abilities you activate'), () => false)), opt(lit('during your turn')), lit('that (targets|target)'), word('a', 'an'), filterPhrase, lit('(costs|cost)'), lazy(() => cost), lit('less to activate')), ([first, turn, , , f, , c]) => {
     const s = c.mana?.length === 1 && c.parts.length === 0 ? c.mana[0] : undefined;

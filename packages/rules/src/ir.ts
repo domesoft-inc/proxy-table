@@ -2482,8 +2482,12 @@ export type RuleModIR =
    * "Activated abilities of creatures you control cost {2} less to activate" (CR 601.2f, 602.2b): generic mana less
    * for the abilities of such objects, whoever activates them, or, without sources, for those its controller activates.
    * notMana: "that aren't mana abilities". floor: "can't reduce the mana in that cost to less than one mana".
+   * more: they cost that much more. sort: only such abilities (cycling, CR 702.29; equip, 702.6; exhaust, 702.177;
+   * loyalty, 606; ninjutsu, 702.49). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
+   * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
-  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter; notMana?: true; floor?: true }
+  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
+    sort?: 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu'; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
   /**
    * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the

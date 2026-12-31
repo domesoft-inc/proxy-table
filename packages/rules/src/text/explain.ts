@@ -745,6 +745,19 @@ function insteadText(s: Extract<StepIR, { op: 'if' }>): string | null {
   return chainText(x) + '. If ' + conditionText(cond) + ', ' + chainText(then) + ' instead';
 }
 
+/** "Cycling abilities you activate cost {2} less to activate". */
+function abilitiesLessText(r: Extract<RuleModIR, { k: 'abilitiesLess' }>): string {
+  const [sources, aimed] = [r.sources, r.aimed];
+  const own = !sources && !r.who && !r.everyone;
+  const spared = r.notMana && (r.everyone || r.more);
+  const what = r.sort ? r.sort.charAt(0).toUpperCase() + r.sort.slice(1) + ' abilities' : sources || r.everyone ? 'Activated abilities' : 'Abilities';
+  return what + (own || r.who === 'you' ? ' you activate' : r.who === 'opponents' ? ' your opponents activate' : '') + (r.notMana && !spared ? " that aren't mana abilities" : '')
+    + (sources === 'holder' ? ' of enchanted permanent' : sources ? ' of ' + filterText(sources, true) : '')
+    + (aimed === undefined ? '' : ' that target ' + (aimed === 'self' ? '~' : aimed === 'holder' ? 'enchanted permanent' : aFilter(aimed)))
+    + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} ' + (r.more ? 'more' : 'less') + ' to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (spared ? " unless they're mana abilities" : '')
+    + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
+}
+
 /** " This ability costs {1} less to activate for each ...", as a sentence of its own. */
 function activateLessText({ n, per, cond, targets, of }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
   const head = ' This ability costs ';
@@ -2241,7 +2254,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? (r.or.parts.length === 0 ? ' or pay ' : ' or ') + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
-    case 'abilitiesLess': return (r.sources ? 'Activated abilities of ' + filterText(r.sources, true) : "Abilities you activate that aren't mana abilities") + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} less to activate' + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n)) + (r.floor ? ". This effect can't reduce the mana in that cost to less than one mana" : '');
+    case 'abilitiesLess': return abilitiesLessText(r);
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
     case 'spellsHave': {
       const one = r.nth !== undefined || r.next === true;

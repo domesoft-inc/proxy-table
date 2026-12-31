@@ -1669,9 +1669,19 @@ function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): Abil
     // The subject is said again only where it is the whole subject of the first half ("spells with flash you cast cost ..." is about more words than "spells with flash").
     const sameSubject = who !== null && left.every((b) => b.kind !== 'static' || b.mods.every((m) => !('rule' in m) || 'affected' in m.rule));
     const right = readStatic(lex(rest), c) ?? (sameSubject ? readStatic(lex(sliceText(text, toks, 0, who.i) + ' ' + rest), c) : null);
-    if (right) return [...left, ...right];
+    const held = right && heldToo(text, left, right);
+    if (held) return [...left, ...held];
   }
   return null;
+}
+
+/** "During your turn, A and B": what is said before both halves holds for both (CR 611.3a). null: the second is no ability that could be held so. */
+function heldToo(text: string, left: readonly AbilityBody[], right: AbilityBody[]): AbilityBody[] | null {
+  const first = left[0];
+  if (!/^(?:during|as long as|for as long as|while|if) /i.test(text)) return right;
+  if (first?.kind !== 'static' || !first.cond) return null;
+  const { cond } = first;
+  return right.every((b) => b.kind === 'static') ? right.map((b) => (b.kind === 'static' ? { ...b, cond: b.cond ? { c: 'all' as const, conds: [cond, b.cond] } : cond } : b)) : null;
 }
 
 function spanOf(p: Piece): Span {
