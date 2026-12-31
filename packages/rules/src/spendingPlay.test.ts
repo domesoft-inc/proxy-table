@@ -2,6 +2,7 @@
 // through engine.apply: the mana is in the pool, and the payment the engine proposes uses it only
 // where the restriction allows.
 import { describe, expect, it } from 'vitest';
+import { legalActions } from './engine.js';
 import { playTable, written, type PlayTable, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -40,6 +41,22 @@ describe('mana that may be spent only on some things (CR 106.6)', () => {
     const t = table(readCard('Test Foundry', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.'));
     expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([true, false]);
     expect([canActivate(t, 'Test Relic', 0), canActivate(t, 'Test Beast', 0)]).toStrictEqual([true, false]);
+  });
+
+  it('"only to cast Equipment spells or activate equip abilities" (CR 702.6a)', () => {
+    const blade = (name: string) => written(name, 'Artifact — Equipment', '{2}', '{2}: Test Blade deals 1 damage to any target.\nEquip {2}');
+    const forge = readCard('Test Forge', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast Equipment spells or activate equip abilities.');
+    const t = playTable({ pools: ['', ''], hands: [[blade('Spare Blade'), written('Spare Relic', 'Artifact', '{2}', '')], []], battlefield: [[forge, blade('Test Blade'), beast()], []] });
+    tapFor(t, 'Test Forge');
+    expect([canCast(t, 'Spare Blade'), canCast(t, 'Spare Relic')]).toStrictEqual([true, false]);
+    expect(legalActions(t.sc.state, t.sc.lib, 0).flatMap(({ action }) => (action.t === 'activate' ? [action.ability] : []))).toStrictEqual([2]);   // the equip ability, not the other
+    t.activate(0, 'Test Blade', 2);
+    expect([t.sc.find('Test Blade').attachedTo, poolSize(t)]).toStrictEqual([{ obj: t.sc.id('Test Beast') }, 0]);
+  });
+
+  it('"only to cast sorcery, Beast, and Robot spells": any of the kinds in the list', () => {
+    const t = table(readCard('Test Grove', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast sorcery, Beast, and Robot spells.'));
+    expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([false, true]);
   });
 
   it('"only to activate abilities of creatures": no spell, and no other ability', () => {

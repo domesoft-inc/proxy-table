@@ -2664,7 +2664,7 @@ export type SpendRestrictionIR =
   | { k: 'notSpells'; filter?: ObjectFilter; from?: 'hand' }
   /** "Only on costs that contain {X}": of a spell with {X} in its mana cost, or an ability with {X} in its activation cost. */
   | { k: 'xCosts' }
-  | { k: 'abilities'; filter?: ObjectFilter }
+  | { k: 'abilities'; filter?: ObjectFilter; /** "activate an equip ability" (CR 702.6a). */ equip?: true }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */
       anyAbility?: true;

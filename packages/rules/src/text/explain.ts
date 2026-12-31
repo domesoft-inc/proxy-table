@@ -622,7 +622,7 @@ function spendSpells(r: Extract<SpendRestrictionIR, { k: 'spells' | 'notSpells' 
 function spendText(r: SpendRestrictionIR): string {
   if (r.k === 'oneOf') return list(r.of.map(spendText), 'or');
   if (r.k === 'spells') return 'cast ' + spendSpells(r);
-  if (r.k === 'abilities') return 'activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
+  if (r.k === 'abilities') return (r.equip ? 'activate equip abilities' : 'activate abilities') + (r.filter ? ' of ' + filterText(r.filter, true) : '');
   if (r.k === 'spellsOrAbilities') return 'cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
   return '';
 }

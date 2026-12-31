@@ -20,7 +20,7 @@ import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
-  type PayTarget, activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
+  type PayTarget, activateNow, checkActivation, isEquip, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
   manaSources,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
@@ -259,7 +259,6 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
 }
 
 /** Whether an activated ability is the one equip stands for (CR 702.6a; builtin.ts keywordAbilityOf). */
-const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
 
 /**
  * What "equip abilities you activate cost {N} less to activate" takes off (CR 602.2b, 601.2f). targets null: the ability
@@ -982,8 +981,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
 }
 
 /** Whether seat could pay to activate this ability of a source, also with mana that may only be spent on such abilities (CR 106.6). */
-export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived): boolean {
-  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
+export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived, equip = false): boolean {
+  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, equip, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
 }
 
 /**
