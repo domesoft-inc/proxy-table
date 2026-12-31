@@ -23,7 +23,7 @@ interface StaticRead { mods: StaticIR[]; cond?: ConditionIR }
 interface Given { ability: AbilityIR; own?: OwnCost }
 
 /** What a spell may be given: read off the spell on the stack as it is paid for, cast or resolves. */
-const OF_SPELLS: readonly KeywordId[] = ['storm', 'cascade', 'gravestorm', 'demonstrate', 'rebound', 'conspire', 'casualty', 'replicate', 'splitSecond', 'convoke', 'improvise', 'delve'];
+const OF_SPELLS: readonly KeywordId[] = ['storm', 'cascade', 'gravestorm', 'demonstrate', 'rebound', 'conspire', 'casualty', 'ripple', 'replicate', 'splitSecond', 'convoke', 'improvise', 'delve'];
 /** What a card may be given in a hand, and in a graveyard. */
 const IN_HAND: readonly KeywordId[] = ['cycling', 'miracle', 'warp'];
 const IN_YARD: readonly KeywordId[] = ['unearth', 'encore', 'embalm', 'eternalize', 'dredge', ...YARD_WAYS];

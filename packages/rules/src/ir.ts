@@ -122,6 +122,8 @@ export const MORE_KEYWORDS = [
   'devour', 'dredge',
   // Counters an opponent may put on it as it enters (tribute.ts, CR 702.104): takes n. Exiled haunting a creature (effects/haunt.ts, CR 702.55).
   'tribute', 'haunt',
+  // Cards of the same name off the top of the library as it is cast: takes n (copyKeywords.ts, CR 702.60).
+  'ripple',
   // Creatures without it that block get -1/-1 (keywordAbilities.ts, CR 702.25).
   'flanking',
   // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.

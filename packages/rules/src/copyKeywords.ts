@@ -69,6 +69,14 @@ export const DEMONSTRATE: readonly AbilityIR[] = made('Demonstrate (when you cas
   }] },
 });
 
+/** CR 702.60a: "this spell" is named as it was, also when it has left the stack. Each instance triggers by itself (CR 702.60b). */
+export const ripple = (n: number): readonly AbilityIR[] => made('Ripple ' + n + ' (when you cast this spell, you may reveal the top ' + n + ' cards of your library; you may cast any with the same name without paying their mana costs, then put the rest on the bottom)', {
+  kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,
+  effect: { steps: [{ op: 'may', who: 'you', body: { steps: [
+    { op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, any: true, only: { namedAsSelf: true } }, { op: 'putRest', to: 'bottom' },
+  ] } }] },
+});
+
 /** CR 702.85a. */
 export const CASCADE: readonly AbilityIR[] = made('Cascade (when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value; you may cast it without paying its mana cost; put the rest on the bottom in a random order)', {
   kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,
