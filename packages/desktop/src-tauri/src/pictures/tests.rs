@@ -223,6 +223,25 @@ fn copies_are_named_for_the_file_as_it_is_and_used_again() {
 }
 
 #[test]
+fn a_name_is_kept_by_the_window_only_while_its_picture_is_unchanged() {
+  let place = Place::new();
+  let (small, wide) = (place.put("A.jpg", &jpeg(&drawing(300, 420))), place.put("B.jpg", &jpeg(&drawing(1000, 1400))));
+  let names = [place.prepare(&small).unwrap().full, place.prepare(&wide).unwrap().full];
+  assert!(names.iter().all(|name| place.pictures.is_current(name)));
+  // The first is shown as it is; the copy of the second is gone and made again: both show the new picture.
+  place.put("A.jpg", &jpeg(&drawing(310, 420)));
+  place.put("B.jpg", &jpeg(&drawing(1000, 1500)));
+  fs::remove_file(place.dir.join("cache").join(&names[1])).unwrap();
+  assert_eq!(place.show(&names[0]).width(), 310);
+  assert!(place.pictures.remake(&names[1]).is_ok());
+  assert!(names.iter().all(|name| !place.pictures.is_current(name)));
+  assert!(!place.pictures.is_current("nothing"));
+  let label = |lasting: bool| answer(Ok(jpeg(&drawing(10, 10))), lasting).headers()[header::CACHE_CONTROL].to_str().unwrap().to_owned();
+  assert!(label(true).contains("immutable"));
+  assert_eq!(label(false), "no-store");
+}
+
+#[test]
 fn a_deleted_or_damaged_copy_is_made_again() {
   let place = Place::new();
   let copies = place.prepare(&place.put("A.jpg", &jpeg(&drawing(1000, 1400)))).unwrap();

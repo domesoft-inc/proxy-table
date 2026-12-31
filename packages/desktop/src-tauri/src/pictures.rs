@@ -179,6 +179,17 @@ impl Pictures {
     self.ready(&again)?.ok_or_else(|| "the copy could not be kept".into())
   }
 
+  /// Whether a name still stands for its picture as it is now. Asked after reading: a picture shown as it
+  /// is, and a copy made again, may be of a file that has changed since the name was given.
+  fn is_current(&self, name: &str) -> bool {
+    let now = self.known(name).and_then(|known| {
+      let source = resolve(&known.root, &known.relative)?;
+      let about = fs::metadata(&source).map_err(told)?;
+      Ok(identity(&source, about.modified().map_err(told)?, about.len()))
+    });
+    now.is_ok_and(|id| name.split_once('-').is_some_and(|(of, _)| of == id))
+  }
+
   fn known(&self, name: &str) -> Outcome<Known> {
     self.known.lock().unwrap().get(name).cloned().ok_or_else(|| "no such picture".into())
   }
@@ -466,7 +477,8 @@ async fn prepare<R: Runtime>(app: AppHandle<R>, desk: State<'_, Desk>, folder: O
   desk.heavy(move |pictures| pictures.prepare(&root, &path)).await
 }
 
-fn answer(bytes: Outcome<Vec<u8>>) -> Response<Vec<u8>> {
+/// `lasting`: the window may keep it, as this name will never stand for anything else.
+fn answer(bytes: Outcome<Vec<u8>>, lasting: bool) -> Response<Vec<u8>> {
   let found = bytes.ok().and_then(|bytes| kind(&bytes).map(|kind| (kind, bytes)));
   let (status, kind, bytes) = found.map_or((StatusCode::NOT_FOUND, "text/plain", Vec::new()), |(kind, bytes)| (StatusCode::OK, kind, bytes));
   let mut response = Response::new(bytes);
@@ -475,8 +487,8 @@ fn answer(bytes: Outcome<Vec<u8>>) -> Response<Vec<u8>> {
   headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
   headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
   if status == StatusCode::OK {
-    // A changed picture has another name.
-    headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, max-age=31536000, immutable"));
+    let keep = if lasting { "private, max-age=31536000, immutable" } else { "no-store" };
+    headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static(keep));
   }
   response
 }
@@ -490,12 +502,19 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
       tauri::async_runtime::spawn(async move {
         let desk = app.state::<Desk>();
         let (pictures, asked) = (desk.pictures.clone(), name.clone());
-        let ready = tauri::async_runtime::spawn_blocking(move || pictures.ready(&asked)).await.map_err(told).flatten();
-        responder.respond(answer(match ready {
-          Ok(Some(bytes)) => Ok(bytes),
-          Ok(None) => desk.heavy(move |pictures| pictures.remake(&name)).await,
+        let ready = tauri::async_runtime::spawn_blocking(move || {
+          let bytes = pictures.ready(&asked)?;
+          Ok(bytes.map(|bytes| (bytes, pictures.is_current(&asked))))
+        });
+        let found = match ready.await.map_err(told).flatten() {
+          Ok(Some(found)) => Ok(found),
+          Ok(None) => desk.heavy(move |pictures| Ok((pictures.remake(&name)?, pictures.is_current(&name)))).await,
           Err(error) => Err(error),
-        }));
+        };
+        responder.respond(match found {
+          Ok((bytes, lasting)) => answer(Ok(bytes), lasting),
+          Err(error) => answer(Err(error), false),
+        });
       });
     })
     .setup(|app, _| {
