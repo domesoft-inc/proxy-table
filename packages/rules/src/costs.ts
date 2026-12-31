@@ -959,7 +959,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
-      if (part.totalPower !== undefined && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
+      if (part.totalPower !== undefined && source !== null && findObject(state, source)?.zone !== 'stack') { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }

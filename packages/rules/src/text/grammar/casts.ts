@@ -288,6 +288,9 @@ export const castSpellRules: P<StaticRead>[] = [
     const off = mana.length === 1 ? mana[0] : undefined;
     return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }), part })] } : null;
   }),
+  // Teamwork (CR 702.194a): untapped creatures you control, as for crew.
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may tap any number of untapped creatures you control with total power'), number, lit('or more')), ([, , , , n]) =>
+    ({ mods: [rule({ k: 'additionalCost', cost: { parts: [{ k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false } }, n: 0, totalPower: n }] }, optional: true })] })),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),

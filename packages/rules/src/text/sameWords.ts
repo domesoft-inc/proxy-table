@@ -101,7 +101,7 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
  * (CR 608.2c), so nothing is read that the card does not say.
  */
-const SAME_AS: readonly [RegExp, string][] = [
+const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
   // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
   [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
   // "The creature" just put onto the battlefield, spoken of once more.
@@ -165,6 +165,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // Teamwork (CR 702.194a-b), an optional additional cost too.
+  [/^Teamwork (\d+)(?: \([^)\n]*\))?$/gm, 'As an additional cost to cast this spell, you may tap any number of untapped creatures you control with total power $1 or more.'],
+  [/\b(~|[Tt]his spell) was cast using teamwork\b/g, "$1's additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
   [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],
@@ -500,5 +503,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), sameForEach(text));
+  return SAME_AS.reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }
