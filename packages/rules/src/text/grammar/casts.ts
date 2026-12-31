@@ -17,6 +17,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ZoneName } from '../../state.js';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
+import { leaveForKind } from './leaveForKind.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, opt, punct, number, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
@@ -357,10 +358,13 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   // cast it": the permission is the exiled object's and ends as it leaves (CR 400.7, 609.4b).
   map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]) => mayCast(IT, 'permanent', { anyMana: any !== undefined })),
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(lazy(() => spendAny))), ([, , , any]) => mayCast(IT, 'permanent', { anyMana: any })),
+  // Of the card its own cost exiled: the ability finds it there (CR 400.7j).
+  map(lit('you may cast ~ for as long as it remains exiled'), () => mayCast({ t: 'self' }, 'permanent', {})),
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(dur, punct(','), lit('you may cast'), target, opt(unpaid)), ([d, , , what, free]) => (ownGraveyardCard(what) ? mayCast(what, d, { free: free !== undefined }) : null)),
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]) => (ownGraveyardCard(what) ? mayCast(what, d, { play: verb === 'play' }) : null)),
   lazy(() => exiledLeave),
+  lazy(() => leaveForKind),
   // "Until end of turn, you may play cards exiled this way that other players own", "you may cast spells from among cards exiled this way this turn": they lie face up in exile; each goes to its owner's graveyard afterwards (CR 400.3, 601.2a).
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), exiledThisWay, opt(anyMana)), ([d, , , verb, what, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
   map(seq(lit('you may'), word('cast', 'play'), exiledThisWay, dur, opt(anyMana)), ([, verb, what, d, any]) => mayCast(what, d, { play: verb === 'play', anyMana: any !== undefined })),
@@ -457,8 +461,9 @@ const exiledLeave: P<Steps> = alt<P<Steps>[]>(
   // "Until end of turn, you may play a card exiled with ~": which one is chosen as this resolves (CR 608.2d).
   map(alt(map(seq(lit('until end of turn'), opt(punct(',')), lit('you may play'), oneExiled(filterPhrase)), ([, , , r]) => r), map(seq(lit('you may play'), oneExiled(filterPhrase), lit('this turn')), ([, r]) => r)),
     (what): Steps => [{ op: 'mayCast', what, dur: 'untilEOT', play: true }]),
-  map(seq(lit('until end of turn'), opt(punct(',')), lit('you may'), word('play', 'cast'), alt(lit('cards'), lit('spells from among cards')), lit('exiled with ~'), opt(seq(punct('.'), lit('spells you cast this way cost'), manaRun, lit('less to cast')))), ([, , , verb, , , less]): Steps =>
-    [{ op: 'mayCast', what: { t: 'linked', key: 'exiled', all: true }, dur: 'untilEOT', ...(verb === 'play' ? { play: true as const } : {}), ...(less ? { less: less[2] as CostSymbol[] } : {}) }]),
+  map(seq(lit('until end of turn'), opt(punct(',')), lit('you may'), word('play', 'cast'), alt(lit('cards'), lit('spells from among cards')), lit('exiled with ~'), opt(map(seq(punct(','), lit('and you may spend mana as though it were mana of any color to cast those spells')), () => true)), opt(seq(punct('.'), lit('spells you cast this way cost'), manaRun, lit('less to cast')))), ([, , , verb, , , any, less]): Steps | null => // (Both at once is on no card.)
+    any && less ? null :
+    [{ op: 'mayCast', what: { t: 'linked', key: 'exiled', all: true }, dur: 'untilEOT', ...(any ? { anyMana: 'color' as const } : {}), ...(verb === 'play' ? { play: true as const } : {}), ...(less ? { less: less[2] as CostSymbol[] } : {}) }]),
 );
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
@@ -469,6 +474,7 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
     alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })))),
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
   exiledLeave,
+  lazy(() => leaveForKind),
   castFromZone,
   // "You may cast ~ from your graveyard" in an ability that works there (laterTimes.inferZone): as it resolves, its costs paid (CR 608.2g).
   map(lit('you may cast ~ from your graveyard'), (): Steps => [{ op: 'castNow', what: { t: 'self' }, optional: true }]),

@@ -1,0 +1,69 @@
+// An ability a permanent gives to another names the permanent that gives it by its card name: "Equipped creature has '{T},
+// Sacrifice Ember Rod: Ember Rod deals 2 damage to any target.'" The name means the Equipment, never the creature that has
+// the ability (CR 201.5a); "this creature" in it means the creature. The reader calls both "~", so what the card printed
+// decides. What cannot be told apart stays with the players.
+import type { AbilityIR, CostPart, Ref, StepIR } from '../ir.js';
+
+const GIVER: Ref = { t: 'giver' };
+const GIVEN = /"([^"]*)"/g;
+const OWN = /\bthis (?:creature|permanent|land|artifact|enchantment|planeswalker|card|vehicle)\b/i;
+
+/** The words of the quoted abilities of a line that name the card itself, or null when none does. */
+function namedIn(raw: string, name: string): string | null {
+  const short = name.split(',')[0] as string;
+  const said = [...raw.matchAll(GIVEN)].map((m) => m[1] as string).filter((q) => q.includes(name) || (short.length > 2 && q.includes(short)));
+  return said.length === 0 ? null : said.map((q) => q.split(name).join('≈').split(short).join('≈')).join('\n');
+}
+
+type Given = Extract<AbilityIR, { kind: 'activated' }>;
+
+/** A cost whose parts about "~" are about the giver; null when a part has no way to say so. */
+function costOf(parts: readonly CostPart[], all: boolean): CostPart[] | null {
+  const out: CostPart[] = [];
+  for (const p of parts) {
+    if (p.k === 'unattach') out.push({ ...p, giver: true });
+    else if ('what' in p && p.what?.t === 'self') {
+      if (!all || p.k !== 'sacrifice') return null;
+      out.push({ ...p, what: { t: 'giver' } });
+    } else if (p.k === 'removeCounters' || p.k === 'putCounters' || p.k === 'exert') return null;
+    else out.push(p);
+  }
+  return out;
+}
+
+/** The instructions with "~" as the giver throughout; damage it says "~" or "it" deals is the giver's. */
+function stepsOf(steps: readonly StepIR[]): StepIR[] | null {
+  const out = steps.map((s): StepIR => (s.op === 'damage' && (s.from === undefined || s.from.t === 'it' || s.from.t === 'self') ? { ...s, from: GIVER } : s));
+  const text = JSON.stringify(out).split('{"t":"self"}').join('{"t":"giver"}');
+  // "Its power" after the giver, a description by its name, an ability it has for itself: whose that is is not told here.
+  return /"nameIsSelf"|"t":"it"|"other":true|"attachedTo":"self"/.test(text) ? null : JSON.parse(text) as StepIR[];
+}
+
+function given(a: Given, said: string): Given | null {
+  const own = OWN.test(said);
+  // Beside "this creature" the name may stand only where it is unattached: everything else is the creature's.
+  if (own && /≈/.test(said.replace(/\bunattach ≈/gi, ''))) return null;
+  const parts = costOf(a.cost.parts, !own);
+  if (parts === null) return null;
+  const steps = own ? a.effect.steps : stepsOf(a.effect.steps);
+  return steps === null ? null : { ...a, cost: { ...a.cost, parts }, effect: { ...a.effect, steps: [...steps] } };
+}
+
+/** An ability line of a card as it is meant, null when what a given ability says of the card by its name is not carried out. */
+export function ofGiver(a: AbilityIR, raw: string, name: string): AbilityIR | null {
+  if (a.kind !== 'static' || !a.mods.some((m) => 'modify' in m && m.modify.k === 'addAbilities')) return a;
+  const said = namedIn(raw, name);
+  if (said === null) return a;
+  let ok = true;
+  const mods = a.mods.map((m) => {
+    if (!('modify' in m) || m.modify.k !== 'addAbilities' || ('t' in m.affected && m.affected.t === 'self')) return m;
+    const abilities = m.modify.abilities.map((x) => {
+      if (x.kind === 'keyword') return x;
+      const meant = x.kind === 'activated' ? given(x, said) : null;
+      if (meant === null) ok = false;
+      return meant ?? x;
+    });
+    return { ...m, modify: { ...m.modify, abilities } };
+  });
+  return ok ? { ...a, mods } : null;
+}

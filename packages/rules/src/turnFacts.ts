@@ -130,6 +130,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).exiledCards ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
+      if (b.to !== b.from && (b.to === 'graveyard' || b.to === 'exile') && b.new !== null && b.lki.kind === 'card') {
+        const how = (turnLog(state).cameBy ??= {});
+        // (A surveil says so itself, effects/cards.ts.)
+        how[b.new] ??= b.part || b.from === 'battlefield' ? 'battlefield' : b.from !== 'library' ? 'other' : b.cause === 'mill' ? 'mill' : 'library';
+      }
       // (The seat of the event is the owner, whose graveyard it was: CR 404.2.)
       if (b.from === 'graveyard' && b.to !== 'graveyard' && inRange(b.seat)) {
         const list = (turnLog(state).leftGraveyard ??= zeros());
@@ -171,7 +176,6 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
       if ((b.from === 'battlefield' || b.part) && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
-      if (b.to === 'graveyard' && b.new !== null) (turnLog(state).buriedFrom ??= {})[b.new] = b.from;
       return;
     }
     case 'created': {

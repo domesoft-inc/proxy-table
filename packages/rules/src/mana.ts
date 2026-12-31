@@ -358,6 +358,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.owner === 'you' && d.owner !== (ctx.controller ?? d.controller)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
+  if (f.plain && d.abilities.length > 0) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
   if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
@@ -374,7 +375,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
  */
 const SPEND_FIELDS: ReadonlySet<string> = new Set([
   'types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'token', 'commander',
-  'keyword', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
+  'keyword', 'plain', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
 ]);
 
 /** Whether every field of f (and of what it excludes) is one maySpend can tell. */

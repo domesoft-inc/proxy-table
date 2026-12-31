@@ -11,6 +11,7 @@ import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { givenStatics } from './givenKeywords.js';
 import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
+import { castFromAmong } from './castFromAmong.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
@@ -501,7 +502,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castFromAmong), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

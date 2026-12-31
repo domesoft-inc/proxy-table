@@ -96,7 +96,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') : s.rep.event === 'damage' || s.rep.event === 'token');
+    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'draw' && s.once === true));
     return true;
   });
   switch (a.kind) {

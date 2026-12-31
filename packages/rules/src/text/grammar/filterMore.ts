@@ -171,11 +171,14 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
+  // "with no abilities", "with abilities" (CR 113.3).
+  map(lit('with no abilities'), (): Part => ({ plain: true })),
+  map(lit('with abilities'), (): Part => ({ not: { plain: true } })),
   // "with three or more different colors" (CR 105.2).
   map(seq(word('with'), number, lit('or more'), opt(word('different')), word('colors')), ([, n]): Part => ({ colorCount: ['>=', n] })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),
   // "that dealt damage to it this turn" (CR 120.3).
-  map(seq(lit('that dealt damage to'), alt(other, map(word('you'), (): Ref => ({ t: 'player', p: 'you' }))), lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
+  map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
   // "creatures you control named ~"; "a card named ~" is a search's own (library.ts), but not "a card named ~ from your graveyard".
   (t, i, c) => { const b = t[i - 1]; const a = t[i + 2]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
@@ -188,6 +191,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
+  map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
   // "blocking or blocked by ~" (CR 509.1g).

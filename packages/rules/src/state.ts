@@ -453,6 +453,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What a cost exiled for the permanent the spell becomes to speak of, as it is in exile (CR 607.2a). */
+  linked?: ObjId[];
   /** What the source itself became, where the cost moved it to a public zone: the ability finds it there (CR 400.7j). */
   source?: ObjId;
   /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
@@ -581,7 +583,7 @@ export interface CastWay {
   cost: 'normal' | 'free' | 'alt';
   /** With 'alt': that cost. */
   alt?: CostIR;
-  /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), or 'alternative' for one the card words itself. */
+  /** Which alternative cost: 'flashback' (CR 702.34), 'escape' (CR 702.138), 'spectacle' (CR 702.137), 'own' for one the card words itself, or 'alternative' for one a rule or an effect gives. */
   tag?: string;
   /** Cast prototyped by this way, whatever it pays (CR 719.3): beside the tag, which says whose cost or leave it is. */
   prototyped?: true;
@@ -942,7 +944,7 @@ export interface TurnLog {
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
   /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
-  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true }[];
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean; /** A creature card, as it is there. */ creatureCard?: true; }[];
   /** Permanent cards put into each seat's graveyard (CR 700.11), and permanents that left the battlefield under each seat's control. */
   descended?: number[];
   leftBattlefield?: number[];
@@ -989,10 +991,10 @@ export interface TurnLog {
   tappedTimes?: Record<ObjId, number>;
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
+  /** How each card put into a graveyard or into exile this turn came there, by the ids they have there (CR 400.7): milled, surveilled, otherwise from a library, or from elsewhere. */
+  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other'>;
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
-  /** Every card put into a graveyard this turn, by the id it has there, and the zone it came from (CR 400.7). */
-  buriedFrom?: Record<ObjId, ZoneName>;
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
@@ -1233,6 +1235,8 @@ export interface ContinuousEffect {
   youControl?: true;
   /** "For as long as ~ remains tapped" (CR 611.2b): it also ends as source untaps. */
   sourceTapped?: true;
+  /** "Until this card is cast from exile": the card in exile; it ends as that is cast (casting.ts), and is the spell while that is being cast. */
+  untilCast?: ObjId;
 }
 
 /** A replacement or prevention effect that is not derived from a static ability (CR 614, 615). */
@@ -1255,6 +1259,8 @@ export interface ReplacementEffect {
   objs?: ObjId[];
   /** For damage: the sources it speaks of, fixed the same way. */
   sources?: ObjId[];
+  /** "The next time you would draw a card this turn": gone once it has applied (CR 614.5, 611.2). Of draws alone. */
+  once?: true;
   /** What made it, by name, for the question about the order (CR 616.1). */
   sourceName?: string;
 }
@@ -1298,10 +1304,10 @@ export interface RuleEffect {
     anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */
     after?: 'exile' | 'bottom';
+    /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
+    only?: ObjectFilter; uses?: number;
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
-    /** Only spells that fit ("noncreature spells from among those cards"), and only one of them this turn. */
-    only?: ObjectFilter; once?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
@@ -2332,4 +2338,20 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   if (!count(state.v)) say('v is ' + state.v);
 
   return bad;
+}
+
+/** Half of an amount, or a third, rounded as the card says (CR 107.1a). */
+export const partOf = (q: { up?: true; parts?: 3 }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));
+
+/** Whether a card in a graveyard or in exile came to be there this turn, in this way: from a library however ('library'), from anywhere but the battlefield ('elsewhere'), or however at all ('anywhere', 'thisTurn'). By the id it has there (CR 400.7). */
+export function cameThisTurn(state: GameState, id: ObjId, way: 'milled' | 'surveilled' | 'library' | 'elsewhere' | 'anywhere' | 'thisTurn'): boolean {
+  const how = readTurnLog(state)?.cameBy?.[id];
+  if (how === undefined) return false;
+  switch (way) {
+    case 'milled': return how === 'mill';
+    case 'surveilled': return how === 'surveil';
+    case 'library': return how === 'mill' || how === 'surveil' || how === 'library';
+    case 'elsewhere': return how !== 'battlefield';
+    default: return true;
+  }
 }

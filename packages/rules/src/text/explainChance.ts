@@ -82,7 +82,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       { const [also, ...colors] = s.abilities;
         if (colors.length === 5 && also?.kind === 'keyword' && also.kw === 'protection' && colors.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from ' + (also.filter?.colorless ? 'colorless' : 'artifacts') + ' or from the color of your choice' + w.dur(s.dur); }
       if (s.abilities.length === 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from the color of your choice' + w.dur(s.dur);
-      const names = s.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : a.span.text));
+      const names = s.abilities.map((a) => (a.kind !== 'keyword' ? a.span.text : KEYWORDS[a.kw].name.toLowerCase() + (a.kw === 'protection' && a.filter?.colors?.length === 1 ? ' from ' + { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[a.filter.colors[0]!] : '')));
       return w.ref(s.what) + ' gains your choice of ' + orList(names) + w.dur(s.dur);
     }
     case 'counters':

@@ -52,7 +52,9 @@ import { controlClauses } from './control.js';
 import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
-import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
+import { oneOfExiled } from './oneOfExiled.js';
+import { choiceSpares } from './choiceSpares.js';
+import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
@@ -412,7 +414,7 @@ function keptMana(steps: readonly StepIR[], how: KeepMana): Steps | null {
   const last = steps[steps.length - 1];
   if (!last) return null;
   const put = (s: StepIR): Steps => [...steps.slice(0, -1), s];
-  if (last.op === 'addMana') return last.keep || last.toChosen || (last.who === 'thatPlayer') !== (how.they === true) ? null : put({ ...last, keep: how.keep });
+  if (last.op === 'addMana') return last.keep || last.toChosen || (last.who !== undefined) !== (how.they === true) ? null : put({ ...last, keep: how.keep });
   if (last.op === 'gainLife' && last.who === 'you') { const before = keptMana(steps.slice(0, -1), how); return before && [...before, last]; }
   if (last.op === 'may' && last.ifYouDo && !last.ifYouDont && !last.whenYouDo) { const then = keptMana(last.ifYouDo.steps, how); return then && put({ ...last, ifYouDo: { ...last.ifYouDo, steps: then } }); }
   // Of the mana a won coin flip added ("If you win the flip, add {C}{C}. Until end of turn, you don't lose this mana ...").
@@ -721,7 +723,7 @@ const choices: P<Steps> = alt(
     if (!CHOOSERS.includes(p) || !theirs || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
     const { controller: _c, ...filter } = f.f;
     // "Choose a creature that dealt damage to it": whoever controls it.
-    return one({ op: 'chooses', who: p, filter, n, ...(p === 'you' && f.f.controller === undefined && f.f.dealtDamageTo ? { any: true as const } : {}) });
+    return one({ op: 'chooses', who: p, filter, n, ...(p === 'you' && f.f.controller === undefined && (f.f.dealtDamageTo || f.f.hasDealtDamage?.to) ? { any: true as const } : {}) });
   }),
 );
 
@@ -840,11 +842,14 @@ const takeCount: P<Quantity> = alt(map(word('one', 'a', 'an'), () => 1 as Quanti
 
 /** "That player adds {G}{G}" (CR 106.4): into that player's own pool. */
 const theyAdd: P<Steps> = (t, i, c) => {
-  const who = alt(lit('that player'), lit('the active player'))(t, i, c);
+  const target = lit('target player')(t, i, c);
+  const who = target ?? alt(lit('that player'), lit('the active player'))(t, i, c);
   const verb = who ? t[who.i] : undefined;
   if (!who || verb?.k !== 'word' || verb.w !== 'adds') return null;
   const r = addMana(t.map((tk, k) => (k === who.i ? { ...verb, w: 'add', raw: 'add' } : tk)), who.i, c);
   const s = r?.v;
+  // "Target player adds one mana of any color": not a mana ability (CR 605.1a), and that player says which color.
+  if (target) return r && s?.op === 'addMana' && (s.choices === 'anyColor' || (Array.isArray(s.choices) && s.choices.length === 1)) && !s.combination && !s.restriction ? { v: [{ ...s, who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } } }], i: r.i } : null;
   return r && s?.op === 'addMana' && Array.isArray(s.choices) && s.choices.length === 1 && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
 };
 /** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
@@ -1038,7 +1043,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(allOrAll, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(eachNames, allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -2635,7 +2640,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     thisFrom = before;
     sentence(s, e);
     // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
-    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : st.op === 'if' ? [st, ...st.then.steps] : [st])).some((st) => (st.op === 'dig' || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || (st.op === 'search' && st.filter.manaValueVs !== undefined));
+    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : st.op === 'if' ? [st, ...st.then.steps] : [st])).some((st) => (st.op === 'dig' || (st.op === 'chooses' && st.among) || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || (st.op === 'search' && st.filter.manaValueVs !== undefined));
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);

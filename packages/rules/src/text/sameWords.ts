@@ -165,6 +165,25 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bit was bargained\b/g, "its additional cost was paid"],
   [/^(This spell|~) costs (\{\w+\}) less to cast if it's bargained\./gm, "$1 costs $2 less to cast if this spell's additional cost was paid."],
   [/\bwas bargained\b/g, "'s additional cost was paid"],
+  // "If this is the first time this ability has resolved this turn ... If it's the second time": the same question again.
+  [/(?<=\btime this ability has resolved this turn\b[^\n]*?\. )If it's the (second|third|fourth|fifth) time,/g, 'If this is the $1 time this ability has resolved this turn,'],
+  // "If the {1}{B} cost was paid" of a card that offers that cost instead of its mana cost, and what an opponent of your choice then does.
+  [/(^You may pay ((?:\{[^}\n]+\})+) rather than pay (?:~|this spell)'s mana cost\.\n[^]*?\bif )the \2 cost was paid\b/im, "$1this spell's own alternative cost was paid"],
+  [/(?<=\bthis spell's own alternative cost was paid, [^\n]*?\. )If that cost wasn't paid,/g, "If this spell's own alternative cost wasn't paid,"],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (draws|creates|discards|gains|chooses) ([^.\n]*?) and they (scry \d)\./gim, 'choose an opponent, then that player $1 $2, then that player $3.'],
+  [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
+  [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
+  [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
+  [/(?<=^(Creatures your opponents control) can be the targets of [^.\n]*\. )Ward abilities of those creatures don't trigger\./gm, '\nWard abilities of $1 don\'t trigger.'],
+  // "For each creature you control, you may have that creature assign its combat damage as though it weren't blocked" (CR 510.1c).
+  [/^For each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/gm, "You may have $1creatures $2 assign their combat damage as though they weren't blocked"],
+  [/\bfor each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/g, "you may have $1creatures $2 assign their combat damage as though they weren't blocked"],
+  // Teamwork (CR 702.194) is another; "using teamwork" is that its caster meant to pay it (702.194b).
+  [/^Teamwork (\d+)$/gm, 'As an additional cost to cast this spell, you may tap any number of creatures you control with total power $1 or more.'],
+  [/(?<=\. )Also ([^.\n]+?) if (this spell was cast using teamwork)\./g, 'If $2, $1.'],
+  [/\bChoose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. If (this spell was cast using teamwork), instead choose (target [^.\n]+? card )in( your graveyard[^.\n]*)\. Return the chosen card to the battlefield\./g, 'If $3, return $4from$5 to the battlefield. Otherwise, return $1from$2 to the battlefield.'],
+  [/\b(~|this spell) was cast using teamwork\b/gi, "$1's additional cost was paid"],
+  [/\bif it's cast using teamwork\b/gi, "if this spell's additional cost was paid"],
   // Collect evidence as an optional additional cost (CR 701.59c); forage is one of two things done (CR 701.61a).
   [/\bif evidence was collected\b/gi, "if ~'s additional cost was paid"],
   [/\bforage\b(?=[.:]| or pay)/gi, 'exile three cards from your graveyard or sacrifice a Food'],
@@ -295,6 +314,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
   [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
   [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
+  // The same instructions, each a sentence of its own with its own rounding (CR 107.1a).
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $3. Each player discards $1 the cards in their hand, rounded $3. Each player sacrifices $2, rounded $3.'],
+  [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice), then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $4. Each player discards $1 the cards in their hand, rounded $4. Each player sacrifices $2, rounded $4. Each player sacrifices $3, rounded $4.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
   [/^(When (?:~|this (?:artifact|creature|enchantment|land|permanent)) (?:is put into a graveyard from the battlefield|dies)), its owner shuffles it into their library\./gm, "$1, shuffle ~ into its owner's library."],
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
@@ -321,6 +343,17 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?) with lesser (power|toughness|mana value) than the creature that died\b/gm, "$1 with $2 less than that creature's $2"],
   [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?)\bthe (power|toughness|mana value) of the creature that died\b/gm, "$1that creature's $2"],
   [/\breturn to your hand target ([a-z]+ card) in your graveyard( with lesser mana value)?/g, 'return target $1$2 from your graveyard to your hand'],
+  // "If a card was ... this way", however it is said: "is", "at least one", after the instruction.
+  [/\bIf (?:an?|at least one|one or more) ([^.,\n]*?\bcard)s? (?:is|are|was|were) (milled|discarded|exiled) this way,/g, 'If a $1 was $2 this way,'],
+  [/(^|[.:] )([A-Z~][^.:\n]*?) if (?:an?|at least one) ([^.,\n]*?\bcard) (?:is|was) (milled|discarded|exiled) this way\./gm, '$1If a $3 was $4 this way, $2.'],
+  // "If you put an artifact onto the battlefield this way": the one card that was put there.
+  [/(\byou may put an? [^.\n]*? card from your hand onto the battlefield\. If )you put (an? [a-z]+) onto the battlefield this way,/gi, "$1it's $2,"],
+  [/^(Counter target [^.\n]*\. If )it was a legendary spell,/gm, '$1that spell was legendary,'],
+  [/\ball other permanents except for lands and tokens\b/g, 'all other nonland, nontoken permanents'],
+  // The object after the place: "return to your hand all creature cards in your graveyard that were put there from the battlefield this turn".
+  [/\b([Rr]eturn) to your hand (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $2 to your hand'],
+  [/\b([Rr]eturn) to the battlefield( tapped)? (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $3 to the battlefield$2'],
+  [/\b([Pp]ut) onto the battlefield( tapped)?( under your control)? (all [^.]*? in all graveyards that were put there [^.,]*this turn)/g, '$1 $4 onto the battlefield$2$3'],
   // CR 712: a card that calls its creature "him" or "her".
   [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.
