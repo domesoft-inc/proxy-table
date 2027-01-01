@@ -928,7 +928,8 @@ const IMPERATIVE = /^(?:change|distribute|behold|bolster|cloak|suspect|manifest|
 const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c.untap || c.parts.length === 0 || c.parts.some((p) => p.k === 'life' || p.k === 'energy') ? 'pay ' + costText(c).replace(/^pay /i, '') : c.parts.map(costPartText).join(' and '));
 
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
-  const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
+  // "Destroy it unless its controller pays 3 life. It can't be regenerated": said after the "unless", not in the middle.
+  const one = (text: string): { text: string; used: number } => ({ text: text.replace(/(\. It can't be regenerated)( unless [^.]*)$/, '$2$1'), used: 1 });
   if (s.op === 'replace' && s.once) return one(replacementText(s.rep).replace(/^If you would draw a card/, 'the next time you would draw a card this turn'));
   if (s.op === 'replace') return one(replaceStep(s, REPLACE_WORDS));
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).

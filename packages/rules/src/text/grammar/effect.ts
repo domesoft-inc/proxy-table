@@ -21,6 +21,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import { cost, manaRun, manaSymbol } from './cost.js';
 import { chosenKindMore, counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
+import { cantRegenerate, neverRegenerated } from './noRegeneration.js';
 import { durationFirst } from './durationFirst.js';
 import { forEachFirst } from './forEachFirst.js';
 import { targetsIn } from './saidBefore.js';
@@ -1972,6 +1973,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const c: ParseCtx = { ...outer, ...(made.length > 0 ? { names: withNames(outer.names ?? [], made) } : {}), ...(was ? { was } : {}), ...(asksTimes(out.steps) ? { times: true as const } : {}) };
     const t = toks.slice(0, e);
     const whole = (p: P<unknown>): boolean => p(t, s, c)?.i === e;
+    // "Destroy target Knight and it can't be regenerated": the end of the sentence said as one of its own (noRegeneration.ts).
+    const last0 = t[e - 1];
+    const tail = last0?.k === 'word' && last0.w === 'regenerated' ? [5, 6].map((n) => e - n).find((u) => u > s && seq(opt(punct(',')), word('and'), cantRegenerate)(t, u, c)?.i === e) : undefined;
+    if (tail !== undefined) {
+      const kept = { ...out, steps: [...out.steps] };
+      sentence(s, tail);
+      const final = neverRegenerated(out.steps);
+      if (final) { out.steps = final; return; }
+      Object.assign(out, kept);
+    }
     const often = repeats(t, s, c);
     if (often?.i === e) { out.steps.push(often.v); return; }
     if (whole(sorceryAndOnce)) { out.sorcery = true; out.oncePerTurn = true; return; }
@@ -2033,7 +2044,6 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const over = excessSentence(t, s, c);
     const spilled = over && over.i === e ? spillsOver(out.steps, over.v) : null;
     if (spilled) { out.steps = spilled; return; }
-    // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
     // "It's an enchantment" of the card just returned (CR 205.1a): it loses its other card types.
@@ -2053,12 +2063,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (extra && extra.i === e && lastStep?.op === 'move' && (extra.v.countersIf === undefined || (lastStep.what.t === 'target' && lastStep.what.req.max === 1))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...extra.v }]; return; }
     const more = entersWithMore(t, s, c);
     if (more && more.i === e) { const put = entersSo(out.steps, more.v); if (put) { out.steps = put; return; } }
-    if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("those (creatures|permanents) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
-    // "If no one does, destroy all creatures. Creatures destroyed this way can't be regenerated.": of the destruction in the "if".
-    if (lastStep?.op === 'if' && whole(lit("creatures destroyed this way can't be regenerated"))) {
-      const amended = amend(out.steps, (l) => (l.op === 'destroy' && !l.noRegenerate ? { ...l, noRegenerate: true } : null));
-      if (amended) { out.steps = amended; return; }
-    }
+    if (whole(cantRegenerate)) { const final = neverRegenerated(out.steps); if (final) { out.steps = final; return; } }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);
     if (halves !== null) {
