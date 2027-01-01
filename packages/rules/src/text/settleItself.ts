@@ -146,6 +146,24 @@ function declined(e: EffectIR): EffectIR {
   }) };
 }
 
+/** Instructions that leave the thing they are about where it was. */
+const KEEPING: ReadonlySet<StepIR['op']> = new Set(['pump', 'tap', 'untap', 'control', 'grant']);
+
+/**
+ * "You may pay {2}. If you do, double target creature's power. That creature must be blocked this combat if able": a sentence of its own,
+ * which holds of the target whether or not the offer was taken (CR 608.2c). Only where what was offered leaves the target where it is.
+ */
+function pastOffer(e: EffectIR): EffectIR {
+  return { ...e, steps: e.steps.map((s, i): StepIR => {
+    const offer = e.steps[i - 1];
+    const did = offer?.op === 'may' && !offer.ifYouDo && !offer.ifYouDont ? offer.body.steps : offer?.op === 'pay' && !offer.otherwise ? offer.then?.steps ?? [] : [];
+    const aim = (did[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
+    const ref = (s as unknown as Rec)['what'] as Ref | undefined;
+    if (aim?.t !== 'target' || ref?.t !== 'it' || ref.itself || !did.every((d, n) => KEEPING.has(d.op) && (n === 0 || ((d as unknown as Rec)['what'] as Ref | undefined)?.t === 'it'))) return s;
+    return { ...s, what: aim } as StepIR;
+  }) };
+}
+
 /** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
@@ -288,7 +306,7 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
     else if (s.op !== 'choosePlayer' && s.op !== 'draw' && s.op !== 'gainLife' && s.op !== 'loseLife') lone = null;
     return out;
   });
-  return { ...body, effect: declined({ ...body.effect, steps }) };
+  return { ...body, effect: pastOffer(declined({ ...body.effect, steps })) };
 }
 
 /** "... deals 2 damage to target creature. It deals ..." (never "that creature deals"). */

@@ -1,6 +1,6 @@
 // What an Aura does to the thing it is on: its land types, what it can't do, and amounts of its controller (CR 303.4).
 import { describe, expect, it } from 'vitest';
-import { totalPower } from './crew.js';
+import { candidatesFor } from './costs.js';
 import { objectCant } from './playerRules.js';
 import { charsOnBoard, mayBlock, ruleBoard } from './rules.js';
 import { aimAt, playedWhole, readCard } from './testing/play.js';
@@ -74,7 +74,9 @@ describe('what an Aura does', () => {
   });
   it('can\'t become untapped, or crew', () => {
     const t = on("Enchanted creature can't attack, block, or crew Vehicles.");
-    expect(totalPower(t.sc.state, t.sc.lib, [t.sc.find('Cub').id])).toBe(0);
+    const crew: Parameters<typeof candidatesFor>[3] = { k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'] } }, n: 0, totalPower: 1 };
+    expect(candidatesFor(t.sc.state, t.sc.lib, t.sc.find('Cub').controller, crew, null)).not.toContain(t.sc.find('Cub').id);
+    expect(candidatesFor(t.sc.state, t.sc.lib, t.sc.find('Cub').controller, { ...crew, saddle: true }, null)).toContain(t.sc.find('Cub').id);
     const s = on("Enchanted creature loses all abilities and can't become untapped.");
     expect(objectCant(s.sc.state, s.sc.lib, s.sc.find('Cub').id, 'becomeUntapped')).toBe(true);
   });

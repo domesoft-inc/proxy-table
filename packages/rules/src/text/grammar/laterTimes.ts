@@ -111,6 +111,8 @@ function returnsItself(e: EffectIR | undefined): boolean {
       case 'castNow': return s.what.t === 'self';
       case 'may': return returnsItself(s.body) || returnsItself(s.ifYouDo);
       case 'pay': case 'if': return returnsItself(s.then) || returnsItself(s.otherwise);
+      // "Return this card from your graveyard to the battlefield at the beginning of the next end step."
+      case 'delayed': return returnsItself(s.body);
       default: return false;
     }
   });
