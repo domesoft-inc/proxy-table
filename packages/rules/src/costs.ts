@@ -257,7 +257,9 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   const ir = nothing ? { ...own, cost: nothing.cost } : own;
   const all = abilitiesLess(state, lib, seat, source, ir, null);
   if (!ir.cost.mana && all.more === 0) return ir.cost;
-  const off = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir)) + equipLess(state, lib, seat, ir, null);
+  const said = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir));
+  const off = (ir.less?.more ? 0 : said) + equipLess(state, lib, seat, ir, null);
+  if (ir.less?.more) all.more += said;
   const fresh = powerUpLess(state, lib, source, ir);
   if (off + all.off + all.floored + all.more + fresh.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
@@ -497,9 +499,10 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat()) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
+  const said = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat());
+  const off = (less?.more ? 0 : said) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
-  sum.generic += all.more;
+  sum.generic += all.more + (less?.more ? said : 0);
   if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];

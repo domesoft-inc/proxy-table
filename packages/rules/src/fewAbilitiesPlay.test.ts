@@ -70,3 +70,17 @@ it('becomes a legendary creature of one kind; counters for each color; the oppon
   u.d.run((s) => s.turn.active === 0 && s.turn.step === 'main1', 4000);
   expect(tapped(['A', 'B', 'C'])).toBe(0);
 });
+
+it('"this ability costs {1} more to activate for each card in your hand", and {C} for each counter and one more', () => {
+  const stone = readCard('Seeking Stone', 'Artifact', '{0}', '{3}, {T}: Draw three cards. This ability costs {1} more to activate for each card in your hand.');
+  for (const [held, can] of [[1, true], [2, false]] as const) {
+    const t = playedWhole({ battlefield: [[stone], []], hands: [Array.from({ length: held }, () => basic('Forest')), []], libraries: [Array.from({ length: 5 }, () => basic('Island')), []], pools: ['GGGG', ''] });
+    expect(playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate')).toBe(can);
+    if (!can) continue;
+    t.activate(0, 'Seeking Stone', 0);
+    expect([t.hand(0).length, t.sc.state.players[0]?.pool.length]).toEqual([4, 0]);
+  }
+  const toy = readCard('Kind Toy', 'Artifact', '{0}', '{T}, Remove X charge counters from Kind Toy: Add an amount of {C} equal to X plus one.');
+  expect(JSON.stringify(toy.extra[0])).toContain('"mana":true');
+  readCard('Gate Guard', 'Creature — Human', '{0}', '{1}{U}, {T}: Target creature you control other than this creature has shroud for as long as this creature remains tapped. (It can\'t be the target of spells or abilities.)', '1/1');
+});

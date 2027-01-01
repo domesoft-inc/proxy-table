@@ -1217,10 +1217,10 @@ function colonAt(toks: readonly Token[]): number {
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
 // Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
-const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) (?:less|(more)) to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
-function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR; more?: true } | null {
   const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
   const mod = read?.mods[0];
   if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
@@ -1292,9 +1292,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
   // "... if it targets a creature with power 3 or less": by what it targets, never at any time.
-  const less = !said ? null : /\btargets\b/i.test(said[5] as string) ? lessByTarget(said[2] as string, (said[3] ?? said[4] as string).toLowerCase(), said[5] as string, c)
-    : abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c);
+  const less = !said ? null : /\btargets\b/i.test(said[6] as string) ? lessByTarget(said[2] as string, (said[4] ?? said[5] as string).toLowerCase(), said[6] as string, c)
+    : abilityLess(said[2] as string, said[4] ?? ', ' + (said[5] as string), said[6] as string, c);
   if (said && !less) return null;
+  if (less && said?.[3]) { if ('targets' in less || 'of' in less) return null; less.more = true; }
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
   let before = toks.slice(0, colon);

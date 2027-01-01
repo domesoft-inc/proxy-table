@@ -201,7 +201,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
-      less?: { n: number; per?: Quantity; cond?: ConditionIR;
+      less?: { n: number; per?: Quantity; cond?: ConditionIR; /** "... costs {1} more to activate for each card in your hand": so much dearer, not cheaper. */ more?: true;
         /** "... if it targets a colorless creature": only with such a target. */
         targets?: ObjectFilter;
         /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */

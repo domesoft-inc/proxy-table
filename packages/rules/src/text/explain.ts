@@ -931,14 +931,14 @@ function abilitiesLessText(r: Extract<RuleModIR, { k: 'abilitiesLess' }>): strin
 }
 
 /** " This ability costs {1} less to activate for each ...", as a sentence of its own. */
-function activateLessText({ n, per, cond, targets, of }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
+function activateLessText({ n, per, cond, targets, of, more }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
   const head = ' This ability costs ';
   if (of === 'power') return head + '{X} less to activate, where X is the power of the creature it targets.';
   if (of !== undefined) return head + '{' + n + '} less to activate for each ' + (of === 'colors' ? 'color of' : of.counter + ' counter on') + ' the creature it targets.';
   if (targets) return head + '{' + n + '} less to activate if it targets ' + article(filterText(targets)) + '.';
   // "{X} less, where X is the greatest power ...": an amount "for each" has no words for.
   const whereX = n === 1 && !cond && per !== undefined && typeof per === 'object' && ('count' in per ? per.distinct === true : !amountTail(per));
-  return whereX ? head + '{X} less to activate, where X is ' + quantityText(per) + '.' : head + '{' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
+  return whereX ? head + '{X} ' + (more ? 'more' : 'less') + ' to activate, where X is ' + quantityText(per) + '.' : head + '{' + n + '} ' + (more ? 'more' : 'less') + ' to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
 }
 
 /** What a move moves: with a choice among them, "up to three creatures sacrificed this way". */
