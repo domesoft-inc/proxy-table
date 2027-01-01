@@ -60,7 +60,8 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\bin that creature's controller's hand\b/g, "in its controller's hand"],
   [/\bdiscards another card at random unless\b/g, 'discards a card at random unless'],
   [/\b(Target (?:opponent|player) sacrifices a (?:[a-z]+ or )?(?:[a-z]+ )?creature of their choice\.) If that player does, they /g, '$1 If a creature was sacrificed this way, that player '],
-  [/\bwhere X is that excess damage\b/g, 'where X is the excess damage dealt this way'],
+  // (Not of an ability whose own event names the damage, "Whenever ...": that amount is the event's.)
+  [/^(?!When)([^\n]*)\bwhere X is that excess damage\b/gm, '$1where X is the excess damage dealt this way'],
   [/\bthat player loses (\d+) life for each 1 life they gained\b/g, (_all: string, n: string) => 'that player loses ' + (n === '2' ? 'twice that much life' : n + ' life for each 1 life they gained')],
   [/^Unless target (player|opponent) pays ((?:\{[^}\n]+\})+), that player loses (\d+) life and you gain (\d+) life\./gm, 'Target $1 may pay $2. If that player doesn\'t, they lose $3 life and you gain $4 life.'],
   [/\bSacrifice a creature\. (~ deals damage equal to) that creature's power\b/g, "Sacrifice a creature. $1 the sacrificed creature's power"],

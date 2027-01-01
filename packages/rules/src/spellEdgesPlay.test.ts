@@ -84,3 +84,11 @@ it('a creature watched for the turn, and one turned up only where it is face dow
   t.cast(0, 'Test Word', aimAt(['Giant']));
   expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Giant']);
 });
+
+it('a spell becomes the color chosen, and so is the permanent it becomes (CR 105.3, 400.7a)', () => {
+  const t = playedWhole({ hands: [[body('Bison'), spell('Target spell becomes the color of your choice.')], []] });
+  t.put(0, 'Bison');
+  t.put(0, 'Test Word', aimAt(['Bison']));
+  t.settle((p) => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color: 'U' } : undefined));
+  expect(charsOnBoard(t.sc.state, t.sc.lib, t.sc.find('Bison').id).colors).toStrictEqual(['U']);
+});
