@@ -57,4 +57,20 @@ const withAttached: P<StepIR[]> = map(seq(word('destroy', 'exile', 'return'), la
   return [{ op: 'aim', what: to }, { op: verb === 'return' ? 'returnToHand' as const : verb as 'destroy' | 'exile', what }];
 });
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, eachCreates, eachDeals, noCombats, asMuchAgain];
+/** "Exile its controller's graveyard": of who controls, or last controlled, what was just spoken of (CR 608.2h). */
+const exilesYard: P<StepIR[]> = map(lit("exile its controller's graveyard"), () => [{ op: 'exile', what: { t: 'each', filter: { controller: 'controllerOfIt', zone: 'graveyard' } } }]);
+
+/** "Create a black Spirit creature token. Its power is equal to that creature's power and its toughness is equal to that creature's toughness", as sameWordsSpells.ts says it (CR 111.4, 608.2h): the numbers are what they are, or last were, as the token is made. */
+const likeIt: P<StepIR[]> = map(seq(word('create'), lazy(() => tokenPhrase), lit("with power and toughness equal to that creature's")), ([, r]) => {
+  const { spec, n, ...rest } = r;
+  return n !== 1 || Object.keys(rest).length > 0 || spec.copyOf || spec.predefined ? null
+    : [{ op: 'token', n, spec: { ...spec, power: { stat: 'power', of: { t: 'it' } }, toughness: { stat: 'toughness', of: { t: 'it' } } } }];
+});
+
+const exchanges: P<StepIR[]> = map(seq(lit('exchange your'), word('hand', 'graveyard'), word('and'), word('graveyard', 'library')), ([, a, , b]) => (a === b ? null : [{ op: 'exchangeZones', zones: [a as 'hand' | 'graveyard', b as 'graveyard' | 'library'] }]));
+
+/** "Shuffle a card from your hand into your library" (CR 701.24). */
+const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
+const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
+
+export const tailSpells: P<StepIR[]>[] = [withAttached, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];

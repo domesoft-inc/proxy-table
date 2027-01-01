@@ -323,6 +323,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   }),
   aboutOthers,
   lifeVersus,
+  map(seq(word('you'), alt(map(word('were'), () => true), map(word("weren't"), () => false)), lit('the starting player')), ([, yes]) => (yes ? { c: 'startingPlayer' as const } : { c: 'not' as const, cond: { c: 'startingPlayer' as const } })),
   aboutAttached,
   hasGreatest,
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).

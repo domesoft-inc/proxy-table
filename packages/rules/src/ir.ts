@@ -901,6 +901,8 @@ export type StepIR =
   /** all: "you and that opponent each gain control of all creatures the other controls until end of turn": everything of both, at once (CR 701.12b does not ask it: nothing is exchanged). */
   | { op: 'exchangeControl'; a: Ref; b?: Ref; all?: Extract<Duration, 'untilEOT'> }
   /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */
+  /** "Exchange your hand and graveyard" (CR 701.12f). */
+  | { op: 'exchangeZones'; zones: ['hand' | 'graveyard' | 'library', 'hand' | 'graveyard' | 'library'] }
   | { op: 'exchangeLife'; who: PlayerRef; whoRef?: Ref; with: /** "Two target players exchange life totals": the two that whoRef names. */ { both: true } | { who: PlayerRef; whoRef?: Ref } | { stat: 'power' | 'toughness'; of: Ref } }
   /**
    * What permanents are is changed for a while (CR 611.2, 613.1d-f, 613.4): "becomes a 3/3 Golem
@@ -929,6 +931,8 @@ export type StepIR =
   | { op: 'prevent'; combat?: true; what?: Ref; side?: 'to' | 'by' | 'both';
       /** "Prevent the next 3 damage": a shield that is used up as it prevents (CR 615.7); every damage when absent. */
       n?: Quantity;
+      /** "... to any number of targets, divided as you choose": as damage.divide (CR 601.2d); what is one target requirement. */
+      divide?: true;
       /** Damage that would be dealt to these players ("to you"); what may name player targets too ("any target"). */
       player?: PlayerRef;
       /** With player: "to you and/or permanents you control", one shield for the player and everything they control. */
@@ -2102,6 +2106,8 @@ export type ConditionIR =
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
   | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
+  /** "If you were the starting player" (CR 103.1). */
+  | { c: 'startingPlayer' }
   /** "As long as the top card of your library is a Goblin card" (CR 401.6, 404.2): only a static ability asks, and the cards that print it show that card. */
   | { c: 'topCard'; zone: 'library' | 'graveyard'; filter: ObjectFilter }
   /** "As long as red is the most common color among all permanents or is tied for most common" (CR 105.2): no color of any of them is had by more. */

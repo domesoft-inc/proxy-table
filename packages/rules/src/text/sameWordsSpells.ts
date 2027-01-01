@@ -65,4 +65,16 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\bthat player loses (\d+) life for each 1 life they gained\b/g, (_all: string, n: string) => 'that player loses ' + (n === '2' ? 'twice that much life' : n + ' life for each 1 life they gained')],
   [/^Unless target (player|opponent) pays ((?:\{[^}\n]+\})+), that player loses (\d+) life and you gain (\d+) life\./gm, 'Target $1 may pay $2. If that player doesn\'t, they lose $3 life and you gain $4 life.'],
   [/\bSacrifice a creature\. (~ deals damage equal to) that creature's power\b/g, "Sacrifice a creature. $1 the sacrificed creature's power"],
+  // --- one thing said in two sentences, or the other way round ---
+  [/\bChoose any target(?:\.|, then) ([^\n]*?)to that permanent or player\b/g, (_all: string, mid: string) => mid.charAt(0).toUpperCase() + mid.slice(1) + 'to any target'],
+  [/\bChoose a creature with the least toughness among creatures you control and put (\w+) \+1\/\+1 counters on it\./g, (_all: string, n: string) => 'Bolster ' + n + '.'],
+  [/\bfor each card named ([^.\n"]+?) in (?:each|all) graveyards?\b/g, 'for each card in all graveyards named $1'],
+  [/\bFor each (creature that died|creature destroyed|land destroyed) this way, (that player creates [^.\n]*)\./g, (_all: string, each: string, makes: string) => makes.charAt(0).toUpperCase() + makes.slice(1) + ' for each ' + each + ' this way.'],
+  [/\bIf it wasn't attacking, /g, "If it isn't attacking, "],
+  [/\b(reveal an? [A-Z][a-z]+ card or) (nonland permanent card|creature card)\b/g, '$1 a $2'],
+  [/\b([Rr])eturn a card from your graveyard to your hand for each card discarded this way\./g, '$1eturn X cards from your graveyard to your hand, where X is the number of cards discarded this way.'],
+  [/\bDuring that player's next untap step, creatures they control don't untap\./g, "Creatures that player controls don't untap during that player's next untap step."],
+  [/\b(Draw \w+ cards) instead if ([^.\n]*)\./g, (_all: string, draw: string, cond: string) => 'If ' + cond + ', d' + draw.slice(1) + ' instead.'],
+  [/\b([Cc]reate a [^.\n"]*? token|[Pp]ut a \+1\/\+1 counter on target creature you control) if (you weren't the starting player)\./g, (_all: string, does: string, cond: string) => 'If ' + cond + ', ' + does.charAt(0).toLowerCase() + does.slice(1) + '.'],
+  [/\b[Cc]reate an? ((?:white |blue |black |red |green )[A-Z][a-z]+ creature token)\. Its power is equal to that (?:creature|card)'s power and its toughness is equal to that (?:creature|card)'s toughness\./g, "Create a 0/0 $1 with power and toughness equal to that creature's."],
 ];

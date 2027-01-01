@@ -49,6 +49,7 @@ import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutSte
 import { control, exchangeControl } from './effects/control.js';
 import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
+import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
 import { anotherCounter, counters, doubleCounters, doubleMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
@@ -338,6 +339,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   control,
   exchangeControl,
   exchangeLife,
+  exchangeZones,
   behold,
   become,
   fight,

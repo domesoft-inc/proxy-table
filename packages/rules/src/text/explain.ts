@@ -1137,6 +1137,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
       return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
+    case 'exchangeZones': return one('exchange your ' + s.zones.join(' and '));
     case 'exchangeLife': {
       const total = (w: PlayerRef): string => (w === 'you' ? 'your' : PLAYER_WORDS[w] + "'s") + ' life total';
       if ('both' in s.with) return one('two target players exchange life totals');
@@ -1330,7 +1331,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : ' and planeswalkers you control' : '') : s.what ? refText(s.what) : 'you';
       const amount = isNum(s.n) ? String(s.n) : 'X';
       if (!isNum(s.n) && !('x' in s.n)) pendingX = s.n;
-      return one('prevent the next ' + amount + ' ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt to ' + whom + ' this turn');
+      return one('prevent the next ' + amount + ' ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt ' + (s.divide ? 'this turn to ' + whom + ', divided as you choose' : 'to ' + whom + ' this turn'));
     }
     if (s.after && 'tokens' in s.after) return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt to you this turn. For each 1 damage prevented this way, create ' + tokenText(s.after.tokens, 1));
     if (s.after && 'counters' in s.after) return one('if damage would be dealt to ' + (s.what ? refText(s.what) : 'it') + ' this turn, prevent that damage and put that many ' + s.after.counters + ' counters on it');
@@ -2234,6 +2235,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'result' && c.cond.of === 'entered' && !c.cond.n) return conditionText(c.cond).replace(/^you put /, "you didn't put ");
       if (c.cond.c === 'result' && !c.cond.n && !c.cond.was && !c.cond.hand) return conditionText(c.cond).replace(/^(?:an?|the) /, 'no ');
       return 'not ' + conditionText(c.cond);
+    case 'startingPlayer': return 'you were the starting player';
     case 'yourTurn': return "it's your turn";
     case 'extraTurn': return "it's an extra turn";
     case 'beenAttacked': return "you've been attacked this step";

@@ -1,5 +1,6 @@
 // What spells say in other words (text/sameWordsSpells.ts): each wording reads as the plain one beside it.
 import { describe, expect, it } from 'vitest';
+import { charsOnBoard } from './rules.js';
 import { aimAt, both, playedWhole, readCard } from './testing/play.js';
 
 /** What was read, without the words it was read from. */
@@ -109,4 +110,44 @@ describe('a player of whom something must be true (CR 115.1)', () => {
     t.cast(0, 'Test Word', both(aimAt(['Cub']), (p) => { if (p.body.k === 'chooseType') asked = p.seat; return undefined; }));
     expect(asked).toBe(1);
   });
+});
+
+describe('zones exchanged, a shield divided, a token as big as what died', () => {
+  it('the hand and the graveyard change places (CR 701.12f)', () => {
+    const t = playedWhole({ hands: [[spell('Exchange your hand and graveyard.'), cub], []], graveyards: [[mole, mole], []] });
+    t.cast(0, 'Test Word');
+    expect([t.names(t.hand(0)), t.names(t.sc.state.zones.graveyard[0] ?? []).includes('Cub')]).toStrictEqual([['Mole', 'Mole'], true]);
+  });
+  it('each target has its own share of the shield (CR 601.2d, 615.7)', () => {
+    const t = playedWhole({ hands: [[spell('Prevent the next 4 damage that would be dealt this turn to any number of targets, divided as you choose.'), readCard('Bolt', 'Instant', '{0}', 'Bolt deals 3 damage to each creature and each player.')], []], battlefield: [[cub], []] });
+    const before = [t.life(0), t.life(1)];
+    t.cast(0, 'Test Word', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Cub') }, { player: 0 }]] } : p.body.k === 'divide' ? { k: 'divide', amounts: [3, 1] } : undefined));
+    t.cast(0, 'Bolt');
+    expect([t.sc.find('Cub').damage, before[0]! - t.life(0), before[1]! - t.life(1)]).toStrictEqual([0, 2, 3]);
+  });
+  it('the token is as big as the creature was', () => {
+    const t = playedWhole({ hands: [[spell("Destroy target creature. Create a black Spirit creature token. Its power is equal to that creature's power and its toughness is equal to that creature's toughness.")], []], battlefield: [[], [readCard('Long', 'Creature — Snake', '{0}', '', '3/5')]] });
+    t.cast(0, 'Test Word', aimAt(['Long']));
+    const token = charsOnBoard(t.sc.state, t.sc.lib, t.sc.state.zones.battlefield[0] as string);
+    expect([token.power, token.toughness]).toStrictEqual([3, 5]);
+  });
+  it('the graveyard of who controlled it, and no other', () => {
+    const t = playedWhole({ hands: [[spell("Destroy target creature. Exile its controller's graveyard.")], []], battlefield: [[], [cub]], graveyards: [[mole], [mole]] });
+    t.cast(0, 'Test Word', aimAt(['Cub']));
+    expect([t.sc.state.zones.graveyard[0]?.length, t.sc.state.zones.graveyard[1]?.length]).toStrictEqual([2, 0]);
+  });
+  it('who started, and who did not (CR 103.1)', () => {
+    const got = (who: 0 | 1) => { const t = playedWhole({ hands: [[spell("If you weren't the starting player, you gain 3 life.")], []] }); t.sc.state.turn.startingPlayer = who; const before = t.life(0); t.cast(0, 'Test Word'); return t.life(0) - before; };
+    expect([got(0), got(1)]).toStrictEqual([0, 3]);
+  });
+  it('a card of the hand goes back, and the top of each library is seen', () => {
+    const t = playedWhole({ hands: [[spell("Look at the top card of each player's library. Shuffle a card from your hand into your library."), cub], []], libraries: [[mole], [mole]] });
+    t.cast(0, 'Test Word');
+    expect([t.hand(0).length, t.sc.state.zones.library[0]?.length]).toStrictEqual([0, 2]);
+  });
+  it('the same in other words, of spells', () => says([
+    ['Choose any target. Draw three cards, then discard a card. Test Word deals damage equal to the discarded card\'s mana value to that permanent or player.', 'Draw three cards, then discard a card. Test Word deals damage equal to the discarded card\'s mana value to any target.'],
+    ['Destroy target creature. If it wasn\'t attacking, its controller draws a card.', 'Destroy target creature. If it isn\'t attacking, its controller draws a card.'],
+    ['Discard two cards, then return a card from your graveyard to your hand for each card discarded this way.', 'Discard two cards, then return X cards from your graveyard to your hand, where X is the number of cards discarded this way.'],
+  ]));
 });

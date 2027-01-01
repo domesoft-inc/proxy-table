@@ -428,6 +428,12 @@ const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'afte
 export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
   const { state, memo } = run;
   if (step.chosenSource) return againstChosen(run, step, step.chosenSource, answers);
+  if (step.divide && step.what) {
+    const shares = dividedShares(state, run.lib, run.obj, step.what);
+    if (shares === null) return MANUAL('Prevent the damage, divided as the card says (the engine could not tell how it was divided).');
+    for (const { to, n } of shares) guard(run, step, n, 'obj' in to ? [to.obj] : [], 'player' in to ? [to.player] : []);
+    return 'next';
+  }
   if (step.n !== undefined) return shield(run, step, step.n);
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const now = step.what ? objectsOf(run, step.what) : null;
@@ -476,7 +482,12 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
   const objs = step.what ? objectsOf(run, step.what) : [];
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
-  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return 'next';
+  guard(run, step, n, objs, seats);
+  return 'next';
+}
+function guard(run: Run, step: StepOf<'prevent'>, n: number, objs: ObjId[], seats: Seat[]): void {
+  const { state, memo } = run;
+  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
@@ -484,7 +495,6 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
-  return 'next';
 }
 
 /** CR 119.5: the player gains or loses what makes their life total that number; one who can't do that keeps theirs. */
