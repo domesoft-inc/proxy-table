@@ -604,6 +604,8 @@ function sourcesOf(run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 's
 }
 function guard(run: Run, step: StepOf<'prevent'>, n: number, objs: ObjId[], seats: Seat[]): void {
   const { state, memo } = run;
+  // "Any target. If it's a green creature ...": "it" is that target, and no object where a player was chosen (CR 608.2c).
+  if (step.what?.t === 'target' && step.what.req.what === 'any' && objs.length === 0) memo.them = [];
   if (n <= 0 || (objs.length === 0 && seats.length === 0)) return;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
