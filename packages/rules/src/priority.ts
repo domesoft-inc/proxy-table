@@ -162,7 +162,7 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
   const owner: ModuleName | string = t.k === 'custom' ? t.module : TASK_OWNER[t.k];
   switch (owner) {
     case 'mulligan': return mulligan.runTask(state, lib, t as TaskOf<'mulligan'>);
-    case 'turn': return turn.runTask(state, lib, t as TaskOf<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
+    case 'turn': return turn.runTask(state, lib, t as TaskOf<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
     case 'combat': return combat.runTask(state, lib, t as TaskOf<'declareAttackers' | 'declareBlockers' | 'combatDamage'>);
     case 'casting': return casting.continueCast(state, lib, t as TaskOf<'cast'>);
     case 'costs': return costs.runTask(state, lib, t as TaskOf<'pay'>);

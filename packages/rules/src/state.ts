@@ -260,6 +260,8 @@ export interface PhysicalCard {
   commander: boolean;
   /** Times cast from the command zone, per commander (CR 903.8, 702.124d). The tax is twice this. */
   castsFromCommand: number;
+  /** The color its owner chose for this commander before the game began (CR 607.2p, 903.4b): its color in every zone. Absent: none was asked for. */
+  color?: Color;
   /** The object that represents the card now. null once the card has left the game (CR 800.4a). */
   obj: ObjId | null;
 }
@@ -1690,6 +1692,8 @@ interface TaskBase {
 export type Task = TaskBase & (
   /** One round of mulligans (CR 103.5): declare at once, redraw at once, bottom in parallel. */
   | { k: 'mulligan'; round: number; phase: 'declare' | 'redraw' | 'bottom' }
+  /** Before the first hands are drawn: the colors of the commanders whose color is chosen (CR 903.4b; opening.ts). */
+  | { k: 'commanderColor'; /** The commander the open question is about. */ card?: CardKey }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
   | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */

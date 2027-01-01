@@ -5,8 +5,10 @@
 //
 // Hidden information (CR 402.3): when anyone holds such a card, every player is asked, each in private,
 // so that nobody learns who held one and kept it to themselves.
+import type { Color } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
+import { choosesColor, dealHands } from './commander.js';
 import { emit } from './events.js';
 import { showInHand } from './hidden.js';
 import type { RuleModIR } from './ir.js';
@@ -18,7 +20,36 @@ import { apnapOrder, findObject, makeMoveRequest, zoneList } from './state.js';
 import * as zones from './zones.js';
 
 export type OpeningRule = Extract<RuleModIR, { k: 'openingHand' }>;
+const COLOR_WORDS: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 type BeginTask = TaskOf<'beginGame'>;
+
+/**
+ * The colors of the commanders whose color is chosen before the game begins (CR 607.2p, 903.4b), player by
+ * player from the starting player on, and then the first hands. The choice is kept with the card, so it
+ * stays through every zone; it is public, as the commander is (CR 103.2c).
+ */
+export function commanderColors(state: GameState, lib: CardLibrary, t: TaskOf<'commanderColor'>): void {
+  if (t.card !== undefined) {
+    const { answers } = takeAnswers(state);
+    const card = state.cards[t.card];
+    const color = (answers[0] as AnswerOf<'chooseColor'> | undefined)?.color;
+    if (card && color !== undefined) {
+      card.color = color;
+      emit(state, 'public', { k: 'choice', seat: card.owner, text: COLOR_WORDS[color] + ' for ' + (card.obj === null ? 'their commander' : chars(state, lib, card.obj).name) });
+    }
+  }
+  for (const seat of apnapOrder(state, state.turn.startingPlayer)) {
+    const card = Object.values(state.cards).find((c) => c.owner === seat && choosesColor(lib, c));
+    if (!card || card.obj === null) continue;
+    ask(state, makePrompt(state, {
+      seat, title: 'choosing a color for their commander', private: false,
+      body: { k: 'chooseColor', options: ['W', 'U', 'B', 'R', 'G'], text: 'Before the game begins: choose the color of ' + chars(state, lib, card.obj).name + '. It is that color for the whole game.' },
+      default: { k: 'chooseColor', color: 'W' },
+    }), { ...t, card: card.key, stage: t.stage + 1 });
+    return;
+  }
+  dealHands(state, lib);
+}
 
 /** What this card lets its owner do with it from their opening hand, or null. */
 function openingRule(state: GameState, lib: CardLibrary, id: ObjId): OpeningRule | null {

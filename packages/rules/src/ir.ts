@@ -3310,6 +3310,8 @@ export type RuleModIR =
    * later, be revealed for a delayed triggered ability. notFirst: "and you're not the starting player".
    */
   | { k: 'openingHand'; notFirst?: true; /** "With a luck counter on it. If you do, exile a card from your hand" (CR 103.6a, 614.1c). */ counter?: string; exiles?: true; later?: { when: TriggerIR; effect: EffectIR } }
+  /** "If ~ is your commander, choose a color before the game begins. ~ is the chosen color" (CR 607.2p, 903.4b; opening.ts asks, PhysicalCard.color keeps it, characteristics.ts says it). */
+  | { k: 'commanderColor' }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */

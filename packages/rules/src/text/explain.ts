@@ -2780,6 +2780,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'flashIfTargets': return 'You may cast ~ as though it had flash if it targets a commander';
     case 'companion': return r.text;
     case 'dayAsEnters': return "if it's neither day nor night, it becomes day as ~ enters";
+    case 'commanderColor': return 'If ~ is your commander, choose a color before the game begins. ~ is the chosen color';
     case 'openingHand': return !r.later ? 'If ~ is in your opening hand' + (r.notFirst ? " and you're not the starting player" : '') + ', you may begin the game with it on the battlefield' + (r.counter ? ' with a ' + r.counter + ' counter on it' : '') + (r.exiles ? '. If you do, exile a card from your hand' : '')
       : 'You may reveal ~ from your opening hand. If you do, at the beginning of ' + (r.later.when.step === 'main1' ? 'your first main phase of the game' : r.later.when.whose === 'your' ? 'your first upkeep' : 'the first upkeep') + ', ' + effectText(r.later.effect).replace(/^[A-Z]/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
     case 'copyEquippedTokens': if (r.tokens) return 'if you would create one or more tokens, you may instead create that many ' + r.tokens.map((t) => tokenText(t, 2).replace(/^(?:two|2) /, '')).join(' or that many ');

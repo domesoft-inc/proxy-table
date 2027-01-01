@@ -15,7 +15,7 @@ import { craftedWith } from './linked.js';
 import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
-import { identity } from './commander.js';
+import { identityInGame } from './commander.js';
 import { countersOf } from './filterMore.js';
 import { typesTapped } from './tapMade.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -128,7 +128,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'devotionColor') { for (const m of COLORS) if (devotion(state, lib, d.controller, m) > 0) out.add(m); }
       else if (c === 'commanderIdentity') {
-        for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+        for (const m of identityInGame(state, lib, d.controller)) out.add(m);
       } else if (isAmongMana(c)) {
         for (const m of colorsOf(state, lib, d.controller, c, d.id)) out.add(m);
       } else if (typeof c === 'object' && 'eachColorAmong' in c) {

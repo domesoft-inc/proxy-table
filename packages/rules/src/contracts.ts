@@ -152,6 +152,7 @@ export const MODULE_ITEM: Readonly<Record<ModuleName, 'A' | 'B' | 'C' | 'D' | 'E
  */
 export const TASK_OWNER: Readonly<Record<Exclude<TaskKind, 'custom'>, ModuleName>> = {
   mulligan: 'mulligan',
+  commanderColor: 'turn',
   beginGame: 'turn',
   turnBasedAction: 'turn',
   cleanup: 'turn',
@@ -610,7 +611,7 @@ export interface TurnModule {
    */
   nextStep(state: GameState, lib: CardLibrary): void;
   /** Runs beginGame (turn 1, CR 103.8), turnBasedAction, cleanup (CR 514) and endStep tasks. */
-  runTask: TaskRunner<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
+  runTask: TaskRunner<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
 }
 
 export interface StackModule {

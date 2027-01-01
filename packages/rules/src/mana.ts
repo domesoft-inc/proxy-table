@@ -25,7 +25,7 @@ import { allChars, chars, controllerOf } from './characteristics.js';
 import { disturbCost } from './castWays.js';
 import { devotion } from './statics.js';
 import { clone } from './clone.js';
-import { identity } from './commander.js';
+import { identityInGame } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { LIFE_BARRED, noteSource, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
@@ -34,7 +34,7 @@ import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, MadeOnly, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
-import type { CardLibrary, DefKey } from './library.js';
+import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName, TaskOf } from './state.js';
 import type { Json } from './state.js';
 
@@ -113,8 +113,7 @@ const num = (q: Quantity): number | null => (typeof q === 'number' && Number.isI
 
 /** The colors of the commander identity of a seat's commanders (the mana of "commander identity" abilities). */
 export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
-  const defs: DefKey[] = Object.values(state.cards).filter((c) => c.commander && c.owner === seat).map((c) => c.def);
-  return identity(lib, defs);
+  return identityInGame(state, lib, seat);
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */

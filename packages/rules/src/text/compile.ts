@@ -1665,6 +1665,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (toks.length === 0) return null;
   // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
   if (/^choose a background\.?$/i.test(text.trim())) return { bodies: [{ kind: 'deckRule', rule: 'chooseBackground' }] };
+  // The color of a commander, chosen before the game (CR 607.2p, 903.4b): both sentences or neither.
+  if (/^if ~ is your commander, choose a color before the game begins\. ~ is the chosen color\.?$/i.test(text.trim())) return { bodies: [{ kind: 'static', mods: [{ rule: { k: 'commanderColor' } }] }] };
   const opening = openingHand(text, c);
   if (opening) return { bodies: [opening] };
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read

@@ -6,7 +6,7 @@
 // one that takes decisions; the second, once those tasks are done, gives the active player
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
-import { openingActions } from './opening.js';
+import { commanderColors, openingActions } from './opening.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
@@ -486,6 +486,7 @@ export function expire(state: GameState, ends: (duration: EffectDuration) => boo
 export const runTask: TurnModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === UNTAP) { runUntap(state, lib, t as Task); return; }
   switch (t.k) {
+    case 'commanderColor': return commanderColors(state, lib, t);   // CR 903.4b
     case 'beginGame': return openingActions(state, lib, t) ? undefined : beginGame(state, lib);   // CR 103.6, then 103.8
     case 'turnBasedAction': return performTurnBasedActions(state, lib, t.step);
     case 'cleanup': return cleanup(state, lib, t);

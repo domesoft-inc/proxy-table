@@ -38,6 +38,8 @@ export const newGame: EngineModule['newGame'] = (lib, setup, seed) => {
   commander.setup(state, lib, setup);
   // CR 103.5: mulligans, then mulligan.ts queues 'beginGame' (CR 103.8).
   pushTask(state, task({ k: 'mulligan', round: 0, phase: 'declare' }));
+  // Before them, and before the hands: the colors of commanders that have one chosen (CR 903.4b).
+  if (commander.colorsToChoose(state, lib)) pushTask(state, task({ k: 'commanderColor' }));
   priority.advance(state, lib);
   return state;
 };

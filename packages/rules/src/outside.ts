@@ -10,7 +10,7 @@
 //
 // The engine knows only the definitions in its library. Whoever runs it adds the chosen card's
 // (library.ts extendLibrary) before it applies the answer that names it.
-import { createCard, identity } from './commander.js';
+import { createCard, identityInGame } from './commander.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef } from './library.js';
@@ -52,8 +52,7 @@ export function outsideFits(f: ObjectFilter, def: Pick<CardDef, 'faces' | 'whole
 }
 
 /** The color identity of the player's commanders (CR 903.4). */
-export const identityOfSeat = (state: GameState, lib: CardLibrary, seat: Seat): ReturnType<typeof identity> =>
-  identity(lib, Object.values(state.cards).filter((c) => c.commander && c.owner === seat).map((c) => c.def));
+export const identityOfSeat = (state: GameState, lib: CardLibrary, seat: Seat): ReturnType<typeof identityInGame> => identityInGame(state, lib, seat);
 
 /** Why these cards may not be brought in, or null. Any other question passes. */
 export function outsideProblem(lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {

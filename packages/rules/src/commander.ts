@@ -11,7 +11,7 @@ import { BASIC_LAND_MANA } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef, getDef } from './library.js';
 import { newCardKey, newObjId, nextInt } from './rng.js';
-import type { GameState, ObjId, Seat, ZoneName } from './state.js';
+import type { GameState, ObjId, PhysicalCard, Seat, ZoneName } from './state.js';
 import { apnapOrder, makeObject, stamp, zoneList } from './state.js';
 import * as zones from './zones.js';
 
@@ -57,10 +57,30 @@ export const setup: CommanderModule['setup'] = (state: GameState, lib: CardLibra
   state.turn.priority = null;
   // CR 103.3, 903.6: every library is shuffled.
   for (let seat = 0; seat < state.seats; seat++) zones.shuffleLibrary(state, lib, seat);
-  // CR 103.4, 903.7: life totals (40 in Commander) and the opening hands, from the starting player.
+  // CR 103.4, 903.7: life totals (40 in Commander) and the opening hands.
   for (const p of state.players) p.life = state.settings.startingLife;
-  for (const seat of apnapOrder(state, first)) zones.draw(state, lib, seat, state.settings.startingHandSize);
+  // A commander's color is chosen as it is put into the command zone, before any hand is seen (CR 103.2c, 903.4b): then opening.ts asks, and deals them.
+  if (!colorsToChoose(state, lib)) dealHands(state, lib);
 };
+
+/** The opening hands, from the starting player on (CR 103.5). */
+export function dealHands(state: GameState, lib: CardLibrary): void {
+  for (const seat of apnapOrder(state, state.turn.startingPlayer)) zones.draw(state, lib, seat, state.settings.startingHandSize);
+}
+
+/** Whether this is a commander whose color its owner chooses before the game begins and has not chosen yet (CR 903.4b). */
+export function choosesColor(lib: CardLibrary, card: PhysicalCard): boolean {
+  return card.commander && card.color === undefined && (findDef(lib, card.def)?.faces[0]?.abilities ?? []).some(saysChosenColor);
+}
+export const colorsToChoose = (state: GameState, lib: CardLibrary): boolean => Object.values(state.cards).some((c) => choosesColor(lib, c));
+export const saysChosenColor = (a: AbilityIR): boolean => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'commanderColor');
+
+/** The color identity of a player's commanders in this game (CR 903.4): also the color chosen for one before it began (CR 903.4b). */
+export function identityInGame(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
+  const mine = Object.values(state.cards).filter((c) => c.commander && c.owner === seat);
+  const found = new Set<Color>([...identity(lib, mine.map((c) => c.def)), ...mine.flatMap((c) => (c.color === undefined ? [] : [c.color]))]);
+  return COLOR_ORDER.filter((c) => found.has(c));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Tax and identity
@@ -258,5 +278,5 @@ export const checkDeck: CommanderModule['checkDeck'] = (lib, deck: DeckSetup) =>
 
 /** The number of colors in the colour identity of a player's commanders together (CR 903.4). */
 export function commanderColors(state: GameState, lib: CardLibrary, you: Seat): number {
-  return identity(lib, Object.values(state.cards).filter((c) => c.commander && c.owner === you).map((c) => c.def)).length;
+  return identityInGame(state, lib, you).length;
 }

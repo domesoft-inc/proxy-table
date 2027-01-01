@@ -18,6 +18,7 @@ import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
 import { givenAbilities, giftsIn } from './spellKeywords.js';
 import { applyChosen, chosenFor } from './chosen.js';
+import { saysChosenColor } from './commander.js';
 import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -74,6 +75,8 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   }
   // On the stack each {X} of the mana cost is the X announced (CR 202.3e); anywhere else it is 0.
   if (obj.zone === 'stack' && obj.stack?.kind === 'spell' && obj.stack.x) d.manaValue += obj.stack.x * d.manaCost.filter((s) => s.kind === 'x').length;
+  // The color chosen for a commander before the game: a characteristic-defining ability, in every zone (CR 604.3, 613.3, 903.4b).
+  if (card?.color !== undefined && obj.kind === 'card' && d.abilities.some((a) => saysChosenColor(a.ir))) d.colors = [card.color];
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
   if (obj.encoded && obj.zone === 'battlefield') d.abilities = [...d.abilities, ...encodedAbilities(state, obj).map((ir) => ({ ir, origin: { k: 'rule' as const, rule: 'cipher' } }))];
