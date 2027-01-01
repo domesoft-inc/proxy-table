@@ -22,7 +22,7 @@ import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
-import { countersOf } from './filterMore.js';
+import { countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
@@ -203,6 +203,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const mine = new Set((state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === you).map((a) => a.id));
     return all.filter((p) => mine.has(p.obj.id) && matchesPrinted(rest, p, you, source, that, all)).length;
   }
+  // "As long as it's blocking or blocked by a Goblin" (CR 509.1g): of the source or of what it is attached to.
+  if ('count' in q && q.count.inCombatWith) {
+    const { inCombatWith: w, ...rest } = q.count;
+    const me = all.find((x) => x.obj.id === source);
+    const id = w.t === 'self' ? source : (w.t === 'equipped' || w.t === 'enchanted') && me?.obj.attachedTo && 'obj' in me.obj.attachedTo ? me.obj.attachedTo.obj : null;
+    return id === null ? 0 : all.filter((p) => inCombatWith(state, p.obj.id, id) && matchesPrinted(rest, p, you, source, that, all)).length;
+  }
   if ('count' in q) {
     return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
   }
@@ -252,12 +259,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
       const each = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).map((p) => manaValueOf(p.v.manaCost));
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
     }
-    if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
+    if (!lib || (zone !== 'graveyard' && zone !== 'hand' && zone !== 'exile') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
     const each: number[] = [];
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
-      const v = printedValues(state, lib, o);
+      const v = zone === 'exile' && o.status.faceDown ? null : printedValues(state, lib, o);
       if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
@@ -473,6 +480,18 @@ function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
   };
 }
 
+/** The fields the layers of types and colors settle, so that a change in a later layer may ask them. */
+const SETTLED_EARLY: ReadonlySet<string> = new Set(['types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'anyOf']);
+const settledEarly = (f: ObjectFilter): boolean => Object.keys(f).every((k) => SETTLED_EARLY.has(k)) && (f.not === undefined || settledEarly(f.not)) && (f.anyOf ?? []).every(settledEarly);
+/** What "as long as it is ..." asks of the one permanent the whole ability changes, where that is a type or color and the change comes in layer 6 or later. */
+function judgedLater(a: Extract<AbilityIR, { kind: 'static' }>): ObjectFilter | undefined {
+  // "Otherwise, ...": while it is not.
+  const no = a.cond?.c === 'not';
+  const c = a.cond?.c === 'not' ? a.cond.cond : a.cond;
+  if (c?.c !== 'is' || !settledEarly(c.filter)) return undefined;
+  return a.mods.every((m) => !('rule' in m) && 't' in m.affected && m.affected.t === c.what.t && (m.layer === '6' || m.layer.startsWith('7'))) && ['self', 'enchanted', 'equipped'].includes(c.what.t) ? (no ? { not: c.filter } : c.filter) : undefined;
+}
+
 /**
  * The effects of one static ability of a permanent. key names the ability within the permanent;
  * index is its place among the printed abilities (null for one it was given).
@@ -487,19 +506,23 @@ function abilityEffects(
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
+  // "As long as equipped creature is a Human, it has vigilance": asked of that creature in the layer of the change, as it is by then (CR 613.1).
+  const judged = judgedLater(a);
+  if (a.cond && !judged && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {
     const mod = a.mods[j] as StaticIR;
     if ('rule' in mod) continue;
     let affected: ContinuousEffect['affected'];
+    const fits = mod.fits ?? judged;
     if ('filter' in mod.affected) affected = { filter: mod.affected.filter };
     else if (mod.affected.t === 'self') affected = { locked: [obj.id] };
     else if (mod.affected.t === 'enchanted' || mod.affected.t === 'equipped') {
       if (!obj.attachedTo || !('obj' in obj.attachedTo)) continue;
       affected = { locked: [obj.attachedTo.obj] };
     } else continue;
+    if (fits) affected = { ...affected, fits };
     let modify = mod.modify;
     if (modify.k === 'addLinkedActivated') {
       const wanted = modify.cards ?? 'creature';
@@ -522,6 +545,11 @@ function abilityEffects(
       for (const a of cards.flatMap((v) => v.abilities)) if (a.kind === 'keyword' && wanted.includes(a.kw) && !JSON.stringify(a.filter ?? null).includes('"chosen')) found.set(JSON.stringify([a.kw, a.filter ?? null]), a);
       if (found.size === 0) continue;
       modify = { k: 'addAbilities', abilities: [...found.values()] };
+    }
+    if (modify.k === 'addActivatedOf' && modify.of !== 'topCard' && (modify.of.zone === 'graveyard' || modify.of.zone === 'exile')) {
+      const theirs = cardsIn(state, lib, modify.of, you, obj.id).filter((p) => !p.obj.status.faceDown).flatMap((p) => activatedOf(p.v));
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
     }
     if (modify.k === 'addActivatedOf' && modify.of === 'topCard') {
       const top = topCardOf(state, lib, you, 'library');

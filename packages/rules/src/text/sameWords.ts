@@ -108,6 +108,12 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\bput a[^.]*? card from your hand onto the battlefield\. That creature gains haste\. Sacrifice )the creature\b/gi, '$1it'],
   [/\bWhen you cast your next (.+? spell) this turn, copy that spell\b/g, 'When you next cast an $1 this turn, copy that spell'],
   [/\b(If X is \w+ or more, )also create\b/g, '$1create'],
+  // "Behold a Dragon" in the words of older cards (CR 701.4a), and what is said of it: whether the cost was paid (CR 601.2b), and the one shown or chosen.
+  [/^(As an additional cost to cast this spell, (?:you may )?)(?:reveal an? (\w+) card from your hand or choose an? \2 you control|choose an? (\w+) you control or reveal an? \3 card from your hand)\./gm, '$1behold a $2$3.'],
+  [/\b(you may behold an? (\w+)\.[^]*?)If you revealed an? \2 card or chose an? \2 as you cast this spell\b/g, "$1If this spell's additional cost was paid"],
+  [/\b(you may behold an? (\w+)\.[^]*?)If an? \2 was beheld\b/g, "$1If this spell's additional cost was paid"],
+  [/\b(behold an? \w+\.[^]*?\bequal to )the power of the creature you chose or the card you revealed\b/g, "$1the beheld card's power"],
+  [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
@@ -119,6 +125,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(have|has) outlast ((?:\{[^}\n]+\})+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "$2, {T}: Put a +1/+1 counter on this creature. Activate only as a sorcery."'],
   [/\b(have|has) extort(?=\.|[ \t]*\(|$)\.?/gm, '$1 "' + EXTORT + '"'],
   [/\b(have|has) modular 1(?=\.|[ \t]*\(|$)\.?/gm, '$1 "This creature enters with a +1/+1 counter on it." and "When this creature dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on this creature."'],
+  [/\b(have|has) bloodthirst (\d+)(?=\.|[ \t]*\(|$)\.?/gm, '$1 "If an opponent was dealt damage this turn, this creature enters with $2 +1/+1 counters on it."'],
   // "The exiled cards used to craft it" (CR 702.167c; grammar/linked.ts craftedSuffix).
   [/\bthe exiled cards used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'cards used to craft ~'],
   [/\bthe exiled card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'the card used to craft ~'],
@@ -439,6 +446,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // "Protection from Vampires, from Werewolves, and from Zombies", "hexproof from artifacts, creatures, and enchantments": one ability for each (CR 702.16g, 702.11f).
   [/\b([Pp]rotection|[Hh]exproof) from ([a-z]+|[A-Z][a-z]+), (?:from )?([a-z]+|[A-Z][a-z]+), and (?:from )?([a-z]+|[A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3, $1 from $4'],
   [/\b([Pp]rotection|[Hh]exproof) from ([A-Z][a-z]+) and from ([A-Z][a-z]+)$/gm, '$1 from $2, $1 from $3'],
+  // The same inside a sentence: "has protection from instants and from sorceries".
+  [/\b(protection|hexproof) from ([a-z]+s|[A-Z][a-z]+s) and from (?=(?:[a-z]+s|[A-Z][a-z]+s|sorceries)\b)/g, '$1 from $2 and $1 from '],
   // "Has base power and toughness 4/5 until end of turn and gains wither until end of turn": both for the turn (CR 611.2a).
   [/\b((?:has|have) base power and toughness \d+\/\d+) until end of turn and (gains? [a-z ,]+ until end of turn)\b/g, '$1 and $2'],
   // What the permanent itself exiled (CR 607.2a), said of "it" where nothing else could have exiled anything.
@@ -515,7 +524,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(^|[.] )Also (put [^.\n]*?) (if (?:~|this spell)'s additional cost was paid)\./gm, '$1If ~\'s additional cost was paid, $2.'],
   [/\b(If (?:~|this spell) was cast from a graveyard), also /g, '$1, '],
   [/\bIf it was kicked, (it deals [^.\n]*\binstead\.)/g, 'If this spell was kicked, $1'],
-  [/^(As an additional cost to cast [^,\n]*, you may behold [^\n]*\n(?:[^\n]*\n)*?[^\n]*\bIf )an? [A-Z][a-z]+ was beheld,/gm, "$1this spell's additional cost was paid,"],
   // The same group of creatures again, or a part of it.
   [/^(Creatures you control )([^.\n]*\. If this spell was kicked, )they (get|gain) /gm, '$1$2creatures you control $3 '],
   [/^(Creatures you control )([^.\n]*\.[ \n](?:Addendum \u2014 )?If you cast this spell during your main phase, put [^.\n]*? on each )of those creatures and they gain /gm, '$1$2creature you control and creatures you control gain '],

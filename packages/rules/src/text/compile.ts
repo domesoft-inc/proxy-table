@@ -66,7 +66,7 @@ import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
 import { mayEnterWith } from './grammar/replacementWhen.js';
-import { affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
+import { type StaticRead, affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
 import { kindOf } from './grammar/trigger.js';
 import { namesPlayer, trigger } from './grammar/triggerEvents.js';
 import { thisWayTrigger } from './grammar/casts.js';
@@ -1138,7 +1138,7 @@ function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
   const said: unknown[] = [];
   JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal' };
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
   return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
 }
 
@@ -1626,6 +1626,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (given) return { bodies: [given.v] };
   // Static (CR 604).
   const st = whole(staticAbility)(toks, 0, c);
+  const several = st ? null : sentencesOfIt(text, c);
+  if (several) return { bodies: several };
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
@@ -1721,6 +1723,48 @@ function kickedEntry(text: string, c: ParseCtx): AbilityBody[] | null {
     ...rep.map((r): AbilityBody => ({ kind: 'replacement', rep: { ...r, kicked: cond.by ?? '' } })),
     ...(with_ ? [{ kind: 'static' as const, mods: with_.mods, cond }] : []),
   ];
+}
+
+/** "Enchanted creature gets +2/+2 as long as it's a Human. Otherwise, it can't attack or block.", "Equipped creature gets +1/+1. As long as it's red, it has trample.": a sentence that goes on with "it". */
+const GOES_ON = /\. (?=(?:otherwise, it|as long as [^.]+, (?:it|they also)|it) )/i;
+const SUBJECT = /^(?:(?:enchanted|equipped) (?:creature|permanent|land|artifact)|~)(?= )/i;
+/** "Creatures you control of the chosen type get +1/+1. As long as ..., they also have vigilance.": such a group. */
+const GROUP = /^(?:other )?(?:[a-z]+ )*creatures you control(?: [a-z ]+)?(?= (?:get|have) [^.]+\. as long as [^.]+, they also )/i;
+/** The static abilities of such a line (CR 611.3a), each sentence said of the first one's subject; null when one of them does not read whole. */
+function sentencesOfIt(text: string, c: ParseCtx): AbilityBody[] | null {
+  const subject = (SUBJECT.exec(text) ?? GROUP.exec(text))?.[0];
+  if (subject === undefined || text.includes('"')) return null;
+  const [first, ...more] = text.replace(/\.$/, '').split(GOES_ON);
+  if (first === undefined || more.length === 0 || first.includes('. ')) return null;
+  const read = (said: string): StaticRead | null => whole(staticAbility)(lex(said), 0, c)?.v ?? null;
+  const start = read(first);
+  if (!start || start.zone) return null;
+  const out: StaticRead[] = [start];
+  const denied = (cond: ConditionIR): ConditionIR => (cond.c === 'not' ? cond.cond : { c: 'not', cond });
+  for (const said of more) {
+    const last = out[out.length - 1] as StaticRead;
+    const other = /^otherwise, it (.+)$/i.exec(said);
+    const held = /^as long as ([^,]+), (?:it|they also) (.+)$/i.exec(said);
+    const instead = /^it (gets [+-]\d+\/[+-]\d+) instead (as long as .+)$/i.exec(said);
+    const it = (v: string): string => subject + ' ' + v.replace(/^gets an additional (?=[+-]\d)/i, 'gets ');
+    if (said.includes('. ')) return null;
+    if (other) {
+      const r = read(it(other[1] as string));
+      if (!r || r.cond || r.zone || !last.cond || last.mods.some((m) => 'fits' in m)) return null;
+      out.push({ ...r, cond: denied(last.cond) });
+    } else if (instead) {
+      const r = read(it(instead[1] + ' ' + instead[2]));
+      if (!r?.cond || r.zone || last.cond || out.length > 1 || last.mods.length !== 1) return null;
+      out[0] = { ...last, cond: denied(r.cond) };
+      out.push(r);
+    } else if (/\binstead\b/i.test(said)) return null;
+    else {
+      const r = read(held ? it(held[2] as string) + ' as long as ' + held[1] : it(said.replace(/^it /i, '')));
+      if (!r || r.zone) return null;
+      out.push(r);
+    }
+  }
+  return out.map((r): AbilityBody => ({ kind: 'static', mods: r.mods, ...(r.cond ? { cond: r.cond } : {}) }));
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */

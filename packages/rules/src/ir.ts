@@ -865,7 +865,8 @@ export type StepIR =
   | { op: 'process'; body: EffectIR; /** "Repeat the following process X times": how often in all, with no 'again' in it. */ times?: Quantity }
   | { op: 'again'; /** "If you control eight or more lands, repeat this process once": what comes before the instruction it stands in, and no more. */ once?: true; /** Only as the reader works (grammar/clash.ts processOf): "repeat this process six more times". */ more?: Quantity }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
-  | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true }
+  | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true;
+      /** "Until that player has exiled cards with total mana value 20 or greater" (CR 202.3): until then, whatever the cards are. */ total?: number }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
   | { op: 'keepOut'; by: PlayerRef }
   /** "Creatures you control gain flying until end of turn if a creature you control has flying. The same is true for ...": each ability of these kinds that one of among has. */
@@ -1831,6 +1832,10 @@ export type Quantity =
   | { ofEach: 'counters'; kind: string; now?: Record<string, number> }
   | { ofEach: 'colors' }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
+  /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
+  | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
+  /** "Where X is its mana value"; "for each of its creature types, to a maximum of 10". */
+  | { ofEach: 'manaValue' } | { ofEach: 'creatureTypes'; max: number }
   /**
    * Only in a cost change, of the spell whose cost it is (playerRules.ts ofSpell): the cards with its name in its
    * caster's graveyard, the card types it shares with the cards exiled with the source (CR 205.2a), or the
@@ -2408,7 +2413,8 @@ export interface TriggerIR {
 
 /** What a static ability does: a characteristic change in one layer (CR 613.1), or a rule change (CR 613.11). */
 export type StaticIR =
-  | { layer: Layer; affected: { filter: ObjectFilter } | Ref; modify: Modification }
+  /** fits: "as long as it's legendary", "... it's not attacking": only while the permanent it changes fits this itself (CR 611.3a). */
+  | { layer: Layer; affected: { filter: ObjectFilter } | Ref; modify: Modification; fits?: ObjectFilter }
   | { rule: RuleModIR };
 
 /** The sorts of activated ability, and of special action written as one, that a cost change can name. */
@@ -2743,11 +2749,11 @@ export type RuleModIR =
   /** "You may activate equip abilities any time you could cast an instant" (CR 602.5d), "foretelling cards can be done on any player's turn" (CR 702.143a): for its controller. */
   | { k: 'anyTime'; sort: 'equip' | 'foretell' }
   /**
-   * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there.
+   * "Instant and sorcery spells you cast have storm" (CR 611.3a; spellKeywords.ts). from: only those cast from there (notHand: from anywhere other than a hand).
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the
    * spells cast before it (effects/gameEnd.ts).
    */
-  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName; nth?: number; next?: true }
+  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure'; nth?: number; next?: true }
   /** "Each creature card in your graveyard has unearth {2}{B}", "each land card in your hand has cycling {R}": the cards of its controller (CR 611.3a; spellKeywords.ts). */
   | { k: 'cardsHave'; zone: 'hand' | 'graveyard'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
@@ -2812,6 +2818,8 @@ export type RuleModIR =
   | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
+  /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
+  | { k: 'lifeForColor'; color: Color }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
   | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
@@ -2965,6 +2973,8 @@ export interface EventFilter {
   chosenSide?: true;
   /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
   toAttached?: true;
+  /** Damage: only what the permanent the source is attached to would deal. */
+  byAttached?: true;
   /** Counters: only counters of this kind ("+1/+1"). */
   counter?: string;
   /** Life: only life that would be gained, or lost. */
