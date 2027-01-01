@@ -975,7 +975,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
   const alone = (...evs: string[]): boolean => aimed.kind === 'triggered' && !aimed.when.oneOrMore && !aimed.when.or && aimed.when.filter !== undefined && aimed.when.filter.nameIsSelf !== true && evs.includes(aimed.when.ev);
-  if (JSON.stringify(aimed).includes('"c":"sameNamed"') && !alone('enters', 'dies', 'attacks')) return unread(span.text, span, 'which object is meant');
+  if (JSON.stringify(aimed).includes('"c":"sameNamed"') && !alone('enters', 'dies', 'attacks') && !(aimed.kind === 'triggered' && aimed.when.ev === 'cast' && !aimed.when.oneOrMore && !aimed.when.or)) return unread(span.text, span, 'which object is meant');
   if (/\bthat enchantment is an aura\b/i.test(span.text) && !(alone('enters') && aimed.kind === 'triggered' && aimed.when.filter?.types?.join() === 'enchantment')) return unread(span.text, span, 'which enchantment is meant');
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const subject = settleSubject(told);

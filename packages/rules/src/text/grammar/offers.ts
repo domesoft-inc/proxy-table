@@ -27,7 +27,9 @@ export const deed: P<CostIR> = (t, i, c) => {
   const base = PLAIN_VERB[tk.w];
   if (base === undefined && !VERBS.includes(tk.w)) return null;
   const said: readonly Token[] = base === undefined ? t : [...t.slice(0, i), { ...tk, w: base }, ...t.slice(i + 1)];
-  const r = cost(said, i, c) ?? (tk.w === 'pay' || base === 'pay' ? manaPaid(said, i + 1, c) : null);
+  // "Exiles a card from their graveyard": whoever pays, out of their own.
+  const own = base === 'exile' || tk.w === 'exile' ? said.map((w, k) => (k > i && k < i + 9 && w.k === 'word' && w.w === 'their' && (said[k + 1] as { w?: string } | undefined)?.w === 'graveyard' ? { ...w, w: 'your' } : w)) : said;
+  const r = cost(own, i, c) ?? (tk.w === 'pay' || base === 'pay' ? manaPaid(said, i + 1, c) : null);
   if (!r) return null;
   const choice = lit('of (your|their) choice')(t, r.i, c);
   return { v: r.v, i: choice ? choice.i : r.i };

@@ -1,13 +1,19 @@
 // Instructions one or two cards print, mostly of triggered abilities: each player's top card, a payment of either of two
 // things, counters gathered onto one permanent, one of two cards turned up, what stays tapped.
-import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { EffectIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import { dataSpan } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { cost } from './cost.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { eitherPay } from './offers.js';
+import { amount, equalTo } from './quantity.js';
+import { objectRef, target } from './target.js';
+import { PLAIN_KEYWORDS, keywordName } from './vocab.js';
 
+/** "4/1": a power and toughness in plain numbers. */
+const SIZE: P<readonly [number, number]> = tok((t) => (t.k === 'pt' && /^\d+$/.test(t.p) && /^\d+$/.test(t.t) ? [Number(t.p), Number(t.t)] as const : null));
 const IT: Ref = { t: 'it' };
 const ME: Ref = { t: 'self' };
 const THEY: Ref = { t: 'bound', name: 'player' };
@@ -46,10 +52,10 @@ const heldOne: P<StepIR[]> = map(seq(lit('that player sacrifices'), word('a', 'a
 });
 
 /** "Return any number of artifact creature cards with total mana value 6 or less from your graveyard to the battlefield": chosen as it is done (CR 608.2d). */
-const fewBack: P<StepIR[]> = map(seq(lit('return any number of'), filterPhrase, lit('with total mana value'), number, lit('or less from your graveyard to the battlefield')), ([, f, , n]): StepIR[] | null => {
+const fewBack: P<StepIR[]> = map(seq(lit('return any number of'), filterPhrase, lit('with total'), alt(map(lit('mana value'), () => 'manaValue' as const), map(word('power'), () => 'power' as const)), amount, lit('or less from your graveyard to the battlefield')), ([, f, , stat, n]): StepIR[] | null => {
   const { zone, ...what } = f.f;
   return !f.plural || what.controller !== undefined || (zone !== undefined && zone !== 'battlefield') ? null
-    : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...what, zone: 'graveyard', controller: 'you' }), n: 99, upTo: true, any: true, atMost: { stat: 'manaValue', n } }, { op: 'move', what: IT, to: 'battlefield' }];
+    : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...what, zone: 'graveyard', controller: 'you' }), n: 99, upTo: true, any: true, atMost: { stat, n } }, { op: 'move', what: IT, to: 'battlefield' }];
 });
 
 /** "Move all +1/+1 counters from all creatures onto it", "move any number of +1/+1 counters from other permanents you control onto ~" (CR 122.5). */
@@ -89,6 +95,60 @@ const oneOfThree: P<StepIR[]> = map(lit('sacrifice an artifact , enchantment , o
 const toLowest: P<StepIR[]> = map(seq(lit('the player with the lowest life total gains control of ~'), punct('.'), lit('if two or more players are tied for lowest life total , you choose one of them , and that player gains control of ~')), (): StepIR[] =>
   [{ op: 'choosePlayer', from: 'any', most: { minus: [0, { lifeOf: 'thatPlayer' }] } }, { op: 'control', what: ME, dur: 'permanent', who: 'thatPlayer' }]);
 
+/** "That player taps an untapped artifact, creature, or land they control for each fade counter on ~" (CR 608.2d): all of them at once. */
+const tapsFor: P<StepIR[]> = map(seq(lit('that player taps'), word('a', 'an'), filterPhrase, lit('they control for each'), counterKind, lit('counter on ~')), ([, , f, , kind]): StepIR[] | null => {
+  const what = loose(f);
+  return f.plural || !what ? null : [{ op: 'chooses', who: 'thatPlayer', filter: what, n: { countersOn: ME, kind } }, { op: 'tap', what: IT }];
+});
+
+/** "For each opponent, choose a creature with the greatest power among creatures that player controls": you choose among those tied (CR 608.2d). */
+const strongest: P<StepIR[]> = map(seq(alt(map(lit('for each opponent'), () => 'eachOpponent' as const), map(lit('for each player'), () => 'eachPlayer' as const)), punct(','), word('choose'), word('a', 'an'), filterPhrase, lit('with the greatest'), alt(map(word('power'), () => 'power' as const), map(lit('mana value'), () => 'manaValue' as const)), word('among'), filterPhrase),
+  ([who, , , , f, , greatest, , g]): StepIR[] | null => {
+    const { controller, ...of } = g.f;
+    const [one, all] = [loose(f), controller === 'thatPlayer' ? of : null];
+    return !one || !all || f.plural || !g.plural || JSON.stringify(one) !== JSON.stringify(all) ? null : [{ op: 'chooses', who, filter: one, n: 1, by: 'you', greatest }];
+  });
+
+/** "Any player may pay half their life, rounded up. If a player does, counter ~": the first in turn order who does (CR 101.4, 107.1a). */
+const halfToStop: P<StepIR[]> = map(seq(alt(map(lit('any player'), () => 'eachPlayer' as const), map(lit('any opponent'), () => 'eachOpponent' as const)), lit('may pay half their life'), opt(punct(',')), lit('rounded up'), punct('.'), lit('if a player does'), punct(','), lit('counter ~')), ([who]): StepIR[] =>
+  [{ op: 'pay', who, cost: { parts: [{ k: 'life', n: { half: { lifeOf: 'thatPlayer' }, up: true } }] }, then: { steps: [{ op: 'counter', what: ME }] } }]);
+
+/** "Counter it if a card with the same name is in a graveyard or a nontoken permanent with the same name is on the battlefield" (CR 201.2). */
+const counterTwin: P<StepIR[]> = map(lit('counter it if a card with the same name is in a graveyard or a nontoken permanent with the same name is on the battlefield'), (): StepIR[] =>
+  [{ op: 'if', cond: { c: 'sameNamed', among: [{ zone: 'graveyard' }, { token: false }] }, then: { steps: [{ op: 'counter', what: IT }] } }]);
+
+/** "Put the same number of each kind of counter on that creature", after "if ~ has counters on it": as many as ~ has (CR 122.6). */
+const likeMine: P<StepIR[]> = map(seq(lit('put the same number of each kind of counter on'), objectRef), ([, on]): StepIR[] | null => (on.t === 'it' ? [{ op: 'counters', kind: '*', n: 0, on, like: ME }] : null));
+
+/** "Choose one of them", of the several things the event was about. */
+const oneOfThem: P<StepIR[]> = map(lit('choose one of them'), (): StepIR[] => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }]);
+
+/** "Return the exiled cards to their owner's graveyard": of the cards this ability's source exiled (CR 607.2a). */
+const toYards: P<StepIR[]> = map(seq(word('return', 'put'), alt(lit('the exiled cards'), lit('all cards exiled with ~')), word('to', 'into'), word('their'), alt(lit("owner's"), lit("owners'")), word('graveyard', 'graveyards')), (): StepIR[] => [{ op: 'move', what: { t: 'linked', key: 'exiled', all: true }, to: 'graveyard' }]);
+
+/** "Choose flying or indestructible at random. ~ gains that ability until end of turn": one of the two, by the seeded generator. */
+const eitherAtRandom: P<StepIR[]> = map(seq(word('choose'), keywordName, word('or'), keywordName, lit('at random'), punct('.'), lit('~ gains that ability until end of turn')), ([, a, , b]): StepIR[] | null =>
+  (!PLAIN_KEYWORDS.has(a) || !PLAIN_KEYWORDS.has(b) ? null : [{ op: 'modal', min: 1, max: 1, random: true, modes: [a, b].map((kw) => ({ steps: [{ op: 'grant' as const, what: ME, abilities: [{ kind: 'keyword' as const, kw, conf: 'understood' as const, span: dataSpan(kw) }], dur: 'untilEOT' as const }] })) }]));
+
+/** "~'s base toughness becomes equal to 1 plus the number of creature cards in your graveyard": what it is as this is carried out, from then on (CR 613.4b, 608.2h). */
+const sizeBecomes: P<StepIR[]> = map(seq(lit("~ 's base"), word('power', 'toughness'), word('becomes'), equalTo), ([, which, , n]): StepIR[] =>
+  [{ op: 'become', what: ME, mods: [{ layer: '7b', modify: { k: 'setPT', power: which === 'power' ? n : null, toughness: which === 'power' ? null : n } }], dur: 'permanent' }]);
+
+/** "~'s base power and toughness become 4/1 or 1/4 until end of turn": one of the two, chosen as it is done. */
+const eitherSize: P<StepIR[]> = map(seq(lit("~ 's base power and toughness become"), SIZE, word('or'), SIZE, lit('until end of turn')), ([, a, , b]): StepIR[] => {
+  const as = ([p, t]: readonly [number, number]): EffectIR => ({ steps: [{ op: 'become', what: ME, mods: [{ layer: '7b', modify: { k: 'setPT', power: p, toughness: t } }], dur: 'untilEOT' }] });
+  return [{ op: 'modal', min: 1, max: 1, modes: [as(a), as(b)] }];
+});
+
+/** "Defending player chooses a nonland card in your graveyard" (CR 608.2d): the card is "it" for what follows. */
+const theyPickMine: P<StepIR[]> = map(seq(lit('defending player chooses'), word('a', 'an'), filterPhrase), ([, , f]): StepIR[] | null =>
+  (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'defendingPlayer', filter: f.f, n: 1, any: true }]));
+
+/** "Target enchantment deals damage equal to its mana value to its controller unless that player sacrifices it" (CR 118.12a). */
+const burnsOrGoes: P<StepIR[]> = map(seq(target, lit('deals damage equal to its mana value to its controller unless that player sacrifices it')), ([what]): StepIR[] | null =>
+  (what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 || what.req.min !== 1 ? null : [{ op: 'aim', what }, { op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'sacrifice', what: IT, byController: true }] },
+    ifYouDont: { steps: [{ op: 'damage', n: { stat: 'manaValue', of: IT }, to: { t: 'player', p: 'controllerOfIt' }, from: IT }] } }]));
+
 /** "Discard any number of land cards". */
 const someKind: P<StepIR[]> = map(seq(lit('discard any number of'), filterPhrase), ([, f]): StepIR[] | null => {
   const what = f.plural ? card({ f: f.f }) : null;
@@ -100,6 +160,6 @@ const growsBy: P<StepIR[]> = map(seq(lit('discard any number of'), alt(filterPhr
   return !what ? null : [{ op: 'discard', who: 'you', n: 99, upTo: true, ...(Object.keys(what).length > 0 ? { filter: what } : {}) }, { op: 'counters', kind, n: n === 1 ? { result: 'discarded' } : { times: n, of: { result: 'discarded' } }, on: ME }];
 });
 
-export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind];
+export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes];
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy);
+export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy, halfToStop, eitherAtRandom);

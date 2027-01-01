@@ -354,9 +354,9 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       // The player the event was about, or the one an earlier instruction named. Asked only when the condition
       // speaks of them: with nobody to be found the engine notes that it is blind.
       const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
-      const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+      const it = (cond.c === 'forPlayer' && cond.who === 'thatPlayer') || cond.c === 'sameNamed' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
       const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
+      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(cond.c === 'sameNamed' && it ? { it } : {}) });
     }
   }
 }

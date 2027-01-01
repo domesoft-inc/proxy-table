@@ -749,7 +749,7 @@ const choices: P<Steps> = alt(
     one({ op: 'choosePlayer', from: who === 'a player' ? 'any' : 'opponent', random: true, ...(last === undefined ? {} : { notAttacked: true as const }) })),
   // Of a spell just cast (CR 702.88a).
   map(seq(objectRef, lit("can't be countered")), ([what]): Steps | null => ((what.t === 'it' && what.noun === 'spell') || (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'stack') ? [{ op: 'uncounterable', what }] : null)),
-  map(lit('it gains rebound'), (): Steps => [{ op: 'grantRebound', what: { t: 'it' } }]),
+  map(seq(objectRef, lit('gains rebound')), ([what]): Steps | null => (what.t === 'it' ? [{ op: 'grantRebound', what }] : null)),
   // "Put a +1/+1 counter on a creature you control": one of yours, chosen as this happens (CR 608.2d), no target.
   map(seq(lit('put'), count, tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? '+1/+1' : null)), word('counter', 'counters'), word('on'), word('a', 'an'), filterPhrase), ([, n, kind, , , , f]): Steps | null =>
     (f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || f.plural ? null : [{ op: 'chooses', who: 'you', filter: (({ controller: _c, ...rest }) => rest)(f.f), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }])),
@@ -1581,7 +1581,7 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true;
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard', 'tap', 'exile', 'remove')), deed), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
-  map(seq(word('unless'), payer, ahead(word('discard', 'discards', 'sacrifice', 'sacrifices')), deed), ([, p, , c]) =>
+  map(seq(word('unless'), payer, ahead(word('discard', 'discards', 'sacrifice', 'sacrifices', 'exile', 'exiles')), deed), ([, p, , c]) =>
     // ("another creature" is other than the one the sentence is about, which a cost cannot say.)
     (PAYERS.includes(p) && !JSON.stringify(c).includes('"other":true') ? { who: p, cost: c, they: true as const } : null)),
   // "Counter target spell unless its controller discards their hand": a whole hand, an empty one too (CR 118.12a).

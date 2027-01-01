@@ -69,6 +69,13 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b(reveal your hand and put all [a-z ]+ cards from )it( onto the battlefield)\b/g, '$1your hand$2'],
   [/^(Whenever you roll a )1 or 2,/gm, '$12 or less,'],
   [/\b(that player reveals the top card of their library\. If it's an? [^.\n]+ card, )the player (may put it onto the battlefield)\b/g, '$1that player $2'],
+  [/\b([Ii]t|~) deals damage equal to its power divided as you choose among (any number of targets)\b/g, '$1 deals X damage divided as you choose among $2, where X is its power'],
+  // What is not done is said first, and then what comes of it (CR 118.12a).
+  [/\bthat player may exile a card from their graveyard\. If that player doesn't, creatures that player controls can't attack you this turn(?=\.)/g, "creatures that player controls can't attack you this turn unless that player exiles a card from their graveyard"],
+  [/\btarget opponent may exile a card from their graveyard\. If that player doesn't, (you may draw a card|draw a card)(?=\.)/g, '$1 unless target opponent exiles a card from their graveyard'],
+  [/(~ and up to one other target [^.\n]*? )both gain your choice of\b/g, '$1each gain your choice of'],
+  // Of the several things the event was about, one is chosen and then spoken of (CR 608.2c-d).
+  [/^(Whenever one or more [^.\n]*?, )(you may )?(create a token that's a copy of|put an? \S+ counter on|return) one of (?:them|those (?:creatures|permanents))\b/gm, (_all, head, may, verb) => head + (may ?? '') + 'choose one of them' + (may ? '. If you do, ' : ', then ') + verb + ' it'],
   // ~ is itself a creature with its name (CR 201.2).
   [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
   // The power of the creature given up, as it was (CR 608.2h).

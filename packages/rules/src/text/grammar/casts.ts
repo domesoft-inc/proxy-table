@@ -459,6 +459,16 @@ const kindThere: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(al
   return sortFilter({ ...f.f, zone, controller: 'you', ...(typeof most === 'number' ? { manaValue: ['<=', most] as ObjectFilter['manaValue'] } : {}) });
 });
 type Offered = { what: Ref; only?: ObjectFilter };
+/** "You may cast an instant or sorcery spell with mana value less than or equal to the number of Spirits you control from a graveyard without paying its mana cost" (CR 608.2g). */
+const castFromAny: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), filterPhrase, unpaid, opt(exiledAfter)), ([, , f, , exile]): Steps | null => {
+  const { zone, manaValueVs, ...only } = f.f;
+  const most = manaValueVs?.cmp === '<=' && typeof manaValueVs.n === 'object' && 'count' in manaValueVs.n && Object.keys(manaValueVs.n).length === 1 ? manaValueVs.n.count : undefined;
+  if (f.plural || zone !== 'stack' || only.controller !== undefined || only.manaValue !== undefined || !most) return null;
+  // "... Spirits you control from a graveyard": the last words are of the spell, as nobody controls a card in a graveyard (CR 109.4).
+  const { zone: from, ...counted } = most;
+  if (from !== 'graveyard' || counted.controller !== 'you') return null;
+  return [{ op: 'castNow', what: { t: 'each', filter: { zone: 'graveyard' } }, optional: true, free: true, only, mv: { cmp: '<=', n: { count: counted } }, ...(exile ? { exile: true as const } : {}) }];
+});
 /**
  * What may be cast while the effect resolves, of a kind: "a spell with mana value 4 or less from your hand", which is
  * asked of the part of a card that would be cast (CR 709.3a, 716.3a: only), and "an instant or sorcery card from your
@@ -538,6 +548,7 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   exiledLeave,
   lazy(() => leaveForKind),
   castFromZone,
+  castFromAny,
   // "You may cast ~ from your graveyard" in an ability that works there (laterTimes.inferZone): as it resolves, its costs paid (CR 608.2g).
   map(lit('you may cast ~ from your graveyard'), (): Steps => [{ op: 'castNow', what: { t: 'self' }, optional: true }]),
   // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."

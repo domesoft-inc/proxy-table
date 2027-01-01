@@ -352,7 +352,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => (p.k === 'energy' || (p.k === 'life' && step.x === undefined && run.st.x === null)) && typeof p.n === 'object' && 'x' in p.n)) return payChosen(run, step, cost, seats[0], answers);
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
+  // "Any player may pay half their life": another amount for each of them, worked out as that one is asked.
+  const byLife = step.who === 'eachPlayer' || step.who === 'eachOpponent' ? cost.parts.find((p) => p.k === 'life' && JSON.stringify(p.n).includes('{"lifeOf":"thatPlayer"}')) : undefined;
+  if (!byLife && cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
@@ -379,6 +381,11 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   let done = typeof memo.scr === 'number' ? memo.scr : 0;
   for (;;) {
     const seat = seats[done];
+    if (byLife && seat !== undefined) {
+      const n = whole(quantity({ ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: { player: seat } } } }, (byLife as Extract<typeof byLife, { k: 'life' }>).n));
+      if (n === null) return MANUAL('Offer the payment (the engine could not work out how much life).');
+      cost = { ...cost, parts: cost.parts.map((p) => (p.k === 'life' ? { ...p, n } : p)) };
+    }
     if (seat === undefined && !step.otherwise) nothingToSpeakOf(run, step.then);
     if (seat === undefined) return step.otherwise ? (seats.length === 1 && seats[0] !== undefined ? ofThem(run, step.who, seats[0], step.otherwise.steps) : step.otherwise.steps) : 'next';
     if (answers) {

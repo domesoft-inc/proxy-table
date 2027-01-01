@@ -1455,7 +1455,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return next?.op === 'phaseOut' && next.what.t === 'it' ? { text: chosen + '. Those permanents phase out', used: 2 } : one(chosen);
       }
       if (s.among) {
-        if (s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && next?.op === 'mayCast') return one('choose one of them');
+        if (s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && (next === undefined || next.op === 'mayCast' || next.op === 'counters' || next.op === 'token')) return one('choose one of them');
         if (s.n !== 1 && s.who === 'you' && !s.orYard && next && 'what' in next && next.what?.t === 'it') {
           const picks = 'choose ' + (s.upTo ? 'up to ' : '') + timesText(s.n) + ' ' + filterText({ ...s.filter, zone: 'hand' }, true) + ' from it. ';
           if (next.op === 'discard') return { text: picks + cap(PLAYER_WORDS[next.who]) + ' discards those cards', used: 2 };
