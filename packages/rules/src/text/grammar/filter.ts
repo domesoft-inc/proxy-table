@@ -487,7 +487,20 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     if (next === null) return null;
     f = next;
   }
+  // "Artifact, enchantment, or creature with flying": only creatures fly, so that is said of the last kind alone (CR 302.4, 702.9a).
+  const before = lastIsCreature(n);
+  const aboutCreatures = before === null ? [] : sufs.v.filter((s) => ofCreaturesOnly(s));
+  if (before !== null && aboutCreatures.length > 0) {
+    const mine: ObjectFilter = { types: ['creature'] };
+    for (const s of aboutCreatures) for (const [key, value] of Object.entries(s)) {
+      if (key in mine) return null;
+      (mine as Record<string, unknown>)[key] = value;
+    }
+    delete f.types;
+    f.anyOf = [...before, sortFilter(mine)];
+  }
   for (const s of sufs.v) {
+    if (aboutCreatures.includes(s)) continue;
     if (s.not) {
       // "without flying": never mixed with "non-" words, since not means "matches none of these".
       const next = addNot(f, s.not);
@@ -505,6 +518,25 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   if (n.mixed && Object.keys(f).some((k) => !['anyOf', 'controller', 'zone', 'other', 'owner'].includes(k))) return null;
   return { v: { f: sortFilter(f), plural: n.plural }, i: sufs.i };
 });
+
+/** Keywords that do something for creatures alone; flash, ward or cycling could be meant of any card beside them. */
+const CREATURE_KEYWORDS: ReadonlySet<string> = new Set(['flying', 'reach', 'trample', 'firstStrike', 'doubleStrike', 'vigilance', 'menace', 'defender', 'haste', 'shadow', 'horsemanship', 'fear', 'intimidate', 'skulk']);
+/** "with flying", "without flying", "with power 4 or greater": what only a creature can be asked. */
+const ofCreaturesOnly = (s: ObjectFilter): boolean => {
+  const keys = Object.keys(s);
+  if (keys.length !== 1) return false;
+  if (s.not) return ofCreaturesOnly(s.not) && s.not.not === undefined;
+  return s.power !== undefined || s.toughness !== undefined || (typeof s.keyword === 'string' && CREATURE_KEYWORDS.has(s.keyword));
+};
+/** Of a list of kinds that ends in "or creature": the kinds before it; null for any other noun. */
+const lastIsCreature = (n: Noun): ObjectFilter[] | null => {
+  if (n.mixed || n.allTypes || n.allSubtypes) return null;
+  if (n.anyOf) {
+    const end = n.anyOf[n.anyOf.length - 1] as ObjectFilter;
+    return n.types.length + n.subtypes.length === 0 && Object.keys(end).length === 1 && end.types?.length === 1 && end.types[0] === 'creature' ? n.anyOf.slice(0, -1) : null;
+  }
+  return n.types.length > 1 && n.subtypes.length === 0 && n.types[n.types.length - 1] === 'creature' ? [{ types: n.types.slice(0, -1) }] : null;
+};
 
 /** What a spell is aimed at: "a creature", "a permanent you control" (CR 115.1). Of the battlefield only. */
 const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
