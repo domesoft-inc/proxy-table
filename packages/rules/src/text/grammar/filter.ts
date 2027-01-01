@@ -21,6 +21,7 @@ type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
   | { color: Color } | { colorless: true } | { nonType: CardType } | { nonSuper: Supertype } | { nonColor: Color }
   | { nonSub: string }
+  | { nonCombat: 'attacking' | 'blocking' }
   /** "red or green", "white, blue, or black": at least one of them. */
   | { colorsAny: Color[] }
   | { more: Partial<ObjectFilter> };
@@ -45,6 +46,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   const non = /^non-?([a-z]+)$/.exec(w);
   if (non) {
     const rest = non[1] as string;
+    if (rest === 'attacking' || rest === 'blocking') return { nonCombat: rest };   // CR 508.1k, 509.1g
     if (CARD_TYPES.includes(rest as CardType)) return { nonType: rest as CardType };
     if ((SUPERTYPES as readonly string[]).includes(rest)) return { nonSuper: rest as Supertype };
     const c = COLOR_WORDS[rest];
@@ -465,6 +467,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
     else if ('nonColor' in a) next = addNot(f, { colors: [a.nonColor] });
     else if ('nonSub' in a) next = addNot(f, { subtypes: [a.nonSub] });
+    else if ('nonCombat' in a) next = addNot(f, { [a.nonCombat]: true });
     else if ('more' in a) next = (a.more.anyOf && f.anyOf) || (a.more.trait && f.trait) || (a.more.not && f.not) ? null : { ...f, ...a.more };
     if (next === null) return null;
     f = next;

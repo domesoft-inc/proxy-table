@@ -4,7 +4,7 @@ import type { Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, mapAt, opt, punct, seq, word } from './kit.js';
-import { sortFilter } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
 
@@ -47,4 +47,14 @@ const eachCreates: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'each
     : [{ op: 'eachDoes', who, body: { steps: [{ op: 'token', spec, n, under: 'thatPlayer' }] } }];
 });
 
-export const tailSpells: P<StepIR[]>[] = [eachCreates, eachDeals, noCombats, asMuchAgain];
+/** "Destroy target creature and all Equipment attached to it", "return target creature you control and all Auras you control attached to it to their owner's hand" (CR 301.5, 303.4): what is attached is found as it is carried out (CR 608.2c), and all goes at once. */
+const withAttached: P<StepIR[]> = map(seq(word('destroy', 'exile', 'return'), lazy(() => target), word('and'), word('all', 'each'), filterPhrase, opt(seq(lit('attached to'), alt(word('it', 'them'), lit('that creature'), lit('that permanent'), lit('those creatures')))),
+  opt(lit("to their owner's hand")), opt(lit("to their owners' hands"))), ([verb, to, , how, f, after, one, many]) => {
+  const { attachedTo, ...rest } = f.f;
+  const home = one !== undefined || many !== undefined;
+  if (to.t !== 'target' || to.req.what !== 'object' || (rest.subtypes?.join() !== 'Equipment' && f.plural !== (how === 'all')) || (after === undefined) !== (attachedTo === 'it' || attachedTo === 'that') || (verb === 'return') !== home || (rest.zone ?? 'battlefield') !== 'battlefield') return null;
+  const what: Ref = { t: 'several', of: [{ ...to, i: SAME_AIM }, { t: 'each', filter: sortFilter({ ...rest, attachedTo: 'that' }) }] };
+  return [{ op: 'aim', what: to }, { op: verb === 'return' ? 'returnToHand' as const : verb as 'destroy' | 'exile', what }];
+});
+
+export const tailSpells: P<StepIR[]>[] = [withAttached, eachCreates, eachDeals, noCombats, asMuchAgain];
