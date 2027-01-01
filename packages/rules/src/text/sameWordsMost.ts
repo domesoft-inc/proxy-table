@@ -26,6 +26,10 @@ export const SAME_MOST: readonly Pair[] = [
     return [base, ...[one, a, b].filter((k) => k !== undefined).map((k) => 'has ' + k)].map((does) => self + ' ' + does + held).join('\n');
   }],
   [/\b(target (?:player|opponent) sacrifices an? [a-z]+) of their choice (other than enchanted creature)\./g, '$1 $2.'],
+  // What a permanent gives to what it is on, naming itself (settleGiver.ts tells the two apart).
+  [/(\{[^}\n]+\}: Remove an? ([a-z]+) counter from ([^"\n.]+)\. Then if )it (has no \2 counters on it, destroy \3)/g, '$1$3 $4'],
+  [/^(Enchanted creature )(can't attack or block)\. It loses all abilities and (has ")/gm, '$1$2.\n$1loses all abilities and $3'],
+  [/\bPut that card onto the battlefield and attach ([^"\n,.]+) to it, then put all other cards revealed this way on the bottom of your library in a random order\./g, 'Put that card onto the battlefield and the rest on the bottom of your library in a random order. Attach $1 to that creature.'],
   // The player an Aura is on, and the one who controls its host (CR 303.4).
   [/^(At the beginning of enchanted (?:player|opponent)'s (?:upkeep|end step), )they (lose) (\d+ life and you gain \d+ life)\./gm, '$1that player $2s $3.'],
   [/^(At the beginning of enchanted player's upkeep, that player [^.\n]*\. If )the player can't, they lose (\d+ life)\./gm, "$1that player can't, that player loses $2."],

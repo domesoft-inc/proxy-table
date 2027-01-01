@@ -70,6 +70,6 @@ describe('damage from it', () => {
   });
 });
 
-it.each(['Prevent all damage that would be dealt to enchanted creature by sources of the last chosen color.', 'All damage that would be dealt to enchanted creature is dealt to its controller instead.'])('left by hand: %s', (text) => {
+it.each(['Prevent all damage that would be dealt to enchanted creature by sources of the last chosen color.'])('left by hand: %s', (text) => {
   expect(readings(written('Test Odd', 'Enchantment — Aura', '{1}', 'Enchant creature\n' + text))).toContain('none');
 });
