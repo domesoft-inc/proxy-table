@@ -48,6 +48,18 @@ describe('doubling a life total (CR 701.10d)', () => {
   });
 });
 
+describe('"Counter target spell if it has the same mana value as the discarded card."', () => {
+  const sage = readCard('Sage', 'Creature — Test', '{1}', '{2}{U}, Discard a card: Counter target spell if it has the same mana value as the discarded card.', '1/1');
+  it.each([['{1}{G}', 'graveyard'], ['{G}', 'battlefield']])('any spell is a target, and a discarded card of %s is compared as it resolves', (cost, zone) => {
+    const t = playedWhole({ battlefield: [[], [sage]], hands: [[ox], [creature('Cub', cost, 1, 1)]] });
+    t.put(0, 'Ox');
+    t.d.pass(0);
+    t.activate(1, 'Sage', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.stack[0] as string }]] } : undefined));
+    expect([t.sc.find('Ox').zone, t.hand(1)]).toStrictEqual([zone, []]);
+  });
+  it('is not read where no card is discarded', () => { expect(understood('{2}{U}: Counter target spell if it has the same mana value as the discarded card.', 'Creature')).toBe(false); });
+});
+
 describe('counters of a kind removed this way (CR 608.2c)', () => {
   it.each([
     ['Remove all counters from target permanent. Draw a card for each +1/+1 counter removed this way.', false],
