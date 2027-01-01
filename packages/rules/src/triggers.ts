@@ -38,6 +38,7 @@ import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
 import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TargetReq, TriggerIR, KeywordAbilityName } from './ir.js';
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
+import { CLASH_WON } from './text/grammar/chanceWords.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
@@ -938,7 +939,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
     case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
     case 'lost': return [{ ...base, ev: 'losesGame', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
-    case 'clash': return b.seats.map((seat): Fact => ({ ...base, ev: 'clashes', subject: null, player: seat, won: b.won === seat, bindings: { player: { player: seat } } }));
+    case 'clash': return b.seats.map((seat): Fact => ({ ...base, ev: 'clashes', subject: null, player: seat, won: b.won === seat, bindings: { player: { player: seat }, [CLASH_WON]: { n: b.won === seat ? 1 : 0 } } }));
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);

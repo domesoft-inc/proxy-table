@@ -217,4 +217,6 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(may put) a card you own exiled with ~ into your hand\b/g, "$1 a card exiled with ~ you own into its owner's hand"],
   // (The Equipment speaks of the creature it is on.)
   [/\b(if equipped creature didn't deal combat damage to a creature this turn, sacrifice) it\b/g, '$1 equipped creature'],
+  [/\b(search that player's library for a card and exile it, then) the player shuffles\b/g, '$1 that player shuffles'],
+  [/\byou may exile one or more (creature cards from your graveyard)\. When you do, each other creature gets -X\/-X until end of turn\b/g, 'you may exile any number of $1. Each other creature gets -X/-X until end of turn'],
 ];

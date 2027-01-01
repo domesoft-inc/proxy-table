@@ -20,7 +20,7 @@ import { keywordAbility } from '../../ir.js';
 import { leaveForKind } from './leaveForKind.js';
 import { colorWord } from './vocab.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, not, number, seq, tok, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -527,7 +527,9 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // "Exile target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost" (CR 707.12):
   // of what this effect exiled (settleThisWay sees that it did), or of one of those.
   map(seq(alt(map(seq(word('copy'), alt(word('it'), lit('that card'), lit('the exiled card'))), () => ({})), map(lit('choose one of them at random and copy it'), () => ({ random: true as const }))), punct('.'), lit('you may cast the copy'),
-    alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })))),
+    alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })),
+      // "You may cast the copy": for what it costs (CR 707.12, 601.2f).
+      map(ahead(alt(punct('.'), end)), () => ({})))),
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
   // "Copy those cards. Cast the copies if able without paying their mana costs", "You may cast any number of the copies ...": each of them once.
   map(seq(word('copy'), alt(word('them'), lit('those cards'), lit('the exiled cards')), punct('.'),

@@ -1,11 +1,12 @@
 // More conditions and amounts that cards ask of the board, the graveyards and the turn: "if three or more creatures are
 // attacking", "if an opponent cast a blue spell this turn", "for each creature card you own in exile and in your
 // graveyard", "the total number of cards in all players' hands" (CR 506.4, 608.2h, 700.5).
+import { CLASH_WON } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
 import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 
 const thisTurn = lit('this turn');
@@ -84,6 +85,8 @@ export const ofItself: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** Something you did this turn, by the events of the turn (ir.ts turnEvents; CR 608.2h). */
 const atLeast = (when: TriggerIR, n: number): ConditionIR => ({ c: 'compare', a: { turnEvents: when }, cmp: '>=', b: n });
 const thingsDone: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // Of the clash the ability triggers on (eventsWide.ts clashes): nothing else says "you won" of itself.
+  map(seq(lit('you won'), ahead(punct(','))), () => ({ c: 'compare' as const, a: { bound: CLASH_WON }, cmp: '=' as const, b: 1 })),
   map(seq(lit('you cycled'), alt(map(lit('a card'), () => 1), map(seq(number, lit('or more cards')), ([n]) => n)), thisTurn), ([, n]) => atLeast({ ev: 'discards', whose: 'your', cycling: true }, n)),
   map(seq(alt(lit('you put'), lit("you've put")), alt(lit('a counter on ~'), lit('one or more counters on ~')), thisTurn), () => atLeast({ ev: 'countersPut', whose: 'your', oneOrMore: true, filter: { nameIsSelf: true } }, 1)),
   map(seq(lit('you faced a dilemma'), thisTurn), () => atLeast({ ev: 'facesDilemma', whose: 'your' }, 1)),

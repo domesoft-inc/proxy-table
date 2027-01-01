@@ -103,3 +103,39 @@ describe('the rest of the batch', () => {
     }
   });
 });
+
+describe('copies paid for, clashes won, what goes back to its owners', () => {
+  it('"copy it. You may cast the copy": for its mana cost, and the card stays in exile (CR 707.12)', () => {
+    const thief = written('Test Thief', 'Enchantment', '{1}', 'Whenever you gain life, exile target sorcery card from your graveyard and copy it. You may cast the copy.');
+    const t = table([thief], [], { hands: [[written('Test Balm', 'Instant', '{1}', 'You gain 1 life.')], []], graveyards: [[written('Test Blast', 'Sorcery', '{3}{R}', 'Each opponent loses 5 life.')], []] });
+    const before = t.life(1);
+    const mana = (): number => t.sc.state.players[0]!.pool.length;
+    const had = mana();
+    t.cast(0, 'Test Balm', (p, at) => aimAt(['Test Blast'])(p, at) ?? say(true)(p, at));
+    expect([before - t.life(1), t.sc.find('Test Blast').zone]).toEqual([5, 'exile']);
+    expect(had - mana()).toBe(5);
+  });
+  it.each([[5, 1], [0, 0]] as const)('"if you won" after "whenever you clash": a card of mana value %i on top (CR 701.30)', (mv, drawn) => {
+    const elder = written('Test Elder', 'Enchantment', '{1}', 'Whenever you clash, you gain 1 life. If you won, draw a card.');
+    const top = mv > 0 ? creature('Test Top', '{' + mv + '}', 1, 1) : basic('Forest', 'Test Top');
+    const t = table([elder], [], { hands: [[written('Test Brawl', 'Sorcery', '{1}', 'Clash with an opponent.')], []], libraries: [[top, ...wood('A')], [creature('Test Their', '{2}', 1, 1), ...wood('B')]] });
+    const before = t.life(0);
+    t.cast(0, 'Test Brawl');
+    expect([t.life(0) - before, t.hand(0).length]).toEqual([1, drawn]);
+  });
+  it('each player gains control of all nontoken permanents they own', () => {
+    const home = written('Test Home', 'Enchantment', '{1}', 'At the beginning of each end step, each player gains control of all nontoken permanents they own.');
+    const t = table([home], [ox()], { hands: [[written('Test Steal', 'Sorcery', '{1}', 'Gain control of target creature.')], []] });
+    t.cast(0, 'Test Steal', aimAt(['Test Ox']));
+    const who = (): number => chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox')).controller;
+    expect(who()).toBe(0);
+    toNextTurn(t);
+    expect(who()).toBe(1);
+  });
+  it('each other creature shrinks by the cards exiled from the graveyard', () => {
+    const ghoul = written('Test Ghoul', 'Creature — Zombie', '{1}', 'When Test Ghoul enters, you may exile one or more creature cards from your graveyard. When you do, each other creature gets -X/-X until end of turn, where X is the number of cards exiled this way.', { pt: '2/2' });
+    const t = table([], [creature('Test Ox', '{1}', 5, 5)], { hands: [[ghoul], []], graveyards: [[ox('Test A'), ox('Test B')], []] });
+    t.cast(0, 'Test Ghoul', (p, at) => say(true)(p, at) ?? pick('Test A', 'Test B')(p, at));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox')).power).toBe(3);
+  });
+});
