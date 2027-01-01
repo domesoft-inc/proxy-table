@@ -13,7 +13,7 @@ import { condition } from './condition.js';
 import { counterKind } from './counterWords.js';
 
 /** What "Activate only ..." says: the fields of an activated ability it sets. */
-export interface ActivationRead { sorcery?: true; oncePerTurn?: true; /** "As an instant", of a mana ability: with priority only, never while a cost is being paid. */ asInstant?: true; /** "If this card is in your graveyard". */ inYard?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
+export interface ActivationRead { sorcery?: true; oncePerTurn?: true; /** "As an instant", of a mana ability: with priority only, never while a cost is being paid. */ asInstant?: true; /** "If this card is in your graveyard". */ inYard?: true; /** "If ~ is on the battlefield or in your graveyard". */ yardToo?: true; /** "If this card is suspended". */ suspended?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
 
 /** The steps of the combat phase (CR 506.1). */
 const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
@@ -63,6 +63,9 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit('as an instant'), () => ({ asInstant: true as const })),
   // Then it works from there and nowhere else (CR 113.6).
   map(alt(lit('if this card is in your graveyard'), lit('if ~ is in your graveyard')), () => ({ inYard: true as const })),
+  map(lit('if ~ is on the battlefield or in your graveyard'), () => ({ yardToo: true as const })),
+  // In exile with a time counter on it (CR 702.62b); every card that says so has suspend itself.
+  map(alt(lit('if this card is suspended'), lit('if ~ is suspended')), () => ({ suspended: true as const })),
   // "It" is what has the ability: nothing else has been spoken of in this sentence.
   map(seq(lit('if it has no'), counterKind, lit('counters on it')), ([, kind]) => ({ cond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind }, cmp: '<=' as const, b: 0 } })),
   map(lit('during any upkeep step'), () => ({ during: ['upkeep' as const] })),
@@ -99,6 +102,8 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
     if (p.during) { if (out.during) return null; out.during = p.during; }
     if (p.sorcery) out.sorcery = true;
     if (p.inYard) out.inYard = true;
+    if (p.yardToo) out.yardToo = true;
+    if (p.suspended) out.suspended = true;
     if (p.asInstant) out.asInstant = true;
     if (p.oncePerTurn) { if (out.perTurn !== undefined) return null; out.oncePerTurn = true; }
     if (p.onlyOnce) out.onlyOnce = true;
@@ -132,7 +137,7 @@ const notEarly: P<{ mods: StaticIR[] }> = map(seq(lit("you can't cast"), alt(lit
  * its own casting. Only a condition and steps make sense for a spell.
  */
 export const castOnly: P<{ mods: StaticIR[] }> = alt(notEarly, map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
-  if (r.sorcery || r.asInstant || r.inYard || r.oncePerTurn || r.perTurn !== undefined || r.onlyOnce || (!r.cond && !r.during)) return null;
+  if (r.sorcery || r.asInstant || r.inYard || r.yardToo || r.suspended || r.oncePerTurn || r.perTurn !== undefined || r.onlyOnce || (!r.cond && !r.during)) return null;
   return { mods: [{ rule: { k: 'castOnlyIf' as const, ...(r.cond ? { cond: r.cond } : {}), ...(r.during ? { during: r.during } : {}) } }] };
 }));
 

@@ -4,8 +4,8 @@
 import type { Typed } from './creatureTypes.js';
 import { creatureTypesOf, everyCreatureType, isOfSubtype } from './creatureTypes.js';
 
-export type KindCounted = /** CR 205.3j. */ 'planeswalkerType' | 'manaValue' | 'basicLandType' | 'power' | /** CR 205.3m. */ 'creatureType' | /** CR 205.2a. */ 'cardType' | /** Of what is exactly two colors: which two (CR 105.2). */ 'colorPair';
-export interface OfKind extends Typed { manaValue: number; power?: number | null; colors?: readonly string[] }
+export type KindCounted = /** Which symbols, whatever their order; what has no mana cost has none to be different (CR 202.1b). */ 'manaCost' | /** CR 205.3j. */ 'planeswalkerType' | 'manaValue' | 'basicLandType' | 'power' | /** CR 205.3m. */ 'creatureType' | /** CR 205.2a. */ 'cardType' | /** Of what is exactly two colors: which two (CR 105.2). */ 'colorPair';
+export interface OfKind extends Typed { manaValue: number; power?: number | null; colors?: readonly string[]; manaCost?: readonly unknown[] }
 
 const BASIC = ['plains', 'island', 'swamp', 'mountain', 'forest'];
 
@@ -23,6 +23,7 @@ export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
   }
   if (kind === 'cardType') return new Set(all.flatMap((d) => d.types ?? [])).size;
   if (kind === 'planeswalkerType') return new Set(all.flatMap((d) => { if (!(d.types ?? []).includes('planeswalker')) return []; const beings = creatureTypesOf(d); return d.subtypes.filter((s) => !beings.includes(s)); })).size;
+  if (kind === 'manaCost') return new Set(all.flatMap((d) => (d.manaCost?.length ? [d.manaCost.map((s) => JSON.stringify(s)).sort().join('')] : []))).size;
   if (kind === 'colorPair') return new Set(all.flatMap((d) => (d.colors?.length === 2 ? [[...d.colors].sort().join('')] : []))).size;
   if (kind === 'power') return new Set(all.flatMap((d) => (typeof d.power === 'number' ? [d.power] : []))).size;
   return new Set(all.flatMap((d) => d.subtypes).map((s) => s.toLowerCase()).filter((s) => BASIC.includes(s))).size;

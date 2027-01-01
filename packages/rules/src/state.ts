@@ -607,6 +607,8 @@ export interface CastWay {
   prototyped?: true;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
+  /** This way may be used at any time the player could cast an instant, whenever the others may be (CR 601.3b, 702.48a). */
+  quick?: true;
   /** "A spell cast this way costs {2} more to cast" (CR 601.2f), whatever else is paid for it. */
   more?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
@@ -1021,7 +1023,7 @@ export interface TurnLog {
   /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
   aimedAbilities?: { seat: Seat; at: Derived[] }[];
   /** How many equip and cycling abilities each seat activated, abilities of artifacts on the battlefield (mana abilities too), and cards it foretold (costs.ts noteSort). */
-  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell' | 'ofArtifact', number[]>>;
+  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell' | 'powerUp' | 'ofArtifact', number[]>>;
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];

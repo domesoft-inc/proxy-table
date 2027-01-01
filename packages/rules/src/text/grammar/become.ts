@@ -184,7 +184,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   const keepsTypes = s.keeps !== null || still || isArtifactCreature(s.types);
   // "becomes a black Zombie in addition to its other types": black as well, or black only? Not guessed.
   if (s.keeps === 'types' && s.colors.length > 0) return null;
-  if (s.legendary && !keepsTypes) return null;
+  if (s.legendary && !keepsTypes && (s.types.length === 0 || s.subtypes.length === 0)) return null;
   if (keepsTypes) out.push({ layer: '4', modify: { k: 'addTypes', supertypes: s.legendary ? ['legendary'] : [], types: s.types, subtypes: s.subtypes } });
   else if (s.types.length === 0) {
     // "becomes a Treasure", "becomes a Forest": an artifact or land type, not a creature type (CR 205.3, 305.7). Not read.
@@ -195,7 +195,11 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   else if (s.every) return null;
   // "becomes a creature" with no creature type: which subtypes go with the old card types is not worked out.
   else if (s.subtypes.length === 0) return null;
-  else out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
+  else {
+    out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
+    // "Becomes a legendary 4/4 red Dragon creature" (CR 205.4b): supertypes it had it keeps.
+    if (s.legendary) out.push({ layer: '4', modify: { k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] } });
+  }
   if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.colorless) out.push({ layer: '5', modify: { k: 'setColors', colors: [] } });
