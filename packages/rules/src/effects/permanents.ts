@@ -22,7 +22,7 @@ import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
-import type { GameState, ObjId, Seat } from '../state.js';
+import type { EffectDuration, GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -233,9 +233,10 @@ export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const combat: EffectDuration | null = step.thisCombat ? { untilStep: 'endCombat', turn: state.turn.number } : null;
   const open = step.what.t === 'each' && (step.dur === 'untilEOT' || (step.dur === 'untilYourNextTurn' && step.rule === 'mustAttack')) && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {
-    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: combat ?? durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
     memo.them = ids;
     return 'next';
   }
@@ -250,7 +251,7 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
   const lasts = tiedDur(step.dur);
   const tied = run.self !== null && lasts ? { source: run.self, ...lasts } : undefined;
-  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
+  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : combat ?? durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';
 }

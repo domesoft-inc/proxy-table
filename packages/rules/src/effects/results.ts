@@ -107,7 +107,7 @@ export function noteCountered(run: Run, was: ObjId, lki: Derived, card: CardKey 
  * Moves objects at the same time (CR 608.2c) like moveAll, and notes each one that really moved
  * as of. Returns the new ids of those that arrived somewhere.
  */
-export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}, own: (id: ObjId) => Partial<MoveRequest> = () => ({})): ObjId[] {
   const { state, lib } = run;
   // Whose spell or ability caused it is known to all (CR 701.9a).
   if (cause === 'discard') over = { by: run.you, ...over };
@@ -117,7 +117,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? over : {}) }); }));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {

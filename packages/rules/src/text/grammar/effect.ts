@@ -801,7 +801,7 @@ const stops = (dur: Extract<StepIR, { op: 'rule' }>['dur']): StepIR => ({ op: 'r
 const oneShotRule: P<Steps> = alt(
   // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
   map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
-  map(seq(dealtThisWay, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
+  map(seq(dealtThisWay, lit('(attacks|attack) this'), word('turn', 'combat'), lit('if able')), ([what, , span]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT', ...(span === 'combat' ? { thisCombat: true as const } : {}) })),
   map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
   map(seq(mayUseNone, duration), ([, dur]) => one(stops(dur))),
   map(seq(lit("that (permanent|creature|artifact)'s activated abilities can't be activated"), duration), ([, dur]) => one(stops(dur))),
@@ -818,9 +818,9 @@ const oneShotRule: P<Steps> = alt(
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), alt(lit("(doesn't|don't) untap during (its|their) (controller's|controllers') untap (step|steps)")), duration), ([what, , dur]) =>
     (dur === 'untilEOT' ? null : one({ op: 'rule', what, rule: 'doesntUntap', dur }))),
   // CR 510.1: it deals no combat damage; anything else that deals damage goes on doing so.
-  map(seq(objectRef, lit('(assigns|assign) no combat damage this (turn|combat)')), ([what]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT' }))),
+  map(seq(objectRef, lit('(assigns|assign) no combat damage this'), word('turn', 'combat')), ([what, , span]) => (what.t === 'player' || (what.t === 'target' && what.req.what !== 'object') ? null : one({ op: 'rule', what, rule: 'assignsNone', dur: 'untilEOT', ...(span === 'combat' ? { thisCombat: true as const } : {}) }))),
   map(seq(objectRef, despiteDefender), ([what]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur: 'untilEOT' })),
-  map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
+  map(seq(objectRef, lit('(attacks|attack) this'), word('turn', 'combat'), lit('if able')), ([what, , span]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT', ...(span === 'combat' ? { thisCombat: true as const } : {}) })),
 );
 
 /** Whose library: "target player's", "that player's". */

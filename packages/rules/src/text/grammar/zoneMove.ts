@@ -11,7 +11,7 @@ import { objectRef, target, severalTargets } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'entersWith' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -28,6 +28,8 @@ const howPart: P<How> = alt<P<How>[]>(
   map(alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")), () => ({ under: 'thatPlayer' as const })),
   // "attached to that creature" (CR 303.4i, 301.5).
   map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' || r.t === 'several' ? null : { attachTo: r })),
+  // "with a flying counter and a first strike counter on it": one of each kind (CR 614.1c).
+  map(seq(word('with'), many(map(seq(word('a', 'an'), counterKind, word('counter')), ([, kind]) => kind), alt(seq(punct(','), opt(word('and'))), word('and')), 2), lit('on (it|them)')), ([, kinds]) => (new Set(kinds).size === kinds.length ? { entersWith: kinds.map((kind) => ({ kind, n: 1 })) } : null)),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
   map(seq(word('with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on (it|them)'), opt(alt(lit("if it's a creature"), lit('if it is a creature')))), ([, n, , kind, , , only]) => (typeof n === 'number' ? { counters: { kind, n }, ...(only !== undefined ? { countersIf: { types: ['creature' as const] } } : {}) } : null)),
 );
@@ -48,7 +50,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}), ...(h.flipped ? { flipped: true as const } : {}),
-  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
+  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.entersWith ? { entersWith: h.entersWith } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 

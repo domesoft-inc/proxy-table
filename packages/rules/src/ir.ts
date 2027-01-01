@@ -777,7 +777,7 @@ export type StepIR =
       /** "can attack this turn as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'
       /** "Assigns no combat damage" (CR 510.1). */
-      | 'assignsNone'; dur: Duration | 'nextUntap' }
+      | 'assignsNone'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
@@ -1365,7 +1365,9 @@ export type StepIR =
    * "At the beginning of that turn's end step, ...", a delayed trigger for that turn only (CR 603.7);
    * it is gone with the turn when the turn is skipped or has no end step.
    */
-  | { op: 'extraTurn'; who: PlayerRef; whoRef?: Ref; n?: Quantity; atEndStep?: EffectIR }
+  | { op: 'extraTurn'; who: PlayerRef; whoRef?: Ref; n?: Quantity; atEndStep?: EffectIR;
+      /** "Skip the untap step of that turn": of that turn alone, whatever turns come before it (CR 614.10). */
+      skip?: Exclude<SkipWhat, 'turn'> }
   /**
    * "After this phase, there is an additional combat phase [followed by an additional main phase]"
    * (CR 500.8): the phases come directly after the phase being played, in this order. An additional

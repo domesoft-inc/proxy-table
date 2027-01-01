@@ -65,7 +65,6 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
       + both.map((b, n) => ' | ' + (n + 1) + ' | ' + (b.how === 'tap' ? 'Tap all untapped ' : 'Untap all tapped ') + b.k + 's that player controls.').join('');
   }],
   [/\bthe number of coins that came up heads\b/g, 'the number of flips you won'],
-  [/\b(Take an extra turn after this one\.) Skip the untap step of that turn\./g, '$1 You skip your next untap step.'],
   // Targets that differ, with the limit on each said first (together.ts).
   [/\bReturn from your graveyard to the battlefield any number of target ([a-z ]+ cards) that each have a different mana value X or less\./g, 'Return any number of target $1 with mana value X or less with different mana values from your graveyard to the battlefield.'],
   // Chosen in secret and shown in the next breath.
@@ -75,8 +74,6 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/(\bChoose target spell\. [^\n]*)\bcounter the chosen spell\b/g, '$1counter that spell'],
   [/\bthat player gains control of ~, untaps it, and puts (an? [a-z+\-/0-9]+ counter) on it\. It gains\b/g, 'that player gains control of ~. Untap ~. Put $1 on ~. ~ gains'],
   [/\b(attacks a player and isn't blocked, )that player's life total becomes\b/g, "$1defending player's life total becomes"],
-  // It enters with two counters of different kinds: put on it as soon as it is there.
-  [/\b(onto|to) the battlefield under (its owner's|your) control with an? ([a-z+\/0-9-]+) counter and an? ([a-z+\/0-9-]+) counter on it\./g, '$1 the battlefield under $2 control. Put a $3 counter and a $4 counter on it.'],
   [/\bFor each ([a-z ]*card) revealed this way, add (\{[WUBRGC]\}) and you gain (\d+) life\./g, 'Add $2 for each $1 revealed this way. You gain $3 life for each $1 revealed this way.'],
   // A counter put on or taken off: one of the two, chosen as it is done.
   [/\bPut (an? [a-z+\-/0-9]+ counter) on (target [^.,\n]+) or remove one from it\./g, (_all: string, counter: string, what: string) => 'Choose ' + what + '. Choose put or remove: | 1 | Put ' + counter + ' on that permanent. | 2 | Remove ' + counter + ' from that permanent.'],

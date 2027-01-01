@@ -94,8 +94,8 @@ const eachLost: P<Steps> = map(seq(lit('for each'), alt(map(seq(filterPhrase, li
 )), ([, f, , , step]) => [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'process', times: { result: 'exiled', filter: sortFilter({ ...f, controller: 'thatPlayer' }) }, body: { steps: [step] } }] } }]);
 /** "Return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker." */
 export const eachBack: P<Steps> = map(seq(lit('at the beginning of the next end step'), punct(','), lit("return each of them to the battlefield under its owner's control"), punct('.'), lit("each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker")), () => {
-  const more = (type: 'creature' | 'planeswalker', kind: string): StepIR => ({ op: 'if', cond: { c: 'is', what: IT, filter: { types: [type] } }, then: { steps: [{ op: 'counters', kind, n: 1, on: IT }] } });
-  return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'move', what: IT, to: 'battlefield', under: 'owner' }, { op: 'eachOne', what: IT, body: { steps: [more('creature', '+1/+1'), more('planeswalker', 'loyalty')] } }] } }];
+  const more = (type: 'creature' | 'planeswalker', kind: string): { kind: string; n: number; if: ObjectFilter } => ({ kind, n: 1, if: { types: [type] } });
+  return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'move', what: IT, to: 'battlefield', under: 'owner', entersWith: [more('creature', '+1/+1'), more('planeswalker', 'loyalty')] }] } }];
 });
 /** "Populate X times" (CR 701.36a): one after the other. */
 const populateTimes: P<Steps> = map(seq(word('populate'), alt(map(word('x'), (): Quantity => ({ x: true })), map(number, (n): Quantity => n)), word('times')), ([, times]) => [{ op: 'process', body: { steps: [{
