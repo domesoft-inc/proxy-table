@@ -154,12 +154,16 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         button('ct-go', table ? 'Buy in again' : 'Sit down', () => void buyIn()),
       ];
     }
+    /** Chips that are paid for and not yet told to the table: what it says you have is too little. */
+    let bought = false;
     async function buyIn(): Promise<void> {
       const amount = buy;
+      bought = true;
       const came = await pay({ k: 'pokerBuy', table: set.kind as 'holdem', amount });
       host.purse();
       // You got up meanwhile: closing has paid them back.
       if (closed) return;
+      bought = false;
       if (!came.ok) return s.tell(came.reason ?? 'That did not go through.');
       if (table) s.play({ do: 'more', chips: amount });
       else open();
@@ -169,7 +173,8 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       const mine = seat() as PokerSeat | null;
       if (mine) void inTurn(async () => {
         const kept = profile().pokerChips;
-        if (kept && kept.chips !== mine.chips) await act({ k: 'pokerStack', chips: mine.chips });
+        // Chips on their way to the table come with its next word.
+        if (!bought && !asked && kept && kept.chips !== mine.chips) await act({ k: 'pokerStack', chips: mine.chips });
       });
     }
     const seat = (): PokerSeat | null => (game.cash && state?.seat !== null && state ? ((state.view as { p: (PokerSeat | null)[] } | null)?.p[state.seat!] ?? null) : null);
@@ -439,7 +444,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
             });
           }
           off();
-          const [mine, kept] = [asked ? null : seat(), profile().pokerChips];
+          const [mine, kept] = [asked || bought ? null : seat(), profile().pokerChips];
           if (mine && kept && mine.chips !== kept.chips) await act({ k: 'pokerStack', chips: mine.chips });
           if (profile().pokerChips) await act({ k: 'pokerCash' });
         });

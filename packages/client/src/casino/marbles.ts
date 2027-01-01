@@ -181,6 +181,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
       stand();
       done(race.winner ?? race.leader);
     };
+    /** The others are not YOU. */
+    const others = (): readonly Backer[] => (machine ? backers.map((b) => (b.label === 'YOU' ? { ...b, label: knownName() } : b)) : backers);
     clearTimeout(timer);
     preview = false;
     if (motionLevel() !== 'full') {
@@ -197,7 +199,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
         }
         // Only the finish is drawn: with motion off nothing is shown moving.
         painter.paint(race, backers);
-        tell(seed, race, backers);
+        retell = () => tell(seed, race, others());
+        retell();
         settle();
       };
       return slice();
@@ -278,8 +281,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
       if (call && call !== said) beep(call === 'GO!');
       said = call;
       painter.paint(race, backers, banner);
-      // The others are not YOU.
-      retell = () => tell(seed, race, machine ? backers.map((b) => (b.label === 'YOU' ? { ...b, label: knownName() } : b)) : backers, banner === 'YOU WIN!' ? `${knownName().toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${knownName().toUpperCase()}’S `));
+      retell = () => tell(seed, race, others(), banner === 'YOU WIN!' ? `${knownName().toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${knownName().toUpperCase()}’S `));
       retell();
       next();
     };
