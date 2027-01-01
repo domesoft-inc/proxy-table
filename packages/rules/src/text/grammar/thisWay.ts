@@ -6,7 +6,8 @@
 import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR, TriggerIR } from '../../ir.js';
 import { countsMoved } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, seq, punct, word } from './kit.js';
+import { equalTo } from './quantity.js';
 import { lex } from '../lexer.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
@@ -282,17 +283,18 @@ export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
 /** "Any number of other target players each gain 4 life" (CR 115.1): several players as the targets of one life change. */
 export const targetPlayers: P<{ min: number; max: number; other: boolean; text: string }> = map(
   seq(alt(map(lit('any number of'), () => ({ min: 0, max: 99, w: 'any number of' })), map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n, w: 'up to ' + n })), map(number, (n) => (n >= 2 ? { min: n, max: n, w: String(n) } : null))),
-    opt(word('other')), word('target'), word('players', 'opponents')),
-  ([n, other, , who]) => ({ min: n.min, max: n.max, other: other !== undefined || who === 'opponents', text: n.w + (other ? ' other' : '') + ' target ' + who }));
+    opt(word('other')), word('target'), word('players', 'opponents', 'player', 'opponent')),
+  ([n, other, , who]) => ((n.max === 1) !== !who.endsWith('s') ? null : { min: n.min, max: n.max, other: other !== undefined || who.startsWith('opponent'), text: n.w + (other ? ' other' : '') + ' target ' + who }));
 export const lifeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('gain', 'lose'), number, word('life')), ([t, , verb, n]): Steps => {
   const who: PlayerRef = t.other ? 'targetOpponent' : 'targetPlayer';
   return [{ op: verb === 'gain' ? 'gainLife' : 'loseLife', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
 });
 
 /** "Any number of target players each draw two cards", "up to two target players each mill three cards" (CR 115.1, 121.2). */
-export const cardsOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('draw', 'mill', 'discard'), alt(map(seq(word('a', 'an')), () => 1), number), word('card', 'cards')), ([t, , verb, n]): Steps => {
+const howManyCards: P<Quantity> = alt<P<Quantity>[]>(map(seq(alt(map(seq(word('a', 'an')), () => 1), number), word('card', 'cards')), ([n]) => n), map(seq(word('cards'), lazy(() => equalTo)), ([, n]) => (/"t":"(?:it|target)"|"thatPlayer"/.test(JSON.stringify(n)) ? null : n)));
+export const cardsOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), word('draw', 'mill', 'discard', 'draws', 'mills', 'discards'), howManyCards), ([t, , verb, n]): Steps => {
   const who: PlayerRef = t.other ? 'targetOpponent' : 'targetPlayer';
-  return [{ op: verb as 'draw' | 'mill' | 'discard', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
+  return [{ op: verb.replace(/s$/, '') as 'draw' | 'mill' | 'discard', who, whoRef: { t: 'target', i: 0, req: { what: 'player', players: t.other ? 'opponent' : 'any', min: t.min, max: t.max, text: t.text } }, n }];
 });
 
 // --- settling ----------------------------------------------------------------------------------

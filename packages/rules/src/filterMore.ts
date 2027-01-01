@@ -151,6 +151,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
   if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib)) return false;
+  if (f.trait?.colorOfIt) {
+    const colors = env?.look?.({ t: 'it' })?.colors ?? [];
+    if (!d.colors.some((c) => colors.includes(c))) return false;
+  }
   const extreme = f.trait?.extreme;
   if (extreme) {
     if (!env?.lib || !again(extreme.among)) return false;

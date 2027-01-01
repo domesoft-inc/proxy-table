@@ -283,6 +283,11 @@ const theyControl: P<Ref> = map(
   ([, f, players]): Ref | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
 
+const allOrEachOther: P<boolean> = alt(map(lit('all other'), () => true), map(lit('each other'), () => false));
+/** "all other creatures that share a color with it" (CR 105.2): with what is spoken of, and not that one. */
+const othersOfItsColor: P<Ref> = map(seq(allOrEachOther, filterPhrase, lit('that (share|shares) a color with it')), ([all, f]): Ref | null =>
+  (f.plural !== all || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.trait || f.f.notRef || f.f.other ? null : { t: 'each', filter: sortFilter({ ...f.f, notRef: { t: 'it' }, trait: { colorOfIt: true } }) }));
+
 /** "all lands its controller controls": of the player whose the thing spoken of is, or last was (CR 608.2h). */
 const itsControllers: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('its controller controls')), ([how, f]): Ref | null =>
   (f.plural !== (how === 'all') || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other ? null : { t: 'each', filter: sortFilter({ ...f.f, controller: 'controllerOfIt' }) }));
@@ -422,6 +427,7 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~'), lit('each creature that convoked it')), () => ({ t: 'convoked' as const })),
   eachExcept,
   itsControllers,
+  othersOfItsColor,
   theyControl,
   eachRef,
   itRef,

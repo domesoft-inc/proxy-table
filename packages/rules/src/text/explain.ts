@@ -1088,7 +1088,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (!s.remove) return one((you ? 'you get' : them + ' gets') + ' ' + (s.n === 1 ? 'a' : countText(s.n)) + ' ' + s.kind + ' ' + (s.n === 1 ? 'counter' : 'counters'));
       }
       if (s.samePut) return one('put the same number and kind of counters on ' + refText(s.on));
-      if (s.like) return one('put its counters on ' + refText(s.on));
+      if (s.like) return one('put its ' + (s.kind && s.kind !== '*' ? s.kind + ' ' : '') + 'counters on ' + refText(s.on));
       if (s.remove && s.all) return one('remove all ' + (s.kind === '*' ? '' : s.kind + ' ') + 'counters from ' + refText(s.on));
       if (s.remove) return one('remove ' + (s.n === 1 ? 'a' : amountText(s.n)) + ' ' + s.kind + ' ' + (s.n === 1 ? 'counter' : 'counters') + ' from ' + refText(s.on));
     {

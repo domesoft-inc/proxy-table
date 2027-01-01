@@ -56,4 +56,10 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b([Ss]acrifice ~) unless any player pays (\{[^.\n]*\})\./g, 'any player may pay $2. If no one does, sacrifice ~.'],
   [/\bfor each opponent, you (create [^.\n]*) unless that player sacrifices a creature of their choice\./g, "each opponent may sacrifice a creature of their choice. For each opponent who doesn't, you $1."],
   [/\b(counter target (?:[a-z]+ )*spell(?: an opponent controls)? unless) they (pay)\b/g, '$1 its controller $2s'],
+  [/\bwith power less than ~'s from\b/g, "with power less than ~'s power from"],
+  [/\bprevent all combat damage that other creatures would deal this turn\b/g, 'prevent all combat damage that would be dealt this turn by creatures other than ~'],
+  [/\bbecomes an? ([A-Z][a-z]+) with base power and toughness (\d+\/\d+) and (flying|trample|haste|vigilance|reach) until end of turn\b/g, 'becomes a $2 $1 with $3 until end of turn'],
+  [/\bthat player untaps ~ and gains control of it\b/g, 'untap ~. That player gains control of ~'],
+  [/\b([Ii]f defending player controls no [A-Za-z]+, (?:it|~) deals \d+ damage to each creature (?:with|without) \w+) that player controls\b/g, '$1 defending player controls'],
+  [/\breturn to their owners' hands (all [^.\n]*)\./g, "return $1 to their owners' hands."],
 ];

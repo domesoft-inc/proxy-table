@@ -1599,6 +1599,8 @@ export interface Trait {
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
   adventure?: true;
+  /** "That share a color with it": with what the ability speaks of (CR 105.2), as it is or last was. */
+  colorOfIt?: true;
   /** "With the least power", "with the greatest mana value among creatures your opponents control": one of among, and none of among has less (or more). */
   extreme?: { stat: 'power' | 'toughness' | 'manaValue'; least?: true; among: ObjectFilter };
   /** "Created with ~": a token an ability of the source made (GameObject.madeBy). */

@@ -1532,6 +1532,10 @@ const manaAndLife: P<CostIR> = map(seq(manaRun, word('and'), lifeCost), ([mana, 
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(manaAndLife, cost, energyCost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
   // "You may collect evidence 4" (CR 701.59b): not offered where it cannot be paid.
   map(seq(lit('you may'), ahead(lit('collect evidence')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 ? { who: 'you' as const, cost: c } : null)),
+  // "You may put a card an opponent owns from exile into that player's graveyard" (CR 118.12): not offered where there is none.
+  map(seq(lit('you may'), ahead(word('put')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'toGraveyard' && c.parts[0].opponents ? { who: 'you' as const, cost: c } : null)),
+  // "You may remove a counter from ~": of any kind.
+  map(seq(lit('you may'), ahead(lit('remove a counter from ~')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 ? { who: 'you' as const, cost: c } : null)),
   // "You may remove three quest counters from among permanents you control": spread as such a cost is (CR 118.12, 122.1).
   map(seq(lit('you may'), ahead(word('remove')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'removeCounters' && c.parts[0].among !== undefined ? { who: 'you' as const, cost: c } : null)));
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */

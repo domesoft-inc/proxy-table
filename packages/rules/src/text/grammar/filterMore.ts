@@ -127,6 +127,8 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
   map(seq(opt(word('each')), lit('with power greater than (its|their) base power')), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
   map(seq(word('with'), stat, lit('equal to (its|their)'), stat), ([, a, , b]): Part | null => (a === b ? null : { trait: { own: { stat: a, cmp: '=', than: b } } })),
+  map(lit("that (isn't|aren't) exactly two colors"), (): Part => ({ not: { colorCount: ['=', 2] } })),
+  map(lit('not named ~'), (): Part => ({ not: { sameNameAsSource: true } })),
   map(seq(lit("whose power and toughness aren't equal")), (): Part => ({ trait: { own: { stat: 'power', cmp: '!=', than: 'toughness' } } })),
   map(seq(lit("that (doesn't|don't) have"), keywordList), ([, ks]): Part => ({ not: { anyOf: ks.map((k) => ({ keyword: k as KeywordId })) } })),
   map(seq(lit('with power or toughness'), number, orLess), ([, n, cmp]): Part => ({ anyOf: [{ power: [cmp, n] }, { toughness: [cmp, n] }] })),
