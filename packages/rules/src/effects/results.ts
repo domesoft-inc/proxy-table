@@ -268,10 +268,12 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
     if (handed.length > 0) return handed.filter((id) => (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) && (yours === undefined || (findObject(run.state, id)?.owner === run.you) === (yours === true)));
   }
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
-  const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
+  const items = resultItems(run, of, card ? undefined : filter) ?? [];
   for (const x of items) {
     for (const id of x.now === null ? [] : withOthers(run.state, [x.now])) {
       const o = findObject(run.state, id);
+      // (Each card of a permanent that several stood for is judged by itself.)
+      if (o && card && filter && !matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) continue;
       if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
       if (!out.includes(o.id)) out.push(o.id);
     }
