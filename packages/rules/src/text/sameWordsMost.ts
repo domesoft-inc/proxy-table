@@ -61,6 +61,11 @@ export const SAME_MOST: readonly Pair[] = [
   [/^Return all creatures on the battlefield and all creature cards in graveyards to their owners' hands\./gm, "Return all creatures to their owners' hands. Return all creature cards from all graveyards to their owners' hands."],
   [/^Each player returns each creature card from their graveyard to the battlefield with an additional -1\/-1 counter on it\./gm, "Put all creature cards from all graveyards onto the battlefield under their owners' control with a -1/-1 counter on them."],
   [/^(Permanent spells) you cast (that have an Adventure) cost/gm, '$1 $2 you cast cost'],
+  [/\bIf they control fewer lands than you, create a number of (\d+\/\d+ [^.\n]*?) equal to the difference\./g, 'If you control more lands than that player, create a number of $1 equal to the difference.'],
+  [/\bprevent that damage\. Exile a card from your graveyard for each 1 damage prevented this way\./g, 'prevent that damage. Exile that many cards from your graveyard.'],
+  [/^If a (red instant or sorcery spell you control) or a (red planeswalker you control) (would deal damage to a permanent or player, it deals that much damage plus \d+ to that permanent or player instead\.)/gm, 'If a $1 $3\nIf a $2 $3'],
+  [/\bput a \+1\/\+1 counter on it and a \+1\/\+1 counter on (up to one other target attacking creature)\./g, 'put a +1/+1 counter on ~. Put a +1/+1 counter on $1.'],
+  [/\bFor each (nonland card revealed this way), you investigate\./g, 'Investigate for each $1.'],
   // What is done as it enters, with what it enters with (enterDeed.ts).
   [/^You may have (~|this land) enter tapped\. If you do, (you get [a-z]+ [a-z]+ counters\.)/gm, 'As $1 enters, you may tap $1. If you do, $2'],
   [/^As (~|this creature) enters, (you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do) or if (you control an? \3), (\1 enters with [^.\n]*\.)/gm, "As $1 enters, if you don't control a $3, $2, $5\n$1 enters with a +1/+1 counter on it if $4."],

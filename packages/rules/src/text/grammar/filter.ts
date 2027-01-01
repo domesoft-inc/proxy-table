@@ -436,6 +436,7 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "a legendary or Rat card": either.
   map(seq(word('legendary'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ supertypes: ['legendary' as const] }, { subtypes: [sub] }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
+  map(seq(lit('artifact , enchantment , or legendary'), ahead(cardNoun)), () => ({ more: { anyOf: [{ types: ['artifact' as const, 'enchantment' as const] }, { supertypes: ['legendary' as const] }] } })),
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   // "Snow and Zombie creatures": either (several of them, so none has to be both).
   beginsWith((t, i, c) => { const r = snowAnd(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; }, 'snow', 'legendary'),
