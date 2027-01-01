@@ -529,7 +529,7 @@ export type StepIR =
       random?: true;
       /** On discard only, "that player discards that card": these cards, chosen before (n is not used). */
       what?: Ref }
-  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
+  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With gainLife of one player, n their life total: that total is doubled, so one below 0 is lost again and not gained (CR 701.10d). */ doubles?: true; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */

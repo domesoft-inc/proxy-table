@@ -33,3 +33,17 @@ describe('"if it shares a color with a creature you control" (CR 105.2)', () => 
     expect(t.sc.find('Ox').zone).toBe('battlefield');
   });
 });
+
+describe('doubling a life total (CR 701.10d)', () => {
+  it.each([[-3, -6], [7, 14], [0, 0]])('of %i, by its controller, makes it %i', (from, to) => {
+    const charm = thing('Charm', "Enchant creature\nWhenever enchanted creature becomes tapped, double its controller's life total.", 'Enchantment — Aura');
+    const t = playedWhole({ battlefield: [[thing('Ward', "You can't lose the game and your opponents can't win the game."), placed(ox, {}), placed(charm, { attachedTo: 'Ox' })], []], life: [from, 40], hands: [[spell('Tap target creature.')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(t.life(0)).toBe(to);
+  });
+  it.each([[-3, -6], [7, 14]])('of %i, as a target, makes it %i', (from, to) => {
+    const t = playedWhole({ battlefield: [[thing('Ward', "You can't lose the game and your opponents can't win the game.")], []], life: [from, 40], hands: [[spell("Double target player's life total.")], []] });
+    t.cast(0, 'Test Spell', aimAt([0]));
+    expect(t.life(0)).toBe(to);
+  });
+});

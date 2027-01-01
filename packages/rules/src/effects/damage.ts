@@ -34,6 +34,15 @@ import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
+  if (step.op === 'gainLife' && step.doubles) {
+    // CR 701.10d: gained or lost, whichever makes the total twice what it is.
+    const seat = players(run, step.who, step.whoRef)[0];
+    const has = seat === undefined ? 0 : state.players[seat]?.life ?? 0;
+    if (seat !== undefined && has < 0) {
+      began(run, 'lifeLost');
+      return changeLives(run, false, [{ seat, n: -has }], answers);
+    }
+  }
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Change the life totals (the engine could not work out the amount).');
   // After the amount is worked out: "you gain life equal to the life gained this way" speaks of the instruction before.
