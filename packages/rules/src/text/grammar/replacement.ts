@@ -165,7 +165,7 @@ const wouldDeal: P<Rep> = map(
 
 /** "If equipped creature would deal combat damage (to a player), it deals double that damage instead", "double all damage equipped creature would deal" (CR 614.1a, 701.10g). */
 const attachedDeals: P<Rep> = alt<P<Rep>[]>(
-  map(seq(lit('if (equipped|enchanted) creature would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([, combat, , to, , m]): Rep => {
+  map(seq(alt(lit('if (equipped|enchanted) creature would deal'), lit('if the permanent ~ is attached to would deal')), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([, combat, , to, , m]): Rep => {
     const rep = damageRep(undefined, combat, to?.[1], m);
     return { ...rep, match: { ...rep.match, byAttached: true } };
   }),

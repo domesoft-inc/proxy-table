@@ -48,7 +48,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   }
   if (r.event === 'token' && a.k === 'change' && a.times === 3) return 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, three times that many of those tokens are created instead';
   if (r.event === 'triggerFires' && m.ward && m.source !== undefined && m.source !== 'self') return 'Ward abilities of ' + w.many(m.source) + " don't trigger";
-  if (r.event === 'triggerFires' && m.sourceHost) return 'If a triggered ability of the creature ~ is attached to triggers, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && m.sourceHost) return 'If a triggered ability of the permanent ~ is attached to triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && !m.cause && !m.sourceSpell && typeof m.source === 'object' && m.source.anyOf?.length === 2 && m.source.anyOf[0]?.nameIsSelf && m.source.anyOf[1]?.attachedTo === 'self') return 'If a triggered ability of ~ or ' + thing(m.source.anyOf[1]) + ' triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.sourceSpell && m.source !== undefined) return 'If a triggered ability of ' + thing({ ...m.sourceSpell, zone: 'stack' }) + ' or ' + thing(m.source) + ' triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.sourceEmblem || m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife' || m.cause.ev === 'turnedFaceUp')) {

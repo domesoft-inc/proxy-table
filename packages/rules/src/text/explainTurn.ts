@@ -21,7 +21,7 @@ export function boardFactText(c: Extract<ConditionIR, { c: 'compare' }>, filterT
     if (cmp === '>=') return 'there are ' + b + ' or more ' + filterText(f, true) + ' on the battlefield';
   }
   if ('lifeOf' in a && a.lifeOf === 'you' && cmp === '=') return 'you have exactly ' + b + ' life';
-  if ('cards' in a && a.cards === 'hand' && a.of === 'you' && cmp === '=') return 'you have exactly ' + b + ' cards in hand';
+  if ('cards' in a && a.cards === 'hand' && a.of === 'you' && cmp === '=') return 'you have exactly ' + b + (b === 1 ? ' card' : ' cards') + ' in hand';
   if ('bound' in a && a.bound === 'castMana') return cmp === '=' && b === 0 ? 'no mana was spent to cast it' : cmp === '>=' ? b + ' or more mana was spent to cast it' : null;
   if ('spent' in a && a.spent === 'any' && a.of === 'source' && !a.from) return cmp === '=' && b === 0 ? 'no mana was spent to cast it' : cmp === '>=' && b > 1 ? b + ' or more mana was spent to cast it' : null;
   return null;

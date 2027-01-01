@@ -47,7 +47,7 @@ const withController = (f: ObjectFilter, yours: unknown): ObjectFilter =>
 type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
 
 /** "equipped creature", "enchanted creature": whatever the source is attached to. */
-export const attachedSubject: P<About> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|land|artifact)')), () => ({ subject: 'attached' as const }));
+export const attachedSubject: P<About> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|land|artifact)'), lit('the permanent this is attached to')), () => ({ subject: 'attached' as const }));
 
 /** "one or more creatures you control": once however many did it at the same time (CR 603.2c). */
 export const groupSubject: P<About> = map(seq(lit('one or more'), filterPhrase), ([, f]) => ({ filter: f.f, oneOrMore: true as const }));

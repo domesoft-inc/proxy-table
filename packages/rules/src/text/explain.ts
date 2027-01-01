@@ -27,7 +27,7 @@ import { bareVerb, becomeModText, becomeText } from './explainBecome.js';
 import { skipRuleText, turnStepText } from './explainTurns.js';
 import type { Step } from '../state.js';
 import { DURATION_WORDS } from './grammar/duration.js';
-import { duringText } from './grammar/activateOnly.js';
+import { duringText, whenTogether } from './grammar/activateOnly.js';
 import { PLAYER_WORDS } from './grammar/player.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 import { copySpellText, exceptText } from './explainCopies.js';
@@ -3168,9 +3168,17 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   return a.kw === 'protection' ? name + ' from everything' : name;
 }
 
+/** What "if this card is suspended" asks of an ability that works from exile (CR 702.62b; compile.ts). */
+const SUSPENDED = JSON.stringify({ c: 'compare', a: { countersOn: { t: 'self' }, kind: 'time' }, cmp: '>=', b: 1 });
+
 /** "if A and only if B": the conditions of a restriction, each said on its own (grammar/activateOnly.ts reads them back). */
 function onlyIfText(c: ConditionIR): string {
-  return (c.c === 'all' ? c.conds : [c]).map((x) => 'if ' + conditionText(x)).join(' and only ');
+  return (c.c === 'all' ? c.conds : [c]).map((x) => {
+    const said = conditionText(x);
+    // "If A or if B": either will do. (Not where the two have shorter words together.)
+    const either = x.c === 'any' ? x.conds.map(conditionText) : [];
+    return 'if ' + (either.length > 1 && said === either.join(' or ') ? either.join(' or if ') : said);
+  }).join(' and only ');
 }
 
 /** One ability in canonical card English. What it exiles says nothing about the ability it is quoted in, nor about the next one. */
@@ -3234,8 +3242,15 @@ function abilityText(a: AbilityIR): string {
       }
       if (a.loyalty === undefined && a.timing === 'sorcery') out += ' Activate only as a sorcery.';
       if (a.loyalty === undefined && a.limit === 'oncePerTurn') out += ' Activate only once each turn.';
-      if (a.cond) out += ' Activate only ' + onlyIfText(a.cond) + '.';
-      if (a.during) out += (' Activate only during ' + duringText(a.during) + '.').replace('during outside', 'outside');
+      // Where it is activated from (CR 113.6b), when its cost and effect do not say so.
+      if (a.zone === 'graveyard' && !/\bfrom your graveyard\b/.test(out)) out += ' Activate only if ~ is in your graveyard.';
+      if (a.yardToo) out += ' Activate only if ~ is on the battlefield or in your graveyard.';
+      const suspended = a.zone === 'exile' && JSON.stringify(a.cond) === SUSPENDED;
+      const together = whenTogether(a.during, a.cond, onlyIfText);
+      if (suspended) out += ' Activate only if ~ is suspended.';
+      else if (together !== null) out += ' Activate only ' + together + '.';
+      else if (a.cond) out += ' Activate only ' + onlyIfText(a.cond) + '.';
+      if (a.during && together === null) out += (' Activate only during ' + duringText(a.during) + '.').replace('during outside', 'outside');
       if (a.asInstant) out += ' Activate only as an instant.';
       if (a.onlyOnce) out += ' Activate only once.';
       if (a.perTurn !== undefined) out += ' Activate only ' + (a.perTurn === 2 ? 'twice' : (NUMBER_NAMES[a.perTurn] ?? a.perTurn) + ' times') + ' each turn.';
