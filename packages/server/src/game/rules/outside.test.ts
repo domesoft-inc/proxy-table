@@ -191,3 +191,50 @@ describe('what the others are sent (CR 400.2)', () => {
     expect(JSON.stringify([g.view(g.bob), lastView(g.watcher.got)])).not.toContain('Far Ritual');
   });
 });
+
+describe('several cards in one answer', () => {
+  const SEVERAL = '{0}: Shuffle up to three cards you own from outside the game into your library.';
+  const rite = (name: string): RulesCard => wished({ name });
+  const size = (g: ReturnType<typeof asked>): number => g.view(g.ann).players[0]!.libraryCount;
+
+  it.each([[['Far Rite', 'Far Ritual'], 2], [['Far Rite', 'Far Ritual', 'Far Song'], 3]] as [string[], number][])('%s: %s come', (names, n) => {
+    const g = asked(SEVERAL);
+    const before = size(g);
+    expect(reason(g.pick(g.ann, { picks: names.map((name, i) => ref(name, String(i))), cards: names.map(rite) }))).toBe('');
+    expect(size(g)).toBe(before + n);
+    // The others are told how many came, and not which.
+    expect(g.bob.got.flatMap((m) => ((m as RulesMsg).t === 'rulesEvents' ? (m as unknown as { lines: string[] }).lines : [])).filter((l) => l.includes('puts a card from outside the game into their library'))).toHaveLength(n);
+    expect(g.since()).not.toMatch(/Far|FAR/);
+  });
+
+  it('more than the effect allows are refused, with and without their data, and the question stays', () => {
+    const g = asked(SEVERAL);
+    const before = [size(g), JSON.stringify(g.view(g.ann))];
+    const names = ['Far Rite', 'Far Ritual', 'Far Song', 'Far Tale'];
+    expect(reason(g.pick(g.ann, { picks: names.map((n) => ref(n)), cards: names.map(rite) }))).toContain('at most 3 cards');
+    expect(reason(g.pick(g.ann, { picks: Array.from({ length: 4 }, () => ref('Far Rite')), cards: [rite('Far Rite')] }))).toContain('at most 3 cards');
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite'), ref('Far Song')], cards: [rite('Far Rite')] }))).toContain('missing');
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite', '1'), ref('Far Rite', '2')], cards: [rite('Far Rite')] }))).toContain('only once');
+    expect([size(g), JSON.stringify(g.view(g.ann))]).toEqual(before);
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite')], cards: [rite('Far Rite')] }))).toBe('');
+  });
+
+  it('one that does not fit refuses them all', () => {
+    const g = asked('{0}: Shuffle up to three sorcery cards you own from outside the game into your library.');
+    const before = size(g);
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite'), ref('Far Cub')], cards: [rite('Far Rite'), wished({ name: 'Far Cub', typeLine: 'Creature — Bear', mainType: 'Creature', text: '', pt: '1/1' })] }))).toContain('not a card this effect can bring in');
+    expect(size(g)).toBe(before);
+  });
+
+  it('one that comes after the question was declined, or answered for who is away, is refused', () => {
+    const g = asked(SEVERAL);
+    g.does(g.ann, { t: 'answer', prompt: g.prompt.id, answer: g.prompt.default });
+    const before = size(g);
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite')], cards: [rite('Far Rite')] }))).toContain('not asking you');
+    // Asked anew, the answer to the first question does not serve for the second.
+    const again = g.ask();
+    expect(again.id).not.toBe(g.prompt.id);
+    expect(reason(g.pick(g.ann, { picks: [ref('Far Rite')], cards: [rite('Far Rite')] }))).toContain('not asking you');
+    expect(size(g)).toBe(before);
+  });
+});

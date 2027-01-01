@@ -1724,6 +1724,29 @@ const otherwise = seq(word('otherwise'), opt(punct(',')));
 const speaksOfIt = (steps: readonly StepIR[]): boolean => JSON.stringify(steps).includes('"t":"it"') && !JSON.stringify(steps[0]).includes('"t":"target"');
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */
+/**
+ * "Destroy target creature at end of combat", "target player draws a card at the beginning of the next turn's upkeep": the spell
+ * or ability itself has that target, chosen as it is put on the stack (CR 601.2c, 115.1); what waits is only what happens to it
+ * (CR 603.7c). One with two targets or more stays by hand. (The moment said first, "at the beginning of ..., target creature
+ * ...", is the other way round: the trigger has the target.)
+ */
+const waiting = (when: TriggerIR, steps: StepIR[], text: string): StepIR[] => {
+  const aims: (Ref & { t: 'target' })[] = [];
+  const then = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(then);
+    if (typeof x !== 'object' || x === null) return x;
+    const o = x as Record<string, unknown>;
+    if (o.t === 'target') { aims.push(x as Ref & { t: 'target' }); return { t: 'it' }; }
+    const foe = o.who === 'targetOpponent';
+    const ref = (o.whoRef ?? (foe || o.who === 'targetPlayer' ? { t: 'target', i: 0, req: { what: 'player', players: foe ? 'opponent' : 'any', min: 1, max: 1, text: foe ? 'target opponent' : 'target player' } } : undefined)) as Ref | undefined;
+    if (ref?.t === 'target') { aims.push(ref); const { whoRef: _, ...rest } = o; return { ...rest, who: 'thatPlayer' }; }
+    return Object.fromEntries(Object.entries(o).map(([key, v]) => [key, then(v)]));
+  };
+  const body = then(steps) as StepIR[];
+  if (aims.length > 1) return [{ op: 'manual', text }];
+  return [...aims.map((what): StepIR => ({ op: 'aim', what })), { op: 'delayed', when, body: { steps: aims.length ? body : steps } }];
+};
+
 const delayedWhen: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('at the beginning of the next end step'), () => ({ ev: 'step' as const, step: 'end' as const, whose: 'each' as const })),
   // Players act in that step because this triggers, and another one follows (CR 514.3a).
@@ -2995,7 +3018,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (anew !== null && anew < u) { comma = k; after = anew; }
       }
       if (comma > s) out.steps.push(...chain(text, toks, s, comma, c));
-      out.steps.push({ op: 'delayed', when: r.v, body: { steps: chain(text, toks, after, u, c) } });
+      out.steps.push(...waiting(r.v, chain(text, toks, after, u, c), sliceText(text, toks, after, e)));
       return;
     }
     // "When that mana is spent to cast a creature spell ..., scry 1": said of the mana just added (manaSpentOn.ts).

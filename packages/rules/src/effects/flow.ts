@@ -61,6 +61,9 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
       body: { k: 'yesNo', text: 'Is this true? ' + (step.cond.c === 'manual' ? step.cond.text : step.cond.c === 'couldNot' ? 'what the card said to do just before could not be done' : step.cond.c === 'unpaid' ? 'the player did not pay' : 'the condition of this effect') }, default: { k: 'yesNo', yes: false },
     }));
   }
+  // "If a creature card is put into a graveyard this way, return it to the battlefield. Sacrifice it at ...": none returned, so
+  // there is none to sacrifice, and never the creature that was to be destroyed and was not (CR 608.2c).
+  if (!holds && !step.otherwise && step.cond.c === 'result' && step.then.steps.some((s) => s.op === 'move' && s.what.t === 'it')) run.memo.them = [];
   const [taken, other] = holds ? [step.then.steps, step.otherwise?.steps ?? []] : [step.otherwise?.steps ?? [], step.then.steps];
   // "Look at the top card of your library. If it's a land card, you may ...": a question for a land card alone would tell
   // everybody what it is (CR 400.2, 701.20e, hidden.ts). Whoever looks at another card is told to go on, which to the others is the same.
@@ -104,7 +107,8 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
   const had = run.memo.scr as Flips | null;
   const at: Flips = had && typeof had === 'object' && 'won' in had ? { ...had } : { done: 0, won: 0, sure: mine.some((m) => m.rule.k === 'firstCoinsWon') && !flippedBefore(run, seat) };
   const pick = answers?.[0]?.k === 'modes' ? answers[0].modes[0] ?? 0 : 0;
-  const settle = (won: boolean): void => { emit(state, 'public', { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
+  // (Where only heads and tails count nobody wins, unless an effect says that they do, CR 705.2-705.3.)
+  const settle = (won: boolean, sure = false): void => { emit(state, 'public', step.faces ? { k: 'coin', seat, won: sure, heads: won } : { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
   const finish = (won: number): void => {
     run.memo.scr = null;
     run.st.bindings.flipsWon = { n: won };
@@ -124,11 +128,12 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
     // CR 705.2: the seeded generator flips; the player who flips wins or loses. Each "flip two coins and ignore one" doubles the coins.
     const sure = at.sure && (step.untilLost !== true || at.done === 0);
     const coins = sure ? [true] : Array.from({ length: 2 ** Math.min(5, mine.filter((m) => m.rule.k === 'twoCoins').length) }, () => nextInt(state, 2) === 1);
-    if (coins.length > 1) emit(state, 'public', { k: 'note', text: coins.length + ' coins are flipped for one: ' + coins.filter((c) => c).length + ' would win.' });
-    if (new Set(coins).size > 1) return ask('coin', COIN_TITLE, ['Keep the coin that wins the flip', 'Keep the coin that loses the flip'], 0);
-    settle(coins[0] === true);
+    if (coins.length > 1) emit(state, 'public', { k: 'note', text: coins.length + ' coins are flipped for one: ' + coins.filter((c) => c).length + (step.faces ? ' heads.' : ' would win.') });
+    if (new Set(coins).size > 1) return ask('coin', COIN_TITLE, step.faces ? ['Keep the coin that shows heads', 'Keep the coin that shows tails'] : ['Keep the coin that wins the flip', 'Keep the coin that loses the flip'], 0);
+    settle(coins[0] === true, sure);
   }
   run.memo.scr = null;
+  if (step.faces) { run.st.bindings.heads = { n: at.won }; return 'next'; }
   const lost = at.done > at.won;
   run.st.bindings.flipsWon = { n: step.wasted && lost ? 0 : at.won };
   run.st.bindings.flipsLost = { n: at.done - at.won };
@@ -290,7 +295,9 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'targeted': return (run.obj.stack?.targets[cond.i]?.length ?? 0) > 0;
     case 'is': {
       // What the instruction speaks of, as it is now or last was (CR 608.2h); nothing there, nothing true.
-      const d = derivedOf(run, cond.what);
+      // "If it's an instant or sorcery card", of a face-down creature that died: the card as it lies there, which it was not before (CR 708.9).
+      const card = cond.filter.types?.every((ty) => ty === 'instant' || ty === 'sorcery') ? objectsOf(run, cond.what).find((id) => findObject(run.state, id)?.zone === 'graveyard') : undefined;
+      const d = card === undefined ? derivedOf(run, cond.what) : chars(run.state, run.lib, card);
       if (!d) return false;
       const { zone: _z, ...f } = cond.filter;
       return matchBody(run.state, f, d, run.you, run.self, filterEnv(run));

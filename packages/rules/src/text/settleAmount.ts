@@ -56,6 +56,34 @@ export function amountOfCondition<B extends AbilityBody>(body: B): B {
   return { ...body, effect: JSON.parse(JSON.stringify(body.effect).replaceAll('{"bound":"amount"}', number)) as EffectIR };
 }
 
+/**
+ * "You may discard any number of cards. If you do, draw that many cards and add that much {R}": one number, of what was done just
+ * before, in both; never the damage that set the ability off (CR 608.2c).
+ */
+function sameNumber(value: unknown): void {
+  if (typeof value !== 'object' || value === null) return;
+  const steps = (value as { steps?: unknown }).steps;
+  if (Array.isArray(steps)) {
+    let last: Quantity | null = null;
+    for (const s of steps as { n?: Quantity }[]) {
+      if (typeof s.n !== 'object') continue;
+      if ('result' in s.n) last = s.n;
+      else if (last !== null && 'bound' in s.n && s.n.bound === 'amount') s.n = last;
+    }
+  }
+  for (const v of Object.values(value)) sameNumber(v);
+}
+
+/** An ability with sameNumber told of it. */
+export function oneNumber<B extends AbilityBody>(body: B): B {
+  if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
+  const words = JSON.stringify(body.effect);
+  if (!words.includes('"bound":"amount"') || !words.includes('"result":')) return body;
+  const effect = JSON.parse(words) as EffectIR;
+  sameNumber(effect);
+  return { ...body, effect };
+}
+
 /** null when a "draw that many" of this ability has no number to stand on. */
 export function settleAmount(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;

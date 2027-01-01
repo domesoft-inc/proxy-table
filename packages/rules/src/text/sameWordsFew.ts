@@ -141,7 +141,7 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b(If it's a creature card, )(~ gets \+X\/)\+Y until end of turn, where X is the exiled creature card's power and Y is its toughness\./g, "$1$2+0 until end of turn, where X is the exiled card's power. $1~ gets +0/+X until end of turn, where X is the exiled card's toughness."],
   [/\b(you may sacrifice another creature\. If you do, reveal cards from the top of your library until you reveal a (?:nonlegendary )?creature card) with lesser mana value, put it onto the battlefield, then put the rest\b/g, "$1 with mana value less than the sacrificed creature's mana value. Put it onto the battlefield and the rest"],
   // Two coins, and what they show (CR 705.2).
-  [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If you win two or more flips, $2 If you win no flips, '],
+  [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If two or more coins come up heads, $2 If no coins come up heads, '],
   [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],
   [/\b(Whenever players finish voting, )you and (each opponent who voted for a choice you voted for) may scry (\d+)\./g, '$1you may scry $3. Then $2 may scry $3.'],
   [/\b(Whenever players finish voting, [^\n]*?)You scry X, where/g, '$1Scry X, where'],

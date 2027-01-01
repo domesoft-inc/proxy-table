@@ -42,6 +42,14 @@ function attachedOf(s: StepIR): Ref | null {
   return on?.t === 'equipped' || on?.t === 'enchanted' ? on : null;
 }
 
+/** "Put a counter on enchanted creature if it is tapped. Otherwise, remove a counter from it": the one that was asked about. */
+function otherwiseOfAttached(s: StepIR, e: EffectIR): EffectIR {
+  const on = attachedOf(s);
+  const first = e.steps[0];
+  if (on === null || s.op !== 'if' || first?.op !== 'counters' || !plainIt(first.on) || !/"t":"(?:it|enchanted|equipped)"/.test(JSON.stringify(s.cond))) return e;
+  return { ...e, steps: [{ ...first, on }, ...e.steps.slice(1)] };
+}
+
 /** "Target creature deals damage equal to its power", "target creature gets +X/+X, where X is its power": said of the target, in a sentence about it, so its amounts stay as they were read. */
 function ofTheAimed(s: StepIR, out: StepIR): StepIR {
   const about = s.op === 'damage' ? s.from : s.op === 'pump' ? s.what : undefined;
@@ -65,7 +73,7 @@ function own(e: EffectIR, them: boolean): { e: EffectIR; acted: boolean } {
       if (!inner?.steps) continue;
       // What was done when somebody chose to is there for "if you do"; the other branch starts afresh.
       if ((k === 'ifYouDo' || k === 'whenYouDo') && inside) continue;
-      const r = own(inner, them);
+      const r = own(k === 'otherwise' ? otherwiseOfAttached(s, inner) : inner, them);
       rec[k] = r.e;
       if (r.acted && k !== 'otherwise' && k !== 'ifYouDont') inside = true;
     }

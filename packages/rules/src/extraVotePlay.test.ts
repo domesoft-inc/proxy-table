@@ -36,7 +36,7 @@ describe('an additional vote (CR 701.38d)', () => {
     const said: number[] = [];
     const events = t.cast(0, 'Test Secret', (p, x) => {
       if (p.title !== 'voting' || p.body.k !== 'chooseObjects') return undefined;
-      said.push(JSON.stringify(viewFor(x.sc.state, x.sc.lib, 1)).split('votes for Test').length - 1);
+      said.push(JSON.stringify(viewFor(x.sc.state, x.sc.lib, 1)).split('vote for Test').length - 1);
       return { k: 'chooseObjects', objs: [t.sc.id(p.seat === 0 ? 'Test Yak' : 'Test Ox')] };
     });
     expect(events.filter(({ e }) => e.k === 'choice')).toHaveLength(3);

@@ -11,6 +11,8 @@ import { alt, lit, map, number, opt, seq, word } from './kit.js';
 export const ROLLED = 'rolled';
 export const CHOSEN_VALUE = 'chosenValue';
 export const FLIPS_WON = 'flipsWon';
+/** The coins that came up heads, where nobody wins or loses the flips (CR 705.2). */
+export const HEADS_UP = 'heads';
 /** 1 when the controller won the last clash of the effect, 0 when not (effects/clash.ts). */
 export const CLASH_WON = 'clashWon';
 
@@ -24,6 +26,7 @@ const chosen: P<Quantity> = map(alt(lit('the chosen number'), lit('the number yo
 export const chanceAmount: P<Quantity> = alt<P<Quantity>[]>(
   other, result, chosen,
   map(alt(lit('the number of flips you won'), lit('the number of coin flips you won'), lit('the number of flips won')), () => ({ bound: FLIPS_WON })),
+  map(lit('the number of coins that came up heads'), () => ({ bound: HEADS_UP })),
 );
 
 /** "for each flip you won", "for each even result". */
@@ -38,7 +41,9 @@ const equals = alt(word('equals', 'matches'), lit('is equal to'), lit('is the sa
 
 /** "the result equals the chosen number", "the result is 10 or greater", "you rolled a 6": inside an effect, after the roll. */
 export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  // "If you win no flips": "if both coins come up tails" (sameWordsFew.ts).
+  // "If no coins come up heads": "if both coins come up tails" (sameWordsFew.ts).
+  map(lit('no coins come up heads'), () => ({ c: 'compare' as const, a: { bound: HEADS_UP }, cmp: '=' as const, b: 0 })),
+  map(seq(number, lit('or more coins come up heads')), ([n]) => ({ c: 'compare' as const, a: { bound: HEADS_UP }, cmp: '>=' as const, b: n })),
   map(seq(word('you'), word('win', 'won'), lit('no flips')), () => ({ c: 'compare' as const, a: { bound: FLIPS_WON }, cmp: '=' as const, b: 0 })),
   // "If you win two or more flips": of several coins (CR 705.2).
   map(seq(word('you'), word('win', 'won'), number, lit('or more flips')), ([, , n]) => ({ c: 'compare' as const, a: { bound: FLIPS_WON }, cmp: '>=' as const, b: n })),

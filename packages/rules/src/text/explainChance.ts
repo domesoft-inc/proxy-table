@@ -5,7 +5,7 @@ import { nameKindText } from './grammar/searchTheirs.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
-import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, HEADS_UP, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 export const orList = (items: readonly string[]): string =>
@@ -19,7 +19,7 @@ export const counterChoices = (kinds: readonly string[], amounts: readonly numbe
 export function chanceQuantity(q: Quantity): string | null {
   if (typeof q !== 'object' || !('bound' in q)) return null;
   if (q.bound.startsWith(VOTES)) return 'the number of ' + q.bound.slice(VOTES.length) + ' votes';
-  return q.bound === ROLLED ? 'the result' : q.bound === ROLLED_OTHER ? 'the other result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'flipsLost' ? 'the number of flips you lost' : q.bound === 'rolledKinds' ? 'the number of different results' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
+  return q.bound === ROLLED ? 'the result' : q.bound === ROLLED_OTHER ? 'the other result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === HEADS_UP ? 'the number of coins that came up heads' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'flipsLost' ? 'the number of flips you lost' : q.bound === 'rolledKinds' ? 'the number of different results' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
 }
 
 /** "chose the highest number", "received no votes": of one player, after such a choice or vote; null for anything else. */
@@ -47,6 +47,7 @@ export function chanceEach(q: Quantity): { n: string; tail: string } | null {
   if ('bound' in q && (q.bound === 'rolledEven' || q.bound === 'rolledOdd')) return { n: '1', tail: ' for each ' + (q.bound === 'rolledEven' ? 'even' : 'odd') + ' result' };
   if ('bound' in q && q.bound === 'flipsLost') return { n: '1', tail: ' for each flip you lost' };
   if ('bound' in q && q.bound === 'rolledKinds') return { n: '1', tail: ' for each different result' };
+  if ('bound' in q && q.bound === HEADS_UP) return { n: '1', tail: ' for each coin that came up heads' };
   if ('bound' in q && q.bound === FLIPS_WON) return { n: '1', tail: ' for each flip you won' };
   if ('times' in q && typeof q.of === 'object' && 'bound' in q.of && q.of.bound === FLIPS_WON && q.times > 0) return { n: String(q.times), tail: ' for each flip you won' };
   return null;
@@ -59,6 +60,7 @@ export function chanceCondition(c: ConditionIR): string | null {
   if (c.a.bound.startsWith(VOTES_CAST + ':')) return 'no ' + c.a.bound.slice(VOTES_CAST.length + 1) + ' got votes';
   if (c.a.bound.startsWith(VOTES) && typeof c.b === 'object' && 'bound' in c.b && c.b.bound.startsWith(AGAINST)) return c.a.bound.slice(VOTES.length) + ' gets more votes' + (c.cmp === '>=' ? ' or the vote is tied' : '');
   if (c.a.bound === CLASH_WON) return 'you win';
+  if (c.a.bound === HEADS_UP && typeof c.b === 'number') return c.cmp === '=' ? c.b + ' coins came up heads' : c.b + ' or more coins came up heads';
   if (c.a.bound === FLIPS_WON && c.cmp === '>=' && typeof c.b === 'number') return 'you won ' + c.b + ' or more flips';
   const face = /^rolled:(\d+)$/.exec(c.a.bound);
   if (face) return 'you rolled ' + face[1] + ' ' + (c.cmp === '=' ? 'exactly ' + String(c.b) + ' times' : String(c.b) + ' times or more');

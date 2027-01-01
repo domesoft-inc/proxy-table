@@ -72,7 +72,7 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   };
   const say = (seat: Seat, v: string | null): void => {
     const name = v === null ? 'nothing' : people ? seatWord(Number(v)) : options ? v : chars(state, lib, v).name || 'a face-down permanent';
-    emit(state, 'public', { k: 'choice', seat, text: 'votes for ' + name });
+    emit(state, 'public', { k: 'choice', seat, text: 'to vote for ' + name });
   };
   if (choices.length > 0) {
     if (step.secret) {
