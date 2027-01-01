@@ -1695,7 +1695,8 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       // "..., then you gain 3 life": an order said to "you" in so many words is not that player's. Read as
       // orders to "you" it cannot be told from theirs, so a sentence that names "you" is not read this way.
       const named = t.slice(theirs.i, to).some((tk) => tk.k === 'word' && tk.w === 'you');
-      const told = named ? null : toldTo(chain(text, toks, theirs.i, to, c), theirs.v);
+      // ("... may have it deal damage ...": they decide, something else does it.)
+      const told = named ? null : toldTo(chain(text, toks, at(t, theirs.i, word('have'), c) ?? theirs.i, to, c), theirs.v);
       if (told) { steps.push({ op: 'may', who: theirs.v, body: { steps: told } }); return steps; }
     }
     const may = at(t, i, alt(lit('you may have'), lit('you may'), word('may')), c);

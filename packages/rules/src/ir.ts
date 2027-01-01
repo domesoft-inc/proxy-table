@@ -3332,6 +3332,11 @@ export interface TargetReq {
    * it": the controller of what the ability is about chooses, among what others control (CR 115.1, 601.2c).
    */
   ofItsController?: true;
+  /**
+   * "Target creature of their choice", "... of defending player's choice": that player chooses it as the triggered
+   * ability is put on the stack (CR 601.2c, 603.3d). Whether it is legal is still judged for the ability's controller.
+   */
+  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt';
   /** "target spell or ability": abilities on the stack too (CR 115.1, 113.1). */
   orAbility?: true;
   /** The phrase as written, for the prompt. */

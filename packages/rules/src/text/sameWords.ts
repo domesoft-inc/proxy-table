@@ -3,6 +3,7 @@
 // more with these words, and that reading is taken when it understands more. So nothing here can
 // change what a card already reads as.
 import type { Card } from '@proxytable/shared';
+import { thisSaid } from './normalize.js';
 import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_TAIL } from './sameWordsTail.js';
 import { SAME_AS_TOO } from './sameWordsTriggers.js';
@@ -802,14 +803,14 @@ function sameForEach(text: string): string {
     [first, ...list.split(/, (?:and )?/).map((kw) => first.replace(/\bflying\b/g, kw.trim()))].join('\n'));
 }
 
-/** The text with "~" where the card says its own name, whole or up to the comma (CR 201.5); not where a name is what is meant ("named ...", "Ember's Coil"). */
+/** The text with "~" where the card says "this creature" or its own name, whole or up to the comma (CR 201.5); not where a name is what is meant ("named ...", "Ember's Coil"). */
 export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
   const short = card.name.split(',')[0] as string;
-  return [card.name, short].reduce((t, name) => {
+  return thisSaid([card.name, short].reduce((t, name) => {
     if (name.length < 3 || !/^[A-Z]/.test(name)) return t;
     const own = new RegExp('(?<![\\w-]|\\b[Nn]amed |\\b[Cc]reate )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![\\w-]|'s [A-Z]| [A-Z])", 'g');
     return t.replace(own, '~');
-  }, card.text);
+  }, card.text));
 }
 
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */

@@ -16,7 +16,7 @@ export const otherMay: P<PlayerRef> = map(seq(player, word('may')), ([p]) => (OF
 /** The instructions as told to that player; null when one of them is not simply an order to a player. */
 export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | null {
   if (steps.length === 0) return null;
-  const out: StepIR[] = [];
+  const out: (StepIR | null)[] = [];
   for (const s of steps) {
     if ((s.op === 'search' || s.op === 'shuffle' || s.op === 'draw' || s.op === 'gainLife' || s.op === 'loseLife' || s.op === 'mill') && s.who === 'you') {
       // A search of several zones, or one that puts cards in two places, is only ever your own (grammar/library.ts).
@@ -30,7 +30,16 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
     } else if ((s.op === 'tap' && s.what.t === 'it') || (s.op === 'sacrifice' && s.what.t === 'it' && who === 'controllerOfIt')) {
       // "Its controller may tap that permanent", "... may sacrifice it": of the one thing spoken of, whoever "you" are.
       out.push(s.op === 'sacrifice' ? { ...s, byController: true } : s);
+    } else if (s.op === 'token' && s.under === undefined && typeof s.n === 'number' && !s.attacking && !s.also && !s.every && !/"t":"|"bound":|"who"/.test(JSON.stringify(s))) {
+      // "Its controller may create a 1/1 ... token" (CR 111.2).
+      out.push({ ...s, under: who });
+    } else if (s.op === 'counters' && typeof s.n === 'number' && (s.on.t === 'self' || (s.on.t === 'target' && s.on.req.chosenBy === 'thatPlayer'))) {
+      // "That player may put a +1/+1 counter on ~", "... on target creature of their choice".
+      out.push(s.on.t === 'target' && who !== 'thatPlayer' ? null : s);
+    } else if (who === 'controllerOfIt' && ((s.op === 'damage' && s.to.t === 'target' && s.to.req.chosenBy === 'thatPlayer' && /^\{"op":"damage","n":\{"stat":"power","of":\{"t":"it"/.test(JSON.stringify(s))) || (s.op === 'pump' && s.what.t === 'target' && s.what.req.chosenBy === 'thatPlayer'))) {
+      // "That creature's controller may have it deal damage equal to its power to any target of their choice", "... have target creature of their choice get -3/-3".
+      out.push(JSON.parse(JSON.stringify(s).replace('"chosenBy":"thatPlayer"', '"chosenBy":"controllerOfIt"')) as StepIR);
     } else return null;
   }
-  return out;
+  return out.includes(null) ? null : out as StepIR[];
 }

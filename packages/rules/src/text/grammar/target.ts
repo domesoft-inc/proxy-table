@@ -234,8 +234,14 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   if (!r) return null;
   // "Two target cards from an opponent's graveyard": both from that one's.
   const theirs = r.v.what === 'object' && r.v.max > 1 && r.v.filter?.zone === 'graveyard' && r.v.filter.controller === 'opponent' && !r.v.upTo && lit("an opponent's graveyard")(t, r.i - 3, c)?.i === r.i;
+  // "Of their choice", "of defending player's choice": who chooses it (TargetReq.chosenBy); settleCounterMoves.ts keeps it to abilities that know that player.
+  const picks = r.v.max === 1 && r.v.what !== 'player' ? whoseChoice(t, r.i, c) : null;
+  if (picks) return { v: { ...r.v, chosenBy: picks.v, text: phraseText(t, i, picks.i) }, i: picks.i };
   return { v: { ...r.v, ...(theirs ? { equal: { stat: 'graveyard' as const } } : {}), text: phraseText(t, i, r.i) }, i: r.i };
 });
+const whoseChoice: P<'thatPlayer' | 'defendingPlayer'> = alt(
+  map(alt(lit('of their choice'), lit("of that player's choice")), () => 'thatPlayer' as const),
+  map(lit("of defending player's choice"), () => 'defendingPlayer' as const));
 const isCards = (tk: Token | undefined): boolean => tk?.k === 'word' && tk.w === 'cards';
 
 function phraseText(t: readonly Token[], from: number, to: number): string {

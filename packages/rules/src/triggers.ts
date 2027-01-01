@@ -24,7 +24,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { namedWords } from './ownWords.js';
 import { ENLISTED } from './enlist.js';
@@ -36,12 +36,12 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TargetReq, TriggerIR } from './ir.js';
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
-import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
+import type { Binding, Derived, GameObject, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
 import { commanderColors } from './commander.js';
@@ -2060,10 +2060,18 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   if (later()) return;
   ask(state, makePrompt(state, {
-    seat: reqs.some((r) => r.ofItsController) ? itOf(state, lib, st.bindings)?.controller ?? obj.controller : obj.controller, for: obj.id, title: 'choosing targets',
+    seat: whoChooses(state, lib, obj, reqs), for: obj.id, title: 'choosing targets',
     body: { k: 'targets', reqs: namedReqs(state, lib, obj, reqs), legal },
     default: { k: 'targets', chosen: first },
   }), again('targets'));
+}
+
+/** Who chooses the targets of a triggered ability: its controller, or the player it says does ("of their choice", CR 601.2c, 603.3d). */
+function whoChooses(state: GameState, lib: CardLibrary, obj: GameObject, reqs: readonly TargetReq[]): Seat {
+  const by = reqs.find((r) => r.chosenBy)?.chosenBy;
+  const named = by === 'thatPlayer' || by === 'defendingPlayer' ? spokenPlayer(state, obj, by)
+    : by === 'controllerOfIt' || reqs.some((r) => r.ofItsController) ? itOf(state, lib, obj.stack?.bindings ?? {})?.controller : undefined;
+  return named !== undefined && named !== null && isPlaying(state, named) ? named : obj.controller;
 }
 
 /** What the event of a trigger was about, to tell several with the same words apart: a permanent or card everybody can see, or a player. */

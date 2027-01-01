@@ -1649,6 +1649,8 @@ export function spokenPlayer(state: GameState, obj: GameObject, who: 'defendingP
 function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterEnv {
   return {
     lib,
+    // "target creature that's attacking that player": the player the event was about.
+    that: () => spokenPlayer(state, obj, 'thatPlayer') ?? spokenPlayer(state, obj, 'defendingPlayer') ?? undefined,
     // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
     ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
     // "with mana value less than or equal to ~'s power", "... to that damage": as things stand, with what the ability was put on the stack with.
