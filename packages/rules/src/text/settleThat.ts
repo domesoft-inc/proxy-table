@@ -65,11 +65,26 @@ function became(a: Ante, s: Extract<StepIR, { op: 'become' }>): Ante {
   return kinds === null && a.kinds !== null ? { ...a, kinds, lost: true } : { ...a, kinds };
 }
 
+/** Cards milled, discarded, looked at, or chosen in a hand or a graveyard: no permanent, so no "that creature". */
+function onlyCards(s: StepIR): boolean {
+  switch (s.op) {
+    case 'mill': case 'discard': case 'look': case 'impulse': return true;
+    case 'chooses': return s.filter.zone !== undefined && s.filter.zone !== 'battlefield' && s.filter.zone !== 'stack';
+    case 'dig': case 'search': case 'revealUntil': return s.to !== 'battlefield';
+    case 'exile': return s.what.t === 'top';
+    default: return false;
+  }
+}
+
+/** What was spoken of last is cards that are no permanents. */
+const cardsOnly = (a: Ante): boolean => a.ref === null && a.kinds !== null && a.kinds.has('card') && !a.kinds.has('permanent');
+/** What only a creature can get. */
+const OF_CREATURES: ReadonlySet<string> = new Set(['pump', 'combatRule']);
+
 function touchedAs(s: StepIR): Ante | 'same' {
   if (NO_OBJECT.has(s.op) || PLAYERS_ONLY.has(s.op)) return 'same';
   if (s.op === 'token') return { ref: null, kinds: new Set(['token', 'permanent', 'creature', 'artifact', 'enchantment', 'land']) };
-  // Cards milled, discarded or chosen in a hand or a graveyard: no permanent, so no "that creature".
-  if (s.op === 'mill' || s.op === 'discard' || (s.op === 'chooses' && s.filter.zone !== undefined && s.filter.zone !== 'battlefield' && s.filter.zone !== 'stack')) return { ref: null, kinds: new Set(['card']) };
+  if (onlyCards(s)) return { ref: null, kinds: new Set(['card']) };
   const rec = s as unknown as Rec;
   const acted = s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what;
   if (typeof acted !== 'object' || acted === null || typeof (acted as Rec).t !== 'string') return UNKNOWN;
@@ -167,7 +182,7 @@ function targetOfOffer(body: Body): Body {
 
 export function settleThat(said: Body): Settled {
   const body = targetOfOffer(targetOfIf(said));
-  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; player?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
   const [first] = b.effect.steps;
@@ -182,6 +197,9 @@ export function settleThat(said: Body): Settled {
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
+    // "At the beginning of enchanted creature's controller's upkeep, ... untap that creature": no event about it, but it was named.
+    if (b.when?.player === 'attachedController' && !b.when.or && noun !== 'card' && noun !== 'spell' && noun !== 'token' && !each && (st.cur === null || fits(noun, st.cur.kinds) === 'no')) return { t: 'enchanted' };
+    if (each && st.cur !== null && cardsOnly(st.cur)) return plain;
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {
       // "Until end of turn, whenever you cast a spell, copy it": the spell of the event waited for (grammar/copies.ts).
@@ -201,7 +219,9 @@ export function settleThat(said: Body): Settled {
       return plain;
     }
     // "Whenever you cast ..., you may discard a card. If you do, copy that spell": what was discarded, tapped or chosen in between is no spell; the event's own is meant.
-    if (noun === 'spell' && !later && b.when?.ev === 'cast' && !b.when.or && st.cur && st.cur.kinds === null && st.cur.ref === null && !st.cur.self) return { t: 'bound', name: 'it' };
+    if (noun === 'spell' && !later && b.when?.ev === 'cast' && !b.when.or && st.cur && (st.cur.kinds === null || cardsOnly(st.cur)) && st.cur.ref === null && !st.cur.self) return { t: 'bound', name: 'it' };
+    // (One of the cards may be a spell by now.)
+    if (noun === 'spell' && st.cur !== null && cardsOnly(st.cur)) return plain;
     if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
@@ -290,7 +310,9 @@ export function settleThat(said: Body): Settled {
   };
 
   const runStep = (said: StepIR, st: State, later: boolean): StepIR => {
-    const s = mine && !st.any && !later ? ownFirst(said) : said;
+    const first = mine && !st.any && !later ? ownFirst(said) : said;
+    // "If that card is a land card, destroy that creature. Otherwise, it gets +3/+3": no card gets that.
+    const s = OF_CREATURES.has(first.op) && 'what' in first && first.what?.t === 'it' && first.what.noun === undefined && st.cur !== null && cardsOnly(st.cur) ? { ...first, what: { t: 'it', noun: 'creature' } } as StepIR : first;
     // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
     // Named nowhere before: "that creature" is then the instruction's own target, unless the event or the cost was about one.
     const own_ = own(st.cur === null && (st.any || (!b.when && !hasObjects(b.cost))) ? amountOfTarget(s, true) : s, st, later) as StepIR;
@@ -308,7 +330,7 @@ export function settleThat(said: Body): Settled {
     if (quiet) st.any = false;
     const t = touched(out);
     // A card chosen and put onto the battlefield is a permanent by then, of what kind the words do not say.
-    if (t === 'same' && out.op === 'move' && out.to === 'battlefield' && st.cur?.kinds?.size === 1 && st.cur.kinds.has('card')) st.cur = UNKNOWN;
+    if (t === 'same' && out.op === 'move' && out.to === 'battlefield' && st.cur !== null && cardsOnly(st.cur)) st.cur = UNKNOWN;
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
     if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {
       const next = became(st.cur, out);

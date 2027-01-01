@@ -194,6 +194,32 @@ describe('"that creature" after cards were milled, discarded or exiled from a gr
     t.cast(0, 'Test Spat', both(aimAt(['Test Foe'])));
     expect([t.life(0), t.life(1)]).toStrictEqual([40, 38]);
   });
+  it('a target after the top card was exiled or looked at', () => {
+    const top = (): CardSpec[][] => [[readCard('Test Top', 'Creature — Ox', '{3}', '', '3/3'), ...woods()], woods()];
+    const t = playedWhole({ libraries: top(), hands: [[readCard('Test Spark', 'Sorcery', '{R}', "Choose target creature. Exile the top card of your library. You may have Test Spark deal damage to that creature equal to the exiled card's mana value. If you don't, you may play that card until end of turn.")], []], battlefield: [[], [bear('Test Foe', '3/3')]] });
+    t.cast(0, 'Test Spark', both(aimAt(['Test Foe'])));
+    expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual([]);
+  });
+  it('the enchanted creature, after its controller discarded a card', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Gloom', 'Enchantment — Aura', '{U}', "Enchant creature\nAt the beginning of enchanted creature's controller's upkeep, that player may discard a card at random. If the player does, untap that creature.")], [bear('Test Card')]], battlefield: [[], [bear('Test Foe')]] });
+    t.cast(0, 'Test Gloom', aimAt(['Test Foe']));
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'upkeep' && s.pending !== null);
+    t.sc.find('Test Foe').status.tapped = true;
+    t.settle(agree);
+    expect([t.sc.find('Test Foe').status.tapped, t.hand(1)]).toStrictEqual([false, []]);
+  });
+  it.each([['Creature — Ox', '5/5'], ['Land', undefined]])('the enchanted creature, after its controller revealed a %s', (type, pt) => {
+    const top = pt ? readCard('Test Top', type, '{9}', '', '1/1') : basic('Forest', 'Test Top');
+    const t = playedWhole({ libraries: [woods(), [top, ...woods()]], hands: [[readCard('Test Fit', 'Enchantment — Aura', '{R}', "Enchant creature\nAt the beginning of enchanted creature's controller's upkeep, that player reveals the top card of their library. If that card is a land card, destroy that creature. Otherwise, it gets +3/+3 until end of turn.")], []], battlefield: [[], [bear('Test Foe')]] });
+    t.cast(0, 'Test Fit', aimAt(['Test Foe']));
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');
+    expect(t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).power).filter((n) => n !== null)).toStrictEqual(pt ? [5] : []);
+  });
+  it('"that spell" is the one cast, not a card revealed since', () => {
+    const ox = (name: string, n: number): CardSpec => readCard(name, 'Creature — Ox', '{' + n + '}', '', '1/1');
+    const t = playedWhole({ libraries: [[ox('Test Four', 4), ox('Test Two', 2), ox('Test One', 1), ...woods()], woods()], hands: [[ox('Test Three', 3)], []], battlefield: [[readCard('Test Call', 'Enchantment', '{R}', "Whenever you cast a spell from your hand, reveal the top X cards of your library, where X is that spell's mana value. You may cast a spell with mana value X or less from among cards revealed this way without paying its mana cost. Put the rest on the bottom of your library in a random order.")], []] });
+    expect(() => t.cast(0, 'Test Three', (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? { k: 'chooseObjects', objs: [t.sc.id('Test Four')] } : undefined))).toThrow('Choose from the choices shown');
+  });
   it('"those cards" are still the cards milled', () => {
     const t = playedWhole({ libraries: [[bear('Test A'), bear('Test B'), bear('Test C'), ...woods()], woods()], hands: [[readCard('Test Hulk', 'Creature — Construct', '{4}', "When this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards.", '6/6')], []] });
     t.cast(0, 'Test Hulk', (p, at) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : aimAt([1])(p, at)));
