@@ -8,7 +8,7 @@ import { playTable, written, type PlayTable } from './testing/play.js';
 // another player's card is cast by you, is yours on the battlefield, and goes to its owner's graveyard.
 
 const RAID = 'Each player exiles the top two cards of their library. Until end of turn, you may play cards exiled this way that other players own.';
-const reads = (text: string): boolean => written('Test Words', 'Sorcery', '{1}', text).extra?.every(isAutomatic) ?? false;
+const reads = (text: string): boolean => written('Test Words', 'Sorcery', '{1}', text).extra.map(isAutomatic).join() === 'true';
 
 describe('reading them', () => {
   it.each([
@@ -47,7 +47,15 @@ describe('playing them', () => {
   it('your own cards stay exiled, and nobody else may play theirs', () => {
     const t = table();
     expect(() => t.cast(0, 'Test Own')).toThrow();
-    expect(() => t.cast(1, 'Test Ox')).toThrow();
+    // With an instant, so that only the leave is missing once its owner has priority.
+    const snap = written('Test Snap', 'Instant', '{1}', 'You gain 3 life.');
+    const u = table([snap, Bolt]);
+    u.d.pass(0);
+    expect(u.d.refuse(1, { t: 'cast', obj: u.sc.id('Test Snap'), face: 'front' })).toBe('You can cast a card only from your hand, or your commander from the command zone.');
+    // The one with the leave may cast that same card.
+    const w = table([snap, Bolt]);
+    w.cast(0, 'Test Snap');
+    expect(w.life(0)).toBe(43);
   });
 
   it('their land is played as yours, as your land for the turn', () => {

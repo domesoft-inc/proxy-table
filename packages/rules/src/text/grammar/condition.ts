@@ -119,6 +119,20 @@ export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
     (f.plural || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { c: 'not' as const, cond: { c: 'is' as const, what: { t: 'enchanted' as const }, filter: withoutZone(f.f) } })),
 );
 
+/** "... has an even number of counters on it": zero is even; n is twice its half (CR 107.1a). Of whichever object it is said. */
+const evenCounters: P<(of: Ref) => ConditionIR> = map(seq(lit('has an'), word('even', 'odd'), lit('number of counters on it')), ([, is]) => (of: Ref): ConditionIR => {
+  const n = { countersOn: of, kind: '*' };
+  return { c: 'compare', a: n, cmp: is === 'even' ? '=' : '>', b: { times: 2, of: { half: n } } };
+});
+/** "... is your Ring-bearer": a Ring-bearer is that of its controller (CR 701.54a). "... is enchanted by two or more Auras" (CR 303.4). 'that': what the instruction speaks of. */
+const ringOrAuras: P<(of: 'self' | 'that') => ConditionIR> = alt<P<(of: 'self' | 'that') => ConditionIR>[]>(
+  map(lit('is your ring-bearer'), () => (of: 'self' | 'that'): ConditionIR => (of === 'self' ? { c: 'is', what: SELF, filter: { designation: 'ringBearer' } } : { c: 'is', what: IT, filter: { controller: 'you', designation: 'ringBearer' } })),
+  map(seq(lit('is enchanted by'), atLeast, word('auras')), ([, n]) => (of: 'self' | 'that'): ConditionIR => ({ c: 'compare', a: { count: { subtypes: ['Aura'], attachedTo: of } }, cmp: n[0], b: n[1] })),
+);
+
+/** The same said of "it": of what an instruction or an event spoke of (also eventConditions.ts). */
+export const countedOnIt: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(word('it'), evenCounters), ([, is]) => is(IT)), map(seq(word('it'), ringOrAuras), ([, is]) => is('that')));
+
 /** "~ is tapped", "~ has flying", "~ has three or more charge counters on it". */
 const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you control ~'), () => ({ c: 'controls' as const, filter: { nameIsSelf: true as const } })),
@@ -141,6 +155,8 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** "~ has first strike as long as it has a +1/+1 counter on it": in a static ability "it" is the card. */
 const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('it'), evenCounters), ([, is]) => is(SELF)),
+  map(seq(word('it'), ringOrAuras), ([, is]) => is('self')),
   lazy(() => ofItself), lazy(() => itselfFacts),
   map(seq(word('it'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
@@ -167,6 +183,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   itsStats,
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
+  map(seq(itWords, evenCounters), ([of, is]) => is(of)),
+  countedOnIt,
   kindCounterOnIt,
   // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
   map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
@@ -424,11 +442,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), number, lit('or more'), filterPhrase), ([, n, , f]) => (f.f.zone === 'graveyard' && f.f.controller === 'you' && f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp: '>=' as const, b: n } : null)),
   // "seven or more land cards are in your graveyard".
   map(seq(number, lit('or more'), filterPhrase, lit('are in your graveyard')), ([n, , f]) => (f.plural && f.f.controller === undefined && (f.f.zone === undefined || f.f.zone === 'graveyard') ? { c: 'compare' as const, a: { count: { ...f.f, controller: 'you' as const, zone: 'graveyard' as const } }, cmp: '>=' as const, b: n } : null)),
-  // "It has an even number of counters on it": zero is even; n is twice its half (CR 107.1a).
-  map(seq(alt(lit('~'), word('it')), lit('has an'), word('even', 'odd'), lit('number of counters on it')), ([, , is]) => {
-    const n = { countersOn: SELF, kind: '*' };
-    return { c: 'compare' as const, a: n, cmp: is === 'even' ? '=' as const : '>' as const, b: { times: 2, of: { half: n } } };
-  }),
+  map(seq(lit('~'), evenCounters), ([, is]) => is(SELF)),
   // "There are seven or more cards in exile" (CR 406.1): everyone's.
   map(seq(lit('there are'), number, lit('or more cards in exile')), ([, n]) => ({ c: 'compare' as const, a: { count: { zone: 'exile' as const } }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more opponents')), ([, n]) => ({ c: 'compare' as const, a: { players: 'opponents' as const }, cmp: '>=' as const, b: n })),
@@ -494,10 +508,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
   map(alt(lit('a card is exiled with ~'), lit('there is a card exiled with ~')), () => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
-  // "~ is your Ring-bearer": a Ring-bearer is that of its controller (CR 701.54a).
-  map(seq(alt(lit('~'), word('it')), lit('is your ring-bearer')), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: { designation: 'ringBearer' as const } })),
-  // "~ is enchanted by two or more Auras" (CR 303.4).
-  map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~'), ringOrAuras), ([, is]) => is('self')),
   // "~ has a counter on it": of whatever kind.
   map(lit('~ has a counter on it'), () => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: '>=' as const, b: 1 })),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),

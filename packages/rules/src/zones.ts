@@ -506,7 +506,7 @@ function moveAsItIs(
     }
   }
   const shuffled = req.shuffle === true && req.to === 'library';
-  if (shuffled && !canSee(state, obj, null)) {
+  if ((shuffled || req.reveal) && !canSee(state, obj, null)) {
     // Shown as what it is, so that the event can say which card it was (events.ts): the object it becomes in the library is hidden again.
     obj.revealedTo = 'all';
     emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
@@ -567,7 +567,7 @@ function moveAsItIs(
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj, enteredTogether(state, batchNo)); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') isAlso(state, result.obj, entering.also);
-  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n, undefined, false, true);
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.put, undefined, false, true);
   // "... exile it instead. Return it to the battlefield ... at the beginning of the next end step" (CR 603.7c): that card, as it is in exile.
   const back = leaving.back;
   if (back && result.k === 'moved' && result.to === 'exile' && result.obj !== null) state.delayed.push({
@@ -650,7 +650,7 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   revealAfterEntering(state, lib, obj.id, changes.reveal);
   chooseAfterEntering(state, lib, obj.id, beside);
   preparedAfterEntering(state, lib, obj.id);
-  for (const l of changes.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n, undefined, false, true);
+  for (const l of changes.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.put, undefined, false, true);
 }
 
 /** The most loyalty counters the question accepts. */
@@ -775,7 +775,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     else {
       if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
       isAlso(state, obj.id, entering.also);
-      for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n, undefined, false, true);
+      for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.put, undefined, false, true);
       if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
       riotAfterEntering(state, lib, obj.id);
       revealAfterEntering(state, lib, obj.id, entering.reveal);

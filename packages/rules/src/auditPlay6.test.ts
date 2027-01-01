@@ -7,6 +7,7 @@ import { basic, placed } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, say, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
+import { advance } from './testing/advance.js';
 
 const being = (name: string, text = '', pt = '2/2', kind = 'Beast', cost = '{1}') => readCard('Test ' + name, 'Creature — ' + kind, cost, text, pt);
 const paper = written('Card Back', 'Sorcery', '{U}', 'You gain 1 life.');
@@ -93,9 +94,10 @@ describe('cumulative upkeep', () => {
   it('mana that is added is there in that upkeep', () => {
     const fire = readCard('Test Braid', 'Enchantment', '{R}', 'Cumulative upkeep—Add {R}.');
     const t = playTable({ battlefield: [[placed(fire, { counters: { age: 2 } })], []], libraries, pools: ['', ''] });
-    let most = 0;
-    untilMain(t, 0, (p, x) => { most = Math.max(most, x.sc.state.players[0]!.pool.length); return say(true)(p, x); });
-    expect([countersOf(t, 'Test Braid', 'age'), zone(t, 'Test Braid')]).toEqual([3, 'battlefield']);
+    const was = t.sc.state.turn.number;
+    // Stops in the upkeep, as soon as the third age counter is on it and nothing waits.
+    advance(t, (g) => g.turn.number > was && g.turn.active === 0 && g.turn.step === 'upkeep' && g.zones.stack.length === 0 && !g.pending && countersOf(t, 'Test Braid', 'age') === 3, say(true));
+    expect([t.sc.state.players[0]!.pool.map((m) => m.type), zone(t, 'Test Braid')]).toEqual([['R', 'R', 'R'], 'battlefield']);
   });
 });
 

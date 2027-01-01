@@ -8,15 +8,15 @@ import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const aura = (text: string, enchant = 'creature', name = 'Test Veil') => readCard(name, 'Enchantment — Aura', '{0}', 'Enchant ' + enchant + '\n' + text);
+const aura = (text: string, enchant = 'creature', name = 'Test Veil', cost = '{0}') => readCard(name, 'Enchantment — Aura', cost, 'Enchant ' + enchant + '\n' + text);
 const ox = creature('Ox', '{0}', 2, 2);
 const cow = creature('Cow', '{0}', 3, 3);
 const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const of = (t: PlayTable, name: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(name, { zone: 'battlefield' }).id);
 const size = (t: PlayTable, name: string) => [of(t, name).power, of(t, name).toughness];
 /** An Aura of the first player's on a creature of the second's (or on what is named). */
-const on = (text: string, more: { mine?: Placement[]; theirs?: Placement[]; hand?: CardSpec[]; theirHand?: CardSpec[]; at?: string | 0 | 1; enchant?: string } = {}): PlayTable => {
-  const t = playedWhole({ hands: [[aura(text, more.enchant), ...(more.hand ?? [])], more.theirHand ?? []], battlefield: [more.mine ?? [cow], more.theirs ?? [ox]], libraries: [0, 1].map(() => Array.from({ length: 6 }, () => creature('Filler', '{1}', 1, 1))) });
+const on = (text: string, more: { mine?: Placement[]; theirs?: Placement[]; hand?: CardSpec[]; theirHand?: CardSpec[]; at?: string | 0 | 1; enchant?: string; cost?: string } = {}): PlayTable => {
+  const t = playedWhole({ hands: [[aura(text, more.enchant, undefined, more.cost), ...(more.hand ?? [])], more.theirHand ?? []], battlefield: [more.mine ?? [cow], more.theirs ?? [ox]], libraries: [0, 1].map(() => Array.from({ length: 6 }, () => creature('Filler', '{1}', 1, 1))) });
   t.cast(0, 'Test Veil', aimAt([more.at ?? 'Ox']));
   return t;
 };
@@ -40,9 +40,12 @@ describe('what it is on', () => {
     expect(size(on("Enchanted creature gets +1/+1 for each card in its controller's hand.", { hand: [cow], theirHand: [cow, cow] }), 'Ox')).toEqual([4, 4]);
   });
   it('has protection from each color, and the Auras on it stay', () => {
-    const t = on("Enchanted creature gets +2/+2 and has protection from each color. This effect doesn't remove Auras.");
-    expect(size(t, 'Ox')).toEqual([4, 4]);
-    expect(t.names(t.sc.state.zones.battlefield)).toContain('Test Veil');
+    // A white Aura, which the protection would take off (CR 702.16c).
+    const words = 'Enchanted creature gets +2/+2 and has protection from each color.';
+    const t = on(words + " This effect doesn't remove Auras.", { cost: '{W}' });
+    expect([of(t, 'Test Veil').colors, size(t, 'Ox'), of(t, 'Ox').keywords]).toEqual([['W'], [4, 4], expect.arrayContaining(['protection'])]);
+    expect(t.sc.find('Test Veil')).toMatchObject({ zone: 'battlefield', attachedTo: { obj: t.sc.id('Ox') } });
+    expect(on(words, { cost: '{W}' }).sc.find('Test Veil').zone).toBe('graveyard');
   });
   it('can\'t block what is as strong as it is tough', () => {
     const t = on("Enchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness.", { mine: [cow, creature('Rat', '{0}', 1, 1)] });

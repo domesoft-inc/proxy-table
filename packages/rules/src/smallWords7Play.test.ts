@@ -58,7 +58,7 @@ it('reads these', () => {
     "Whenever you attack a player, choose target nontoken creature that's attacking that player. Create a token that's a copy of that creature and that's tapped and attacking.",
     'When ~ enters, create two 1/1 red Goblin creature tokens. Those tokens have "When this token dies, draw a card."',
     "At the beginning of each player's upkeep, destroy target artifact of that player's choice that one of your opponents controls.",
-  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, ...readings(host(text, '2/2')).map(() => 'understood')]);
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
 });
 
 it('leaves these to the players', () => {
@@ -239,7 +239,7 @@ it('reads these as well', () => {
     'At the beginning of your upkeep, return target card with a cycling ability from your graveyard to your hand.',
     "At the beginning of each opponent's draw step, that player draws an additional card for each growth counter on ~, then ~ deals damage to the player equal to the number of cards in their hand.",
     'Until end of combat, target creature gets +1/+1.',
-  ]) { const r = readings(text.startsWith('Until') ? written('Test Charm', 'Instant', '{1}', text) : host(text, '2/2')); expect([text, ...r]).toEqual([text, ...r.map(() => 'understood')]); }
+  ]) { const r = readings(text.startsWith('Until') ? written('Test Charm', 'Instant', '{1}', text) : host(text, '2/2')); expect([text, ...r]).toEqual([text, 'understood']); }
 });
 
 it('a land on top goes to the hand of the one it belongs to, and one of two costs keeps ~', () => {

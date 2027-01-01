@@ -41,10 +41,13 @@ describe('with the same name as', () => {
   });
 
   it('a face-down permanent has no name and shares none (CR 708.2)', () => {
+    for (const [down, life] of [[[], 41], [[0], 40], [[1], 40], [[0, 1], 40]] as const) {
     const t = playTable({ battlefield: [[], [rat('Rat A'), rat('Rat A'), rat('Rat B')]], hands: [[read(written('Test Cull', 'Sorcery', '{0}', 'Destroy target creature. You gain life equal to the number of creatures on the battlefield with the same name as that creature.'))], []] });
-    const [first, second] = t.sc.state.zones.battlefield as [string, string, string];
+    const [first] = t.sc.state.zones.battlefield as [string, string, string];
+    for (const i of down) t.sc.state.objects[t.sc.state.zones.battlefield[i]!]!.status.faceDown = true;
     t.cast(0, 'Test Cull', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: first }]] } : undefined));
-    expect([t.life(0), t.names([second])]).toStrictEqual([41, ['Rat A']]);
+    expect([down, t.life(0), t.sc.state.zones.battlefield.length]).toStrictEqual([down, life, 2]);
+    }
   });
 
   it('is not read where nothing says whose name, or on a static ability', () => {

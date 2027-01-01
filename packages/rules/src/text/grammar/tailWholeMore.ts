@@ -68,9 +68,9 @@ const yoursOrToken: P<Steps> = map(seq(word('destroy'), one, dot, lit('if a perm
 /** "Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card" (CR 601.2h, 202.3). */
 const paidLess: P<Steps> = map(seq(word('counter'), one, dot, lit('if the amount of mana spent to cast that spell was less than its mana value , you draw a card')), ([, what]): Steps =>
   [{ op: 'aim', what }, { op: 'if', cond: { c: 'compare', a: { spent: 'any', of: 'spell' }, cmp: '<', b: { stat: 'manaValue', of: IT } }, then: { steps: [{ op: 'counter', what: same(what) }, { op: 'draw', who: 'you', n: 1 }] }, otherwise: { steps: [{ op: 'counter', what: same(what) }] } }]);
-/** "Destroy target nonblack creature. It can't be regenerated. You gain control of all Equipment that were attached to it": taken as it goes (CR 608.2h). */
+/** "Destroy target nonblack creature. It can't be regenerated. You gain control of all Equipment that were attached to it": those on it before, whether it was destroyed or not (CR 608.2c, 608.2h). */
 const armsToo: P<Steps> = map(seq(word('destroy'), one, dot, lit("it can't be regenerated"), dot, lit('you gain control of all equipment that were attached to it')), ([, what]): Steps =>
-  [{ op: 'aim', what }, { op: 'control', what: { t: 'each', filter: { subtypes: ['Equipment'], attachedTo: 'that' } }, dur: 'permanent' }, { op: 'destroy', what: same(what), noRegenerate: true }]);
+  [{ op: 'aim', what, note: 'attached' }, { op: 'destroy', what: same(what), noRegenerate: true }, { op: 'control', what: { t: 'wasAttached', filter: { subtypes: ['Equipment'] }, noted: true }, dur: 'permanent' }]);
 
 // --- that player or that planeswalker's controller ---
 const walkerOwner = lit("that player or that planeswalker's controller");
@@ -123,7 +123,7 @@ const twoCounts: P<Steps> = map(seq(lit('draw a card for each'), filterPhrase, l
 });
 /** "Return target creature to its owner's hand. You may have Shapeshifters you control become copies of that creature until end of turn": of the creature as it was on the battlefield (CR 608.2h). */
 const copiesOfGone: P<Steps> = map(seq(word('return'), one, lit("to its owner's hand"), dot, lit('you may have'), filterPhrase, lit('become copies of that creature until end of turn')), ([, what, , , , f]): Steps | null =>
-  (!f.plural || f.f.controller !== 'you' ? null : [{ op: 'aim', what }, { op: 'may', who: 'you', body: { steps: [{ op: 'becomeCopy', what: { t: 'each', filter: f.f }, of: same(what), dur: 'untilEOT' }] } }, { op: 'returnToHand', what: same(what) }]));
+  (!f.plural || f.f.controller !== 'you' ? null : [{ op: 'aim', what, note: 'copy' }, { op: 'returnToHand', what: same(what) }, { op: 'may', who: 'you', body: { steps: [{ op: 'becomeCopy', what: { t: 'each', filter: f.f }, of: same(what), noted: true, dur: 'untilEOT' }] } }]));
 /** "Choose a creature on the battlefield. Any number of target creatures you control each become a copy of that creature until end of turn." */
 const allLikeOne: P<Steps> = map(seq(lit('choose a creature on the battlefield'), dot, aimed, lit('each become a copy of that creature until end of turn')), ([, , what]): Steps =>
   [{ op: 'chooses', who: 'you', filter: { types: ['creature'] }, n: 1, any: true }, { op: 'becomeCopy', what, of: IT, dur: 'untilEOT' }]);

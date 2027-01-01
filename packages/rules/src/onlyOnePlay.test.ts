@@ -100,9 +100,14 @@ it("another card whose name ends in this one's name is that card", () => {
 });
 
 it('the card drawn makes the spells of that player dearer, and no one else', () => {
-  const t = tableOf([[charm('Test Mentor', "At the beginning of each player's draw step, that player may draw an additional card. If they do, spells they cast this turn cost {2} more to cast.")], []], { libraries: [wood('a'), wood('b')], hands: [[], [written('Test Flash', 'Instant', '{1}', 'You gain 1 life.')]] });
+  const t = tableOf([[charm('Test Mentor', "At the beginning of each player's draw step, that player may draw an additional card. If they do, spells they cast this turn cost {2} more to cast.")], []], { libraries: [wood('a'), wood('b')], hands: [[written('Test Spark', 'Instant', '{1}', 'You gain 1 life.')], [written('Test Flash', 'Instant', '{1}', 'You gain 1 life.')]] });
   const held = t.hand(1).length;
   advance(t, mainOf(1, t.sc.state.turn.number), both(say(true)));
   expect(t.hand(1).length).toBe(held + 2);
-  expect(t.sc.state.playerRules?.length ?? JSON.stringify(t.sc.state).includes('costChange')).toBeTruthy();
+  // With five mana each: what is left says what was paid.
+  for (const p of t.sc.state.players) p.pool = Array.from({ length: 5 }, () => ({ type: 'R', snow: false, source: null, restriction: null }));
+  t.put(1, 'Test Flash');
+  t.d.pass(1);
+  t.put(0, 'Test Spark');
+  expect(t.sc.state.players.map((p) => 5 - p.pool.length)).toEqual([1, 3]);
 });

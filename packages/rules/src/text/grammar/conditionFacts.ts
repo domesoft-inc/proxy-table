@@ -33,6 +33,8 @@ const bareCard: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, f]
 const things: P<{ f: ObjectFilter; plural: boolean }> = map(filterPhrase, (f) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { f: withoutZone(f.f), plural: f.plural }));
 const nobodys = (f: ObjectFilter): ConditionIR => not({ c: 'controls', filter: sortFilter({ ...f, controller: 'opponent' }) });
 
+/** "Hasn't dealt damage yet", of ~. */
+const noDamageYet: P<ConditionIR> = map(seq(alt(lit("hasn't dealt"), lit('has not dealt')), opt(word('combat')), lit('damage yet')), ([, combat]): ConditionIR => not({ c: 'turnFact', fact: { k: 'dealtEver', by: SELF, ...(combat !== undefined ? { combat: true as const } : {}) } }));
 export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // Delirium: card types are counted once each (CR 205.2a).
   map(seq(lit('there are'), atLeast, lit('basic land types among lands'), alt(map(lit('you control'), () => 'you' as const), map(lit('that player controls'), () => 'thatPlayer' as const))), ([, [cmp, n], , controller]) => compare({ kindsAmong: { types: ['land'], controller, zone: 'battlefield' }, kind: 'basicLandType' }, cmp, n)),
@@ -44,7 +46,8 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(word("there's"), lit('there is')), yardCard), ([, f]) => compare({ count: f }, '>=', 1)),
   map(seq(bareCard, many(map(seq(word('and'), bareCard), ([, f]) => f)), lit('(is|are) in your graveyard')), ([first, more]): ConditionIR =>
     (more.length === 0 ? compare({ count: first }, '>=', 1) : { c: 'all', conds: [first, ...more].map((f) => compare({ count: f }, '>=', 1)) })),
-  map(alt(lit('~ came under your control this turn'), lit('it came under your control this turn')), (): ConditionIR => ({ c: 'where', is: 'cameUnder' })),
+  // (Of "it" only where "it" is ~: itselfFacts below, eventConditions.ts.)
+  map(lit('~ came under your control this turn'), (): ConditionIR => ({ c: 'where', is: 'cameUnder' })),
   map(lit("~ didn't attack or come under your control this turn"), (): ConditionIR => ({ c: 'all', conds: [not({ c: 'attacked', what: { t: 'self' } }), not({ c: 'where', is: 'cameUnder' })] })),
   map(seq(number, lit('or more creature cards are above'), alt(lit('~'), lit('this card'))), ([n]): ConditionIR => ({ c: 'where', is: 'above', n })),
   map(seq(lit("that player doesn't have any"), counterKind, word('counters')), ([, kind]): ConditionIR => ({ c: 'forPlayer', who: 'thatPlayer', cond: compare({ playerCounters: kind, of: 'thatPlayer' }, '<=', 0) })),
@@ -84,7 +87,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ or another'), things, word('entered'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, f]): ConditionIR | null =>
     (f.plural ? null : { c: 'any', conds: [compare({ turned: 'entered', filter: { nameIsSelf: true }, who: 'you' }, '>=', 1), compare({ turned: 'entered', filter: sortFilter({ ...f.f, other: true }), who: 'you' }, '>=', 1)] })),
   map(seq(lit('creatures you control have total toughness'), number, lit('or greater')), ([, n]) => compare({ total: 'toughness', of: { types: ['creature'], controller: 'you' } }, '>=', n)),
-  map(seq(alt(lit('~'), word('it', 'he', 'she')), alt(lit("hasn't dealt"), lit('has not dealt')), opt(word('combat')), lit('damage yet')), ([, , combat]): ConditionIR => not({ c: 'turnFact', fact: { k: 'dealtEver', by: SELF, ...(combat !== undefined ? { combat: true as const } : {}) } })),
+  map(seq(lit('~'), noDamageYet), ([, c]) => c),
 );
 
 /** What "it's" says of the source: only what no layer changes after the condition was asked (statics.ts judges it from copiable values). */
@@ -106,6 +109,12 @@ export const itselfFacts: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(word("it's"), lit('it is')), state), ([, f]) => isIt(f)),
   map(seq(alt(lit("it isn't"), lit("it's not"), lit('it is not')), state, many(map(seq(word('or'), state), ([, f]) => f))), ([, first, more]) => not(more.length === 0 ? isIt(first) : { c: 'any', conds: [first, ...more].map(isIt) })),
   map(seq(word('it'), lit('attacked'), thisTurn), (): ConditionIR => ({ c: 'attacked', what: SELF })),
+  map(seq(word('it', 'he', 'she'), noDamageYet), ([, c]) => c),
+);
+/** The same in a trigger whose event is about ~, or about no object at all. */
+export const sourceAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(lit('it came under your control this turn'), (): ConditionIR => ({ c: 'where', is: 'cameUnder' })),
+  map(seq(word('it', 'he', 'she'), noDamageYet), ([, c]) => c),
 );
 /** The same of "~": "as long as ~ is modified". */
 export const selfFacts: P<ConditionIR> = map(seq(lit('~ is'), state), ([, f]) => isIt(f));

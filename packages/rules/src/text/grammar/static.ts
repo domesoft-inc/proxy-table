@@ -252,7 +252,11 @@ const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as
   map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
 const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
 /** "Enchanted creature has shroud as long as it's untapped": "it" is that creature. */
-const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>[]>(heldWhileOther, map(asLongAsIt, (k) => JSON.parse(JSON.stringify(k).replaceAll('{"t":"self"}', `{"t":"${t}"}`)) as ConditionIR));
+const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>[]>(heldWhileOther, map(asLongAsIt, (k) => {
+  const said = JSON.stringify(k).replaceAll('{"t":"self"}', `{"t":"${t}"}`);
+  // Whether it ever dealt damage is kept only for a permanent whose own ability asks (turnFacts.ts).
+  return said.includes('"dealtEver"') ? null : JSON.parse(said) as ConditionIR;
+}));
 const whileEnchanted = itIs('enchanted');
 const whileEquipped = itIs('equipped');
 
@@ -523,6 +527,8 @@ const definedBase: P<StaticRead> = map(seq(affected, word('have', 'has'), lit('b
 const baseX: P<StaticRead> = map(seq(affected, word('have', 'has'), lit('base power and toughness'), tok((tk) => (tk.k === 'pt' && tk.p.toUpperCase() === 'X' && tk.t.toUpperCase() === 'X' ? true : null)), lazy(() => whereX)), ([who, , , , q]) =>
   (staticAmount(q) && typeof q === 'object' && !('ofEach' in q) ? { mods: [{ layer: '7b' as const, affected: who, modify: { k: 'setPT' as const, power: q, toughness: q } }] } : null));
 
+/** A size defined only while ~ is on the battlefield is no characteristic-defining ability (CR 604.3a): it sets the size there, in layer 7b (CR 613.4b), and the card has its printed one anywhere else. */
+const onlyOut = (r: StaticRead): StaticRead => ({ ...r, mods: r.mods.map((m) => ('rule' in m || m.layer !== '7a' ? m : { ...m, layer: '7b' as const })) });
 /** "As long as ~ is on the battlefield, it's a land in addition to its other types": a static ability of a permanent works nowhere else anyway (CR 113.6). */
 const whileOut: P<StaticRead> = (t, i, c) => {
   const lead = seq(lit('as long as ~ is on the battlefield'), punct(','))(t, i, c);
@@ -530,7 +536,7 @@ const whileOut: P<StaticRead> = (t, i, c) => {
   const it = word('it', "it's")(t, lead.i, c);
   const said = !it ? t : [...t.slice(0, lead.i), SELF_TOKEN, ...(it.v === 'it' ? [] : [IS_TOKEN]), ...t.slice(it.i)];
   const r = staticAbility(said, lead.i, c);
-  return r && !r.v.zone ? { v: r.v, i: r.i - (it?.v === "it's" ? 1 : 0) } : null;
+  return r && !r.v.zone ? { v: onlyOut(r.v), i: r.i - (it?.v === "it's" ? 1 : 0) } : null;
 };
 
 /** "As long as there are seven or more cards in your graveyard, all creatures able to block ~ do so." */

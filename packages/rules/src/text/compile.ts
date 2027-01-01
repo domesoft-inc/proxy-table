@@ -91,7 +91,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 65;
+export const COMPILER_VERSION = 66;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1626,6 +1626,9 @@ function otherThanAffected(given: AbilityBody): AbilityBody {
   }) };
 }
 
+/** What "it" is or has, which the event answers; nothing about what the instructions did ("if you can't choose an opponent this way"). */
+const ofTheEvent = (c: ConditionIR): boolean => (c.c === 'not' ? ofTheEvent(c.cond) : (c.c === 'is' && c.what.t === 'it') || (c.c === 'compare' && JSON.stringify(c).includes('"t":"it"') && !JSON.stringify(c).includes('"bound"')));
+
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {
   const event: typeof heard = notTheirs === undefined ? heard : { ...heard, turn: 'notTheirs' };
   if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
@@ -1826,7 +1829,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // "Whenever a creature blocks this turn, ..." on an instant: no trigger of the card but one it makes (CR 603.7b).
   const th = f.isSpell && /^when(?:ever)? [^,.]* this turn,/i.test(text) ? null : triggerHead(toks, 0, c);
   if (th) {
-    const [heard, , cond] = th.v;
+    const [heard, , asked] = th.v;
+    let cond = asked;
     // "That creature" after "whenever you cast a spell that targets a creature" (grammar/eventsWide.ts).
     const when = aboutTarget(heard, toks.slice(th.i));
     if (when === null) return null;
@@ -1838,6 +1842,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
+    // "..., if it has fewer than four +1/+1 counters on it, put one on it. Then ...": an "if" right after the event is asked
+    // as it would trigger too, and holds for all that follows (CR 603.4), also when only the instructions knew its words.
+    const inner = !cond && modes.length === 0 ? limited.steps[0] : undefined;
+    const before = toks[th.i - 1];
+    const first = toks[th.i];
+    if (inner?.op === 'if' && !inner.otherwise && before?.k === 'punct' && before.p === ',' && first?.k === 'word' && first.w === 'if' && ofTheEvent(inner.cond) && eventAnswers(when, inner.cond)) {
+      limited.steps = [...inner.then.steps, ...limited.steps.slice(1)];
+      cond = [inner.cond, undefined];
+    }
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
     // "At the beginning of the end step, sacrifice it": a step is about no object, so the "it" said first is the permanent itself.

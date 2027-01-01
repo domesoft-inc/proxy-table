@@ -135,7 +135,7 @@ const yardBack: P<StepIR[]> = map(seq(opt(word('you')), word('shuffle'), alt(map
 export const inTurnsPut: P<StepIR[]> = map(seq(lit('starting with you'), punct(','), lit('each player may put'), word('a', 'an'), filterPhrase, lit('from their hand onto the battlefield'),
   opt(seq(punct('.'), lit('repeat this process until no one puts a card onto the battlefield')))), ([, , , , f, , more]) => {
   if (f.plural || (f.f.zone !== undefined && f.f.zone !== 'hand' && f.f.zone !== 'battlefield') || f.f.controller !== undefined) return null;
-  const turns: StepIR = { op: 'eachDoes', who: 'eachPlayer', body: { steps: putsOne('thatPlayer', f.f) } };
+  const turns: StepIR = { op: 'eachDoes', who: 'eachPlayer', order: 'youFirst', body: { steps: putsOne('thatPlayer', f.f) } };
   return more === undefined ? [turns] : [turns, { op: 'if', cond: { c: 'result', of: 'entered' }, then: { steps: [{ op: 'again' }] } }];
 });
 /** "Its controller may put a creature card from their hand onto the battlefield": of a spell countered or a permanent destroyed just before. */

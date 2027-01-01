@@ -156,7 +156,7 @@ const casts: P<Part> = alt<P<Part>[]>(
 );
 const ontoField = seq(lit('onto the battlefield'), opt(lit('under your control')), opt(word('tapped')), opt(map(seq(word('with'), word('a', 'an'), counterKind, lit('counter on it')), ([, , kind]) => kind)));
 /** "a permanent card", "any number of nonland permanent cards with total mana value 4 or less", "from among them". */
-const among: P<{ filter: ObjectFilter; many: boolean; atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number } }> = (t, i, c) => {
+const among: P<{ filter: ObjectFilter; many: boolean; atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: Quantity } }> = (t, i, c) => {
   // "Any number of those permanent cards": those looked for.
   const those = map(seq(lit('any number of those'), filterPhrase), ([, f]) => { const filter = cardOnly(f.f); return filter === null || !f.plural ? null : { filter, many: true }; })(t, i, c);
   if (those) return those;
@@ -165,7 +165,11 @@ const among: P<{ filter: ObjectFilter; many: boolean; atMost?: { stat: 'power' |
     return filter === null || f.plural !== many ? null : { filter, many };
   });
   const limited = withTogether(kind, t, i, c);
-  if (limited) return limited.v.many && limited.limit.atMost ? { v: { ...limited.v, atMost: limited.limit.atMost }, i: limited.i } : null;
+  if (limited) {
+    const most = limited.limit.atMost;
+    // The limit of a choice is an amount; that of a target has what is worked out beside its number (TargetReq.atMost).
+    return limited.v.many && most ? { v: { ...limited.v, atMost: { stat: most.stat, n: most.by ?? most.n } }, i: limited.i } : null;
+  }
   return kind(t, i, c);
 };
 const puts: P<Part> = alt<P<Part>[]>(
@@ -284,7 +288,10 @@ const taken: P<Steps> = (t, i, c) => {
       if (x === undefined || typeof x === 'number' || said.mv) break;
       const { manaValueX: cmp, ...only } = said.only;
       const { only: _only, ...cast } = said;
-      part.steps = [{ ...cast, mv: { cmp, n: x }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
+      // What X is was settled as the cards were taken (CR 608.2h): the library it may count is another one afterwards.
+      const live = !('x' in x);
+      if (live) steps[0] = { ...(first as Extract<StepIR, { op: 'impulse' | 'look' }>), keepsX: true };
+      part.steps = [{ ...cast, mv: { cmp, n: live ? { bound: 'takenX' } : x }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
     }
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;
     if (answers !== (before === 'cast') && answers) break;

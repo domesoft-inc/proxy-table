@@ -36,8 +36,7 @@ describe('one card by where it lies (CR 401.1, 404.2)', () => {
   };
   it('the bottom card of the library goes into the graveyard', () => {
     const under = after('Put the bottom card of your library into your graveyard.', [], [cub, mole, elk]);
-    const over = after('Mill a card.', [], [cub, mole, elk]);
-    expect([under.library.length, under.yard.includes(over.yard[0] as string)]).toStrictEqual([2, false]);
+    expect([under.yard, under.library]).toStrictEqual([['Elk', 'Test Word'], ['Mole', 'Cub']]);
   });
   it('the top creature card is the last creature put there', () => {
     const r = after('Return the top creature card of your graveyard to your hand.', [cub, ox, word], []);

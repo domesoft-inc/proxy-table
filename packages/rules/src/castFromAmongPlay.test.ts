@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { compileText } from './text/compile.js';
+import { advance, mainOf } from './testing/advance.js';
 import { pick, playedWhole, readCard, readings } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 
@@ -39,7 +40,13 @@ describe('play', () => {
     expect(offered(t)).toEqual([]);
     t.activate(0, 'Test Relic', 0);
     expect(offered(t)).toEqual(['Test Field', 'Test Rock']);
-    expect(offered(t, 1)).toEqual([]);
+    // In their own main phase, where they may cast what is in their hand.
+    const turned = table(TOP + 'You may play lands and cast spells from among cards exiled with ~.', [[rock, elf], [field, elf]]);
+    turned.activate(0, 'Test Relic', 0);
+    advance(turned, mainOf(1, turned.sc.state.turn.number));
+    expect(turned.names(turned.sc.state.zones.exile).sort()).toEqual(['Test Field', 'Test Rock']);
+    expect(playableActions(turned.sc.state, turned.sc.lib, 1).flatMap((h) => (h.action.t === 'cast' && h.obj ? turned.names([h.obj]) : []))).toEqual(['Test Elf']);
+    expect(offered(turned, 1)).toEqual([]);
     t.cast(0, 'Test Rock');
     expect([t.sc.find('Test Rock').zone, t.sc.find('Test Rock').controller]).toEqual(['battlefield', 0]);
     const own = table(TOP + 'You may play lands and cast spells from among cards you own exiled with ~.', [[rock], [field]]);

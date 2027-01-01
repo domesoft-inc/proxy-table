@@ -36,6 +36,7 @@ import { seatWord } from './turnOrder.js';
 import { condition, quantity } from './triggers.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
+import { countFrom } from './spent.js';
 import { counterRoom, enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
@@ -521,7 +522,7 @@ export function tokenPlan(
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
-    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token' }));
+    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token', lands: groups.some((g) => g.def.values.types.includes('land')) || cands.some((c) => JSON.stringify(c.rep.apply).includes('"land"')) }));
     if (!next) break;
     if ('ask' in next) return { groups, ask: next.ask, byHand, applied };
     const c = next.one;
@@ -708,8 +709,8 @@ interface Entering { tapped: boolean; also?: AlsoIs[]; /** "Enters untapped", al
   reveal: EnterAsk[];
   /** Every counter on every permanent is taken off as it enters (its own counters are counted in already). */
   strip?: true;
-  /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
-  later: { kind: string; n: number }[] }
+  /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). n: how many before those effects; put: how many of them it was put there with, fewer where it can't have more. */
+  later: { kind: string; n: number; put: number }[] }
 
 /**
  * The loyalty counters a planeswalker enters with (CR 306.5b): its printed loyalty. A printed X
@@ -800,13 +801,17 @@ export function arrivedWith(state: GameState, id: ObjId): ObjId[] {
 }
 
 /** "If at least three blue mana was spent to cast it", of a spell that is entering: with the amounts it was paid with (CR 106.4, 601.2h). A copy, or what was not cast, was paid with none. */
-function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
-  if (cond.c === 'not') return { ...cond, cond: paidAs(cond.cond, from) };
-  if (cond.c === 'all' || cond.c === 'any') return { ...cond, conds: cond.conds.map((c) => paidAs(c, from)) };
+function paidAs(state: GameState, lib: CardLibrary, cond: ConditionIR, from: GameObject | null, controller: Seat): ConditionIR {
+  const inner = (c: ConditionIR): ConditionIR => paidAs(state, lib, c, from, controller);
+  if (cond.c === 'not') return { ...cond, cond: inner(cond.cond) };
+  if (cond.c === 'all' || cond.c === 'any') return { ...cond, conds: cond.conds.map(inner) };
   if (cond.c !== 'compare' || typeof cond.a !== 'object' || !('spent' in cond.a)) return cond;
-  const { spent } = cond.a;
+  const { spent, from: made } = cond.a;
   const mana = from?.kind === 'card' && from.stack?.kind === 'spell' ? from.stack.paid.mana : [];
-  return { ...cond, a: spent === 'colors' ? colorsAmong(mana) : mana.filter((u) => spent === 'any' || u.type === spent).length };
+  // {S} is mana of a snow source, whatever its type (CR 107.4h).
+  const units = mana.filter((u) => spent === 'any' || spent === 'colors' || (spent === 'snow' ? u.snow : u.type === spent));
+  // "Mana from Treasures": what each unit came from (spent.ts).
+  return { ...cond, a: spent === 'colors' ? colorsAmong(units) : made === undefined ? units.length : countFrom(state, lib, units, made, controller) ?? 0 };
 }
 
 /** Whether the condition of an effect on how something enters keeps it from applying. from: the spell it is or was, null when it was none; src: the permanent that says it, null for the one that enters. */
@@ -817,7 +822,7 @@ export function entryExcused(state: GameState, lib: CardLibrary, rep: Replacemen
   if (rep.unless.c === 'not' && rep.unless.cond.c === 'youCast') return !cast || (rep.unless.cond.fromHand === true && from?.stack?.castFrom !== 'hand');
   // "... if you didn't cast it from your hand": it does not when they did.
   if (rep.unless.c === 'youCast') return cast && (!rep.unless.fromHand || from?.stack?.castFrom === 'hand');
-  return excused(state, lib, { ...rep, unless: paidAs(rep.unless, from) }, controller, src);
+  return excused(state, lib, { ...rep, unless: paidAs(state, lib, rep.unless, from, controller) }, controller, src);
 }
 
 /**
@@ -902,8 +907,9 @@ export function enteringChanges(
   // with two or more their order is its controller's to say, and is asked once it is there.
   for (const [kind, n] of Object.entries(out.counters)) {
     const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 }, () => moreIsBetter(state, lib, controller, { k: 'counters', kind, on: 'permanent' }));
-    if (plan.ask) out.later.push({ kind, n });
-    else out.counters[kind] = Math.min(plan.n, counterRoom(as, kind, 0));
+    const put = Math.min(plan.ask ? n : plan.n, counterRoom(as, kind, 0));
+    if (plan.ask) out.later.push({ kind, n, put });
+    out.counters[kind] = put;
   }
   // What a rule says can't be put on it, it enters without (CR 614.17, 122.6).
   if (Object.keys(out.counters).length > 0) {
@@ -1079,7 +1085,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: { seat: me.controller, options: [describeEffect(how), 'Nothing: it goes to the graveyard' + (cands.length > 1 ? ', or where another effect sends it' : '')] } };
       p.used += 1;
       done.push(how);
-      if (pick === 0 && how.rep.apply.k === 'moveInstead') cur = { ...cur, to: how.rep.apply.to, ...(how.rep.apply.pos ? { pos: how.rep.apply.pos } : {}) };
+      if (pick === 0 && how.rep.apply.k === 'moveInstead') cur = { ...cur, to: how.rep.apply.to, ...(how.rep.apply.pos ? { pos: how.rep.apply.pos } : {}), ...(how.rep.apply.reveal ? { reveal: true as const } : {}) };
       continue;
     }
     const next = chooseNext(elsewhere && cands.every((c) => alike(c) === alike(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
@@ -1091,7 +1097,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (a.k === 'moveInstead' && a.then) then.push({ by: next.one, effect: a.then });
     if (a.k === 'moveInstead' && a.back) back = { controller: next.one.controller, source: next.one.source };
     if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
-    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
+    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.reveal ? { reveal: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
       // It was not destroyed or sacrificed after all: the move is this effect's.

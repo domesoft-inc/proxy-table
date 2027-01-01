@@ -12,6 +12,7 @@ import { allChars, chars, controllerOf, countedChars } from '../characteristics.
 import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
+import { timesPaid } from '../kicker.js';
 import { emit } from '../events.js';
 import { showInHand } from '../hidden.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
@@ -25,7 +26,7 @@ import { countersAmong, countersOf, mostOfOpponent, statFor } from '../filterMor
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
-import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
+import type { Binding, ContinuousEffect, CopiableValues, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
@@ -146,6 +147,10 @@ export interface Memo {
   aside?: ObjId[];
   /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
   aimed?: true;
+  /** The copiable values of what was aimed at, as they were then (StepIR aim note); null: nothing the engine can copy. */
+  copied?: CopiableValues | null;
+  /** What was attached to it then. */
+  worn?: ObjId[];
   /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
   nobody?: true;
   hits?: ObjId[];
@@ -357,6 +362,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'player': return [];
     case 'wasAttached': {
+      if (ref.noted) return (run.memo.worn ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
       const was = run.st.source ?? run.self;
       const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
@@ -997,7 +1003,11 @@ export function quantity(run: Run, q: Quantity): number | null {
   // How often its source has mutated, or had when it left (CR 608.2h).
   if (!b && q.bound === 'timesMutated') return (run.self !== null ? findObject(run.state, run.self)?.mutated : undefined) ?? run.st.sourceLki?.mutated ?? 0;
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
-  if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;
+  if (!b && q.bound === TIMES_PAID) {
+    if (run.st.kind === 'spell') return timesPaid(run.obj);
+    const from = run.self === null ? undefined : findObject(run.state, run.self);
+    return from ? timesPaid(from) : run.st.sourceLki?.kicks ?? null;
+  }
   return b && 'n' in b ? b.n : null;
 }
 
