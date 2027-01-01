@@ -940,10 +940,10 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
   // What the instruction makes of it is so as it enters (CR 614.12): looked at with that effect in force.
   if (req.effect) {
-    const { effect, ...plain } = req;
-    const seen = { ...state, effects: [...state.effects, { ...effect, id: 'entering', timestamp: state.nextTimestamp, affected: { locked: [obj.id] } }] };
+    const { effect, alsoEffects, ...plain } = req;
+    const seen = { ...state, effects: [...state.effects, ...[effect, ...(alsoEffects ?? [])].map((e, i) => ({ ...e, id: 'entering' + (i || ''), timestamp: state.nextTimestamp + i, affected: { locked: [obj.id] } }))] };
     const out = replaceEntering(seen, lib, obj, plain, returning, beside);
-    return { ...out, req: { ...out.req, effect } };
+    return { ...out, req: { ...out.req, effect, ...(alsoEffects ? { alsoEffects } : {}) } };
   }
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters

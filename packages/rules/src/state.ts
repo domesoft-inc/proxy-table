@@ -1598,6 +1598,8 @@ export interface MoveRequest {
   counters: Record<string, number>;
   /** An effect that is part of putting it onto the battlefield ("return it. It's an enchantment"): in force as it enters (CR 614.12). */
   effect?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>;
+  /** With effect: the rest of what that instruction makes of it ("It's an Aura enchantment with ... and it loses all other abilities"). */
+  alsoEffects?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>[];
   attachTo: Target | null;
   /** The source of the ability putting it onto the battlefield (GameObject.putBy). */
   putBy?: ObjId;

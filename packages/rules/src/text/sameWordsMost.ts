@@ -30,6 +30,11 @@ export const SAME_MOST: readonly Pair[] = [
   [/(\{[^}\n]+\}: Remove an? ([a-z]+) counter from ([^"\n.]+)\. Then if )it (has no \2 counters on it, destroy \3)/g, '$1$3 $4'],
   [/^(Enchanted creature )(can't attack or block)\. It loses all abilities and (has ")/gm, '$1$2.\n$1loses all abilities and $3'],
   [/\bPut that card onto the battlefield and attach ([^"\n,.]+) to it, then put all other cards revealed this way on the bottom of your library in a random order\./g, 'Put that card onto the battlefield and the rest on the bottom of your library in a random order. Attach $1 to that creature.'],
+  // "Enchant Forest": what it is on is called by the same word, a land.
+  [/\b([Ee])nchanted (?:Plains|Island|Swamp|Mountain|Forest) (?=has|is|gets|becomes)/g, '$1nchanted land '],
+  [/(It's an Aura enchantment with enchant [^"\n]*"[^"\n]*?)\.(['’]?)" (?:~|[A-Z][^.\n"]*) loses all other abilities\./g, '$1$2," and it loses all other abilities.'],
+  // An Aura token described in two sentences.
+  [/\b((?:a|an) [^.\n]*?Aura (?:Curse )?enchantment token named [^.\n"]*?) attached to ((?:up to one )?(?:another )?target [^.\n"]*?)\. (?:It|The token|That token) has (enchant [a-z ]+ and "[^"\n]*(?:"|$))/g, (_all: string, token: string, to: string, has: string) => token + ' with ' + has.replace(/\.(['’]?")$/, '$1') + ' attached to ' + to + '.'],
   // The player an Aura is on, and the one who controls its host (CR 303.4).
   [/^(At the beginning of enchanted (?:player|opponent)'s (?:upkeep|end step), )they (lose) (\d+ life and you gain \d+ life)\./gm, '$1that player $2s $3.'],
   [/^(At the beginning of enchanted player's upkeep, that player [^.\n]*\. If )the player can't, they lose (\d+ life)\./gm, "$1that player can't, that player loses $2."],

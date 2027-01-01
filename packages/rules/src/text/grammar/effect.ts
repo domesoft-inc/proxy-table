@@ -46,7 +46,7 @@ import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTur
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
-import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, poolToken, tokenPhrase } from './token.js';
+import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, madeAura, poolToken, tokenPhrase } from './token.js';
 import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { tailClauses } from './tailConditions.js';
@@ -2216,6 +2216,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'] }];
       return;
     }
+    const aura = lastStep?.op === 'move' && lastStep.to === 'battlefield' ? madeAura(t, s, c) : null;
+    if (aura && aura.i === e && lastStep?.op === 'move') { out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'], ...aura.v }]; return; }
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
     if (lastStep?.op === 'counter' && !lastStep.to) {
       if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, exiles: true }]; return; }

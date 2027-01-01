@@ -80,6 +80,8 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
     const nested = c.compileQuoted(also.v[1]);
     return nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: also.i };
   }
+  const enchants = seq(word('with'), enchantAndMore)(t, i, c);
+  if (enchants) return { v: enchants.v[1], i: enchants.i };
   const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
   if (quoted) {
     const nested = c.compileQuoted(quoted.v[1]);
@@ -94,6 +96,21 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   }
   return null;
 };
+
+/** 'enchant creature you control and "Enchanted creature ..."': what an Aura that is made, or that a card becomes, has (CR 303.4a). */
+export const enchantAndMore: P<AbilityIR[]> = (t, i, c) => {
+  if (!lit('enchant')(t, i, c)) return null;
+  let q = i + 1;
+  while (q < t.length && q < i + 8 && t[q]?.k === 'word' && !(lit('and')(t, q, c) && t[q + 1]?.k === 'quote')) q += 1;
+  const quote = lit('and')(t, q, c) ? t[q + 1] : undefined;
+  if (quote?.k !== 'quote') return null;
+  const words = t.slice(i + 1, q).map((tk) => (tk.k === 'word' ? tk.raw : '')).join(' ');
+  const enchant = c.compileQuoted('Enchant ' + words);
+  const nested = c.compileQuoted(quote.text);
+  return enchant.length !== 1 || enchant[0]?.kind !== 'keyword' || enchant[0].kw !== 'enchant' || nested.length === 0 ? null : { v: [...enchant, ...nested], i: q + 2 };
+};
+/** "It's an Aura enchantment with ... and it loses all other abilities", of a card just put onto the battlefield. */
+export const madeAura: P<{ asAura: AbilityIR[]; keeps?: true }> = map(seq(lit("it's an aura enchantment with"), enchantAndMore, opt(seq(opt(punct(',')), lit('and it loses all other abilities')))), ([, asAura, loses]) => ({ asAura, ...(loses ? {} : { keeps: true as const }) }));
 
 /** The name and the abilities, said in either order: 'named Ember with flying', 'with trample named Buck'. */
 const nameAndAbilities: P<{ name?: string; abilities?: AbilityIR[] }> = alt(

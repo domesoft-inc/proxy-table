@@ -1165,6 +1165,10 @@ export type StepIR =
       countersIf?: ObjectFilter;
       /** "Return it to the battlefield. It's an enchantment": the only card types it has there, from the moment it enters (CR 205.1a, 614.12). */
       onlyTypes?: CardType[];
+      /** With onlyTypes: "It's an Aura enchantment with enchant ... and '...' and it loses all other abilities": the abilities it has there, and no others unless it keeps them (CR 303.4f, 613.1f). */
+      asAura?: AbilityIR[];
+      /** With asAura: besides those it has. */
+      keeps?: true;
       /** "It enters with X additional +1/+1 counters on it if it's a creature and ..." (CR 614.12): of the one card moved. */
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
