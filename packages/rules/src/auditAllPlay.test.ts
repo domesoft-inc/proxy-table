@@ -356,3 +356,15 @@ describe('"Target spell or permanent becomes white until end of turn" (CR 105.3,
     expect(of(t, 'Test Cub').colors).toEqual(['G']);
   });
 });
+
+describe('"At end of combat, sacrifice it and it deals 5 damage to you" (CR 603.7c, 608.2h)', () => {
+  it('the damage is dealt also when the creature died in that combat', () => {
+    const spirit = readCard('Test Surge', 'Creature — Elemental', '{U}', 'When this creature attacks or blocks, at end of combat, sacrifice it and it deals 5 damage to you.', '1/2');
+    for (const blocks of [[], [['Test Guard', 'Test Surge']]] as [string, string][][]) {
+      const t = playTable({ libraries: libraries(), battlefield: [[spirit], [readCard('Test Guard', 'Creature — Bear', '{G}', '', '3/3')]] });
+      fight(t, [['Test Surge', 1]], blocks);
+      advance(t, (s) => s.turn.step === 'end');
+      expect([t.life(0), t.names(t.sc.state.zones.battlefield), byHand(t)]).toEqual([35, ['Test Guard'], 0]);
+    }
+  });
+});
