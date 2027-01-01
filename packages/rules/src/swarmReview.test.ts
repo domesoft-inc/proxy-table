@@ -137,6 +137,16 @@ describe('what was made or taken is counted as it was', () => {
     expect(t.sc.state.zones.battlefield.length).toBeLessThanOrEqual(MAX_BATTLEFIELD);
   });
 
+  it('no token is made past the number that can be counted', () => {
+    const t = table([device('{0}: You gain 1 life.')], 2);
+    const all = (): number => tally(t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!));
+    setMany(t.tokens()[0]!, MAX_SWARM - 2);
+    expect(all()).toBe(MAX_SWARM - 1);
+    const imp = { name: 'Imp', power: 1, toughness: 1, colors: [], supertypes: [], types: ['creature'], subtypes: ['Imp'], keywords: [], abilities: [] } as never;
+    for (const n of [5, 1, 3]) { tokensAtOnce(t.sc.state, t.sc.lib, 0, imp, n); expect(all()).toBe(MAX_SWARM); }
+    expect(t.tokens()).toHaveLength(2);
+  });
+
   it('counters of a token that was sacrificed for mana pay for nothing else', () => {
     const plans = [true, false].map((many) => {
       const t = table([device(C + '"{T}, Sacrifice this creature: Add {C}."'), device('{1}, Remove a +1/+1 counter from among creatures you control, Remove a +1/+1 counter from among creatures you control: You gain 1 life.', 'Well')], 2, many, ['Frog'], 1);

@@ -27,7 +27,7 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
-import { canSwarm, forEach, loosen, MAX_SWARM_TRIGGERS, standForRest, withParts } from './swarm.js';
+import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, standForRest, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
@@ -37,6 +37,7 @@ import {
   HIDDEN_ZONES, cardOf, findObject, getObject, howMany, isPlaying, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
   MAX_BATTLEFIELD,
+  tally,
 } from './state.js';
 import type { CardLibrary } from './library.js';
 import { printedName, printedValues } from './library.js';
@@ -309,8 +310,8 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
   const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
   for (const c of plan.applied) markUsed(state, c);
   for (const g of plan.groups) {
-    // No more objects than the table has room for.
-    const made = createToken(state, lib, g.def, seat, { n: Math.max(0, Math.min(g.n, 100, MAX_BATTLEFIELD - state.zones.battlefield.length)), tapped: false, attacking: null });
+    // No more objects than the table has room for, and no more tokens than can be counted.
+    const made = createToken(state, lib, g.def, seat, { n: Math.max(0, Math.min(g.n, 100, MAX_BATTLEFIELD - state.zones.battlefield.length, MAX_SWARM - tally(objectsIn(state, 'battlefield')))), tapped: false, attacking: null });
     if (made.length === 0 && g.n > 0) emit(state, 'public', { k: 'note', text: 'The table is full: ' + g.n + ' tokens were not created.' });
     // Of more than that one stands for the rest (swarm.ts).
     const last = findObject(state, made.at(-1) ?? '');
