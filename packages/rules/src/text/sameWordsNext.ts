@@ -23,4 +23,7 @@ export const SAME_NEXT: readonly Pair[] = [
   // One condition on what may be done while the cards are there.
   [/\b(Look at the top [a-z]+ cards of your library and exile them face down\. )For as long as they remain exiled, you may play them (if you control [^.\n"]+)\./g, '$1You may play them for as long as they remain exiled $2.'],
   [/\. Then reveal cards from the top of your library until you reveal\b/g, '. Reveal cards from the top of your library until you reveal'],
+  [/\b([Cc]hoose an? ([a-z]+) you control\. )Then search your library for ([^.\n"]+? cards?) which have the same name as the chosen \2\b/g, '$1Search your library for $3 with the same name as that $2'],
+  // Nothing else there could be sacrificed: "it" is the one the trigger is about.
+  [/\b(When(?:ever)? (~|this [a-z]+) (?:deals combat damage to (?:a player|an opponent)|attacks|enters), you may pay (?:\{[^}]+\})+ and sacrifice )it\b/g, '$1$2'],
 ];

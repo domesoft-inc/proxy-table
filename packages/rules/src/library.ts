@@ -460,6 +460,11 @@ export function copiedValues(state: GameState, lib: CardLibrary, obj: GameObject
 
 /** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */
 export function frontValue(state: GameState, lib: CardLibrary, obj: GameObject): number | null {
+  // The copy of such a card, itself double-faced (CR 707.8a, 707.10g).
+  const front = obj.tokenDef ? obj.tokenDef.back : obj.copyOf ? obj.copyBack : undefined;
+  const made = obj.tokenDef?.def ?? obj.stack?.copy?.def;
+  const from = made ? findDef(lib, made) : undefined;
+  if (obj.face === 'back' && front) return from && choosesFace(from) ? null : manaValueOf(front.manaCost);
   if (obj.face !== 'back' || obj.card === null || obj.copyOf || obj.melded) return null;
   const card = state.cards[obj.card];
   const def = card ? getDef(lib, card.def) : null;

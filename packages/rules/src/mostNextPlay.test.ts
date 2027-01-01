@@ -563,3 +563,28 @@ it('a permanent of a player whom three different Pirates hit this turn (CR 510.2
     expect([third, of(t, 'Cup').controller, of(t, 'Jar').controller]).toEqual([third, third ? 0 : 1, 2]);
   }
 });
+
+it('the controller of the creature spoken of may have it dealt damage, and what it was given sets off (CR 608.2d)', () => {
+  const text = '{T}: Until end of turn, target creature gains "Whenever this creature is dealt damage, you draw that many cards and lose that much life." That creature\'s controller may have ~ deal 1 damage to it.';
+  for (const says of [true, false]) {
+    const t = playedWhole({ battlefield: [[thing('Stone', text)], [being('Ape', '3/3')]], libraries: [deck(3, 'A'), deck(3, 'B')] });
+    const asked: number[] = [];
+    t.activate(0, 'Stone', 0, (p) => { if (p.body.k === 'yesNo') { asked.push(p.seat); return { k: 'yesNo', yes: says }; } return undefined; });
+    expect([says, asked, t.sc.state.zones.hand[1]?.length, t.sc.state.players[1]?.life, t.sc.state.zones.hand[0]?.length]).toEqual([says, [1], says ? 1 : 0, says ? 39 : 40, 0]);
+  }
+});
+
+it('paid for and sacrificed, and basics of the name of the land chosen (CR 201.2a)', () => {
+  const text = 'When ~ deals combat damage to a player, you may pay {3} and sacrifice it. If you do, choose a land you control. Then search your library for up to two basic land cards which have the same name as the chosen land, put them onto the battlefield tapped, then shuffle.';
+  const field = (n: string) => thing(n, '', 'Basic Land');
+  for (const pays of [true, false]) {
+    const rocks = ['R1', 'R2', 'R3'].map((n) => thing(n, '{T}: Add {C}.'));
+    const t = playedWhole({ battlefield: [[being('Wraith', '2/1', text), field('Oak'), field('Elm'), ...rocks], []], libraries: [[field('Oak'), field('Elm'), field('Oak'), field('Oak')], deck(3, 'B')], pools: ['', ''] });
+    fight(t, [['Wraith', 1]], [], (p, x) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: pays } : p.body.k === 'chooseObjects' && p.body.from.some((id) => x.names([id])[0] === 'Oak') ? { k: 'chooseObjects', objs: p.body.from.filter((id) => x.names([id])[0] === 'Oak').slice(0, p.body.max) } : undefined));
+    expect([pays, countNamed(t, 'Wraith'), countNamed(t, 'Oak'), countNamed(t, 'Elm')]).toEqual([pays, pays ? 0 : 1, pays ? 3 : 1, 1]);
+  }
+  expect(auto(text, false)).toBe(true);
+  const t = playedWhole({ battlefield: [[field('Oak'), field('Elm')], []], hands: [[spell('Choose a land you control. Then search your library for up to two basic land cards which have the same name as the chosen land, put them onto the battlefield tapped, then shuffle.')], []], libraries: [[field('Oak'), field('Elm'), field('Oak'), field('Oak')], []] });
+  t.cast(0, 'Test Spell', (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => x.names([id])[0] === 'Oak').slice(0, p.body.max) } : undefined));
+  expect([countNamed(t, 'Oak'), countNamed(t, 'Elm')]).toEqual([3, 1]);
+});

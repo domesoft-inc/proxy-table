@@ -2,7 +2,7 @@
 import type { PileFate, Quantity, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { HELD } from './mostPlayed.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target } from './target.js';
@@ -78,6 +78,18 @@ const eachOwnToPlay: P<Steps> = map(seq(lit('each player exiles the top card of 
   (!['untilEOT', 'untilYourNextTurn', 'untilEndOfYourNextTurn', 'untilYourNextEndStep'].includes(dur) ? null
     : [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachPlayer' }, dur: 'untilEOT', now: true }, { op: 'mayCast', what: IT, dur: dur as 'untilEOT', play: true, owners: true }]));
 
+/** "That creature's controller may have ~ deal 1 damage to it" (CR 608.2d): the one spoken of before it, asked of whoever controls it. */
+const theirsMayHurt: P<Steps> = map(seq(lit("that creature's controller may have ~ deal"), number, lit('damage to it')), ([, n]): Steps =>
+  [{ op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'damage', n, to: IT }] } }]);
+
+/** "Choose a land you control. Search your library for up to two basic land cards with the same name as that land, put them onto the battlefield tapped, then shuffle" (CR 201.2a), also after "if you do". */
+export const chosenNamesakes = (clause: P<Steps>): P<Steps> => map(seq(lit('choose (a|an)'), filterPhrase, dot, ahead(word('search')), clause, comma, lit('then shuffle')), ([, f, , , found]): Steps | null => {
+  const { controller: _whose, zone: _where, ...rest } = f.f;   // ("Chooses" alone is from what you control.)
+  const only = sortFilter(rest);
+  return f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || !/"(?:sameName|sharesNameWith)":\{"t":"it"/.test(JSON.stringify(found)) ? null
+    : [{ op: 'chooses', who: 'you', filter: only, n: 1 }, ...found, { op: 'shuffle', who: 'you' }];
+});
+
 /** "Look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard": the cards left are looked at again where they lie. */
 const oneThenLands: P<Steps> = map(seq(alt(map(lit('look at that many cards from the top of your library'), (): Quantity => ({ bound: 'amount' })), map(seq(lit('look at the top'), number, lit('cards of your library')), ([, n]): Quantity => n)), dot,
   lit('you may put one of them into your hand'), dot, lit('then put any number of'), filterPhrase, lit('from among them onto the battlefield'), opt(word('tapped')), lit('and the rest into your graveyard')), ([n, , , , , f, , tapped]): Steps | null => {
@@ -138,4 +150,4 @@ export const sacrificesAndAttaches = (clause: P<Steps>): P<Steps> => {
   ]));
 };
 
-export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile, oneThenLands, exilesUntilPuts, eachOwnToPlay, showsDown, showsForMana);
+export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile, theirsMayHurt, oneThenLands, exilesUntilPuts, eachOwnToPlay, showsDown, showsForMana);

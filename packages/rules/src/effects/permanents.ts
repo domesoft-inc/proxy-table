@@ -23,7 +23,7 @@ import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
 import type { EffectDuration, GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
+import { findObject, getObject, hasType, MADE_AT, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersMeant, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
@@ -118,7 +118,7 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
 }
 
 /** "The exiled card", as an ability given by the effect that exiled it says it. */
-const EXILED_HERE = '{"t":"result","of":"exiled"}';
+export const EXILED_HERE = '{"t":"result","of":"exiled"}';
 
 export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
@@ -399,6 +399,10 @@ function attachToPlayer(state: GameState, lib: CardLibrary, id: ObjId, seat: Sea
 
 /** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */
 export function turnOver(run: Run, id: ObjId): void {
+  // An ability of the permanent itself does nothing to one that has transformed since the ability was put on the stack, or since the delayed trigger was made (CR 701.27f).
+  const made = run.obj.stack?.bindings[MADE_AT];
+  const turned = findObject(run.state, id)?.turnedAt;
+  if (turned !== undefined && run.obj.kind === 'ability' && run.obj.stack?.source === id && turned >= (made && 'n' in made ? made.n : run.obj.timestamp)) return;
   if (!objectCant(run.state, run.lib, id, 'transform') && !boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
 }
 
