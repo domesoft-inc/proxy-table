@@ -23,6 +23,16 @@ export const CROWD = 100;
 /** How often one ability triggers for a swarm at most: each time is an object on the stack. The log says so when it is fewer than it should be. */
 export const MAX_SWARM_TRIGGERS = 100;
 
+/** A token that was just made stands for so many: what was said of its making says so too, for whoever counts tokens. */
+export function madeMany(state: GameState, obj: GameObject, n: number): void {
+  setMany(obj, n);
+  let at = state.events.length - 1;
+  for (; at >= 0; at--) { const e = state.events[at]?.e; if (e?.k === 'created' && e.obj === obj.id) break; }
+  const ev = state.events[at];
+  // (An event is never changed, since copies of the table share it: a new one takes its place.)
+  if (ev && ev.e.k === 'created' && obj.many !== undefined) state.events[at] = { ...ev, e: { ...ev.e, many: obj.many } };
+}
+
 /** Sets how many an object stands for. 1 is said by saying nothing. */
 export function setMany(obj: { many?: number }, n: number): void {
   if (n > 1) obj.many = Math.min(n, MAX_SWARM); else delete obj.many;

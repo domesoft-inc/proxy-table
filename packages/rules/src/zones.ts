@@ -27,7 +27,7 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
-import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, setMany, withParts } from './swarm.js';
+import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, madeMany, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
@@ -311,7 +311,7 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
     const made = createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
     // Of more than that one stands for the rest (swarm.ts).
     const last = findObject(state, made.at(-1) ?? '');
-    if (last && g.n > made.length && canSwarm(last)) setMany(last, Math.min(g.n - made.length + 1, MAX_SWARM));
+    if (last && g.n > made.length && canSwarm(last)) madeMany(state, last, Math.min(g.n - made.length + 1, MAX_SWARM));
   }
   for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
 }

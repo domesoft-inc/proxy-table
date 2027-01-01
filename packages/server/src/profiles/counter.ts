@@ -138,10 +138,10 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
         if (e.by === seat && e.delta > 0) stats.counters += e.delta;
         break;
       case 'attack':
-        if (things[e.obj]?.controller === seat) stats.attacks += 1;
+        if (things[e.obj]?.controller === seat) stats.attacks += e.many ?? 1;
         break;
       case 'block':
-        if (things[e.obj]?.controller === seat) stats.blocks += 1;
+        if (things[e.obj]?.controller === seat) stats.blocks += e.many ?? 1;
         break;
       case 'activate':
         if (mine(e.controller)) {
@@ -150,7 +150,7 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
         }
         break;
       case 'created':
-        if (e.zone === 'battlefield' && mine(e.controller)) stats.tokens += 1;
+        if (e.zone === 'battlefield' && mine(e.controller)) stats.tokens += e.many ?? 1;
         break;
       case 'mana':
         if (mine(e.seat)) for (const m of e.added) if ((MANA as readonly string[]).includes(m)) stats.mana[m as Mana] += 1;
@@ -170,12 +170,14 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
         // Cards swept away by leaving, mulligans and hand corrections are not play.
         if (byHand || !count.started || e.cause === 'left' || e.cause === 'mulligan' || e.cause === 'fix') break;
         const creature = lki.types?.includes('creature') ?? false;
+        // A stack of tokens is as many as it stands for.
+        const many = lki.many ?? 1;
         if (!mine(e.seat)) {
-          if (creature && e.from === 'battlefield' && e.to === 'graveyard') stats.foesDestroyed += 1;
-          if (creature && e.from === 'battlefield' && e.to === 'exile') stats.foesExiled += 1;
+          if (creature && e.from === 'battlefield' && e.to === 'graveyard') stats.foesDestroyed += many;
+          if (creature && e.from === 'battlefield' && e.to === 'exile') stats.foesExiled += many;
           break;
         }
-        if (creature && e.from === 'battlefield' && e.to === 'graveyard') stats.creaturesLost += 1;
+        if (creature && e.from === 'battlefield' && e.to === 'graveyard') stats.creaturesLost += many;
         if (real && e.to === 'exile') stats.exiled += 1;
         if (real && e.to === 'graveyard') stats.graveyard += 1;
         const back = real && e.from === 'graveyard' && (e.to === 'hand' || e.to === 'battlefield' || e.to === 'stack');
@@ -234,6 +236,8 @@ export function finalStats(count: Count, seat: number, turn: number, now = 0): M
   end.stats.turns = Math.max(end.stats.turns, turn);
   endTurn(end, seat, now);
   for (const [src, n, combat, most] of end.hits) if (end.things[src]?.controller === seat) damaged(end.stats, n, combat, most);
+  // No further than can be counted exactly.
+  for (const [key, n] of Object.entries(end.stats)) if (typeof n === 'number') Object.assign(end.stats, { [key]: Math.min(n, Number.MAX_SAFE_INTEGER) });
   return end.stats;
 }
 

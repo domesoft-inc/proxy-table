@@ -107,7 +107,8 @@ export type EventBody =
       /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
       asEnters?: ObjId }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
-  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
+  /** many: it stands for so many tokens (swarm.ts); the same with an attack and a block. */
+  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; many?: number }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
@@ -147,8 +148,8 @@ export type EventBody =
       activated?: true;
       /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */
       tapped?: true }
-  | { k: 'attack'; obj: ObjId; target: Target }
-  | { k: 'block'; obj: ObjId; attacker: ObjId }
+  | { k: 'attack'; obj: ObjId; target: Target; many?: number }
+  | { k: 'block'; obj: ObjId; attacker: ObjId; many?: number }
   /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
   | { k: 'unblocked'; obj: ObjId; target: Target }
   /** from: the permanent it was on until now, when it was on one (CR 701.3d). */

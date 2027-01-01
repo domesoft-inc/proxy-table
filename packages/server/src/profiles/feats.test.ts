@@ -33,6 +33,19 @@ describe('what a seat did', () => {
     expect(finalStats(late, 0, 1)).toMatchObject({ damage: 2_000_000_001, biggestHit: 2 });
   });
 
+  it('counts a stack of tokens for as many as it is: made, attacking, blocking and dying', () => {
+    const MANY = 2_000_000_000;
+    const gone = (id: string, seat: number, to: string) => ev({ k: 'zone', from: 'battlefield', to, old: id, new: null, card: null, seat, cause: 'destroy', lki: { name: 'Frog', types: ['creature'], owner: seat, controller: seat, many: MANY } });
+    const count = newCount();
+    count.things.t1 = { card: 't1', owner: 0, controller: 0 };
+    countEvents(count, 0, [step(1), ev({ k: 'created', obj: 't1', zone: 'battlefield', controller: 0, many: MANY }), ev({ k: 'attack', obj: 't1', target: { player: 1 }, many: MANY }), ev({ k: 'attack', obj: 't1', target: { player: 1 } }),
+      ev({ k: 'block', obj: 't1', attacker: 'x', many: 3 }), gone('t1', 0, 'graveyard'), gone('e1', 1, 'graveyard'), gone('e2', 1, 'exile')]);
+    expect(finalStats(count, 0, 1)).toMatchObject({ tokens: MANY, attacks: MANY + 1, blocks: 3, creaturesLost: MANY, foesDestroyed: MANY, foesExiled: MANY });
+    // Not past what can be counted.
+    countEvents(count, 0, [ev({ k: 'attack', obj: 't1', target: { player: 1 }, many: Number.MAX_SAFE_INTEGER })]);
+    expect(finalStats(count, 0, 1).attacks).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it('counts other players’ creatures dying apart from its own', () => {
     const count = withBear();
     countEvents(count, 0, [move('e1', 'e2', 'battlefield', 'graveyard', 'c9', 1, ['creature'], 'Ogre', 'destroy'), move('b1', 'g1', 'battlefield', 'graveyard', 'c1', 0, ['creature'], 'Bear', 'destroy')]);

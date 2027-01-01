@@ -140,6 +140,8 @@ describe('a swarm of tokens', () => {
     expect(tally(t.frogs())).toBe(10_000);
     expect(t.frogs().length).toBeLessThanOrEqual(102 + LOOSE);
     expect(t.sc.state.turn.log!.tokensCreated![0]).toBe(5001);
+    // What is said of it says how many, for the match statistics.
+    expect(t.sc.state.events.reduce((n, { e }) => n + (e.k === 'created' ? e.many ?? 1 : 0), 0)).toBe(5001);
     expectInvariants(t.sc.state, t.sc.lib);
   });
 
@@ -184,6 +186,7 @@ describe('a swarm of tokens', () => {
       const id = t.swarm().id;
       t.d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'attackers', attacks: [{ id, target: { player: 1 } }] } });
       expect(t.sc.state.turn.log!.attackedWith[0]).toBe(many);
+      expect(t.sc.state.events.flatMap(({ e }) => (e.k === 'attack' ? [e.many] : []))).toEqual([many]);
       for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'blockers'; i++) t.d.pass(t.sc.state.turn.priority!);
       const block = t.sc.state.pending!.prompts[0]!;
       t.d.act(1, { t: 'answer', prompt: block.id, answer: { k: 'blockers', blocks: [{ id: t.sc.id('Wall'), attackers: [id] }] } });

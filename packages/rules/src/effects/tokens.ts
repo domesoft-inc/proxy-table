@@ -11,7 +11,7 @@ import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { MAX_BATTLEFIELD, findObject, howMany, objectsIn, opponentsOf, readTurnLog, tally, turnLog } from '../state.js';
-import { canSwarm, MAX_SWARM, setMany } from '../swarm.js';
+import { canSwarm, madeMany, MAX_SWARM } from '../swarm.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
@@ -299,7 +299,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       const last = findObject(state, lot[lot.length - 1] ?? '');
       if (last && g.n > making && !step.attachTo && canSwarm(last) && !chars(state, lib, last.id).subtypes.includes('Aura')) {
         const there = tally(state.zones.battlefield.map((id) => state.objects[id] ?? {}));
-        setMany(last, Math.min(g.n - making + 1, Math.max(1, MAX_SWARM - there)));
+        madeMany(state, last, Math.min(g.n - making + 1, Math.max(1, MAX_SWARM - there)));
       }
       made.push(...lot);
     }

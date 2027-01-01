@@ -552,7 +552,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
     const defender = defenderFor(state, lib, target);
     if (defender === null) continue;
     combat.attackers.push({ id, target: { ...target }, defender, blockedBy: [], blocked: false });
-    emit(state, 'public', { k: 'attack', obj: id, target: { ...target } });
+    emit(state, 'public', { k: 'attack', obj: id, target: { ...target }, ...(howMany(findObject(state, id)) > 1 ? { many: howMany(findObject(state, id)) } : {}) });
     if ('player' in target) {
       (combat.declared ??= []).push({ obj: id, seat: target.player });
       const me = playerOf(state, state.turn.active);
@@ -806,7 +806,7 @@ function recordBlocks(state: GameState, blocks: AnswerOf<'blockers'>['blocks']):
       if (!att) continue;
       att.blockedBy.push(id);
       att.blocked = true;
-      emit(state, 'public', { k: 'block', obj: id, attacker: a });
+      emit(state, 'public', { k: 'block', obj: id, attacker: a, ...(howMany(findObject(state, id)) > 1 ? { many: howMany(findObject(state, id)) } : {}) });
     }
   }
 }
