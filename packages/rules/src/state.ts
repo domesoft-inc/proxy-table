@@ -2119,6 +2119,17 @@ export function isSummoningSick(state: GameState, obj: GameObject): boolean {
   return obj.controlSinceTurn >= playerOf(state, obj.heldBy ?? obj.controller).lastTurn;
 }
 
+/** What a condition says of where the source is, or since when it is controlled (ir.ts ConditionIR where). The top card of a graveyard is the last of its list (CR 404.2). */
+export function whereIs(state: GameState, obj: GameObject | undefined, c: { is: 'battlefield' | 'cameUnder' | 'above'; n?: number; directly?: true }, isCreature: (id: ObjId) => boolean): boolean {
+  if (!obj) return false;
+  if (c.is === 'battlefield') return obj.zone === 'battlefield';
+  if (c.is === 'cameUnder') return obj.zone === 'battlefield' && obj.controlSinceTurn === state.turn.number;
+  if (obj.zone !== 'graveyard') return false;
+  const pile = objectsIn(state, 'graveyard', obj.owner).map((o) => o.id);
+  const above = pile.slice(pile.indexOf(obj.id) + 1);
+  return c.directly ? above[0] !== undefined && isCreature(above[0]) : above.filter(isCreature).length >= (c.n ?? 1);
+}
+
 /** CR 702.30a: whether the permanent came under its controller's control since the beginning of their last upkeep; asked in their upkeep (turn.ts notes it as the turn begins). */
 export const sinceLastUpkeep = (state: GameState, obj: GameObject | undefined): boolean => obj?.echoTurn === state.turn.number;
 

@@ -146,4 +146,9 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\band put another ([^ ]+ counter) on (~|it)\b/g, 'and put a $1 on $2'],
   // "The first player" is the one who chose.
   [/\b(that player chooses target player who(?:se)? [^.\n]* and is their opponent\. )The first player\b/g, '$1That player'],
+  // The Aura, or the enchantment that becomes one, and the creature it puts onto the battlefield (the animate step).
+  [/^(When (?:~|this Aura) enters), if it's on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with [^"\n]+?\." Put enchanted creature card onto the battlefield tapped under your control and attach (?:~|this Aura) to it\. (When (?:~|this Aura) leaves the battlefield), (?:that creature's controller sacrifices it|sacrifice enchanted creature by its controller)\./gm, '$1, put enchanted creature card onto the battlefield tapped under your control and attach ~ to it.\n$2, sacrifice enchanted creature by its controller.'],
+  [/^(When ~ enters), if it's on the battlefield, it becomes an Aura with "enchant creature put onto the battlefield with [^"\n]+?\." Put target creature card from a graveyard onto the battlefield under your control and attach ~ to it\. (When ~ leaves the battlefield), (?:that creature's controller sacrifices it|sacrifice enchanted creature by its controller)\./gm, '$1, raise target creature card from a graveyard with ~.\n$2, sacrifice enchanted creature by its controller.'],
+  [/^(At the beginning of (?:the upkeep of enchanted creature's controller|enchanted creature's controller's upkeep), that player may pay (?:\{[^}]*\})+\. If [a-z ]+, untap) that creature\b/gm, '$1 enchanted creature'],
+  [/\bif ~ has counters on it, /g, 'if ~ has one or more counters on it, '],
 ];

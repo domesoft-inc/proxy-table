@@ -42,7 +42,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
 import type { Binding, Derived, GameObject, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
@@ -518,6 +518,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source), c.by);
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
+    case 'where': return ctx.source === null ? null : whereIs(state, findObject(state, ctx.source), c, (id) => characteristics.chars(state, lib, id).types.includes('creature'));
     case 'sinceLastUpkeep': return ctx.source === null ? null : sinceLastUpkeep(state, findObject(state, ctx.source));
     case 'targeted': case 'controllerPoisoned': return null;
     case 'castFromZone': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.castFrom === c.zone;

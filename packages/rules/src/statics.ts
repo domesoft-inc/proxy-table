@@ -27,7 +27,7 @@ import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
-import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
@@ -450,6 +450,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return wasKicked(state.objects[source], c.by);
+    case 'where': return lib === undefined ? null : whereIs(state, state.objects[source], c, (id) => { const card = state.objects[id]; return card !== undefined && (printedValues(state, lib, card)?.types.includes('creature') ?? false); });
     case 'sinceLastUpkeep': return sinceLastUpkeep(state, state.objects[source]);
     case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;

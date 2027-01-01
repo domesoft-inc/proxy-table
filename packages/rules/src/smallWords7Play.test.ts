@@ -250,3 +250,67 @@ it('a land on top goes to the hand of the one it belongs to, and one of two cost
     expect(where(u, 'Test Host')).toEqual([yes ? 'battlefield' : 'graveyard']);
   }
 });
+
+it('an enchantment that becomes an Aura on what it brings back, and takes it along', () => {
+  const text = `When ~ enters, if it's on the battlefield, it becomes an Aura with "enchant creature put onto the battlefield with Test Host." Put target creature card from a graveyard onto the battlefield under your control and attach ~ to it. When ~ leaves the battlefield, that creature's controller sacrifices it.`;
+  const t = table([], [host(text, undefined, '{2}'), written('Test Cut', 'Instant', '{1}', 'Destroy target enchantment.')], [], { graveyards: [[], [elk('Lost Elk', 3, 3)]] });
+  t.cast(0, 'Test Host', aimAt(['Lost Elk']));
+  const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Host'));
+  expect([t.sc.find('Lost Elk').zone, t.sc.find('Lost Elk').controller, d.subtypes.includes('Aura'), t.sc.find('Test Host').attachedTo]).toEqual(['battlefield', 0, true, { obj: t.sc.id('Lost Elk') }]);
+  t.cast(0, 'Test Cut', aimAt(['Test Host']));
+  expect(where(t, 'Lost Elk', 'Test Host')).toEqual(['graveyard', 'graveyard']);
+  // With no creature card to choose it stays what it is.
+  const u = table([], [host(text, undefined, '{2}')]);
+  u.cast(0, 'Test Host');
+  expect([u.sc.find('Test Host').zone, chars(u.sc.state, u.sc.lib, u.sc.id('Test Host')).subtypes]).toEqual(['battlefield', []]);
+});
+
+it('an Aura that brings its creature back tapped, and wakes it for a price', () => {
+  const dance = written('Test Jig', 'Enchantment \u{2014} Aura', '{1}', `Enchant creature card in a graveyard
+When this Aura enters, if it's on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with this Aura." Put enchanted creature card onto the battlefield tapped under your control and attach this Aura to it. When this Aura leaves the battlefield, that creature's controller sacrifices it.
+Enchanted creature gets +1/+1 and doesn't untap during its controller's untap step.
+At the beginning of the upkeep of enchanted creature's controller, that player may pay {1}{B}. If the player does, untap that creature.`);
+  for (const yes of [true, false]) {
+    const t = table([basic('Swamp', 'B1'), basic('Swamp', 'B2')], [dance], [], { graveyards: [[elk('Lost Elk')], []] });
+    t.cast(0, 'Test Jig', aimAt(['Lost Elk']));
+    expect([...where(t, 'Lost Elk'), t.sc.find('Lost Elk').status.tapped, size(t, 'Lost Elk')]).toEqual(['battlefield', true, [3, 3]]);
+    advance(t, (g) => g.turn.active === 1 && g.turn.step === 'main1');
+    upkeepOf(t, 0, say(yes));
+    expect(t.sc.find('Lost Elk').status.tapped).toBe(!yes);
+  }
+});
+
+it('where the card lies in the graveyard, and since when a creature is yours', () => {
+  const back = 'At the beginning of your upkeep, if this card is in your graveyard with three or more creature cards above it, you may put this card onto the battlefield.';
+  const next = 'At the beginning of the end step, if this card is in your graveyard with a creature card directly above it, you may return this card to your hand.';
+  const ghoul = '{B}: Return this card from your graveyard to the battlefield. Activate only during your upkeep and only if three or more creature cards are above this card.';
+  for (const text of [back, next, ghoul]) expect(readings(host(text, '3/1'))).toEqual(['understood']);
+  const five = ['E1', 'E2', 'E3'].map((n) => elk(n));
+  // The last of the list is the top card.
+  for (const [pile, zone] of [[[host(back, '3/1'), ...five], 'battlefield'], [[five[0], host(back, '3/1'), five[1], five[2]], 'graveyard']] as [CardSpec[], string][]) {
+    const t = table([], [], [], { graveyards: [pile, []], turn: { active: 1, step: 'end', priority: 1 } });
+    upkeepOf(t, 0, say(true));
+    expect(where(t, 'Test Host')).toEqual([zone]);
+  }
+  for (const [pile, zone] of [[[host(next, '3/1'), five[0]], 'hand'], [[host(next, '3/1'), basic('Swamp', 'Bog'), five[0]], 'graveyard']] as [CardSpec[], string][]) {
+    const t = table([], [], [], { graveyards: [pile, []] });
+    advance(t, (g) => g.turn.active === 1, say(true));
+    expect(where(t, 'Test Host')).toEqual([zone]);
+  }
+});
+
+it('only while it is there', () => {
+  const t = table([], [host("When ~ enters, if it's on the battlefield, it deals damage equal to its power to target creature an opponent controls and that creature deals damage equal to its power to ~.", '3/3', '{1}')], [elk('Test Ogre', 2, 4)]);
+  t.cast(0, 'Test Host', aimAt(['Test Ogre']));
+  expect([t.sc.find('Test Ogre').damage, t.sc.find('Test Host').damage]).toEqual([3, 2]);
+  expect(readings(host("Whenever a creature dies, if it's on the battlefield, draw a card."))).not.toEqual(['understood']);
+});
+
+it('a creature that must attack, but not in the turn it came', () => {
+  const raider = host("At the beginning of your end step, if ~ didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.", '2/3');
+  const t = table([raider], [{ ...raider, card: { ...raider.card, name: 'New Host' } }]);
+  const before = life(t, 0);
+  t.cast(0, 'New Host');
+  advance(t, (g) => g.turn.active === 1);
+  expect(before - life(t, 0)).toBe(2);
+});

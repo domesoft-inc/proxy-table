@@ -38,6 +38,7 @@ const plain = (f: ObjectFilter): ObjectFilter | null => (f.controller !== undefi
 const ofThatPlayer = (cond: ConditionIR): ConditionIR => ({ c: 'forPlayer', who: 'thatPlayer', cond });
 
 const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(alt(lit('~ is on the battlefield'), lit("it's on the battlefield")), (): ConditionIR => ({ c: 'where', is: 'battlefield' })),
   anyCounterOnIt,
   map(seq(it, word('has', 'had'), howMany, kindOf, word('counter', 'counters'), lit('on it')), ([, , [cmp, b], kind]) => ({ c: 'compare', a: { countersOn: IT, kind }, cmp, b })),
   map(seq(word('its'), statWord, word('is', 'was'), itsNumber, alt(number, lazy(() => quantityPhrase))), ([, s, , cmp, b]) => ({ c: 'compare', a: stat(s, IT), cmp, b })),
@@ -85,6 +86,8 @@ const HAS_PLAYER: readonly string[] = ['cast', 'getsCounters', 'draws', 'gainsLi
 export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
   const said = JSON.stringify(cond);
   return [when, ...(when.or ?? [])].every((w) => {
+    // "It's on the battlefield" is said of the source, so of no other thing the event is about.
+    if (said.includes('"is":"battlefield"')) return w.ev === 'step' || w.filter?.nameIsSelf === true;
     // "Kicked" is said of the source itself, as it enters (CR 702.33e); so is an additional cost that was paid.
     if ((said.includes('"kicked"') || said.includes('"extraPaid"')) && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
     if (said.includes('"of":"source"')) return w.ev === 'enters' && w.filter?.nameIsSelf === true && !w.oneOrMore;

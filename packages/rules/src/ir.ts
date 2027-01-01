@@ -706,7 +706,9 @@ export type StepIR =
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
-  | { op: 'animate' }
+  | { op: 'animate'; tapped?: true;
+      /** "It becomes an Aura with 'enchant creature put onto the battlefield with ~'. Put target creature card from a graveyard onto the battlefield ... and attach ~ to it": this card, and the source is an Aura from then on. */
+      what?: Ref }
   /** Charge counters equal to the power of the creature tapped to station (CR 702.184a). */
   | { op: 'stationCharge' }
   /** Soulbond: pair the source with an unpaired creature, "it" or one chosen (CR 702.95b-c). */
@@ -2227,6 +2229,11 @@ export type ConditionIR =
   | { c: 'kicked'; /** "with its {1}{G} kicker" (CR 702.33f): that cost, as costText says it. */ by?: string }
   /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
   | { c: 'sinceLastUpkeep' }
+  /**
+   * Of the source itself. battlefield: "if ~ is on the battlefield". cameUnder: "it came under your control this turn".
+   * above: "with a creature card directly above it" in its graveyard (directly), or with this many of them anywhere above it (CR 404.2).
+   */
+  | { c: 'where'; is: 'battlefield' | 'cameUnder' | 'above'; n?: number; directly?: true }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
   /** "This spell's additional cost was paid": the one its caster could have left unpaid (CR 601.2b, 118.8). */

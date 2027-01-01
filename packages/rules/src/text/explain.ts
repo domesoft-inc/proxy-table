@@ -1613,7 +1613,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');
     case 'pair': return one('you may pair ~ with ' + (s.withIt ? 'it' : 'another unpaired creature you control'));
     case 'stationCharge': return one('put charge counters equal to the tapped creature\'s power on ~');
-    case 'animate': return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
+    case 'animate': if (s.what) return one('~ becomes an Aura that enchants what it puts onto the battlefield. Put ' + refText(s.what) + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control and attach ~ to it');
+      if (s.tapped) return one('put enchanted creature card onto the battlefield tapped under your control and attach ~ to it');
+      return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
@@ -2140,6 +2142,8 @@ export function conditionText(c: ConditionIR): string {
     case 'topCard': return 'the top card of your ' + c.zone + ' is ' + (Object.keys(c.filter).join() === 'colors' ? (c.filter.colors ?? []).map((x) => COLOR_NAMES[x]).join(' or ') : aFilter(c.filter) + ' card');
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
+    case 'where': return c.is === 'battlefield' ? '~ is on the battlefield' : c.is === 'cameUnder' ? '~ came under your control this turn'
+      : '~ is in your graveyard with ' + (c.directly ? 'a creature card directly' : c.n + ' or more creature cards') + ' above it';
     case 'sinceLastUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'youCast': return c.anyone ? 'it was cast' : c.fromHand ? 'you cast it from your hand' : c.from ? 'you cast it from ' + (c.yours ? 'your ' : 'a ') + c.from : 'you cast it';
     case 'cameFrom': return 'it entered from ' + (c.yours ? 'your ' : 'a ') + c.zone;
