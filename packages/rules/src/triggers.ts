@@ -1384,8 +1384,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     let out: Share[] | null = null;
     for (const x of run ? events : [e]) {
       if (x.e.k !== 'damage' || !x.e.shares || damageRun(x) !== damageRun(e)) continue;
-      const to = run && 'obj' in x.e.to ? find(x.e.to.obj) : null;
-      out = addShares(out ?? [], 0, x.e.shares.map(([n, k]): Share => [forEach(n, to), k]));
+      // As many as were dealt it, whatever has become of them since. Each that dealt it to itself did so once.
+      const many = { many: x.e.many ?? 1 };
+      const itself = 'obj' in x.e.to && x.e.to.obj === x.e.src;
+      out = addShares(out ?? [], 0, x.e.shares.map(([n, k]): Share => (itself ? [n, forEach(k, many)] : [run ? forEach(n, many) : n, k])));
     }
     return out;
   };
@@ -1424,7 +1426,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const x of events) {
       if (x.e.k !== 'damage' || damageRun(x) !== damageRun(e)) continue;
       // (Each of a swarm that is hit is dealt it.)
-      n += forEach(x.e.n, 'obj' in x.e.to ? find(x.e.to.obj) : null);
+      n += forEach(x.e.n, { many: x.e.many ?? 1 });
       out.source = { obj: x.e.src };
       if ('obj' in x.e.to) hit.push(x.e.to.obj);
       else if (!damagedIt) out.player ??= { player: x.e.to.player };

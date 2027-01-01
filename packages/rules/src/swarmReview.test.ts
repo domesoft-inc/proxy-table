@@ -161,6 +161,16 @@ describe('what was made or taken is counted as it was', () => {
 });
 
 describe('damage dealt to a swarm', () => {
+  it('is counted for as many as were dealt it, also when one is gone as the trigger looks', () => {
+    const text = "{0}: This artifact deals 1 damage to each creature, then you sacrifice a creature.\nWhenever this artifact deals damage, you gain that much life.";
+    for (const n of [3, 120]) expect(both([device(text), device('Creatures you control get +0/+4.', 'Wall')], n, (t) => t.use()).life).toEqual([400 + n, 4000]);
+  });
+
+  it('by each to itself is as many sources', () => {
+    const cards = [device(C + '"Whenever this creature deals damage, you gain 1 life."', 'Bell'), device('Creatures you control get +0/+4.', 'Wall'), device('{0}: Each creature you control deals 1 damage to itself.')];
+    expect(both(cards, 3, (t) => t.use()).life).toEqual([403, 4000]);
+  });
+
   it('is told with how many were dealt it', () => {
     const t = table([device('{0}: This artifact deals 1 damage to each creature.')], 5);
     t.start('Device');
