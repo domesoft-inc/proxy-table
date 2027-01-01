@@ -539,3 +539,8 @@ it('and these too', () => {
     "Whenever you attack a player, target creature that's attacking that player gains first strike until end of turn.",
   ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
 });
+
+it('"this spell" is not said in other words when its own name is', () => {
+  const text = 'Bargain\n~ deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.\nIf a permanent dealt damage by ~ would die this turn, exile it instead.';
+  expect(new Set(readings(written('Test Tower', 'Instant', '{R}', text)))).toEqual(new Set(['understood']));
+});
