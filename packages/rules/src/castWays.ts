@@ -125,11 +125,21 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
   return obj.revealedTo === 'all' || obj.revealedTo.includes(seat) || seenTopCards(state, lib, seat).includes(obj.id);
 }
 
+/** Whether seat attacked this turn with so many different creatures like that (CR 508.1): each as it was when it was declared, from what triggers.ts noted of the turn. */
+function attackedWithSuch(state: GameState, seat: Seat, asked: { with: ObjectFilter; n: number }, source: ObjId | null): boolean {
+  const seen = new Set<ObjId>();
+  for (const f of (readTurnLog(state)?.timed ?? []) as { ev: string; subject: Derived | null }[]) {
+    if (f.ev === 'attacks' && f.subject?.controller === seat && fits(state, asked.with, f.subject, seat, source ?? f.subject.id)) seen.add(f.subject.id);
+  }
+  return seen.size >= asked.n;
+}
+
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
     && (!e.cast?.asSorcery || sorceryNow(state, seat, id))
+    && (!e.cast?.attackTurns || attackedWithSuch(state, seat, e.cast.attackTurns, e.cast.source ?? null))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 

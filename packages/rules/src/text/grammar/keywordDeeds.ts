@@ -30,8 +30,8 @@ const turnOneUp: P<Steps> = map(seq(lit('turn a'), opt(lit('face-down')), word('
   { op: 'chooses', who: 'you', filter: { ...(kind === 'creature' ? { types: ['creature'] } : {}), faceDown: true }, n: 1 },
   { op: 'turnFace', what: { t: 'it' }, up: true },
 ]);
-/** "Choose target creature you control. Turn it face up if it's face down" (CR 708.8): nothing happens to one that is not. */
-const turnItUp: P<Steps> = map(seq(lit('turn it face up'), opt(lit("if it's face down"))), (): Steps => [{ op: 'turnFace', what: { t: 'it' }, up: true }]);
+/** "Turn that creature face up", "choose target creature you control. Turn it face up if it's face down" (CR 708.8): nothing happens to one that is not. */
+const turnItUp: P<Steps> = map(seq(alt(lit('turn it face up'), lit('turn that (creature|permanent) face up')), opt(lit("if it's face down"))), (): Steps => [{ op: 'turnFace', what: { t: 'it' }, up: true }]);
 const peek: P<Steps> = map(seq(lit('look at'), objectRef), ([, what]): Steps | null => (what.t === 'target' && onBoard(what) && what.req.filter?.faceDown === true ? [{ op: 'peek', what }] : null));
 
 const suspect: P<Steps> = map(seq(word('suspect'), objectRef), ([, what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected' }] : null));

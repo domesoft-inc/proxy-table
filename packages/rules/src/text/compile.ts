@@ -132,9 +132,12 @@ function poolNames(book: KeywordBook | undefined): readonly string[] {
 /** "token named Brass Shard": the name a card gives the token it makes (CR 111.4). */
 const TOKEN_NAMED = /\btokens? named ([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/g;
 
+/** "Create Brass Warden, a legendary 2/2 ... token": the same, the name said first. */
+const TOKEN_FIRST = /\bcreate ((?:The )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*), a legendary /g;
+
 /** The names of these cards and of the tokens they say they make (CR 201.2, 111.4), for CompileOptions.names. */
 export function learnNames(cards: readonly Card[]): string[] {
-  const made = cards.flatMap((c) => [...c.text.matchAll(TOKEN_NAMED)].map((m) => m[1] as string));
+  const made = cards.flatMap((c) => [...c.text.matchAll(TOKEN_NAMED), ...c.text.matchAll(TOKEN_FIRST)].map((m) => m[1] as string));
   return [...new Set([...cards.map((c) => c.name.trim()), ...made].filter((n) => n !== '' && !n.includes('\n')))].sort();
 }
 
@@ -527,6 +530,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': case 'anotherCounter': return { ...s, on: ref(s.on) };
+      case 'unlock': return s.of ? { ...s, of: ref(s.of) } : s;
       case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
@@ -2137,6 +2141,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to one or more of your opponents,') };
   // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
   piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
+  // "..., if this card is in your graveyard with a creature card directly above it, ...": where it works from, and a question of its own (CR 404.2, 603.4).
+  const below = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card) is in your graveyard with (?:(a creature card directly)|(three) or more creature cards) above it, /i.exec(piece.text);
+  if (below) {
+    const [one, ...more] = elsewhere(piece, f, span, below[0], below[1] as string, 'in your graveyard');
+    if (one?.kind !== 'triggered' || one.conf !== 'understood' || more.length > 0) return one ? [one, ...more] : [];
+    return [{ ...one, ifCond: { c: 'where', is: 'above', n: below[2] ? 1 : 3, ...(below[2] ? { directly: true as const } : {}) } }];
+  }
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
   if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
   // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).

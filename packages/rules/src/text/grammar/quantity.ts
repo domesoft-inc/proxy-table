@@ -125,7 +125,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
   // "Where X is the amount of damage dealt.": that of the event.
   map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
-  map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
+  map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it'), lit('those creatures'), lit('those permanents')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit("the difference between those players' life totals"), () => ({ lifeGap: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),

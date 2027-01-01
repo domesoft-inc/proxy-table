@@ -943,8 +943,8 @@ export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
   if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
-  // CR 511.2; said outside of combat, it can last no longer than the turn.
-  if (dur === 'untilEndOfCombat') return phaseOf(run.state.turn.step) === 'combat' ? { untilStep: 'endCombat', turn: run.state.turn.number } : 'untilEOT';
+  // CR 511.2, 511.3; said after combat, it can last no longer than the turn.
+  if (dur === 'untilEndOfCombat') return !['main2', 'ending'].includes(phaseOf(run.state.turn.step)) ? { untilStep: 'endCombat', turn: run.state.turn.number } : 'untilEOT';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
