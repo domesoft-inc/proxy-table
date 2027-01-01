@@ -237,10 +237,15 @@ describe('parlays', () => {
     expect(same.p).toBeGreaterThan(chance({ kind: 'damage', seat: 1, pick: 4, ...four }, []) * 0.8);
   });
   it('refuses picks that cannot both come in, too few and too many', () => {
-    expect(clash(win, { kind: 'winner', seat: 1, pick: 0 })).toBeTruthy();
-    expect(clash(win, { kind: 'firstOut', seat: 0, pick: 0 })).toBeTruthy();
-    expect(clash(win, { kind: 'outHow', seat: 1, pick: 0 })).toBeTruthy();
-    expect(clash(win, { kind: 'outHow', seat: 0, pick: 0 })).toBeNull();
+    expect(clash(win, { kind: 'winner', seat: 1, pick: 0 }, 40)).toBeTruthy();
+    expect(clash(win, { kind: 'firstOut', seat: 0, pick: 0 }, 40)).toBeTruthy();
+    expect(clash(win, { kind: 'outHow', seat: 1, pick: 0 }, 40)).toBeTruthy();
+    expect(clash(win, { kind: 'outHow', seat: 0, pick: 0 }, 40)).toBeNull();
+    // Exactly 10 with each range of life: only the one that holds it, or anybody else's.
+    const ten: Pick = { kind: 'exact', seat: 1, pick: 10 };
+    expect([0, 1, 2, 3].map((pick) => !clash({ kind: 'life', seat: 1, pick }, ten, 40))).toEqual([false, true, false, false]);
+    expect(clash({ kind: 'life', seat: 2, pick: 3 }, ten, 40)).toBeNull();
+    expect(quoteParlay([ten, { kind: 'life', seat: 1, pick: 3 }], four, []).reason).toBeTruthy();
     expect(quoteParlay([win], four, []).reason).toBeTruthy();
     expect(quoteParlay([...MARKETS.keys()].filter((k) => k !== 'exact' && !k.startsWith('vs:')).slice(8, 19).map((kind) => ({ kind, seat: 0, pick: 0 })), four, []).reason).toBeTruthy();
   });

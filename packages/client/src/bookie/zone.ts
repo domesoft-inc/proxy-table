@@ -603,7 +603,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     if (picks.length) {
       const all = parlay() ? quote(picks) : null;
       if (all) {
-        if (all.reason) out.push(make('p', 'bz-warn', (picks.flatMap((a, i) => picks.slice(0, i).map((b) => clash(a, b))).find(Boolean) ?? all.reason)));
+        if (all.reason) out.push(make('p', 'bz-warn', (picks.flatMap((a, i) => picks.slice(0, i).map((b) => clash(a, b, at.startingLife))).find(Boolean) ?? all.reason)));
         else {
           const sum = make('div', 'bz-sum');
           sum.append(make('span', '', 'Combined pay'), make('b', '', sayTimes(all.times)), make('span', '', 'Chance they all come in'), make('b', '', longShot(all.p)));

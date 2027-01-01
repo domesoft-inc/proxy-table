@@ -242,8 +242,8 @@ function linked(a: Pick, b: Pick): number {
   return 0.25;
 }
 
-/** Why two picks cannot both come in, in words for the player; null when they can. */
-export function clash(a: Pick, b: Pick): string | null {
+/** Why two picks cannot both come in at a table that starts on `life`, in words for the player; null when they can. */
+export function clash(a: Pick, b: Pick, life: number): string | null {
   const one = marketOf(a.kind);
   const two = marketOf(b.kind);
   if (!one || !two) return 'That wager cannot be made.';
@@ -253,6 +253,7 @@ export function clash(a: Pick, b: Pick): string | null {
     return null;
   }
   const pair = (x: Pick, y: Pick): string | null => {
+    if (x.kind === 'exact' && y.kind === 'life' && x.seat === y.seat && !lifeRanges(life)[y.pick]?.holds(x.pick)) return 'Nobody ends on two life totals.';
     if (x.kind !== 'winner') return null;
     if (y.kind === 'firstOut' && x.seat === y.seat) return 'The winner cannot be first out.';
     if (y.kind === 'outHow' && (x.seat === y.seat) !== (y.pick === 0)) return 'Only the winner is still standing at the end.';
@@ -284,7 +285,7 @@ export function quoteParlay(picks: readonly Pick[], table: TableAsk, matches: re
   for (const [i, { pick, p }] of odds.entries()) {
     let most = 0;
     for (const { pick: other } of odds.slice(0, i)) {
-      const why = clash(pick, other);
+      const why = clash(pick, other, table.startingLife);
       if (why) return bad(why);
       most = Math.max(most, linked(pick, other));
     }
