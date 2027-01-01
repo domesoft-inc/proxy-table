@@ -72,7 +72,7 @@ import { outside } from './effects/outside.js';
 import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
-import { atOnce, holds, loop, speakAgain } from './effects/loop.js';
+import { atOnce, carry, holds, loop, speakAgain } from './effects/loop.js';
 import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
@@ -384,7 +384,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _pick: pick,
   _whichToken: whichToken,
   _player: bindPlayer,
-  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _gather: gather,
+  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _carry: carry, _gather: gather,
   delayed,
   grantRebound, uncounterable, searchTheirs,
   attach: attachStep,

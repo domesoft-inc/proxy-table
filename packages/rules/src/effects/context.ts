@@ -66,6 +66,7 @@ export type QStep = StepIR
   /** The instructions a loop held back are carried out now, each for all at once; moved: one that moves things just was (effects/loop.ts). */
   | { op: '_atOnce'; bindings: StackData['bindings']; moved?: true }
   /** What the words of the next instruction speak of (effects/loop.ts). */
+  | { op: '_carry'; turn: string }
   | { op: '_as'; bindings: StackData['bindings']; them: ObjId[] }
   /** The damage of the instructions after it is dealt at once, when it is off again (effects/damage.ts). */
   | { op: '_gather'; on: boolean }
@@ -877,7 +878,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
-  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))), q.all);
+  // The fewest cards in any one hand (CR 402.1), as the fewest permanents any one player controls.
+  if ('mostOfOpponent' in q && q.fewest && q.mostOfOpponent.zone === 'hand') return Math.min(...[run.you, ...opponentsOf(run.state, run.you)].map((seat) => run.state.zones.hand[seat]?.length ?? 0));
+  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))), q.all, q.fewest);
   if ('mostHappened' in q) { syncTurnLog(run.state, run.lib); return Math.max(0, ...opponentsOf(run.state, run.you).map((seat) => happened(run.state, q.mostHappened, 'you', seat))); }
   if ('devotion' in q || 'kindsAmong' in q || 'party' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);

@@ -20,6 +20,24 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\b(Search target opponent's library for an? [^.\n]*? card)\. You may cast that card without paying its mana cost\. Then that player shuffles\./g, '$1 and exile it. Then that player shuffles. You may cast that card without paying its mana cost.'],
   // (So many targets are chosen as it is cast, and the number is that of then, CR 601.2c.)
   [/\b(Return up to X target cards from your graveyard to your hand, where X is the number of [^.\n]*?) as you cast (?:this spell|~)\./g, '$1.'],
+  [/\b(Return (?:~|this card) from (?:your graveyard|exile) to the battlefield [^.\n]*?\bcounter on )(?:him|her|them)\b/g, '$1it'],
+  [/\breturn (?:her|him) to the battlefield under (?:her|his) owner's control with (an? [^ ]+ counter) on (?:her|him)\. (?:She|He) loses\b/g, "return it to the battlefield under its owner's control with $1 on it. It loses"],
+  [/(^|: )Exile (~|this artifact) and all cards from all graveyards\./gm, '$1Exile $2. Exile all graveyards.'],
+  [/\b([Ee]xcept )(?:his|her) name is\b/g, '$1its name is'],
+  [/\bChoose up to (two|three) creatures, then destroy the rest\./g, 'Choose up to $1 creatures. Destroy all other creatures.'],
+  [/\bcounter target spell if it has the same mana value as the discarded card\./gi, "Counter target spell with mana value equal to the discarded card's mana value."],
+  [/\bUntil end of turn, target creature can't be blocked by (creatures with power 2 or less) and\/or ([A-Z][a-z]+)s\./g, "Target creature can't be blocked this turn by $1. It can't be blocked by $2s this turn."],
+  [/\bUntil end of turn, target creature has base power (\d+) or base toughness (\d+)\./g, 'Choose one —\n• Until end of turn, target creature has base power $1.\n• Until end of turn, target creature has base toughness $2.'],
+  [/\b([Tt]arget player) sacrifices a permanent(?: of their choice)? for each (\w+ counter on (?:~|this Equipment|this artifact))\./g, (_all: string, who: string, per: string) => who + ' sacrifices X permanents, where X is the number of ' + per.replace(' counter ', ' counters ') + '.'],
+  [/\b(Target (?:opponent|player)) sacrifices a creature(?: of their choice)?\. If they can't, they lose (\d+) life and you draw a card\. Then repeat this process for an (\w+) and a (\w+)\./g, (_all: string, who: string, n: string, a: string, b: string) => {
+    const or = ". If they can't, that player loses " + n + ' life and you draw a card.';
+    return who + ' sacrifices a creature' + or + ' That player sacrifices an ' + a + or + ' That player sacrifices a ' + b + or;
+  }],
+  [/\bFor each creature, its controller sacrifices it unless they pay X life\./g, "For each creature, its controller may pay X life. If they don't, sacrifice it by its controller."],
+  [/\btarget permanent you neither own nor control\b/g, "target permanent you don't control but don't own"],
+  [/\b([Ee]ach player chooses) ((?:an? [a-z]+, )+and an? [a-z]+) (from among the nonland permanents they control), then sacrifices the rest\./g, '$1 $3 $2, then sacrifices the rest.'],
+  [/\b(may search their library for a basic land card) and put it (onto the battlefield(?: tapped)?)\. Then each player who searched their library this way shuffles\./g, '$1, put it $2, then shuffle.'],
+  [/\bThe creature (gets -1\/-1 until end of turn for each \{E\} paid this way)\./g, 'That creature $1.'],
   // --- what something has or is ---
   [/~'s loyalty\b(?! (?:abilit|counter))/g, 'the number of loyalty counters on ~'],
   [/\bthat creature gets an additional (\+\d+\/\+\d+ and gains)\b/g, 'that creature gets $1'],

@@ -573,7 +573,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   if ('landsMaking' in q) return landsMaking(state, lib, controller, q.landsMaking);
   if ('allCounters' in q) return [...allChars(state, lib, 'battlefield').map((d) => d.counters), ...state.players.filter((p) => p.status === 'playing').map((p) => p.counters)]
     .reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)), q.all);
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)), q.all, q.fewest);
   if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;

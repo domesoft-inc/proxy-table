@@ -304,7 +304,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all);
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all, q.fewest);
   if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {

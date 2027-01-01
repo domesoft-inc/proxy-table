@@ -714,6 +714,8 @@ export type StepIR =
       of?: Ref;
       /** "An opponent chooses two of those cards. Put the chosen cards ... and the rest ...": no piles are made, the player takes that many (of a kind) and those are the first pile. */
       pick?: { n: number; filter?: ObjectFilter };
+      /** With maker 'you': "a face-down pile and a face-up pile". The other player sees the cards of the second and only how many are in the first (CR 701.33). */
+      secret?: true;
       /** What becomes of the pile chosen, and of the other one. */
       one: PileFate; other: PileFate }
   /**
@@ -1948,7 +1950,7 @@ export type Quantity =
       /** "Among noncreature permanents you control and noncreature cards in your graveyard": both groups together. */
       also?: ObjectFilter }
   /** "The greatest number of artifacts an opponent controls": the most any one opponent has (CR 107.1). */
-  | { mostOfOpponent: ObjectFilter; /** "... a player controls": of every player, you among them. */ all?: true }
+  | { mostOfOpponent: ObjectFilter; /** "... a player controls": of every player, you among them. */ all?: true; /** With all: "the number of lands controlled by the player who controls the fewest"; of zone 'hand', cards in hand. */ fewest?: true }
   /** "The greatest number of cards an opponent has drawn this turn": of the one opponent with the most. */
   | { mostHappened: Happening }
   | { lifeOf: PlayerRef }

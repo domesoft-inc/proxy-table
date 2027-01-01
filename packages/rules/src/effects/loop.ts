@@ -11,7 +11,7 @@ import type { Out, QStep, Run, StepOf } from './context.js';
 import { movedTo, objectsOf } from './context.js';
 
 /** An instruction held back: which of the card's it is, and what it speaks of. */
-export interface Held { k: number; step: StepIR; bindings: StackData['bindings']; them: ObjId[] }
+export interface Held { k: number; step: StepIR; bindings: StackData['bindings']; them: ObjId[]; /** What one and the same object or player of the loop has still to do. */ turn: string }
 
 /** The number an instruction of a loop is held under. */
 const heldAt = (s: object): number | undefined => (s as { held?: number }).held;
@@ -66,7 +66,7 @@ export function holds(run: Run, step: QStep): boolean {
   if (k === undefined) return false;
   const one = { ...step } as StepIR & { held?: number };
   delete one.held;
-  (run.memo.held ??= []).push({ k, step: one, bindings: clone(run.st.bindings), them: [...run.memo.them] });
+  (run.memo.held ??= []).push({ k, step: one, bindings: clone(run.st.bindings), them: [...run.memo.them], turn: JSON.stringify([run.st.bindings, run.memo.them]) });
   return true;
 }
 
@@ -80,6 +80,12 @@ export function loop(run: Run, step: StepOf<'_loop'>): Out {
 export function speakAgain(run: Run, step: StepOf<'_as'>): Out {
   run.st.bindings = clone(step.bindings);
   run.memo.them = step.them.map((id) => (findObject(run.state, id) ? id : movedTo(run, id)?.id ?? id));
+  return 'next';
+}
+
+/** What an instruction held back chose or made is what the next ones of the same turn of the loop speak of (CR 608.2c). */
+export function carry(run: Run, step: StepOf<'_carry'>): Out {
+  run.memo.held = run.memo.held?.map((h) => (h.turn === step.turn ? { ...h, bindings: clone(run.st.bindings), them: [...run.memo.them] } : h));
   return 'next';
 }
 
@@ -100,7 +106,7 @@ export function atOnce(run: Run, step: StepOf<'_atOnce'>): Out {
     const noted: QStep[] = memo.turnsFrom === undefined ? [] : [{ op: '_inTurn', at: 'done' }];
     return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), { op: '_gather', on: false }, { op: '_atOnce', bindings: step.bindings }];
   }
-  if (!grouped(one)) return [...now.flatMap((h) => [as(h), h.step]), { op: '_atOnce', bindings: step.bindings }];
+  if (!grouped(one)) return [...now.flatMap((h): QStep[] => [as(h), h.step, { op: '_carry', turn: h.turn }]), { op: '_atOnce', bindings: step.bindings }];
   const ids: ObjId[] = [];
   for (const h of now) {
     speakAgain(run, { op: '_as', bindings: h.bindings, them: h.them });

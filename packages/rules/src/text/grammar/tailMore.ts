@@ -1,10 +1,11 @@
 // More instructions one to five cards print: what a player names and then turns up, a library looked into for its owner's graveyard, one card of a
 // graveyard returned without a target or at random, what becomes snow, and what waits for the source to be gone, untapped or another player's.
-import type { ObjectFilter, Ref, StepIR, TriggerIR } from '../../ir.js';
+import type { ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { nameSaid } from './searchTheirs.js';
 import { target } from './target.js';
@@ -97,6 +98,56 @@ const givesUpFor: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachP
   return [{ op: 'eachDoes', who, body: { steps: [{ op: 'playerSacrifices', who: 'thatPlayer', filter: or ? { anyOf: [f.f, or[2].f] } : f.f, n: { count: sortFilter({ ...per.f, controller: 'thatPlayer' }) } }] } }];
 });
 
+/** "Each player reveals the top five cards of their library, puts all land cards revealed this way onto the battlefield tapped, and exiles the rest." */
+const eachTurnsUp: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('reveals the top'), number, lit('cards of their library'), punct(','), lit('puts all'), filterPhrase, lit('revealed this way'),
+  alt(map(lit('onto the battlefield tapped'), () => ({ to: 'battlefield' as const, tapped: true as const })), map(lit('onto the battlefield'), () => ({ to: 'battlefield' as const })), map(lit('into their hand'), () => ({ to: 'hand' as const }))), opt(punct(',')), word('and'),
+  alt(map(lit('exiles the rest'), () => 'exile' as const), map(lit('puts the rest into their graveyard'), () => 'graveyard' as const))), ([who, , n, , , , f, , to, , , rest]): StepIR[] | null =>
+  (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'library') ? null : [{ op: 'eachDoes', who, body: { steps: [{ op: 'dig', who: 'thatPlayer', n, take: n, filter: f.f.zone === undefined ? f.f : { ...f.f, zone: 'library' }, ...to, rest, reveal: true, all: true }] } }]));
+
+/** "Target player looks at the top three cards of their library, puts one of them back on top of their library, then exiles the rest" (CR 701.20e). */
+const keepsOneOnTop: P<StepIR[]> = map(seq(onePlayer, lit('looks at the top'), number, lit('cards of their library'), punct(','), lit('puts one of them back on top of their library'), punct(','), lit('then exiles the rest')), ([who, , n]): StepIR[] =>
+  [{ op: 'aim', what: who }, { op: 'eachDoes', who: named(who), whoRef: { ...who, i: SAME_AIM } as Ref, body: { steps: [{ op: 'dig', who: 'thatPlayer', n, take: 1, to: 'library', rest: 'exile' }] } }]);
+
+/** "Each player returns a permanent they control to its owner's hand unless they pay 2 life" (CR 608.2d): first who pays, then the others choose. */
+const backUnless: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('returns a'), filterPhrase, lit("they control to its owner's hand unless they pay"), number, word('life')), ([who, , f, , n]): StepIR[] | null =>
+  (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : [{ op: 'pay', who, each: true, cost: { parts: [{ k: 'life', n }] }, otherwise: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: f.f, n: 1 }, { op: 'returnToHand', what: IT }] } }]));
+
+/** "Target player returns a creature they control to its owner's hand, then repeats this process for an artifact, an enchantment, and a land": one after the other (CR 608.2c). */
+const aKind = map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || Object.keys(f.f).some((k) => k !== 'types') ? null : f.f));
+const backByKinds: P<StepIR[]> = map(seq(onePlayer, word('returns'), aKind, lit("they control to its owner's hand"), punct(','), lit('then repeats this process for'), many(aKind, seq(punct(','), opt(word('and'))), 2)), ([who, , first, , , , rest]): StepIR[] =>
+  [{ op: 'aim', what: who }, { op: 'eachDoes', who: named(who), whoRef: { ...who, i: SAME_AIM } as Ref, body: { steps: [first, ...rest].flatMap((filter): StepIR[] => [{ op: 'chooses', who: 'thatPlayer', filter, n: 1 }, { op: 'returnToHand', what: IT }]) } }]);
+
+/** "You may put a card you own in exile with a study counter on it into your hand": chosen as it is done (CR 608.2d). */
+const outOfExile: P<StepIR[]> = map(seq(lit('put a card you own in exile with a'), counterKind, lit('counter on it into your hand')), ([, kind]): StepIR[] => [{ op: 'chooses', who: 'you', filter: { zone: 'exile', owner: 'you', counters: { kind, n: ['>=', 1] } }, n: 1, any: true }, { op: 'move', what: IT, to: 'hand' }]);
+
+/** "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way" (CR 101.4, 608.2e). */
+const evens: P<StepIR[]> = map(seq(lit('each player chooses a number of'), filterPhrase, lit('they control equal to the number of'), filterPhrase, lit('controlled by the player who controls the fewest'), opt(punct(',')), lit('then sacrifices the rest'), punct('.'), alt(word('players'), lit('each player')),
+  alt(map(lit('discard cards and sacrifice creatures'), () => ['cards', 'creatures']), map(lit('sacrifice creatures and discard cards'), () => ['creatures', 'cards']), map(lit('(discard|discards) cards'), () => ['cards'])), lit('the same way')), ([, f, , g, , , , , , also]): StepIR[] | null => {
+  if (!f.plural || JSON.stringify(f.f) !== JSON.stringify(g.f) || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
+  const least = (of: ObjectFilter): Quantity => ({ mostOfOpponent: of, all: true, fewest: true });
+  const keep = (filter: ObjectFilter): StepIR[] => [{ op: 'chooses', who: 'eachPlayer', filter, n: least(filter) }, { op: 'playerSacrifices', who: 'eachPlayer', filter, n: 0, all: true, rest: true }];
+  const discard: StepIR = { op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'discard', who: 'thatPlayer', n: { minus: [{ cards: 'hand', of: 'thatPlayer' }, least({ zone: 'hand' })] } }] } };
+  return [...keep(f.f), ...also.flatMap((x) => (x === 'cards' ? [discard] : keep({ types: ['creature'] })))];
+});
+
+const everyOne = alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const));
+/** "Each player may exile any number of cards from their graveyard" (CR 608.2d). */
+const clearsYard: P<StepIR[]> = map(seq(everyOne, lit('may exile any number of'), alt(filterPhrase, map(word('cards'), () => ({ f: {} as ObjectFilter, plural: true }))), lit('from their graveyard')), ([who, , f]): StepIR[] | null => {
+  const { zone, controller, ...rest } = f.f;
+  return !f.plural || zone !== undefined || controller !== undefined ? null : [{ op: 'eachDoes', who, body: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: sortFilter({ ...rest, zone: 'graveyard' }), n: 99, upTo: true }, { op: 'exile', what: IT }] } }];
+});
+/** "Each opponent returns a nonland permanent they control with the greatest mana value among permanents they control to its owner's hand, then discards a card". */
+const biggestBack: P<StepIR[]> = map(seq(everyOne, lit('returns a'), filterPhrase, lit('they control with the greatest mana value among permanents they control to its'), lit("owner's hand"), opt(map(seq(opt(punct(',')), lit('then discards a card')), () => true))), ([who, , f, , , also]): StepIR[] | null =>
+  (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
+    : [{ op: 'eachDoes', who, body: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: f.f, n: 1, greatest: 'manaValue', greatestOf: { zone: 'battlefield' } }, { op: 'returnToHand', what: IT }, ...(also ? [{ op: 'discard' as const, who: 'thatPlayer' as const, n: 1 }] : [])] } }]));
+/** "Each player sacrifices all artifacts, enchantments, and nonbasic lands they control". */
+const allThese: P<StepIR[]> = map(seq(everyOne, lit('sacrifices all artifacts , enchantments , and nonbasic lands they control')), ([who]): StepIR[] => [{ op: 'playerSacrifices', who, filter: { anyOf: [{ types: ['artifact'] }, { types: ['enchantment'] }, { types: ['land'], not: { supertypes: ['basic'] } }] }, n: 0, all: true }]);
+/** "You gain 1 life for each creature card in its controller's hand" (CR 608.2h). */
+const lifeForHand: P<StepIR[]> = map(seq(lit('you gain'), number, lit('life for each'), filterPhrase, lit("in its controller's hand")), ([, n, , f]): StepIR[] | null =>
+  (n !== 1 || f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || f.f.controller !== undefined ? null : [{ op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'gainLife', who: 'you', n: { count: sortFilter({ ...f.f, zone: 'hand', controller: 'thatPlayer' }) } }] } }]));
+/** "Your maximum hand size is reduced by three for the rest of the game" (CR 402.2). */
+const smallerHand: P<StepIR[]> = map(seq(lit('your maximum hand size is'), word('reduced', 'increased'), word('by'), number, lit('for the rest of the game')), ([, way, , n]): StepIR[] => [{ op: 'playerRule', who: 'you', rule: { k: 'maxHandSize', who: 'you', n: 0, by: way === 'reduced' ? -n : n }, dur: 'permanent' }]);
+
 const SELF_REF: Ref = { t: 'self' };
 /** "Choose a color. ~ gains hexproof from that color until end of turn and can't be blocked by creatures of that color this turn"; "until end of turn, ~ becomes the color of your choice and gains hexproof from that color" (CR 702.11d). */
 const colorGuard: P<StepIR[]> = alt<P<StepIR[]>[]>(
@@ -105,9 +156,9 @@ const colorGuard: P<StepIR[]> = alt<P<StepIR[]>[]>(
 );
 
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const moreAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(namedOnes, mayStartOver, colorGuard, namesAndReveals, oneStays, someGo, oneAtRandom);
+export const moreAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(namedOnes, evens, mayStartOver, colorGuard, namesAndReveals, oneStays, someGo, oneAtRandom);
 
-export const tailMore: P<StepIR[]>[] = [oneBack, drawsRest, snow, allBlocked, noBlockNow, ownersYard, handAndYard, mayStartOver, keepsSome, givesUpFor, colorGuard];
+export const tailMore: P<StepIR[]>[] = [oneBack, drawsRest, snow, allBlocked, noBlockNow, ownersYard, handAndYard, mayStartOver, keepsSome, givesUpFor, colorGuard, eachTurnsUp, keepsOneOnTop, backUnless, backByKinds, outOfExile, clearsYard, biggestBack, allThese, lifeForHand, smallerHand];
 
 // --- what waits for the source itself ---
 const SELF: ObjectFilter = { nameIsSelf: true };

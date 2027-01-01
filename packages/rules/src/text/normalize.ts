@@ -291,7 +291,7 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 const KEYWORD_SHORT = /^(?:Escape|Echo|Madness|Miracle|Suspend|Evoke|Bestow)$/;
 /** A card named after what it does (CR 701): "Regenerate target creature." on Regenerate, "sacrifice a creature" on Sacrifice. */
 function isTheAction(hit: string, src: string, at: number): boolean {
-  return /^(?:sacrifice|regenerate)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
+  return /^(?:sacrifice|regenerate|exile)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
 }
 
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */

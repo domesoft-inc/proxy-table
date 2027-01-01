@@ -137,7 +137,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'opponent') out.push(f.zone === 'exile' && !f.linkedTo ? (many ? 'your opponents own in exile' : 'an opponent owns in exile') : many ? 'your opponents control' : 'an opponent controls');
   if (f.controller === 'defendingPlayer') out.push('defending player controls');
   const theirs = f.controller === 'thatPlayer' || f.controller === 'controllerOfIt';
-  if (theirs && f.zone !== 'graveyard') out.push('that player controls');
+  if (theirs && f.zone !== 'graveyard') out.push(f.zone === 'hand' ? "card in that player's hand" : 'that player controls');
   if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
   if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
   if (f.mvWithinIt) out.push('with mana value no more than the entering permanent');
@@ -322,6 +322,7 @@ export function quantityText(q: Quantity): string {
       : q.of.t === 'target' && q.of.req.what === 'object' && q.of.req.filter?.types?.length === 1 ? 'that ' + q.of.req.filter.types[0] + "'s" : 'its';
     return owner + ' ' + (q.stat === 'manaValue' ? 'mana value' : q.stat);
   }
+  if ('mostOfOpponent' in q && q.fewest) return 'the number of ' + filterText(q.mostOfOpponent, true) + (q.mostOfOpponent.zone === 'hand' ? ' of the player with the fewest' : ' controlled by the player who controls the fewest');
   if ('mostOfOpponent' in q) return 'the greatest number of ' + filterText(q.mostOfOpponent, true) + (q.all ? ' a player controls' : ' an opponent controls');
   if ('mostHappened' in q) return 'the greatest number of ' + (q.mostHappened === 'cardDrawn' ? 'cards an opponent has drawn' : q.mostHappened === 'cardDiscarded' ? 'cards an opponent has discarded' : 'spells an opponent has cast') + ' this turn';
   if ('total' in q && q.total === 'counters') return 'the number of counters among ' + filterText(q.of, true);
@@ -1540,7 +1541,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // An amount is named afterwards or, when it is the event's own, first.
       const counted = typeof s.n === 'object' && !('x' in s.n) && timesX(s.n) === null;
       const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
-      if (s.rest === 'exile') return one(top + (s.filter ? '. You may put ' + article(cardWords(s.filter, false)) + ' from among them' : '. Put ' + (s.take === 1 ? 'one' : amountText(s.take)) + ' of them') + ' into your hand and exile the rest');
+      if (s.rest === 'exile') {
+        const theirs = s.who !== 'you' ? top.replace(/\byour library\b/, 'their library') : s.of ? top.replace(/\byour library\b/, (s.of.t === 'target' ? s.of.req.text + "'s" : "that player's") + ' library') : top;
+        const place = s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'library' ? ' back on top of ' + (s.who !== 'you' || s.of ? 'that library' : 'your library') : s.to === 'graveyard' ? ' into ' + (s.who !== 'you' || s.of ? 'their' : 'your') + ' graveyard' : ' into ' + (s.who !== 'you' ? 'their' : 'your') + ' hand';
+        return one((s.who !== 'you' ? PLAYER_WORDS[s.who] + ' ' + theirs.replace(/^reveal/, 'reveals').replace(/^look/, 'looks') : theirs) + (s.all && s.filter ? '. All of them that are ' + cardWords(s.filter, true) + ' go' : s.filter ? '. You may put ' + article(cardWords(s.filter, false)) + ' from among them' : '. Put ' + (s.take === 1 ? 'one' : amountText(s.take)) + ' of them') + place + ' and exile the rest');
+      }
       // The rest under another player's library, and these on top.
       if (s.of && s.to === 'library') return one(top.replace(/\byour library\b/, (s.of.t === 'target' ? s.of.req.text + "'s" : "that player's") + ' library') + ', put ' + (s.filter ? 'any number' : amountText(s.take)) + ' of them on top of that library in any order, then put the rest on the bottom of that library in any order');
       if (s.of || (s.to === 'exile' && (!s.filter || Object.keys(s.filter).length === 0))) {
@@ -1698,7 +1703,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const when = s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilTheirNextTurn' ? " until that player's next turn" : durText(s.dur);
       if (r.k === 'lifeCantChange' && s.who !== 'you' && GROUP_WORDS[s.who] === undefined) return one(PLAYER_WORDS[s.who] + "'s life total can't change" + when);
       if (s.whoRef?.t === 'target' && s.whoRef.req.hitBySelf) return one(s.whoRef.req.text + ' ' + ruleText(r).replace(/^.*?can't/, "can't") + when);
-      if (r.k === 'maxHandSize') return one('you have no maximum hand size' + when);
+      if (r.k === 'maxHandSize') return one((r.by === undefined ? 'you have no maximum hand size' : 'your maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by)) + when);
       if (r.k === 'playerCant' && r.what === 'ignoreHexproof') return one('until end of turn, ' + hexproofSeen(r));
       if (r.k === 'playerCant') {
         const group = GROUP_WORDS[s.who];

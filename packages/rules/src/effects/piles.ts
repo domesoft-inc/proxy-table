@@ -9,7 +9,7 @@ import { findObject, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import type { PileFate } from '../ir.js';
 import { ableToEnter } from './aside.js';
-import { askFor, chosenOf, moveAll, objectsOf, players } from './context.js';
+import { askFor, chosenOf, moveAll, objectsOf, players, showTo } from './context.js';
 
 interface Scratch { from: ObjId[]; first?: ObjId[] }
 
@@ -49,7 +49,7 @@ export function piles(run: Run, step: StepOf<'piles'>, answers: Answer[] | null)
     memo.scr = { from } as unknown as typeof memo.scr;
     return askFor(run, makePrompt(state, {
       seat: maker, for: run.obj.id, title: SEPARATE_TITLE,
-      body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Separate these ' + things + ' into two piles: choose the ' + things + ' of the first pile, the others are the second. ' + (chooser === run.you ? 'Another player' : 'Player ' + (chooser + 1)) + ' then chooses one of the piles.' },
+      body: { k: 'chooseObjects', from, min: 0, max: from.length, text: step.secret ? 'Separate these cards into a face-down pile and a face-up pile: choose the cards of the face-down pile, the others are shown.' : 'Separate these ' + things + ' into two piles: choose the ' + things + ' of the first pile, the others are the second. ' + (chooser === run.you ? 'Another player' : 'Player ' + (chooser + 1)) + ' then chooses one of the piles.' },
       default: { k: 'chooseObjects', objs: from.filter((_, i) => i % 2 === 0) },
     }));
   }
@@ -58,12 +58,13 @@ export function piles(run: Run, step: StepOf<'piles'>, answers: Answer[] | null)
     const first = from.filter((id) => said.has(id));
     memo.scr = { from, first } as unknown as typeof memo.scr;
     const second = from.filter((id) => !said.has(id));
+    if (step.secret) showTo(state, second, 'all');
     // What is proposed is the pile with more to it (each card counts for one and for its mana value), or with less where the chooser would lose it or give it.
-    const worth = (ids: readonly ObjId[]): number => ids.reduce((n, id) => n + 1 + chars(state, lib, id).manaValue, 0);
+    const worth = (ids: readonly ObjId[]): number => ids.reduce((n, id) => n + 1 + (step.secret && ids === first ? 2 : chars(state, lib, id).manaValue), 0);
     const wanted = step.one !== 'sacrifice' && step.one !== 'destroy' && step.one !== 'destroyForGood' && GOOD.includes(step.one) === (chooser === run.you);
     return askFor(run, makePrompt(state, {
       seat: chooser, for: run.obj.id, title: PILE_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: [first, second].map((ids) => (step.maker ? 'Choose this pile (it ' + FATE[step.one](true) + (step.other === 'stays' ? '' : ', the other ' + FATE[step.other](true)) + '): ' : 'Put this pile into your ' + step.one + ': ') + names(ids)) },
+      body: { k: 'modes', min: 1, max: 1, texts: [first, second].map((ids) => (step.maker ? 'Choose this pile (it ' + FATE[step.one](true) + (step.other === 'stays' ? '' : ', the other ' + FATE[step.other](true)) + '): ' : 'Put this pile into your ' + step.one + ': ') + (step.secret && ids === first ? 'the face-down pile, ' + (ids.length === 1 ? 'one card' : ids.length + ' cards') : names(ids))) },
       default: { k: 'modes', modes: [(worth(second) > worth(first)) === wanted ? 1 : 0] },
     }));
   }
