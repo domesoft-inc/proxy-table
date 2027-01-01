@@ -167,8 +167,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   if (from.length === 0) return 'next';
   // Face down: only whoever may play it gets to look at it (CR 406.3).
   // Face up: "the cards exiled this way", "if you exiled a land card this way" are these (effects/results.ts).
-  const moved = !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
-    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', { faceDown: true, onlyFor: [seat] });
+  const taken = (s: Seat): ObjId[] => (step.end === 'bottom' ? zoneList(state, 'library', s).slice(0, n) : topOf(state, s, n));
+  const moved = !step.faceDown ? moveNoted(run, 'exiled', from.flatMap(taken), 'exile', 'effect')
+    : moveAll(run, from.flatMap(taken), 'exile', 'effect', { faceDown: true, onlyFor: [seat] });
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.linked && run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
@@ -776,7 +777,9 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {}) : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   exiledWithSource(run, step, moved);
-  if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
+  const foe = step.attacking === 'thatPlayer' ? players(run, 'thatPlayer')[0] : undefined;
+  if (foe !== undefined) enterAttacking(run, moved, { player: foe });
+  else if (step.attacking === true) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {

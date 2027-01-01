@@ -2,7 +2,7 @@
 // countered, a Case solved, a Mount saddled, spells and abilities by what they are aimed at, which time it is for one player or one creature.
 import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { attachedSubject, kindOf, subject, whoseWord } from './trigger.js';
 
@@ -22,6 +22,9 @@ const deeds: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('a spell or ability you control counters a'), filterPhrase), ([, f]) => { const k = spell(f); return f.f.zone !== 'stack' || !k ? null : { ev: 'spellCountered' as const, ...some(k), more: { byYou: true as const } }; }),
   map(alt(lit("a spell you've cast is countered"), lit('a spell you cast is countered')), () => ({ ev: 'spellCountered' as const, whose: 'your' as const, filter: { not: { trait: { uncast: true as const } } } })),
   map(lit('you solve a case'), () => ({ ev: 'solvesCase' as const, whose: 'your' as const })),
+  // "Becomes crewed for the first time each turn, if it was crewed by exactly two creatures": a fact of that crew ability, the same as it triggers and as it resolves.
+  map(seq(subject, lit('becomes crewed'), opt(lit('for the first time each turn')), punct(','), lit('if it was crewed by'), alt(map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]), map(seq(number, lit('or more')), ([n]): [Comparison, number] => ['>=', n])), word('creatures')), ([f, , first, , , n]) =>
+    ({ ev: 'crewed' as const, filter: f, more: { crewers: n, ...(first ? { time: FIRST } : {}) } })),
   map(seq(subject, lit('becomes saddled'), opt(lit('for the first time each turn'))), ([f, , first]) => ({ ev: 'saddled' as const, filter: f, ...(first ? { more: { time: FIRST } } : {}) })),
   // CR 712.8: it entered with its back face up.
   map(seq(subject, lit('enters transformed')), ([f]) => ({ ev: 'enters' as const, filter: f, toBack: true as const })),

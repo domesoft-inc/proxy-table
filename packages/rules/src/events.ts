@@ -189,8 +189,8 @@ export type EventBody =
   | { k: 'left'; seat: Seat; why: LossReason }
   | { k: 'gameOver'; winners: Seat[]; draw: boolean }
   | { k: 'shuffle'; seat: Seat }
-  /** A player flipped a coin for a spell or ability (CR 705); won: they won the flip. heads: only what the coin shows counts, so nobody called it or lost it (CR 705.2). */
-  | { k: 'coin'; seat: Seat; won: boolean; heads?: boolean }
+  /** A player flipped a coin for a spell or ability (CR 705); won: they won the flip, null: coins nobody wins or loses, one for each of several things. heads: only what the coin shows counts, so nobody called it or lost it (CR 705.2). */
+  | { k: 'coin'; seat: Seat; won: boolean | null; heads?: boolean }
   /** Players clashed (CR 701.30): who revealed a card, and who won, if anybody. */
   | { k: 'clash'; seats: Seat[]; won: Seat | null }
   /** A player rolled a die for a spell or ability (CR 706.1): sides is the kind of die, result the number it showed. */
@@ -287,7 +287,7 @@ export type EventBody =
   /** A door of a Room was unlocked (CR 709.5). */
   | { k: 'unlocked'; obj: ObjId; door: number; /** With this both doors are unlocked (CR 709.5i). */ full?: true }
   /** A crew ability of this permanent resolved. */
-  | { k: 'crewed'; obj: ObjId }
+  | { k: 'crewed'; obj: ObjId; /** How many creatures were tapped for it. */ n?: number }
   /** A manual correction (docs section 5.4); always public. */
   | { k: 'fix'; seat: Seat; op: FixOp };
 

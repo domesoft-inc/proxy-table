@@ -66,9 +66,12 @@ function placed<A extends Given | Extract<AbilityIR, { kind: 'triggered' }>>(a: 
 function given(a: Given, said: string): Given | null {
   const own = OWN.test(said);
   // Beside "this creature" the name may stand only where it is unattached, or in a place of its own: everything else is the creature's.
-  const both = own && /≈/.test(said.replace(/\bunattach ≈/gi, '')) ? placed(a, said) : a;
+  const costs = /\bsacrifice ≈(?=[^.:]*:)/gi;
+  const gone = costs.test(said) && !/\bsacrifice this\b/i.test(said) && a.cost.parts.filter((p) => p.k === 'sacrifice' && p.what.t === 'self').length === 1;
+  const rest = gone ? said.replace(costs, '') : said;
+  const both = own && /≈/.test(rest.replace(/\bunattach ≈/gi, '')) ? placed(a, rest) : a;
   if (both === null) return null;
-  const parts = costOf(a.cost.parts, !own);
+  const parts = costOf(a.cost.parts, !own || gone);
   if (parts === null) return null;
   const steps = own ? both.effect.steps : stepsOf(a.effect.steps);
   return steps === null ? null : { ...a, cost: { ...a.cost, parts }, effect: { ...a.effect, steps: [...steps] } };

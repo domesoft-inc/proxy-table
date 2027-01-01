@@ -54,6 +54,11 @@ export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(result, word('is'), number, word('or'), number), ([a, , n, , m]): ConditionIR => ({ c: 'any', conds: [n, m].map((b): ConditionIR => ({ c: 'compare', a, cmp: '=', b })) })),
   map(seq(result, word('is'), number, opt(cmpAfter)), ([a, , n, cmp]) => ({ c: 'compare' as const, a, cmp: cmp ?? ('=' as const), b: n })),
   map(seq(result, word('is'), word('greater', 'less'), word('than'), number), ([a, , how, , n]) => ({ c: 'compare' as const, a, cmp: how === 'greater' ? '>' as const : '<' as const, b: n })),
+  // "The result is greater than the damage dealt or the result is 12": of the event that made it roll (CR 120.3).
+  map(seq(result, lit('is greater than the damage dealt'), opt(seq(word('or'), result, word('is'), number))), ([a, , or]): ConditionIR => {
+    const more: ConditionIR = { c: 'compare', a, cmp: '>', b: { bound: 'beforeRoll' } };
+    return or === undefined ? more : { c: 'any', conds: [more, { c: 'compare', a: or[1], cmp: '=', b: or[3] }] };
+  }),
   // "You rolled 6 exactly seven times": of several dice.
   map(seq(lit('you rolled'), opt(word('a', 'an')), number, opt(word('exactly')), number, word('times'), opt(word('or')), opt(word('more'))), ([, , face, exactly, n, , or, more]): ConditionIR | null =>
     ((or === undefined) !== (more === undefined) || (exactly !== undefined && or !== undefined) || (exactly === undefined && or === undefined) || face > 20 ? null : { c: 'compare', a: { bound: 'rolled:' + face }, cmp: exactly !== undefined ? '=' : '>=', b: n })),

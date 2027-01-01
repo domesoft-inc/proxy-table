@@ -154,6 +154,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the'), opt(word('total')), lit('number of'), counterKind, lit('counters among players')), ([, , , kind]) => ({ playerCounters: kind, of: 'all' as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
   map(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const })),
+  map(lit('the greatest mana value of a commander that player owns on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, of: 'thatPlayer' as const })),
   map(lit('the mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, pick: true as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
   map(seq(opt(word('the')), word('total'), stat, word('of'), alt(map(alt(lit('those cards'), lit('the (milled|exiled|revealed) cards')), () => 'card' as const), map(lit('those (creatures|permanents)'), () => 'permanent' as const))), ([, , s, , noun]) => ({ totalOf: { t: 'it' as const, noun }, sum: s })),

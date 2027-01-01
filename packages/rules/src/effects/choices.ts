@@ -23,6 +23,7 @@ import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
+import { heldAt } from './loop.js';
 import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
@@ -436,7 +437,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const needs = typeof counted?.n === 'number' && counted.n > 1 ? { n: ['>=', counted.n] as ['>=', number] } : {};
   // "You may put a land card from your hand onto the battlefield. If you do, ...": with no such card, or none chosen, nobody did.
   const moved = only === undefined && act?.op === 'move' && (act.to === 'battlefield' || ofHand) && act.what.t === 'it';
-  const gate = (steps: QStep[]): QStep[] => (moved && steps.length > 0 ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done, ...needs }, then: { steps: steps as StepIR[] } }]);
+  // Put there together with those of the other players, later (loop.ts): whoever has chosen one does.
+  const waits = act !== undefined && heldAt(act) !== undefined;
+  const gate = (steps: QStep[]): QStep[] => (moved && steps.length > 0 ? [waits ? { op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { zone: choice?.filter.zone ?? 'hand' } }, then: { steps: steps as StepIR[] } } : { op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done, ...needs }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);

@@ -25,10 +25,10 @@ describe('read and said', () => {
     ['At the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.', /you may pay any amount of life\. If you do, draw X cards/],
     ['Whenever you gain life, you may pay {X}, where X is less than or equal to the amount of life you gained. If you do, draw X cards.', /you may pay \{X\}, where X is less than or equal to that amount\. If you do, draw X cards/],
     ["At the beginning of your end step, you may pay {X}. If you do, draw X cards. X can't be greater than the amount of life you gained this turn.", /where X is less than or equal to the life you gained this turn/],
+    // The target is chosen before X is paid: X is its mana value, and nothing else can be paid (played in mostNextPlay.test.ts, CR 107.3f).
+    ['At the beginning of your end step, you may pay {X}. If you do, return target creature card with mana value X from your graveyard to the battlefield.', /You may pay \{X\}\. If you do, return it to the battlefield, where X is its mana value/],
   ])('%s', (text, want) => { const c = host(text); expect(readings(c)).toEqual(['understood']); expect(explainAbility(c.extra[0]!)).toMatch(want); });
   it.each([
-    // The target is chosen before X is paid: what the card then asks of it is not read.
-    'When ~ dies, you may pay {X}. If you do, return target creature card with mana value X from your graveyard to the battlefield.',
     "At the beginning of your end step, draw a card. X can't be greater than the amount of life you gained this turn.",
   ])('not read: %s', (text) => expect(readings(host(text, '1/1'))).not.toEqual(['understood']));
 });

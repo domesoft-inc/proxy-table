@@ -373,6 +373,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
   map(lit('you own (in|from) exile'), () => ({ zone: 'exile' as const, controller: 'you' as const })),
+  map(lit('that player owns in exile'), () => ({ zone: 'exile' as const, controller: 'thatPlayer' as const })),
   map(lit('(in|from) your hand'), () => ({ zone: 'hand' as const, controller: 'you' as const })),
   map(lit('on the battlefield'), () => ({ zone: 'battlefield' as const })),
   map(lit('other than ~'), () => ({ other: true as const })),
@@ -434,6 +435,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
+  // "Land and/or legendary permanent cards": either.
+  map(seq(word('land'), alt(lit('and/or'), lit('and / or'), word('or')), word('legendary'), ahead(lit('permanent cards'))), () => ({ more: { anyOf: [{ types: ['land' as const] }, { supertypes: ['legendary' as const] }] } })),
   // "a legendary or Rat card": either.
   map(seq(word('legendary'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ supertypes: ['legendary' as const] }, { subtypes: [sub] }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".

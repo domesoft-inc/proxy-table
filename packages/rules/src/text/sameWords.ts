@@ -8,6 +8,7 @@ import { SAME_RARE } from './sameWordsRare.js';
 import { SAME_FEW } from './sameWordsFew.js';
 import { SAME_LINKS } from './sameWordsLinks.js';
 import { SAME_MOST } from './sameWordsMost.js';
+import { SAME_NEXT } from './sameWordsNext.js';
 import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_SPELLS } from './sameWordsSpells.js';
 import { SAME_EFFECTS } from './sameWordsEffects.js';
@@ -215,9 +216,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
-  [/\bAs (?:this creature|~) transforms into [^"\n]+?, choose an opponent\./g, 'Whenever this creature transforms to its back face, choose an opponent and keep that choice.'],
-  // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
-  [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
+  // The choice is the permanent's from then on (CR 607.2d).
+  [/\b(As (?:this creature|~) transforms into [^"\n]+?, choose an opponent)\./g, '$1 and keep that choice.'],
   [/\breveal the top card of your library\. If you do, counter that spell if it has the same mana value as the revealed card\b/g, 'reveal the top card of your library to counter that spell if their mana values match'],
   [/\bChoose any number of target opponents\. (Create X [^.]*?), where X is the number of creatures those opponents control\b/g, '$1, where X is the number of creatures controlled by any number of target opponents'],
   [/^If you would lose the game, instead shuffle your hand, your graveyard, and all permanents you own into your library, then draw seven cards and your life total becomes 20\.$/gm, 'You start over instead of losing the game.'],
@@ -274,7 +274,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(Whenever an? [^,.\n]*\ban opponent controls (?:enters(?: untapped)?|dies), )they may\b/gm, '$1its controller may'],
   [/^(At the beginning of (?:combat on )?each opponent's (?:turn|upkeep|end step), (?:if you're the monarch, )?)(?:they|that opponent) may\b/gm, '$1that player may'],
   [/^(At the beginning of combat on each opponent's turn, [^\n]*\bmay pay \{X\}, where X is the number of cards in )their hand\b/gm, "$1that player's hand"],
-  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack you this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
+  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack (?:you|[A-Z][a-z]+ you control) this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
   [/\breturn that card under your control (with an? [a-z]+ counter on it)(?=\.)/g, 'return that card to the battlefield under your control $1'],
   // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],
@@ -832,5 +832,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_LOYAL, ...SAME_EFFECTS, ...SAME_MOST, ...SAME_LINKS].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_LOYAL, ...SAME_EFFECTS, ...SAME_MOST, ...SAME_NEXT, ...SAME_LINKS].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }
