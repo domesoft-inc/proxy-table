@@ -112,8 +112,8 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
   // What "it" means: the one object the first replaced instruction acts on.
   const head = replaced[0] as StepIR;
   const refs = objectRefs(head);
-  // Damage is dealt to it; anything else is done to it.
-  const acted: unknown = head.op === 'damage' ? head.to : 'what' in head ? head.what : 'on' in head ? head.on : undefined;
+  // Damage is dealt to it, or by it to itself; anything else is done to it.
+  const acted: unknown = head.op === 'damage' ? (typeof head.to === 'object' && 'itself' in head.to && head.to.itself && head.from ? head.from : head.to) : 'what' in head ? head.what : 'on' in head ? head.on : undefined;
   const first = typeof acted === 'object' && acted !== null && refs.some((r) => r === acted) ? (acted as Ref) : refs[0];
   const one = first !== undefined && (first === acted || refs.every((r) => same(r, first))) ? first : undefined;
   let c = cond;
@@ -124,6 +124,10 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     const { from: _f, ...rest } = s;
     return rest as StepIR;
   });
+  // "... equal to its power. If ..., it deals twice that much damage to itself instead": as much as the instruction whose place it takes would have dealt.
+  if (head.op === 'damage' && typeof head.to === 'object' && 'itself' in head.to) {
+    y = y.map((s) => (s.op === 'damage' && typeof s.n === 'object' && 'times' in s.n && typeof s.n.of === 'object' && 'bound' in s.n.of && s.n.of.bound === 'amount' ? { ...s, n: { times: s.n.times, of: head.n } } as StepIR : s));
+  }
   // "Target player loses 1 life. If ..., that player loses 3 life instead": the player who is the target (CR 115.1), never the
   // one the triggering event was about.
   if (JSON.stringify(y).includes('"thatPlayer"')) {

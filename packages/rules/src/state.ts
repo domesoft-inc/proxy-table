@@ -1419,6 +1419,7 @@ export interface RuleEffect {
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
+    /** As an Adventure, and no other way (CR 716.3a). */ backOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
     /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;

@@ -18,6 +18,7 @@ import { emit } from './events.js';
 import type { Color } from '@proxytable/shared';
 import type { ObjectFilter, ReplacementOutcome } from './ir.js';
 import { matchBody } from './layers.js';
+import { nextInt } from './rng.js';
 import { nameKindText } from './text/grammar/searchTheirs.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
@@ -153,6 +154,7 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
       const options = [...(c.options ?? [])];
       if (options.length === 0) return null;
       if (options.length === 1) return { set: c.of === 'cardType' ? { types: [options[0] as string] } : { word: options[0] as string } };
+      if (c.random && c.of === 'cardType') return { set: { types: [options[nextInt(state, options.length)] as string] } };
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: false, text: lead + 'choose ' + options.slice(0, -1).join(', ') + ' or ' + options[options.length - 1] + '.' }, default: { k: 'chooseType', type: options[0] as string } }) };
     }
   }

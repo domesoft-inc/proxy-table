@@ -27,6 +27,8 @@ const ofSelf = (x: Quantity): Quantity => JSON.parse(JSON.stringify(x).replace(/
 /** "Ward {X}, where X is the number of experience counters you have" (CR 702.21a). */
 export const wardX: P<KeywordRead> = map(seq(word('ward'), manaRun, whereX), ([, mana, x]) => (mana.length === 1 && mana[0]?.kind === 'x' ? { kw: 'ward' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, x: ofSelf(x) } : null));
 export const moreGrantable: P<KeywordRead>[] = [
+  // CR 702.14a: of the land type that was chosen.
+  map(seq(opt(word('snow')), lit('landwalk of the chosen type')), ([snow]) => ({ kw: 'landwalkOf' as const, filter: { chosenType: true as const, ...(snow ? { supertypes: ['snow' as const] } : {}) } })),
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
   map(seq(word('toxic'), atLeastOne), ([, n]) => ({ kw: 'toxic' as const, n })),   // CR 702.164b: each counts beside the others.

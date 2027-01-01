@@ -318,6 +318,9 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
   for (const [k, fits] of LANDWALK_OF) if (ak.includes(k) && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && fits(d))) return false;
   if (ak.includes('nonbasicLandwalk') && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && !d.supertypes.includes('basic'))) return false;
+  // "Landwalk of the chosen type" (CR 702.14a): the lands are named by the ability.
+  if (ak.includes('landwalkOf') && attacker.abilities.some(({ ir }) => ir.kind === 'keyword' && ir.kw === 'landwalkOf' && ir.filter
+    && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && matchesObjectFilter(state, ir.filter as ObjectFilter, d, attacker.controller, attacker.id, { all: rb.all })))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.

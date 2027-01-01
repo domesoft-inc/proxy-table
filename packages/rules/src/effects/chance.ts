@@ -149,6 +149,20 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     say(String(n));
     return 'next';
   }
+  if (step.of === 'creatureType' && step.land) {
+    const options = step.options ?? [];
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseType', options: [...options], free: false, text: 'Choose a ' + (step.land === 'basic' ? 'basic ' : '') + 'land type.' }, default: { k: 'chooseType', type: options[0] as string },
+      }));
+    }
+    const a = answers[0];
+    const type = a?.k === 'chooseType' && options.includes(a.type) ? a.type : options[0] as string;
+    rememberType(state, run.obj.id, type);
+    say(type);
+    return 'next';
+  }
   if (step.of === 'creatureType') {
     const { options, fallback } = typesToOffer(state, run.lib);
     if (!answers) {

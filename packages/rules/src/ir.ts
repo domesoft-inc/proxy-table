@@ -145,7 +145,7 @@ export const MORE_KEYWORDS = [
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
   'gift',
   // A Saga entered at a chosen chapter (keywordEnters.ts, CR 702.155).
-  'readAhead', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'] as const;
+  'readAhead', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk', 'landwalkOf'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];
@@ -678,6 +678,8 @@ export type StepIR =
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
+      /** "Cast it from your graveyard": of what lies there only. asAdventure: as the Adventure written on it, not as the card (CR 716.3a). */
+      yard?: true; asAdventure?: true;
       only?: ObjectFilter; uses?: number;
       /** "For each nonland card type, you may cast a spell of that type": one of each, which type a spell is cast as being its caster's choice. */
       eachType?: true;
@@ -1099,7 +1101,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; /** Another player than you, for a card name only. */ who?: PlayerRef; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** "At random": the generator picks. */ random?: true; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; /** Another player than you, for a card name only. */ who?: PlayerRef; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** With creatureType: "Choose a land type", "a basic land type" (CR 205.3i), one of options, for what is "of the chosen type". */ land?: 'any' | 'basic'; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** "At random": the generator picks. */ random?: true; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -1626,7 +1628,7 @@ export const EXILED_FOR_COST = 'exiledForCost';
 export type KeywordQuality = { k: 'itsColors' } | { k: 'colorsAmong' | 'manaValuesAmong'; of: ObjectFilter } | { k: 'exiledTypes' } | { k: 'chosenPlayer' };
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
-const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'];
+const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk', 'landwalkOf'];
 export const keywordsOfKind = (kind: SharedKind): readonly KeywordId[] => (kind === 'landwalk' ? WALKS : [kind]);
 
 /** What a total is counted in, of a choice under a limit. */
@@ -3596,7 +3598,7 @@ export type ReplacementOutcome =
       /** "Its power and toughness are equal to ~'s". */ keepSize?: true;
       /** "Except if this creature was embalmed, the token has no mana cost, it's white, ...": of the token embalm makes only (CR 702.128a). */ embalmed?: Modification[];
       /** "When you do, exile that card" (CR 603.12). */ thenExile?: true }
-  | { k: 'chooseAsEnters'; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
+  | { k: 'chooseAsEnters'; /** "At random": the generator picks one of options. */ random?: true; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
       /** On cardName only: "a nonland card name", what the card named must be (CR 201.4a). */
       kind?: ObjectFilter;
       /** "a color other than green": the colour that may not be chosen. */

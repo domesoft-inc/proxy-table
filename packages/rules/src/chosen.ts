@@ -23,6 +23,11 @@ const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B
 /** The card types a permanent may ask for as it enters (CR 205.2a). */
 export const CHOSEN_CARD_TYPES: readonly string[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
 
+const BASIC_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const OTHER_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
+/** The land types a player may choose among (CR 205.3i, 305.6). */
+export const landTypesToChoose = (basic: boolean): string[] => (basic ? [...BASIC_TYPES] : [...BASIC_TYPES, ...OTHER_LAND_TYPES]);
+
 /** Bounds on what a choice may hold, so a fix or a typed answer cannot make the state absurd. */
 export const MAX_CHOSEN_TEXT = 100;
 export const MAX_CHOSEN_TYPES = 5;
@@ -133,6 +138,14 @@ export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
   if (out.chosenName === true && c.name !== undefined) { delete out.chosenName; also({ name: c.name }, 'name'); if (kind) out.not = { anyOf: [{ not: kind }, ...(out.not === undefined ? [] : [out.not])] }; }
   return out as T;
 }
+
+/** "Landwalk of the chosen type" (CR 702.14a), and what is given for it: the land type that was chosen, named outright; nothing while none was. */
+export const ofChosenLand = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'landwalkOf' && a.filter?.chosenType === true;
+export const landsNamed = (abilities: readonly AbilityIR[], types: readonly string[] | undefined): AbilityIR[] => abilities.flatMap((a): AbilityIR[] => {
+  if (a.kind !== 'keyword' || !ofChosenLand(a)) return [a];
+  const { chosenType: _c, ...rest } = a.filter ?? {};
+  return types === undefined ? [] : [{ ...a, filter: { ...rest, subtypes: [...types] } }];
+});
 
 /** What "one mana of the chosen color" can make for a permanent: its chosen colour, or nothing while none was chosen (CR 106.5). */
 export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {

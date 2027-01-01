@@ -17,6 +17,7 @@
 //    counters among one, two, or three target creatures".
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
+import { landTypesToChoose } from '../../chosen.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
 import { NUMBER_WORDS, lex } from '../lexer.js';
@@ -278,7 +279,7 @@ const kindInList: P<string> = alt<P<string>[]>(
   tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && tk.n === undefined && !RULES_WORDS.has(tk.w) ? tk.w : null)),
 );
 /** "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~": one counter of the kind chosen. */
-const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), alt(map(lit('a creature type'), () => 'creatureType' as const), map(seq(lit('a color'), ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), () => 'color' as const), lazy(() => named))), ([, , of]): Steps => [typeof of === 'string' ? { op: 'chooseValue', of } : { op: 'chooseValue', of: 'cardName', ...of }]);
+const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), alt(map(lit('a creature type'), () => 'creatureType' as const), map(seq(lit('a color'), ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), () => 'color' as const), lazy(() => named), map(seq(word('a'), opt(word('basic')), lit('land type')), ([, b]) => ({ land: b ? 'basic' as const : 'any' as const })))), ([, , of]): Steps => [typeof of === 'object' && 'land' in of ? { op: 'chooseValue', of: 'creatureType', land: of.land, options: landTypesToChoose(of.land === 'basic') } : typeof of === 'string' ? { op: 'chooseValue', of } : { op: 'chooseValue', of: 'cardName', ...of }]);
 /** "Choose a nonland card name." (CR 201.4): the sentence after it says what for. */
 const named = map(seq(nameSaid, ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), ([kind]) => kind);
 const counterChoice: P<Steps> = map(

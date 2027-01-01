@@ -21,7 +21,7 @@ import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './cre
 import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
-import { chosenFor, chosenOf, wordHolds } from './chosen.js';
+import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chosen.js';
 import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
@@ -632,6 +632,8 @@ function abilityEffects(
       const colour = chosenFor(state, obj.id).color;
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
     }
+    // "Landwalk of the chosen type": the same, a land type (CR 702.14a).
+    if (modify.k === 'addAbilities' && modify.abilities.some(ofChosenLand)) modify = { k: 'addAbilities', abilities: landsNamed(modify.abilities, chosenFor(state, obj.id).types) };
     // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
     if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && ('filter' in affected || ('t' in mod.affected && mod.affected.t === 'enchanted'))) {
       const types = chosenFor(state, obj.id).types ?? [];

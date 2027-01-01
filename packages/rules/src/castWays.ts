@@ -507,6 +507,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grantsFor(state, seat, obj, d)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
+      if (e.cast?.backOnly && d.face !== 'back') continue;   // CR 716.3a
       const p: Permission = e.cast?.uses === undefined ? {} : { once: true, key: usesOf(e.id) };
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.payLife) p.payLife = true;

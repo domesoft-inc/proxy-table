@@ -163,4 +163,4 @@ export const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk
 export const besidesTypes = alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'));
 
 /** Every landwalk there is (CR 702.14a). */
-export const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'];
+export const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk', 'landwalkOf'];

@@ -4,7 +4,7 @@ import { noteLinks } from '../linked.js';
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
-import { chosenFor } from '../chosen.js';
+import { chosenFor, landsNamed, ofChosenLand } from '../chosen.js';
 import { copiableValuesOf } from '../copyValues.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
@@ -150,6 +150,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
     const { color } = chosenFor(state, run.self, run.st.sourceLki);
     abilities = abilities.flatMap((a) => (a.kind !== 'keyword' || !a.filter?.chosenColor ? [a] : color === undefined ? [] : [{ ...a, filter: { colors: [color] } }]));
   }
+  if (abilities.some(ofChosenLand)) abilities = landsNamed(abilities, chosenFor(state, run.self, run.st.sourceLki).types ?? chosenFor(state, run.obj.id).types);
   // "Exile it. ... create a token. It gains "when this token deals combat damage to a player, return the exiled card"": what this effect exiled, linked to the one that gets the ability (CR 607.2a), which knows nothing of this effect.
   abilities = abilities.map((a) => {
     const said = JSON.stringify(a);

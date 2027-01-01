@@ -166,6 +166,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   artifactLandwalk: info('artifactLandwalk', 'Artifact landwalk', '702.14', 4),
   legendaryLandwalk: info('legendaryLandwalk', 'Legendary landwalk', '702.14', 4),
   snowLandwalk: info('snowLandwalk', 'Snow landwalk', '702.14', 4),
+  landwalkOf: info('landwalkOf', 'Landwalk', '702.14', 4),   // of the lands its filter says
   plainswalk: info('plainswalk', 'Plainswalk', '702.14', 4),
   mobilize: info('mobilize', 'Mobilize', '702.181', 4, 'number'),
   firebending: info('firebending', 'Firebending', '702.189', 4, 'number'),

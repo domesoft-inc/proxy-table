@@ -22,7 +22,7 @@ import { isCreatureType } from '../creatureTypes.js';
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, CostPart, ReplacementOutcome, Span } from '../ir.js';
 import { namesObjects } from '../ir.js';
-import { CHOSEN_CARD_TYPES } from '../chosen.js';
+import { CHOSEN_CARD_TYPES, landTypesToChoose } from '../chosen.js';
 import { anchored } from './anchors.js';
 import { nameKindOf, nameKindText } from './grammar/searchTheirs.js';
 import type { Piece } from './split.js';
@@ -40,8 +40,6 @@ const WORD = /^[A-Z][\w'’-]*(?: (?:[A-Z][\w'’-]*|and|of|the|&))*$/;
 const LABELLED = /^(.+?)\s*(?:—|–|:|\s-(?=\s))\s*(\S.*)$/;
 const NUMBER: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 3 };
 
-const BASIC_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
-const OTHER_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
 
 /** A choice that is not between words: "a color", "two creature types", "a card name", "a player", "an opponent". */
 function plainChoice(body: string): Choice | null {
@@ -57,8 +55,9 @@ function plainChoice(body: string): Choice | null {
   }
   if (b === 'a card type') return { k: 'chooseAsEnters', of: 'cardType', options: [...CHOSEN_CARD_TYPES] };
   // "A basic land type", "a land type" (CR 305.6, 205.3i): kept as a type, which "of the chosen type" asks for.
-  if (b === 'a basic land type') return { k: 'chooseAsEnters', of: 'cardType', options: [...BASIC_TYPES] };
-  if (b === 'a land type') return { k: 'chooseAsEnters', of: 'cardType', options: [...BASIC_TYPES, ...OTHER_LAND_TYPES] };
+  if (b === 'a basic land type') return { k: 'chooseAsEnters', of: 'cardType', options: landTypesToChoose(true) };
+  if (b === 'a basic land type at random') return { k: 'chooseAsEnters', of: 'cardType', options: landTypesToChoose(true), random: true };
+  if (b === 'a land type') return { k: 'chooseAsEnters', of: 'cardType', options: landTypesToChoose(false) };
   const but = /^a card type other than (\w+)(?: or (\w+))?$/.exec(b);
   if (but) return { k: 'chooseAsEnters', of: 'cardType', options: CHOSEN_CARD_TYPES.filter((x) => x !== but[1] && x !== but[2]) };
   // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
@@ -269,7 +268,7 @@ const countsOnce = (a: Extract<AbilityIR, { kind: 'replacement' }>): boolean => 
   && [...speaksOf(a, new Set())].join() === 'creatureType' && !speaks({ ...a, rep: { ...a.rep, apply: null } });
 
 /** Protection from the chosen color: the quality is looked up as the ability is given (statics.ts chosenQuality). */
-const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
+const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && (x.kw === 'protection' || x.kw === 'landwalkOf') || !speaks(x));
 
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
 const asksType = (a: AbilityIR): boolean => /"op":"chooseValue","of":"(creatureType|cardName|color)"/.test(JSON.stringify(a)) && a.kind !== 'replacement';
@@ -352,8 +351,8 @@ export function enterChoiceText(c: Choice): string {
   const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? (c.options ? c.options.slice(0, -1).join(', ') + ', or ' + c.options[c.options.length - 1] : (c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
-    : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
+    : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : c.options?.join() === landTypesToChoose(true).join() ? 'a basic land type' : c.options?.join() === landTypesToChoose(false).join() ? 'a land type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
     : c.of === 'cardName' ? nameKindText(c.kind) : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
-  return 'As ~ enters, choose ' + what;
+  return 'As ~ enters, choose ' + what + (c.random ? ' at random' : '');
 }

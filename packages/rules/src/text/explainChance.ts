@@ -94,6 +94,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     case 'chooseValue':
       if (s.of === 'cardName') return (s.who === undefined ? 'choose ' : 'that player chooses ') + nameKindText(s.kind);
       if (s.of === 'color') return 'choose a color';
+      if (s.land) return 'choose a ' + (s.land === 'basic' ? 'basic ' : '') + 'land type';
       if (s.of === 'creatureType') return 'choose a creature type';
       if (s.commanders) return 'choose a commander you own on the battlefield or in the command zone';
       if (s.of === 'number' && s.values === undefined) return 'choose a number from ' + (s.min ?? 0) + ' to ' + (s.max ?? s.min ?? 0);
