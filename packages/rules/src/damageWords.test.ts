@@ -15,7 +15,7 @@ const CAP = 'If a source would deal 4 or more damage to a permanent or player, t
 
 it.each([
   [HALF, HALF],
-  [CAP, 'If a source would deal 4 or more damage to a permanent or player, it deals 3 damage instead.'],
+  [CAP, 'If a source would deal 4 or more damage to a permanent or player, it deals 3 damage to that permanent or player instead.'],
   ['If a source would deal 3 or less damage to ~, prevent that damage.', 'If a source would deal 3 or less damage to ~, prevent that damage.'],
   ['If a spell would deal damage to a permanent or player, prevent 1 damage that spell would deal to that permanent or player.', 'If a spell would deal damage to a permanent or player, prevent 1 of that damage.'],
   ["Prevent all damage that would be dealt to ~ by creatures it's blocking.", 'Prevent all damage that would be dealt to ~ by creatures blocked by ~.'],
