@@ -534,6 +534,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     if (nextSpellGets(state, seat, d, 'free')) out.push(altWay('alternative', { parts: [] }, { ...p, plain: undefined }));
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
+    // "Until end of turn, you may cast spells from your hand without paying their mana costs": said by an effect that is over, for those players.
+    if ((state.playerRules ?? []).some(({ rule, seats, source }) => rule.k === 'altCostOf' && seats.includes(seat) && rule.cost.parts.length === 0 && rule.cost.mana === undefined && (!rule.from || rule.from.includes(zone)) && fits(state, rule.spells, d, seat, source ?? '', lib)))
+      out.push(altWay('alternative', { parts: [] }, { ...p, plain: undefined }));
     for (const m of ruleBoard(state, lib).mods) {
       const r = m.rule;
       if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;

@@ -645,7 +645,7 @@ function othersChoiceText(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR):
   const inCards = s.filter.zone === 'graveyard' || s.filter.zone === 'hand';
   const what = all ? 'any number of ' + cardsOf(s.filter, 2, false).replace(/^two /, '') : inCards ? cardsOf(s.filter, s.n, s.upTo === true && !s.whole) : (s.upTo && !s.whole ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
   const whose = told ? "that player's" : 'their';
-  const where = s.filter.zone === 'graveyard' ? (s.filter.controller === 'you' ? ' in your graveyard' : s.any ? ' in a graveyard' : ' in ' + whose + ' graveyard') : s.filter.zone === 'hand' ? ' from ' + whose + ' hand'
+  const where = s.filter.zone === 'graveyard' ? (s.filter.controller === 'you' ? ' in your graveyard' : s.filter.controller === 'any' ? ' in any graveyards' : s.any ? ' in a graveyard' : ' in ' + whose + ' graveyard') : s.filter.zone === 'hand' ? ' from ' + whose + ' hand'
     : s.any || s.filter.controller ? '' : told ? ' that player controls' : ' they control';
   if (told) return { text: 'for ' + PLAYER_WORDS[s.who] + ', choose ' + what + where + (s.random ? ' at random' : ''), used: 1 };
   // "Each other player may put a creature card from their hand onto the battlefield": chosen and put there in one instruction.
@@ -1067,6 +1067,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'exiledToGrave': return one('otherwise, you may put a face-up exiled card they own into their graveyard');
     case 'unattach': return one(s.itself ? 'unattach ' + refText(s.from) : 'unattach all Equipment from ' + refText(s.from));
     case 'phaseOut':
+      if (s.until === 'endOfYourNextTurn') return one(refText(s.what) + " phases out. Until the end of your next turn, they can't phase in");
       if (s.until) return one(refText(s.what) + ' phases out until ~ leaves the battlefield, tapped as it phases in');
       return one(refText(s.what) + (/^(?:~|it|each|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
     case 'aim':
@@ -1454,7 +1455,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // A commander from the command zone (grammar/commandZone.ts).
       if (s.filter.commander && s.filter.zone === 'command' && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it') return { text: 'put a commander you own from the command zone onto the battlefield', used: 2 };
       if (unlimited && s.who === 'you' && !s.among) {
-        if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: 'put any number of ' + filterText({ ...s.filter, zone: undefined }, false) + ' cards from your hand onto the battlefield' + (next.tapped ? ' tapped' : ''), used: 2 };
+        if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: ('put any number of ' + filterText({ ...s.filter, zone: undefined }, false) + ' cards from your hand onto the battlefield').replace('card cards', 'cards') + (next.tapped ? ' tapped' : '')
+          + (next.faceDown ? ' face down' : '') + (typeof next.faceDown === 'object' ? ". They're " + (next.faceDown.power ?? 2) + '/' + (next.faceDown.toughness ?? 2) + ' ' + [...next.faceDown.types, ...next.faceDown.subtypes].join(' ') + ' creatures' : ''), used: 2 };
         if (next && (next.op === 'tap' || next.op === 'untap') && next.what.t === 'it') return { text: 'you may ' + next.op + ' any number of ' + filterText(s.filter, true) + ' you control', used: 2 };
         return one('choose any number of ' + filterText(s.filter, true) + (s.differentNames ? ' with different ' + (s.differentNames === true ? 'names' : s.differentNames === 'manaValue' ? 'mana values' : s.differentNames + 's') : ''));
       }
@@ -1692,6 +1694,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
+      if (s.any && s.what.t === 'each' && s.free) return one('you may cast ' + (s.max === undefined ? 'any number of ' : 'up to ' + s.max + ' ') + (s.only ? filterText(s.only, false) + ' ' : '') + (s.what.filter.zone === 'exile' ? 'spells from among face-up cards your opponents own from exile' : 'spells from your graveyard') + ' without paying their mana costs');
       if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player milled this way' + (s.free ? ' without paying its mana cost' : ''));
       if (s.copy && s.any) return one('copy the exiled cards. ' + (s.optional ? 'You may cast any number of the copies' : 'Cast the copies if able') + ' without paying their mana costs');
       if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : s.what.t === 'it' ? 'copy that card' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : s.free ? 'without paying its mana cost' : 'for its mana cost' + (s.less ? ', ' + costText({ mana: s.less, parts: [] }) + ' less' : '')));

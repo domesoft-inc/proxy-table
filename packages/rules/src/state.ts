@@ -275,7 +275,7 @@ export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean; flipped?: true }
 
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
-export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true }
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn; begun: that turn has begun, so what untaps after it may come back. */ after?: { seat: Seat; begun?: true } }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -1592,7 +1592,7 @@ export type CastStage =
 export const CAST_STAGES: readonly CastStage[] = ['modes', 'targets', 'divide', 'legality', 'totalCost', 'pay', 'finish'];
 
 /** What an effect says a face-down permanent is (CR 708.2a): a 2/2 creature with these types besides, or no creature at all. */
-export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true }
+export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true; /** "They're 5/5 artifact creatures": a size other than 2/2. */ power?: number; toughness?: number }
 
 /** A request to move an object; see zones.moveObject in contracts.ts for the meaning of each field. */
 export interface MoveRequest {

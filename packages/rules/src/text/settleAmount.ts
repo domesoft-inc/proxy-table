@@ -15,8 +15,8 @@ export function carriesAmount(w: TriggerIR): boolean {
     || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=');
 }
 
-/** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
-const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every((x) => x.ev !== 'attacks' && carriesAmount(x));
+/** A delayed trigger's own event (CR 603.7): the same. */
+const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every(carriesAmount);
 
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 

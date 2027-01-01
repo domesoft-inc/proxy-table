@@ -1006,7 +1006,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
-  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
+  if (ownCastMana(unsettled) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -2639,6 +2639,13 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   if (twice) return twice;
   const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
+}
+
+/** Whether it speaks of the mana spent on a spell outside a "whenever you cast a spell" it hands to something: an emblem (CR 114.2) or a permanent; that one was held to it by itself. */
+function ownCastMana(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  if ('bound' in v && v.bound === 'castMana') return true;
+  return Object.entries(v).some(([k, x]) => (k === 'abilities' && Array.isArray(x) ? x.some((a: AbilityIR) => !(a.kind === 'triggered' && a.when.ev === 'cast' && !a.when.or && !a.when.oneOrMore) && ownCastMana(a)) : ownCastMana(x)));
 }
 
 /** The face read once more in the words the reader knows (sameWords.ts), when that understands more of it; never a card somebody wrote an override for, whose lines are known by their numbers. */
