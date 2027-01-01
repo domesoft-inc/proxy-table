@@ -41,7 +41,8 @@ const named: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const deeds: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('players finish voting'), () => ({ ev: 'finishVoting' as const, whose: 'each' as const })),
   map(seq(one, word('blocks'), number, lit('or more creatures')), ([a, , n]) => (n < 2 ? null : { ev: 'blocks' as const, ...a, more: { blocking: ['>=', n] as [Comparison, number] } })),
-  map(seq(subject, lit('is sacrificed or destroyed')), ([f]) => ({ ev: 'dies' as const, filter: f, more: { givenUpOrDestroyed: true as const } })),
+  // Wherever it goes: what is exiled instead of dying was destroyed all the same.
+  map(seq(subject, lit('is sacrificed or destroyed')), ([f]) => ({ ev: 'leaves' as const, filter: f, more: { givenUpOrDestroyed: true as const } })),
   map(lit('the final chapter ability of a saga you control triggers'), () => ({ ev: 'finalChapter' as const, filter: { subtypes: ['Saga'], controller: 'you' as const } })),
   map(seq(lit('you attack with creatures with total power'), number, lit('or (greater|more) for the first time each turn')), ([, n]) => ({
     ev: 'attacks' as const, whose: 'your' as const, oneOrMore: true as const, filter: { types: ['creature' as const], controller: 'you' as const }, more: { totalPower: ['>=', n] as [Comparison, number], time: FIRST } })),

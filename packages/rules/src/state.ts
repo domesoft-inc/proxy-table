@@ -215,6 +215,8 @@ export interface Derived {
   madeBy?: ObjId;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
+  /** How often the spell it was had been kicked (kicker.ts timesPaid), for an ability that outlives it (CR 608.2h). Absent for never. */
+  kicks?: number;
   /** What it devoured (GameObject.devoured). */
   devoured?: Eaten[];
   /** And the player it was attacking, when it was a player. */

@@ -59,7 +59,8 @@ import { seatWord } from './turnOrder.js';
 import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
+import { paidForInstance, wasGifted, paidExtra, timesPaid, wasKicked } from './kicker.js';
+import { TIMES_PAID } from './copyKeywords.js';
 import { beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
@@ -287,6 +288,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
   if ('devoured' in q) return howManyDevoured((ctx.source === null ? undefined : findObject(state, ctx.source)?.devoured) ?? ctx.lki?.devoured, q.devoured);
   if ('bound' in q && q.bound === 'timesMutated') return (ctx.source === null ? undefined : findObject(state, ctx.source)?.mutated) ?? ctx.lki?.mutated ?? 0;
+  // "If it was kicked twice": of its source, or of it as it last was (CR 608.2h).
+  if ('bound' in q && q.bound === TIMES_PAID) { const o = ctx.source === null ? undefined : findObject(state, ctx.source); return o ? timesPaid(o) : ctx.lki?.kicks ?? 0; }
   if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
   if ('spent' in q && q.of !== 'this' && q.from) { const units = paidFor(state, q.of, ctx); return units && countFrom(state, lib, units, q.from, ctx.controller); }
   if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length ?? null;
@@ -543,7 +546,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'playerChosen': return null;
     case 'extraPaid': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
-    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source), c.by);
+    case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source), c.by) || (c.by === undefined && findObject(state, ctx.source) === undefined && (ctx.lki?.kicks ?? 0) > 0);
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'where': return ctx.source === null ? null : whereIs(state, findObject(state, ctx.source), c, (id) => characteristics.chars(state, lib, id).types.includes('creature'));
     case 'sinceLastUpkeep': return ctx.source === null ? null : sinceLastUpkeep(state, findObject(state, ctx.source));
@@ -865,8 +868,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };
         if (b.new !== null) it.it = { obj: b.new };
         const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old, ...(b.held ? { held: b.held } : {}) };
-        out.push({ ...leave, ev: 'leaves', to: b.to });
-        if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : b.cause === 'destroy' ? { destroyed: true as const } : {}) });
+        // Sacrificed or destroyed it was also where something else than a graveyard became of it (CR 614.6).
+        const how = b.cause === 'sacrifice' ? { sacrificed: true as const } : b.cause === 'destroy' ? { destroyed: true as const } : {};
+        out.push({ ...leave, ev: 'leaves', to: b.to, ...how });
+        if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...how });
         // CR 701.3d: what was attached and leaves the battlefield becomes unattached too; "it" is what it was on.
         if (b.lki.attachedTo && 'obj' in b.lki.attachedTo) out.push({ ...leave, ev: 'unattached', bindings: { ...it, it: { obj: b.lki.attachedTo.obj } } });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
