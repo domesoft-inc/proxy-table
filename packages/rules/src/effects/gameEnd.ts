@@ -86,6 +86,17 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   if (seats.length === 0) return 'next';
   const list = state.playerRules ?? [];
   let rule = clone(step.rule);
+  // (Undaunted, given to the next spell, counts the opponents as that one is cast, CR 702.125a.)
+  const asCast = step.rule.k === 'costChange' && typeof step.rule.per === 'object'
+    && ('ofSpell' in step.rule.per || 'targets' in step.rule.per || (step.rule.next === true && 'players' in step.rule.per));
+  if (rule.k === 'costChange' && rule.per !== undefined && !asCast) {
+    // "... cost {X} less to cast, where X is ...": how much is worked out once, now (CR 611.2d), also for "the next spell".
+    const { per, ...rest } = rule;
+    const n = quantity(run, per);
+    if (n === null) return MANUAL(describe({ steps: [step] }));
+    if (n <= 0) return 'next';
+    rule = { ...rest, delta: rest.delta.flatMap((s): CostSymbol[] => (s.kind === 'generic' ? [{ ...s, n: s.n * n }] : Array.from({ length: n }, () => clone(s)))) };
+  }
   if ((rule.k === 'costChange' || rule.k === 'nextSpell' || rule.k === 'spellsHave') && rule.next) {
     // "The next artifact spell you cast this turn": the one after those already cast.
     syncTurnLog(state, run.lib);
@@ -99,13 +110,6 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (before === null) return MANUAL(describe({ steps: [step] }));
     const { more: _more, ...rest } = rule;
     rule = { ...rest, limitPerTurn: before + (rule.limitPerTurn ?? 1) };
-  } else if (rule.k === 'costChange' && rule.per !== undefined && !(typeof rule.per === 'object' && ('ofSpell' in rule.per || 'targets' in rule.per))) {
-    // "... cost {X} less to cast, where X is ...": how much is worked out once, now (CR 611.2d).
-    const { per, ...rest } = rule;
-    const n = quantity(run, per);
-    if (n === null) return MANUAL(describe({ steps: [step] }));
-    if (n <= 0) return 'next';
-    rule = { ...rest, delta: rest.delta.flatMap((s): CostSymbol[] => (s.kind === 'generic' ? [{ ...s, n: s.n * n }] : Array.from({ length: n }, () => clone(s)))) };
   }
   else if (rule.k === 'extraLandDrops' && rule.of !== undefined) {
     const n = quantity(run, rule.of);
