@@ -1,6 +1,6 @@
-// Rad counters (CR 729): a kind of counter a player can have, with a triggered ability the rules
-// give it. It has no source and is controlled by the active player; triggers.collect asks
-// radTriggers for it at the beginning of each player's precombat main phase. What that ability takes
+// Rad counters (CR 729, 122.1i), which lie on players. The ability that goes with them is nobody's card:
+// radTriggers makes it for whoever's turn it is, and triggers.collect asks for it as the first main
+// phase of a turn begins. What that ability takes
 // off a life total is lost "from radiation" (CR 729.1a): with "you gain life rather than lose life
 // from radiation" (the rule radHeals) it is gained instead (effects/damage.ts).
 import type { GameEvent } from './events.js';
