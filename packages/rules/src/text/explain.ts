@@ -257,7 +257,9 @@ function refText(r: Ref): string {
     case 'player': return r.of ? "that " + (r.of.req.filter?.types?.length === 1 ? r.of.req.filter.types[0] : 'permanent') + "'s controller" : PLAYER_WORDS[r.p];
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'aimed' ? 'that creature' : r.name === 'attacked' ? "the player or planeswalker it's attacking" : r.name === 'sacrificed' ? 'the sacrificed permanent' : r.name === EXILED_FOR_COST ? 'the exiled card' : r.name === 'player' ? 'that player' : r.name === 'dealtTo' ? 'that permanent or player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' || r.name === 'enlisted' ? 'the tapped creature' : r.name === 'setOff' ? 'that ability' : 'it';
-    case 'oneOf': if (r.of.t === 'linked') return aFilter({ ...r.of.only, zone: undefined } as ObjectFilter).replace(/( cards?)?$/, ' card').replace(/^a permanent card$/, 'a card') + ' exiled with ~';
+    case 'oneOf':
+      if (r.of.t === 'each' && r.only === undefined && r.of.of === undefined) return aFilter(r.of.filter);
+      if (r.of.t === 'linked') return aFilter({ ...r.of.only, zone: undefined } as ObjectFilter).replace(/( cards?)?$/, ' card').replace(/^a permanent card$/, 'a card') + ' exiled with ~';
       return r.only && Object.keys(r.only).some((k) => k !== 'zone') ? aFilter({ ...r.only, zone: undefined } as ObjectFilter).replace(/( cards?)?$/, ' card') + ' from among those cards' : r.only?.zone === 'graveyard' ? 'one of them from your graveyard' : 'one of them';
     case 'top': if (r.end || r.zone) return 'the ' + (r.end ? 'bottom ' : 'top ') + (r.n === 1 ? 'card' : cardsText(r.n)) + ' of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' ' + (r.zone ?? 'library');
       return r.n === 1 ? 'the top card of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' library' : 'the top ' + cardsText(r.n) + ' of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' library';

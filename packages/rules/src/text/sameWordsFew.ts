@@ -126,6 +126,11 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever one or more [^.\n]*?, )(you may )?(create a token that's a copy of|put an? \S+ counter on|return) one of (?:them|those (?:creatures|permanents))\b/gm, (_all, head, may, verb) => head + (may ?? '') + 'choose one of them' + (may ? '. If you do, ' : ', then ') + verb + ' it'],
   // (Each target gets at least 1, so there are never more than X: CR 601.2d.)
   [/(?<=\bdeals X damage divided as you choose among )up to X(?= target)/g, 'any number of'],
+  // CR 702.54a.
+  [/^(Whenever you cast an? [^,.\n]*creature spell), it gains bloodthirst (\d+)\.(?: \([^\n]*\))?$/gm, (_all: string, head: string, n: string) => head + ', if an opponent was dealt damage this turn, that creature enters with ' + (n === '1' ? 'an additional +1/+1 counter' : n + ' additional +1/+1 counters') + ' on it.'],
+  [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (that spell's mana value)\./g, 'becomes an X/X $1, where X is $2.'],
+  [/(~ explores\. Then you may have) it (become a copy of another creature you control until end of turn)\./g, '$1 ~ $2.'],
+  [/\bIf the roll was (\d+) or higher\b/g, 'If the result is $1 or higher'],
   [/\binvestigate an additional time\b/g, 'investigate'],
   // (What is true when the one before it is not.)
   [/(?<=\bif you had no cards in hand at the beginning of this turn\. )If you had a card in hand, /g, 'Otherwise, '],

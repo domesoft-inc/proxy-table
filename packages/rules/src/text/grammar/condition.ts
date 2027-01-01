@@ -448,7 +448,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutSelf,
   lazy(() => askedConditions),
   thisTurn,
-  kickedCondition,
+  lazy(() => kickedCondition),
   lazy(() => castRecordCondition),
   map(seq(lit('a player has'), number, lit('or fewer cards in hand')), ([, n]) => ({ c: 'somePlayerHand' as const, atMost: n })),
   map(seq(lit('your opponents control'), number, lit('or more lands')), ([, n]) => ({ c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'opponent' as const, zone: 'battlefield' as const } }, cmp: '>=' as const, b: n })),

@@ -28,6 +28,8 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "Whenever you cast a spell, if that spell was kicked" (CR 702.33d).
   map(alt(lit('that spell was kicked'), lit('that creature was kicked')), () => isIt({ trait: { kicked: true } })),
   map(seq(it, word('is', 'was'), size), ([, , [p, n]]) => isIt({ power: ['=', p], toughness: ['=', n] })),
+  // "If its mana value is equal to 1 plus the number of soul counters on ~" (CR 202.3).
+  map(seq(alt(lit('its mana value is'), lit("that spell's mana value is")), lit('equal to'), lazy(() => quantityPhrase)), ([, , b]) => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: IT }, cmp: '=' as const, b })),
   // "If it has greater power or toughness than ~" (CR 107.1, 208.1).
   map(seq(it, word('has', 'had'), lit('greater power or toughness than ~')), () => ({ c: 'any', conds: [more('power'), more('toughness')] })),
   map(seq(it, word('has', 'had'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), lit('greater than'), lazy(() => quantityPhrase)), ([, , stat, , b]) =>

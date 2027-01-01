@@ -117,14 +117,14 @@ const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   lazy(() => countAmount),   // countsMore.ts
-  amountThisWay, lazy(() => votesAmount),
+  lazy(() => amountThisWay), lazy(() => votesAmount),
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
-  amountSpent, exiledStat,
+  lazy(() => amountSpent), lazy(() => exiledStat),
   lazy(() => turnFactAmount),
   lazy(() => turnedAmount), lazy(() => greatestCast), lazy(() => castAmount),
   map(seq(lit('the number of cards'), opt(lit('that were')), lit('put into your graveyard from your hand or library this turn')), () => ({ happened: 'buriedUnplayed' as const, who: 'you' as const })),
   lazy(() => asCastAmount),
-  chanceAmount,
+  lazy(() => chanceAmount),
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
   // "Where X is the amount of damage dealt.": that of the event.
   map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
@@ -352,12 +352,12 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(lit('for each'), counterKind, lit('counter you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
-  forEachCounter,
+  lazy(() => forEachCounter),
   map(lit('for each unspent mana you have'), () => ({ unspentMana: 'you' as const })),
-  forEachThisWay,
+  lazy(() => forEachThisWay),
   // "for each {R} spent to activate this ability" (spent.ts).
-  forEachSpent,
-  forEachFlip,
+  lazy(() => forEachSpent),
+  lazy(() => forEachFlip),
   // "for each of those cards that are still exiled" (settleExiled.ts keeps it to a delayed trigger after such an exile).
   map(seq(lit('for each of those cards'), alt(lit('that are still exiled'), lit('still exiled'), lit('that remain exiled'))), () => ({ stillExiled: true as const })),
   // "for each of that spell's colors" (CR 105.2).
