@@ -224,6 +224,25 @@ function takeMost(cost: Repeated[], wanted: readonly { c: Color; n: number }[]):
 export const tooMany = (s: CostSymbol): CostPart => ({ k: 'unread', text: 'more than ' + MAX_POOL + ' ' + symbolText(s) });
 
 /**
+ * These symbols written out, and the one there is too much of for that (tooMany), if any: no more than MAX_POOL of one symbol,
+ * counted together wherever they come from.
+ */
+export function writeOut(runs: readonly Repeated[]): { mana: CostSymbol[]; over: CostSymbol | null } {
+  const mana: CostSymbol[] = [];
+  const counts = new Map<string, number>();
+  let over: CostSymbol | null = null;
+  for (const { s, times } of runs) {
+    // ({G/W} is the same symbol as {W/G}.)
+    const key = [...symbolText(s)].sort().join('');
+    const had = counts.get(key) ?? 0;
+    counts.set(key, had + times);
+    if (had + times > MAX_POOL) over ??= s;
+    for (let i = Math.min(times, MAX_POOL - had); i > 0; i--) mana.push(clone(s));
+  }
+  return { mana, over };
+}
+
+/**
  * Applies cost changes to a cost: increases, then reductions in their order, then those of colored mana only (CR 601.2f).
  * All of it is counted, and only what is left is written out. over: a symbol there is too much of for that (tooMany).
  * Returns one list of symbols for each way a colored-only reduction may come off (reduceColored).
@@ -236,14 +255,17 @@ function change(sum: { generic: number; rest: CostSymbol[] }, x: number, changes
   for (const r of changes.reduce) reduceBy(cost, r);
   for (const s of less) reduceBy(cost, { s, times: 1 });
   const colored = (changes.colored ?? []).flatMap(({ s, times }) => (s.kind === 'color' ? [{ c: s.c, n: times - takeOff(cost.rest, isMana(s.c), times) }] : []));
-  const many = cost.rest.some((r) => r.times > MAX_POOL);
-  if (many) takeMost(cost.rest, colored);
-  const over = cost.rest.find((r) => r.times > MAX_POOL)?.s ?? null;
+  let written = writeOut(cost.rest);
+  const many = written.over !== null;
+  if (many) {
+    takeMost(cost.rest, colored);
+    written = writeOut(cost.rest);
+  }
   sum.generic = cost.generic;
-  sum.rest = cost.rest.flatMap(({ s, times }) => Array.from({ length: Math.min(times, MAX_POOL) }, () => clone(s)));
+  sum.rest = written.mana;
   // (Never more of a color than there are symbols it could take.)
   const left = many ? [] : colored.flatMap(({ c, n }) => Array.from({ length: Math.min(n, sum.rest.filter((s) => takes(s, c)).length) }, () => c));
-  return { ways: reduceColored(sum, left), over };
+  return { ways: reduceColored(sum, left), over: written.over };
 }
 
 /** The same for mana symbols, as the whole costs they may become; none when it is too much to write out. */
@@ -531,6 +553,8 @@ const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) =
 
 /** What one part of a cost takes off, and where from; one: all of it off one permanent. */
 interface Removal { from: CounterSource[]; n: number; one: boolean }
+/** Whether it matters that it all comes off one: a single counter always does, and is then not tried on each permanent in turn. */
+const offOne = (r: Removal): boolean => r.one && r.n > 1;
 /**
  * Whether the counters suffice for every part at once (CR 601.2h): one counter pays for one of them.
  * Enough for any of the parts together, among the counters those parts could take, is enough for all.
@@ -541,18 +565,18 @@ const enoughTogether = (all: readonly Removal[], sizeOf: (id: ObjId) => number):
  * together: the parts then mean the same token by the same name. What names one permanent means the first.
  */
 function splitUp(all: readonly Removal[], sizeOf: (id: ObjId) => number): Removal[] {
-  const ones = all.filter((r) => r.one && r.n > 0).length + 1;
+  const ones = all.filter(offOne).length + 1;
   return all.map((r) => ({ ...r, from: r.from.flatMap((c): CounterSource[] => {
     const size = sizeOf(c.id);
     if (size === 1 || (c.each === undefined && !r.one)) return [c];
     const each = c.each ?? c.has;
     const apart = Math.min(size, ones);
     const singles = Array.from({ length: apart }, (_, i): CounterSource => ({ id: i === 0 ? c.id : c.id + '#' + i, kind: c.kind, has: each }));
-    return r.one || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: each * (size - apart) }];
+    return offOne(r) || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: each * (size - apart) }];
   }) }));
 }
 function enoughApart(all: readonly Removal[]): boolean {
-  const single = all.findIndex((r) => r.one && r.n > 0);
+  const single = all.findIndex(offOne);
   if (single >= 0) {
     const r = all[single] as Removal;
     return holders(r.from, r.n).some((id) => enoughApart(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));

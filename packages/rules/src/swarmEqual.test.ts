@@ -11,7 +11,9 @@ import { apply, goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, MAX_POOL, stamp, tally, turnLog } from './state.js';
-import { applyChanges } from './costs.js';
+import type { CostSymbol } from '@proxytable/shared';
+import { applyChanges, canPay } from './costs.js';
+import type { CostIR } from './ir.js';
 import { spellCostChanges, type CostChanges } from './playerRules.js';
 import { extraLandDrops } from './rules.js';
 import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
@@ -877,15 +879,43 @@ describe('what a stack was divided for', () => {
     expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(400);
   });
 
-  it.each([false, true])('a spell that costs more of a colour than is worked out: refused, with the way to do it by hand (attack: %s)', (attack) => {
+  it('so much of one symbol is too much from two sources as from one', () => {
+    const G = { kind: 'color' as const, c: 'G' as const };
+    const W = { kind: 'color' as const, c: 'W' as const };
+    const gw = { kind: 'hybrid' as const, options: ['G' as const, 'W' as const] };
+    const wg = { kind: 'hybrid' as const, options: ['W' as const, 'G' as const] };
+    const ways = (base: CostSymbol[], add: CostChanges['add'], more: Partial<CostChanges> = {}): number[] => applyChanges(base, 0, { add, reduce: [], notes: [], ...more }).map((w) => w.length);
+    expect(ways([], [{ s: G, times: 600 }, { s: G, times: 400 }])).toEqual([MAX_POOL]);
+    expect(ways([], [{ s: G, times: 600 }, { s: G, times: 401 }])).toEqual([]);
+    expect(ways([G], [{ s: G, times: MAX_POOL }])).toEqual([]);
+    expect(ways([], [{ s: gw, times: 600 }, { s: wg, times: 600 }])).toEqual([]);
+    // Other symbols are counted by themselves, and only what is left after the reductions counts.
+    expect(ways([], [{ s: G, times: 600 }, { s: W, times: 600 }])).toEqual([1200]);
+    expect(ways([], [{ s: gw, times: 600 }, { s: wg, times: 600 }], { colored: [{ s: G, times: 300 }] })).toEqual([900]);
+  });
+
+  it('eight parts that each take a counter off one of a stack are worked out at once', () => {
+    const t = table([kiln]);
+    t.crowd(8, true);
+    const frogs = t.frogs()[0]!;
+    frogs.counters = { '+1/+1': 1 };
+    const cost: CostIR = { parts: Array.from({ length: 8 }, () => ({ k: 'removeCounters' as const, kind: '+1/+1', n: 1, among: { types: ['creature' as const] }, one: true as const })) };
+    expect(canPay(t.sc.state, t.sc.lib, 0, cost, null)).toBe(true);
+    setMany(frogs, 7);
+    expect(canPay(t.sc.state, t.sc.lib, 0, cost, null)).toBe(false);
+    frogs.counters = { '+1/+1': 2 };
+    expect(canPay(t.sc.state, t.sc.lib, 0, cost, null)).toBe(true);
+  });
+
+  it.each([[false, false], [true, false], [false, true], [true, true]])('a spell that costs more of a colour than is worked out: refused, with the way to do it by hand (attack: %s, two sources: %s)', (attack, two) => {
     const free = readCard('Hymn', 'Sorcery', '{0}', 'You gain 1 life.');
     const libraries = [0, 1].map(() => Array.from({ length: 30 }, () => basic('Forest')));
-    const tax = [attack ? "Creatures can't attack you unless their controller pays {G} for each of those creatures." : 'Spells you cast cost {G} more to cast for each creature you control.'].map((text) => device(text, 'Tax'));
-    const sc = scenario({ libraries, hands: [[free], []], battlefield: [[token('Frog', 1, 1), ...(attack ? [] : tax)], attack ? tax : []], life: [40, 40], turn: attack ? { step: 'beginCombat' } : {} });
+    const tax = [attack ? "Creatures can't attack you unless their controller pays {G} for each of those creatures." : 'Spells you cast cost {G} more to cast for each creature you control.'].flatMap((text) => (two && !attack ? [device(text, 'Tax'), device(text, 'Toll')] : [device(text, 'Tax')]));
+    const sc = scenario({ libraries, hands: [[free], []], battlefield: [[token('Frog', 1, 1), ...(two && attack ? [token('Newt', 1, 1)] : []), ...(attack ? [] : tax)], attack ? tax : []], life: [40, 40], turn: attack ? { step: 'beginCombat' } : {} });
     everyoneStopsEverywhere(sc.state);
     const frog = sc.find('Frog');
-    setMany(frog, 1500);
-    frog.controlSinceTurn = -1;
+    const all = two && attack ? [frog, sc.find('Newt')] : [frog];
+    for (const o of all) { setMany(o, two ? 750 : 1500); o.controlSinceTurn = -1; }
     sc.state.players[0]!.pool = Array.from({ length: 1200 }, () => ({ type: 'G' as const, snow: false, source: null, restriction: null }));
     const d = driver(sc);
     if (!attack) {
@@ -898,7 +928,7 @@ describe('what a stack was divided for', () => {
     }
     for (let i = 0; i < 6 && sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) d.pass(sc.state.turn.priority!);
     const ask = sc.state.pending!.prompts[0]!;
-    d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'attackers', attacks: [{ id: frog.id, target: { player: 1 } }] } });
+    d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'attackers', attacks: all.map((o) => ({ id: o.id, target: { player: 1 as const } })) } });
     const pay = sc.state.pending!.prompts[0]!;
     expect(pay).toMatchObject({ body: { k: 'pay', plan: null }, default: { back: true } });
     expect(d.refuse(0, { t: 'answer', prompt: pay.id, answer: { k: 'pay', plan: null } })).toContain('more than the game can work out');

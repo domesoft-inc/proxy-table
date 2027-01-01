@@ -16,7 +16,8 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment, planTakes, tooMany } from './costs.js';
+import { payCost, planDeclarationPayment, planTakes, tooMany, writeOut } from './costs.js';
+import type { Repeated } from './playerRules.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
@@ -252,17 +253,19 @@ function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'atta
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const costs: CostIR[] = [];
+  const runs: Repeated[] = [];
   for (const { id, target } of attacks) {
     const d = at(b, id);
     const c = d ? attackCost(state, rb, d, target) : null;
-    // Each of a swarm that attacks pays (swarm.ts): of very many colored symbols the players settle it (costs.ts tooMany).
-    if (c && howMany(d) > 1) {
-      for (const s of c.mana ?? []) {
-        if (s.kind === 'generic') costs.push({ ...c, mana: [{ ...s, n: forEach(s.n, d) }] });
-        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL) }, () => ({ ...s })), ...(howMany(d) > MAX_POOL ? { parts: [...c.parts, tooMany(s)] } : {}) });
-      }
-    } else if (c) costs.push(c);
+    // Each of a swarm that attacks pays (swarm.ts).
+    for (const s of c?.mana ?? []) {
+      if (s.kind === 'generic') costs.push({ mana: [{ ...s, n: forEach(s.n, d) }], parts: [] });
+      else runs.push({ s, times: howMany(d) });
+    }
   }
+  // Of very many colored symbols the players settle it (costs.ts tooMany), whichever attackers they are for.
+  const { mana, over } = writeOut(runs);
+  costs.push({ mana, parts: over ? [tooMany(over)] : [] });
   return totalOf(costs);
 }
 
