@@ -2872,7 +2872,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (soon && soon.i < e) {
       const later = body(soon.i);
       // "When ~ leaves the battlefield this turn, destroy that creature": the one spoken of before, which the event is not about (CR 603.7c).
-      const aboutIt = JSON.stringify((soon.v[0] as { filter?: ObjectFilter }).filter) === '{"nameIsSelf":true}' && out.steps.length > 0 && later.steps.length === 1 && seq(word('destroy', 'sacrifice', 'exile', 'tap'), lit('that creature'))(t, soon.i, c)?.i === e;
+      // (An event with another creature in it, "becomes blocked by a creature", is about that one.)
+      const aboutIt = JSON.stringify((soon.v[0] as { filter?: ObjectFilter }).filter) === '{"nameIsSelf":true}' && !('opposing' in soon.v[0]) && !('victim' in soon.v[0]) && out.steps.length > 0 && later.steps.length === 1 && seq(word('destroy', 'sacrifice', 'exile', 'tap'), lit('that creature'))(t, soon.i, c)?.i === e;
       out.steps.push({ op: 'delayed', when: soon.v[0], body: aboutIt ? { steps: later.steps.map((x) => ('what' in x ? { ...x, what: { t: 'bound', name: 'aimed' } } as StepIR : x)) } : later, dur: 'untilEOT' });
       return;
     }

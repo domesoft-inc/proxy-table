@@ -29,3 +29,15 @@ it('"for each card type, you may put a card of that type from among the revealed
   t.cast(0, 'Test Caller', pick('Test Lore', 'Test Spark'));
   expect(t.names(t.sc.state.zones.hand[0] ?? [])).toStrictEqual(['Test Lore', 'Test Spark']);
 });
+
+it('"choose a color. Whenever ~ becomes blocked by a creature of that color this turn, destroy that creature": the blocker (CR 603.7c)', () => {
+  for (const [color, left] of [['U', []], ['G', ['Test Guard']]] as const) {
+    const t = playedWhole({
+      libraries: libraries(),
+      battlefield: [[readCard('Test Viper', 'Creature — Snake', '{B}', 'Haste\n{0}: Choose a color. Whenever this creature becomes blocked by a creature of that color this turn, destroy that creature. Activate only as a sorcery.', '1/1')], [readCard('Test Guard', 'Creature — Wall', '{U}', '', '0/4')]],
+    });
+    t.activate(0, 'Test Viper', 1, (p) => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color } : undefined));
+    fight(t, [['Test Viper', 1]], [['Test Guard', 'Test Viper']]);
+    expect(t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Test Guard')).toStrictEqual(left);
+  }
+});
