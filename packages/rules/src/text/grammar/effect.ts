@@ -2805,7 +2805,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     thisFrom = before;
     sentence(s, e);
     // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
-    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : st.op === 'if' ? [st, ...st.then.steps] : [st])).some((st) => (st.op === 'dig' || (st.op === 'chooses' && (st.among || st.filter.zone === 'hand')) || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || (st.op === 'search' && st.filter.manaValueVs !== undefined));
+    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : st.op === 'if' ? [st, ...st.then.steps] : [st])).some((st) => (st.op === 'dig' || (st.op === 'chooses' && (st.among || st.filter.zone === 'hand')) || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look' || st.op === 'search') && typeof st.n === 'object' && !('x' in st.n) || ((st.op === 'search' || st.op === 'dig') && st.filter?.manaValueVs !== undefined));
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);

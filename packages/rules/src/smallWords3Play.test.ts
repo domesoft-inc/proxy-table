@@ -5,8 +5,8 @@ import { expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playedWhole, readings, say, written } from './testing/play.js';
+import type { Chooser, PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -65,6 +65,34 @@ it("damage to that source's controller", () => {
   const life = t.sc.state.players[0]?.life ?? 0;
   fight(t, [['Test Elk', 1]], [], both(say(true)));
   expect(t.sc.state.players[0]?.life).toBe(life - 1);
+});
+
+it('"with mana value X or less from among them": the X of the spell, or what the sentence says (CR 107.3c, 107.3m)', () => {
+  const cards = (): CardSpec[] => [creature('Test Small', '{1}', 1, 1), creature('Test Middle', '{2}', 2, 2), creature('Test Large', '{3}', 3, 3), ...wood('A')];
+  const spell = written('Test Host', 'Creature \u{2014} Ox', '{X}', 'When you cast this spell, reveal the top X cards of your library. You may put a nonland permanent card with mana value X or less from among them onto the battlefield. Then shuffle the rest into your library.', { pt: '1/1' });
+  const t = table([basic('Forest', 'L1'), basic('Forest', 'L2')], [spell], [], { libraries: [cards(), wood('B')] });
+  t.cast(0, 'Test Host', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), pick('Test Middle'))); t.settle(pick('Test Middle'));
+  expect(['Test Small', 'Test Middle', 'Test Large'].map((n) => t.sc.find(n).zone)).toEqual(['library', 'battlefield', 'library']);
+  const u = table([basic('Forest', 'L1'), basic('Forest', 'L2')], [host('When ~ enters, look at the top three cards of your library. You may reveal up to two creature cards with mana value X or less from among them, where X is the number of lands you control. Put the revealed cards into your hand, then put the rest on the bottom of your library in a random order.', '1/1', '{0}')], [], { libraries: [cards(), wood('B')] });
+  u.cast(0, 'Test Host', pick('Test Small', 'Test Middle')); u.settle();
+  expect(['Test Small', 'Test Middle', 'Test Large'].map((n) => u.sc.find(n).zone)).toEqual(['hand', 'hand', 'library']);
+});
+
+it('creatures of the creature type of your choice', () => {
+  const t = table([host('When ~ enters, creatures of the creature type of your choice get +2/+2 until end of turn.'), elk(), creature('Test Cow', '{G}', 2, 2, { subtypes: ['Cow'] })].slice(1), [host('When ~ enters, creatures of the creature type of your choice get +2/+2 until end of turn.')]);
+  const elks: Chooser = (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Elk' } : undefined);
+  t.cast(0, 'Test Host', elks); t.settle(elks);
+  expect(['Test Elk', 'Test Cow'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toEqual([4, 2]);
+});
+
+it('"exile your hand", and "remove all of them"', () => {
+  const t = table([], [host('When you cast this spell, you may exile your hand. If you do, draw three cards.'), elk(), elk('Other Elk')]);
+  t.cast(0, 'Test Host', say(true)); t.settle(say(true));
+  expect([t.sc.find('Test Elk').zone, t.sc.find('Other Elk').zone, t.hand(0).length]).toEqual(['exile', 'exile', 3]);
+  const u = table([host('At the beginning of your end step, if ~ has one or more +1/+1 counters on it, you may remove all of them. If you do, exile each other nonland permanent with mana value less than or equal to the number of counters removed this way.', '2/2'), elk(), creature('Test Large', '{3}', 3, 3)]);
+  u.sc.find('Test Host').counters['+1/+1'] = 2;
+  advance(u, (s) => s.turn.active === 1, say(true));
+  expect([countersOf(u, 'Test Host'), u.sc.find('Test Elk').zone, u.sc.find('Test Large').zone]).toEqual([0, 'exile', 'battlefield']);
 });
 
 it('near misses stay by hand', () => {

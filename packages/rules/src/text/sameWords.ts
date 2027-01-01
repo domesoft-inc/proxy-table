@@ -119,6 +119,12 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
   // "Spells you cast this turn that are white and/or blue": the colors said first.
   [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
+  // "Creatures of the creature type of your choice get +2/+2": chosen as this is carried out, it is no target (CR 608.2d).
+  [/(^|: |, |\. )((?:untap all )?creatures of )the creature type of your choice(?= (?:get|gain|attack)\b|[.\n]|$)/gim, '$1Choose a creature type. $2the chosen type'],
+  // "You may exile your hand": every card in it (CR 701.13a).
+  [/(, |\. )((?:you may )?exile) your hand(?=[.,])/gi, '$1$2 all cards from your hand'],
+  // "If ~ has one or more +1/+1 counters on it, you may remove all of them".
+  [/\b(if ~ has (?:one|two|three|four|five|six) or more (\S+|[a-z]+ [a-z]+) counters on it, (?:you may )?remove all) of them(?: from it)?(?=[. ])/gi, '$1 $2 counters from ~'],
   // "Its base power and toughness become 4/2": it has them from then on, or for as long as is said (CR 613.4b).
   [/\b(you may have )([^.,\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/g, '$1$2 have base power and toughness $3'],
   [/(^|[.,:] )([^.,:\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/gm, '$1$2 has base power and toughness $3'],
