@@ -640,6 +640,8 @@ export type StepIR =
       linked?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
+      /** "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost" (CR 118.9, 119.4). */
+      payLife?: true;
       /** "You may play that card until you exile another card with ~": with dur 'permanent', until this permanent's ability exiles again. */
       untilNext?: true;
       /** "You may cast red spells from among them": only spells of this description. uses: only so many of the cards ("one of those cards", "up to two of those cards"). */
@@ -653,7 +655,7 @@ export type StepIR =
    * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
    * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
+  | { op: 'mayCast'; /** As for impulse. */ payLife?: true; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it", or ('color') "you may spend mana as though it were mana of any color" (CR 609.4b). */
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
@@ -938,7 +940,13 @@ export type StepIR =
    * a names exactly two permanents ("two target creatures").
    */
   /** all: "you and that opponent each gain control of all creatures the other controls until end of turn": everything of both, at once (CR 701.12b does not ask it: nothing is exchanged). */
-  | { op: 'exchangeControl'; a: Ref; b?: Ref; all?: Extract<Duration, 'untilEOT'> }
+  | { op: 'exchangeControl'; a: Ref; b?: Ref; all?: Extract<Duration, 'untilEOT'>;
+      /** "If you do, ...", with b as "it"; "if you don't or can't make an exchange, ...". */ then?: EffectIR; otherwise?: EffectIR;
+      /** "This ability still resolves if its target becomes illegal": unlike CR 608.2b. */ still?: true }
+  /** "That player simultaneously sacrifices the artifact and returns the artifact card to the battlefield": out goes one target, in comes the other, only if both are still legal (CR 608.2b, 701.12a). */
+  | { op: 'tradeWithYard'; out: Ref; in: Ref }
+  /** "You may put any number of land cards that player owns from exile onto the battlefield under your control": face up in exile, whoever put them there (CR 406.3). */
+  | { op: 'takeFromExile'; whose: PlayerRef; filter: ObjectFilter }
   /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */
   /** "Exchange your hand and graveyard" (CR 701.12f). */
   | { op: 'exchangeZones'; zones: ['hand' | 'graveyard' | 'library', 'hand' | 'graveyard' | 'library'] }
@@ -2413,6 +2421,10 @@ export interface TriggerMore {
   won?: true;
   /** For attacks: nothing else attacks the player it attacks ("attacks a player alone", CR 508.1). */
   onlyThere?: true;
+  /** "An opponent who controls an artifact named ~": the player the event is about controls such a permanent as it happens. */
+  who?: ObjectFilter;
+  /** For enters: "without being played" (CR 305.1): a land put onto the battlefield by an effect. */
+  notPlayed?: true;
   /** For ringTempts: only when a creature was chosen as the Ring-bearer (CR 701.54a). */
   chosen?: true;
   /** For cast: "the fourth spell of a turn", whoever cast the others (CR 603.2h). */
@@ -2897,6 +2909,7 @@ export type RuleModIR =
   | { k: 'altCostOf'; who: 'you' | 'eachPlayer'; spells: ObjectFilter; cost: CostIR;
       /** "Once each turn, you may pay {0} rather than ..." (CR 118.9): one spell a turn by this ability. */ once?: true;
       /** "Once during each of your turns", "during each of their turns": only in the caster's own turns. */ ownTurn?: true;
+      /** "From your hand or the top of your library": the one use a turn is the same as that of the castFrom beside it, which is so marked too. */ shared?: true;
       /** "For a spell you cast from exile": only spells cast from one of these zones (CR 601.2a). */ from?: ZoneName[];
       /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
@@ -2945,6 +2958,8 @@ export type RuleModIR =
       oncePerTurn?: true; yourTurn?: true;
       /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
       payLife?: true;
+      /** With oncePerTurn: used up together with the altCostOf of the same permanent that is so marked. */
+      shared?: true;
       /** "By sacrificing a land in addition to paying its other costs" (CR 118.8, 601.2f): what every spell cast by this permission costs as well. */
       extra?: CostPart[];
       /** "By paying {2}{W} rather than paying its mana cost" (CR 118.9), said by the card of itself: only for that. */
@@ -3469,7 +3484,7 @@ export interface TargetReq {
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
   upTo?: Quantity;
   /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). 'owner': cards of the player targeted before ("target cards from their graveyard"). */
-  share?: 'creatureType' | 'cardType' | 'owner' | /** "Another target creature with the same controller" (CR 109.4). */ 'controller';
+  share?: /** With shareWithPrevious: a card in the graveyard of who controls the permanent before it ("target artifact card in that player's graveyard"). */ 'yardOf' | 'creatureType' | 'cardType' | 'owner' | /** "Another target creature with the same controller" (CR 109.4). */ 'controller';
   shareWithPrevious?: true;
   /** With share 'controller' and shareWithPrevious: "target creature that player controls", after a target that is a player or a planeswalker: when it changes hands only this target is illegal (CR 601.2c, 608.2b). */
   theirs?: true;

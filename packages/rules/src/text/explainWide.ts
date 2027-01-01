@@ -18,6 +18,8 @@ export function wideText(w: TriggerIR, h: Words): string | null {
   const verb = (v: string): string => (w.oneOrMore ? v : v + 's');
   const other = (g: ObjectFilter): string => (g.nameIsSelf ? '~' : h.aFilter(g));
   const spell = (): string => { const { other: another, ...rest } = f ?? {}; const words = h.filterText({ ...rest, zone: 'stack' }); return another ? 'another ' + words : h.article(words); };
+  if (m.who) return 'Whenever ' + who + ' who control' + s + ' ' + h.aFilter(m.who) + (w.ev === 'draws' ? ' draw' + s + ' a card' : ' gain' + s + ' life') + (w.turn === 'theirs' ? ' during their turn' : '');
+  if (m.notPlayed) return 'Whenever ' + thing + (w.oneOrMore ? ' enter' : ' enters') + ' without being played';
   switch (w.ev) {
     case 'attachedTo': return 'Whenever ' + one + ' becomes attached to ' + other(w.opposing ?? {});
     case 'crews': return 'Whenever ' + one + (w.opposing?.subtypes?.[0] === 'Mount' ? ' saddles a Mount' + (w.opposing.subtypes.length > 1 ? ' or crews a Vehicle' : '') : ' crews a Vehicle');

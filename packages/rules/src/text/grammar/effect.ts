@@ -1,6 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
+import { exchangeAnd, lifeForSpell, receivedIt } from './mostPlayed.js';
 import { lifeBecomes } from './lifeBecomes.js';
 import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, ResultOf, StepIR, TriggerIR, TargetReq } from '../../ir.js';
@@ -1168,7 +1169,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), exchangeAnd(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -2353,6 +2354,20 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return next !== null;
     };
     // "Each opponent may pay {2}", "each opponent may have you draw a card" (payments.ts): a sentence of its own.
+    // "If you do, you get {E}{E}, then sacrifice that creature unless you pay {2}": only the last of them waits for the payment (CR 118.12a).
+    const unlessPaid = (i: number): { steps: StepIR[] } => {
+      for (let u = i + 1; u < e; u++) {
+        const r = unlessPays(t, u, c);
+        if (!r || r.i !== e || r.v.who !== 'you' || r.v.together || r.v.per !== undefined) continue;
+        const before = chain(text, toks, i, u, c);
+        const last_ = before.at(-1);
+        return last_ && calledOff([last_]) ? { steps: [...before.slice(0, -1), { op: 'pay', who: 'you', cost: r.v.cost, otherwise: { steps: [last_] } }] } : later(i);
+      }
+      return later(i);
+    };
+    const traded = at(t, s, ifTheyDo, c);
+    if (traded !== null && continues((l) => (l.op === 'exchangeControl' && !l.then && !l.otherwise && !l.all && l.b !== undefined ? { ...l, then: { steps: receivedIt(unlessPaid(traded).steps) } } : null))) return;
+    if (whole(lifeForSpell) && continues((x) => ((x.op === 'impulse' || x.op === 'mayCast') && !x.free && !x.payLife ? { ...x, payLife: true } : null))) return;
     const offer = groupOffer(t, s, c);
     if (offer && offer.i === e) { out.steps.push(offer.v); return; }
     // "You may sacrifice an artifact or discard a card", "you may forage" (offers.ts).

@@ -190,6 +190,8 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
   return [...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest];
 }
 
+/** The key of one use a turn that is the same from either of two zones ("from your hand or the top of your library"). */
+const SHARED = '#either';
 /** "Once during each of your turns, you may cast ...": whether the permission can be used now. */
 function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: string): boolean {
   if (rule.yourTurn && state.turn.active !== controller) return false;
@@ -203,6 +205,7 @@ function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: str
  * turns" for Dragon spells, and again for Elf spells) are each used up by themselves.
  */
 function permissionKey(src: Derived, rule: CastFrom): string {
+  if (rule.shared) return src.id + SHARED;
   const mine = src.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'castFrom' ? [m.rule] : [])) : []));
   const same = JSON.stringify(rule);
   const at = mine.includes(rule) ? mine.indexOf(rule) : mine.findIndex((r) => JSON.stringify(r) === same);
@@ -477,6 +480,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
       const p: Permission = e.cast?.uses === undefined ? {} : { once: true, key: usesOf(e.id) };
       if (e.cast?.source !== undefined) p.via = e.cast.source;
+      if (e.cast?.payLife) p.payLife = true;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
       if (e.cast?.more) p.more = e.cast.more;
@@ -538,7 +542,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       const r = m.rule;
       if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;
       if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
-      const key = m.src.id + '#' + JSON.stringify(r.spells);
+      const key = r.shared ? m.src.id + SHARED : m.src.id + '#' + JSON.stringify(r.spells);
       // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
       if (r.once && (p.once || (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key))) continue;
       out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));

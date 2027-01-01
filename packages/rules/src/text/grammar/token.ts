@@ -162,6 +162,10 @@ const plain: P<TokenSpec> = map(
   },
 );
 
+/** "A colorless land token named Everywhere that is every basic land type" (CR 205.3i, 305.6). */
+const everyLand: P<TokenSpec> = map(seq(opt(colorList), word('land'), tokenWord, tokenName, alt(lit("that's"), lit('that (is|are)')), lit('every basic land type')),
+  ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'], abilities: [] }));
+
 /** A token named after a token card of the owner's set: "a Lucky Coin token" (CR 111.4, section 3.5 related links). */
 const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
@@ -274,7 +278,7 @@ const nameFirst: P<TokenRead> = (t, i, c) => {
 const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
 
 export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, everyLand, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;

@@ -1,9 +1,10 @@
 // Wordings of the most played cards that stand in no other file, each read in general (effects/mostPlayed.ts carries out what is new).
 import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { objectRef } from './target.js';
 
 type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
@@ -55,5 +56,38 @@ const drawnPaidFor: P<Steps> = map(seq(word('choose'), number, lit('cards in you
 /** "You may cast the discarded card without paying its mana cost" (CR 608.2g). */
 const castDiscarded: P<Steps> = map(seq(opt(lit('you may')), lit('cast the discarded card without paying its mana cost')), ([may]) => [{ op: 'castNow', what: { t: 'result', of: 'discarded' }, free: true, ...(may ? { optional: true as const } : {}) }]);
 
-export const mostClauses: P<Steps>[] = [atRandom, exiledUnder, castDiscarded];
-export const mostAcross: P<Steps> = alt(millsThenDigs, untilTwoAlike, drawnPaidFor);
+/** "You may cast the copies": of everything the source has exiled, this effect's own card with it (CR 607.2a, 707.12). */
+const copiesOfExiled: P<Steps> = map(seq(opt(word('then')), lit('copy each card exiled with ~'), punct('.'), lit('you may cast'), alt(lit('the copies'), lit('any number of the copies')), lit('without paying their mana costs')), () =>
+  [{ op: 'castNow', what: { t: 'linked', key: 'exiled', all: true }, any: true, copy: true, free: true, optional: true }]);
+
+const ONE = { what: 'object' as const, min: 1, max: 1 };
+/** "Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield" (CR 601.2c, 608.2b). */
+const tradeWithYard: P<Steps> = map(seq(lit('choose target'), filterPhrase, lit('a player controls and target'), filterPhrase, punct('.'), lit('if both targets are still legal as this ability resolves'), punct(','),
+  lit('that player simultaneously sacrifices the'), word('artifact', 'creature', 'enchantment', 'land', 'permanent'), lit('and returns the'), word('artifact', 'creature', 'enchantment', 'land', 'permanent'), lit('card to the battlefield')), ([, a, , b]) =>
+  (a.plural || b.plural || a.f.controller !== undefined || b.f.controller !== 'thatPlayer' || (a.f.zone ?? 'battlefield') !== 'battlefield' || b.f.zone !== 'graveyard' ? null : [{ op: 'tradeWithYard',
+    out: { t: 'target', i: 0, req: { ...ONE, filter: a.f, text: 'target ' + kindWord(a.f) } },
+    in: { t: 'target', i: 1, req: { ...ONE, filter: (({ controller: _c, ...f }) => f)(b.f), share: 'yardOf', shareWithPrevious: true, text: 'target ' + kindWord(b.f) + " card in that player's graveyard" } } }]));
+const kindWord = (f: ObjectFilter): string => f.types?.[0] ?? 'permanent';
+
+/** "[You may] put any number of land cards that player owns from exile onto the battlefield under your control" (CR 608.2d). */
+const takesExiled: P<Steps> = map(seq(opt(lit('you may')), lit('put any number of'), filterPhrase, alt(map(lit('that player owns'), () => 'thatPlayer' as const), map(lit('you own'), () => 'you' as const)), lit('from exile onto the battlefield under your control')), ([, , f, whose]) =>
+  (!f.plural || f.f.controller !== undefined || f.f.zone === 'graveyard' ? null : [{ op: 'takeFromExile', whose, filter: sortFilter({ ...f.f, zone: 'exile' }) }]));
+
+/** "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost" (CR 118.9), after a leave to play cards: text/grammar/effect.ts adds it to that. */
+export const lifeForSpell = seq(lit('if you cast a spell this way'), punct(','), opt(word('you')), lit('pay life equal to its mana value rather than'), word('pay', 'paying'), lit('its mana cost'));
+
+/** "That creature" after "exchange control of ~ and target creature. If you do, ..." is what you were given, and that is "it" there (effects/control.ts). */
+export const receivedIt = (steps: Steps): Steps => JSON.parse(JSON.stringify(steps).replace(/,"noun":"(?:creature|permanent|artifact|land)"/g, '')) as Steps;
+
+/** "Exchange control of ~ and target creature. If you don't or can't make an exchange, ..." (CR 701.12a). */
+export const exchangeAnd = (clause: P<Steps>): P<Steps> => {
+  const inner: P<Steps> = map(seq(clause, many(seq(alt(seq(punct(','), opt(word('then', 'and'))), word('and')), clause))), ([a, more]) => [...a, ...more.flatMap((m) => m[1])]);
+  return map(seq(lit('exchange control of ~ and'), objectRef, punct('.'), lit("if you don't or can't make an exchange"), punct(','), inner, opt(seq(punct('.'), lit('this ability still resolves if its target becomes illegal')))), ([, b, , , , then, still]) => {
+    if (b.t !== 'target' || b.req.what !== 'object' || b.req.max !== 1 || then.some((x) => x.op === 'manual')) return null;
+    if (JSON.stringify(then).includes('"t":"target"')) return null;
+    return [{ op: 'exchangeControl', a: { t: 'self' }, b, otherwise: { steps: then }, ...(still ? { still: true as const } : {}) }];
+  });
+};
+
+export const mostClauses: P<Steps>[] = [atRandom, exiledUnder, castDiscarded, takesExiled];
+export const mostAcross: P<Steps> = alt(millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard);

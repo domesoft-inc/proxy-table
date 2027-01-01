@@ -4,7 +4,8 @@ import { chars } from './characteristics.js';
 import type { Action } from './actions.js';
 import { apply } from './engine.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import type { GameState } from './state.js';
+import { castWays } from './castWays.js';
+import type { GameObject, GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { placed } from './testing/scenario.js';
 
@@ -144,4 +145,150 @@ it('the card just discarded is cast for nothing', () => {
   expect([no.life(0), countersOf(no, 'Siren', 'chorus'), names(no, 'graveyard', 0)]).toEqual([40, 1, ['Song']]);
   const yes = play(1);
   expect([yes.life(0), countersOf(yes, 'Siren', 'chorus')]).toEqual([45, 2]);
+});
+
+it('an artifact traded with one in the same graveyard, or nothing at all (CR 608.2b)', () => {
+  const text = "{T}: Choose target artifact a player controls and target artifact card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the artifact and returns the artifact card to the battlefield.";
+  expect(understood(text, false)).toBe(true);
+  const play = (aim: string[][], gone = ''): PlayTable => {
+    const t = playedWhole({
+      battlefield: [[being('Smith', '1/1', text), thing('Mine', '')], [thing('Cup', ''), thing('Vat', '')]], graveyards: [[thing('Ours', '')], [thing('Golem', '')]],
+      hands: [[], [readCard('Snap', 'Instant', '{R}', 'Destroy target artifact.')]],
+    } as never);
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Smith'), ability: 0 });
+    const ask = t.sc.state.pending?.prompts[0];
+    if (ask) t.d.act(0, { t: 'answer', prompt: ask.id, answer: aimAt(...aim)(ask, t) as never });
+    if (gone) { t.d.act(0, { t: 'pass' }); t.cast(1, 'Snap', aimAt([gone])); }
+    t.settle();
+    return t;
+  };
+  const done = play([['Cup'], ['Golem']]);
+  expect(of(done, 'Golem').controller).toBe(1);
+  expect(names(done, 'graveyard', 1)).toEqual(['Cup']);
+  // The graveyard is that of who controls the artifact.
+  expect(() => play([['Cup'], ['Ours']])).toThrow();
+  const not = play([['Cup'], ['Golem']], 'Cup');
+  expect(names(not, 'graveyard', 1).sort()).toEqual(['Cup', 'Golem', 'Snap']);
+});
+
+it('a player who controls such an artifact draws or gains life in their turn (CR 603.2)', () => {
+  const text = 'Whenever an opponent who controls an artifact named Twin draws a card during their turn, you draw a card.\nWhenever an opponent who controls an artifact named Twin gains life during their turn, you gain that much life.';
+  const play = (has: boolean, active: 0 | 1): PlayTable => {
+    const t = playedWhole({ turn: { active, number: 4, priority: active }, hands: [[], [readCard('Gift', 'Instant', '{U}', 'Draw a card. You gain 3 life.')]], libraries: [[being('A')], [being('B')]], battlefield: [[thing('Twin', text)], [thing(has ? 'Twin' : 'Other', '')]] } as never);
+    if (active === 0) t.d.act(0, { t: 'pass' });
+    t.cast(1, 'Gift');
+    return t;
+  };
+  const got = play(true, 1);
+  expect([got.life(0), names(got, 'hand', 0)]).toEqual([43, ['A']]);
+  for (const t of [play(false, 1), play(true, 0)]) expect([t.life(0), names(t, 'hand', 0)]).toEqual([40, []]);
+});
+
+it('a land token that is every basic land type (CR 205.3i)', () => {
+  const t = playedWhole({ hands: [[being('Maker', '3/3', "When this creature enters, create a tapped colorless land token named Anywhere that's every basic land type.")], []] });
+  t.cast(0, 'Maker');
+  expect(of(t, 'Anywhere').subtypes.slice().sort()).toEqual(['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']);
+  expect([of(t, 'Anywhere').types, t.sc.find('Anywhere').status.tapped]).toEqual([['land'], true]);
+});
+
+it('one spell a turn for nothing, from the hand or the top of the library', () => {
+  const text = 'You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library.\nOnce during each of your turns, you may cast a spell from your hand or the top of your library without paying its mana cost.';
+  const play = (): PlayTable => playedWhole({ pools: ['', ''], hands: [[gain('Hand', 3, '{5}{U}')], []], libraries: [[gain('Top', 5, '{5}{U}'), gain('Next', 7, '{5}{U}')], []], battlefield: [[thing('One', text, 'Enchantment')], []] } as never);
+  // Whether it may be cast for nothing at all (the mana is not there for anything else).
+  const may = (t: PlayTable, name: string): boolean => {
+    const o = [...(t.sc.state.zones.hand[0] ?? []), ...(t.sc.state.zones.library[0] ?? [])].find((id) => t.names([id])[0] === name) as string;
+    const d = chars(t.sc.state, t.sc.lib, o);
+    return castWays(t.sc.state, t.sc.lib, 0, t.sc.state.objects[o] as GameObject, d, d.abilities.map((x) => x.ir), d.manaCost, false).some((w) => w.way?.cost === 'free' || (w.way?.cost === 'alt' && !w.way.alt?.mana && w.way.alt?.parts.length === 0));
+  };
+  const a = play();
+  expect([may(a, 'Hand'), may(a, 'Top'), may(a, 'Next')]).toEqual([true, true, false]);
+  a.cast(0, 'Hand');
+  expect([a.life(0), may(a, 'Top')]).toEqual([43, false]);
+  const b = play();
+  b.cast(0, 'Top');
+  expect([b.life(0), may(b, 'Hand'), may(b, 'Next')]).toEqual([45, false, false]);
+});
+
+it('control exchanged, and then what was received is paid for or given up (CR 701.12)', () => {
+  const text = 'When this creature enters, exchange control of this creature and target creature an opponent controls. If you do, you get {E}{E}{E}, then sacrifice that creature unless you pay an amount of {E} equal to its mana value.';
+  expect(understood(text, false)).toBe(true);
+  const play = (cost: string, pays: boolean): PlayTable => {
+    const t = playedWhole({ hands: [[being('Drake', '3/2', text)], []], battlefield: [[], [being('Prize', '5/5', '', 'Creature — Ox', cost)]] });
+    t.cast(0, 'Drake', both(aimAt(['Prize']), say(pays)));
+    return t;
+  };
+  const kept = play('{2}', true);
+  expect([of(kept, 'Drake').controller, of(kept, 'Prize').controller]).toEqual([1, 0]);
+  const dear = play('{7}', true);
+  expect([of(dear, 'Drake').controller, names(dear, 'graveyard', 1)]).toEqual([1, ['Prize']]);
+  expect(names(play('{2}', false), 'graveyard', 1)).toEqual(['Prize']);
+});
+
+it("control not exchanged: this creature is given up, even with its target gone", () => {
+  const text = "When this creature enters, exchange control of this creature and up to one target creature an opponent controls. If you don't or can't make an exchange, sacrifice this creature. This ability still resolves if its target becomes illegal.";
+  expect(understood(text, false)).toBe(true);
+  const play = (aim: string[], snap = false): PlayTable => {
+    const t = playedWhole({ hands: [[being('Drake', '3/3', text)], [readCard('Snap', 'Instant', '{R}', 'Destroy target creature.')]], battlefield: [[], [being('Prize', '5/5')]] });
+    t.put(0, 'Drake');
+    t.d.pass(0); t.d.pass(1);
+    const ask = t.sc.state.pending?.prompts[0];
+    if (ask) t.d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'targets', chosen: [aim.map((n) => ({ obj: t.sc.id(n) }))] } });
+    if (snap) { t.d.act(0, { t: 'pass' }); t.cast(1, 'Snap', aimAt(['Prize'])); }
+    t.settle();
+    return t;
+  };
+  const swapped = play(['Prize']);
+  expect([of(swapped, 'Drake').controller, of(swapped, 'Prize').controller]).toEqual([1, 0]);
+  for (const t of [play([]), play(['Prize'], true)]) expect(names(t, 'graveyard', 0)).toEqual(['Drake']);
+});
+
+it('a card exiled and played, for life in place of its mana cost (CR 118.9)', () => {
+  const text = "Exile the top card of each player's library. Until end of turn, you may play one of those cards. If you cast a spell this way, pay life equal to its mana value rather than paying its mana cost.";
+  expect(understood(text)).toBe(true);
+  const t = playedWhole({ pools: ['G', ''], hands: [[spell(text, '{G}')], []], libraries: [[gain('Own', 9, '{3}{U}')], [gain('Theirs', 20, '{5}{U}')]] } as never);
+  t.cast(0, 'Test Spell');
+  expect(exiled(t).sort()).toEqual(['Own', 'Theirs']);
+  t.cast(0, 'Theirs', say(true));
+  expect(t.life(0)).toBe(54);
+  expect(apply(t.sc.state, t.sc.lib, 0, { t: 'cast', obj: t.sc.id('Own'), face: 'front' }, t.sc.state.v).ok).toBe(false);
+});
+
+it("lands an effect puts under an opponent's control (CR 305.1)", () => {
+  const text = "Whenever one or more lands enter under an opponent's control without being played, you may gain 2 life. Do this only once each turn.";
+  const t = playedWhole({ turn: { active: 1, number: 4, priority: 1 }, hands: [[], [land('Played'), readCard('Ramp', 'Sorcery', '{G}', 'Put a land card from your hand onto the battlefield.'), land('Put')]], battlefield: [[being('Gnome', '1/1', text)], []] } as never);
+  t.d.act(1, { t: 'playLand', obj: t.sc.id('Played') } as never);
+  t.settle();
+  expect(t.life(0)).toBe(40);
+  t.cast(1, 'Ramp', both(pick('Put'), say(true)));
+  expect(t.life(0)).toBe(42);
+});
+
+it('a counterspell for less against what targets a big creature of yours (CR 601.2f)', () => {
+  const text = 'This spell costs {7} less to cast if it targets a spell or ability that targets a creature you control with power 7 or greater.\nCounter target spell or ability that targets a permanent you control.';
+  const play = (pt: string): PlayTable => {
+    const t = playedWhole({ turn: { active: 1, number: 4, priority: 1 }, pools: ['', 'R'], hands: [[readCard('Nope', 'Instant', '{7}', text)], [readCard('Snap', 'Instant', '{R}', 'Destroy target creature.')]], battlefield: [[being('Whale', pt)], []] } as never);
+    t.put(1, 'Snap', aimAt(['Whale']));
+    t.d.act(1, { t: 'pass' });
+    return t;
+  };
+  const t = play('8/8');
+  t.cast(0, 'Nope', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.stack[0] as string }]] } : undefined));
+  expect(names(t, 'graveyard', 1)).toEqual(['Snap']);
+  expect(of(t, 'Whale').power).toBe(8);
+  const small = play('6/6');
+  expect(() => small.cast(0, 'Nope', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: small.sc.state.zones.stack[0] as string }]] } : undefined))).toThrow();
+});
+
+it("any number of a player's lands out of exile (CR 406.3)", () => {
+  const text = 'When you cast this spell, target opponent exiles the top two cards of their library, then you may put any number of land cards that player owns from exile onto the battlefield under your control.';
+  const t = playedWhole({ hands: [[being('Sower', '5/8', text)], []], libraries: [[], [land('New'), being('Body'), land('Rest')]], exile: [[land('Ours')], [land('Old')]] } as never);
+  t.cast(0, 'Sower', both(aimAt([1]), say(true), (p, x) => { if (p.body.k !== 'chooseObjects') return undefined; expect(x.names(p.body.from).sort()).toEqual(['New', 'Old']); return { k: 'chooseObjects', objs: p.body.from }; }));
+  expect([of(t, 'New').controller, of(t, 'Old').controller, exiled(t).sort()]).toEqual([0, 0, ['Body', 'Ours']]);
+});
+
+it('a copy of each card exiled with it, cast for nothing (CR 707.12)', () => {
+  const text = 'Whenever you cast your first instant or sorcery spell each turn, exile an instant or sorcery card at random from your graveyard. Then copy each card exiled with this enchantment. You may cast any number of the copies without paying their mana costs.';
+  const t = playedWhole({ hands: [[gain('Now', 1)], []], graveyards: [[gain('Old', 5)], []], battlefield: [[thing('Guns', text, 'Enchantment')], []] } as never);
+  t.cast(0, 'Now', both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined)));
+  expect([t.life(0), exiled(t)]).toEqual([46, ['Old']]);
 });

@@ -1164,7 +1164,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if ('both' in s.with) return one('two target players exchange life totals');
       return one('exchange ' + total(s.who) + ' with ' + ('stat' in s.with ? (s.with.of.t === 'self' ? '~' : refText(s.with.of)) + "'s " + s.with.stat : total(s.with.who)));
     }
-    case 'exchangeControl': if (s.all) return one('you and that player each gain control of all ' + (s.a.t === 'each' ? filterText({ ...s.a.filter, controller: undefined } as ObjectFilter, true) : 'permanents') + ' the other controls until end of turn');
+    case 'tradeWithYard': return one('if both targets are still legal, the player who controls ' + refText(s.out) + ' simultaneously sacrifices it and returns ' + refText(s.in) + ' to the battlefield');
+    case 'takeFromExile': return one('put any number of ' + filterText({ ...s.filter, zone: undefined } as ObjectFilter, true).replace(/s$/, ' cards') + ' ' + PLAYER_WORDS[s.whose] + ' owns from exile onto the battlefield under your control');
+    case 'exchangeControl': if (s.then || s.otherwise) {
+      const { then, otherwise, ...plain } = s;
+      return one((stepWords(plain).text) + (then ? '. If you do, ' + effectText(then) : '') + (otherwise ? ". If you don't or can't make an exchange, " + effectText(otherwise) : '') + (s.still ? '. This ability still resolves if its target becomes illegal' : ''));
+    }
+      if (s.all) return one('you and that player each gain control of all ' + (s.a.t === 'each' ? filterText({ ...s.a.filter, controller: undefined } as ObjectFilter, true) : 'permanents') + ' the other controls until end of turn');
       return s.b?.t === 'target' && s.b.req.ofItsController ? one('its controller chooses target permanent another player controls that shares a card type with it. Exchange control of those permanents') : one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
     case 'become':
       if (s.mods[0]?.modify.k === 'setTypes' && s.mods[0].modify.subtypes?.[0] === 'Treasure' && s.mods[2]?.modify.k === 'addAbilities') return one(refText(s.what) + ' becomes a Treasure artifact with "' + s.mods[2].modify.abilities.map((a) => a.span.text).join(' ') + '" and loses all other card types and abilities');
@@ -1587,6 +1593,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(top + ', ' + pick.replace('card card', 'card') + ' and ' + rest);
     }
     case 'impulse':
+      if (s.payLife) { const { payLife: _p, ...rest } = s; return one(stepWords(rest).text + '. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost'); }
       exiledCards = true;
       // "Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs."
       if (s.only || s.uses !== undefined) {
@@ -1621,6 +1628,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast':
+      if (s.payLife) { const { payLife: _p, ...rest } = s; return one(stepWords(rest).text + '. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost'); }
       if (s.what.t === 'linked' && (s.only || s.uses !== undefined)) {
         const mine = JSON.stringify(s.only) === '{"owner":"you"}';
         return one((s.dur === 'untilEOT' ? 'until end of turn, ' : '') + 'you may ' + (mine ? 'play cards you own exiled with ~' : narrowText(s, s.play ? 'play' : 'cast', 'cards exiled with ~')) + (s.free ? ' without paying ' + (s.uses === 1 ? 'its mana cost' : 'their mana costs') : ''));
@@ -2664,6 +2672,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'castFrom':
       if (r.counter === 'stash') return "During your turn, you may play cards you don't own with stash counters on them from exile, and mana of any type can be spent to cast those spells";
       if (r.counter === 'collection') return 'Once each turn, you may play a card from exile with a collection counter on it if it was exiled by an ability you controlled, and you may spend mana as though it were mana of any color to cast it';
+      if (r.shared) return 'That spell may be cast from the top of your library instead';
       if (r.own || r.came || r.mine || r.free || r.cards.linkedTo === 'exiled') return amongText(r);
       if (r.payLife && r.zone === 'library') return 'You may play lands and cast spells from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost';
       if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';

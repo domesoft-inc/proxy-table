@@ -1,15 +1,17 @@
 // What the most played cards do that no other instruction does (text/grammar/mostPlayed.ts reads them).
 import { makePrompt } from '../agenda.js';
-import { chars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { pay } from '../costs.js';
-import { lifeLocked } from '../playerRules.js';
+import { matchesObjectFilter } from '../layers.js';
+import { cantBeSacrificed, lifeLocked } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { findObject, playerOf } from '../state.js';
+import { findObject, makeMoveRequest, playerOf } from '../state.js';
+import * as zones from '../zones.js';
 import { HELD } from '../text/grammar/mostPlayed.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, derivedOf, moveAll, objectsOf, topOf } from './context.js';
+import { askFor, chosenOf, derivedOf, filterEnv, moveAll, objectsOf, players, topOf } from './context.js';
 import { began, moveNoted } from './results.js';
 
 /** Keeps what "it" is, as it is or last was, for a description further on. */
@@ -66,5 +68,37 @@ export function keptForLife(run: Run, step: StepOf<'keptForLife'>, answers: Answ
   const kept = Math.min(most, ids.length - back.length);
   for (let i = 0; i < kept; i++) pay(state, run.you, step.life);
   for (const id of back) moveAll(run, [id], 'library', 'effect', { pos: 'top' });
+  return 'next';
+}
+
+/** Out goes the one, in comes the other, at the same time (CR 608.2b): with either of them no longer a legal target nothing happens. */
+export function tradeWithYard(run: Run, step: StepOf<'tradeWithYard'>): Out {
+  const { state, lib } = run;
+  const [out] = objectsOf(run, step.out).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  const [back] = objectsOf(run, step.in).filter((id) => findObject(state, id)?.zone === 'graveyard');
+  run.memo.them = [];
+  if (out === undefined || back === undefined) return 'next';
+  const stays = cantBeSacrificed(state, lib, out);
+  const moved = zones.moveObjects(state, lib, [...(stays ? [] : [makeMoveRequest(out, 'graveyard', 'sacrifice')]), makeMoveRequest(back, 'battlefield', 'effect', { controller: chars(state, lib, out).controller })]);
+  const last = moved.at(-1);
+  if (last?.k === 'moved' && last.obj !== null) run.memo.them = [last.obj];
+  return 'next';
+}
+
+/** As many as you like of a player's cards that lie face up in exile, onto the battlefield under your control (CR 608.2d). */
+export function takeFromExile(run: Run, step: StepOf<'takeFromExile'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  // "That player": the one aimed at, where a player was ("target opponent exiles ..., then you may put any number of land cards that player owns ...").
+  const aimed = step.whose === 'thatPlayer' ? (run.obj.stack?.targets ?? []).flat().flatMap((x) => ('player' in x ? [x.player] : [])) : [];
+  const owners = aimed.length > 0 ? aimed : players(run, step.whose);
+  const from = allChars(state, lib, 'exile').filter((d) => { const o = findObject(state, d.id); return o?.kind === 'card' && !o.status.faceDown && owners.includes(o.owner) && matchesObjectFilter(state, step.filter, d, run.you, run.self, filterEnv(run)); }).map((d) => d.id);
+  if (from.length === 0) return 'next';
+  if (!answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'putting exiled cards onto the battlefield',
+      body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose the cards to put onto the battlefield under your control.' }, default: { k: 'chooseObjects', objs: from },
+    }));
+  }
+  run.memo.them = moveAll(run, chosenOf(answers, 0).filter((id) => from.includes(id)), 'battlefield', 'effect', { controller: run.you });
   return 'next';
 }

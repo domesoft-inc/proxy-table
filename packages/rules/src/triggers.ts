@@ -606,6 +606,8 @@ interface Fact {
   /** For an ability activated: a mana ability, or what else is asked of it. */
   activated?: 'mana' | { exhaust: boolean; loyalty: boolean; powerUp?: boolean };
   step: GameState['turn']['step'] | null;
+  /** For a land that entered: it was played (CR 305.1). */
+  played?: boolean;
   /** How many times it triggers (CR 603.2c): once per card drawn. */
   times: number;
   bindings: Record<string, Binding>;
@@ -819,7 +821,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
         if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
-        if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.paidEach) f.paidEach = now.paidEach; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
+        if (f) { if (b.cause === 'play') f.played = true; f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.paidEach) f.paidEach = now.paidEach; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 715.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
