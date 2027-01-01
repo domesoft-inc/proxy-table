@@ -1119,6 +1119,8 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'cardBuried') return (log.intoGraveyard ?? []).filter((x) => !x.token && seats.includes(x.seat)).length;
+  if (what === 'hurtByCreatures') return new Set((log.asDealt ?? []).filter((x) => seats.includes(x.to) && x.by.types.includes('creature')).map((x) => x.by.id)).size;
   if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
     const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
     return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);

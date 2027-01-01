@@ -369,6 +369,8 @@ export type CostPart =
   | { k: 'exert'; n: Quantity }
   /** "Pay {E}{E}": that many energy counters off the payer (CR 107.14). */
   | { k: 'energy'; n: Quantity }
+  /** "Have an opponent gain 3 life", "have each other player gain 5 life" rather than pay a mana cost (CR 118.9, 119.7): offered once for each opponent there is (castWays.ts), who is then that seat. */
+  | { k: 'givesLife'; n: Quantity; who: 'anOpponent' | 'others' | { seat: number } }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
@@ -2005,6 +2007,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'creatureAttacked'
   /** creatureCardBuried: creature cards put into graveyards from anywhere, tokens not among them (CR 404.1, 111.7). */
   | 'creatureCardBuried'
+  /** cardBuried: cards put into that player's graveyard from anywhere, tokens not among them. hurtByCreatures: the creatures that dealt damage to the player, each once (CR 120.3). */
+  | 'cardBuried' | 'hurtByCreatures'
   /** cardExiled: cards put into exile from anywhere, by owner, tokens not among them (CR 406.1, 111.7). */
   | 'cardExiled'
   /** spellFromHand, spellFromExile, spellFromElsewhere: spells cast from there, elsewhere being anywhere but a hand (CR 601.2a). */

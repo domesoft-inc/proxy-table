@@ -374,7 +374,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 }
 
 /** The kind of payment that does the same to something as an instruction would. */
-const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
+const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal', tapped: 'tapOther' };
 
 /** The event that is the same deed. */
 const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };
@@ -492,7 +492,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
         // A spell's was paid as it was cast (CR 601.2b): compile.ts keeps this only on a card with that additional cost.
         const paying = cost?.parts.filter((p) => p.k === part) ?? [];
         const single = paying.length === 1 && 'n' in (paying[0] as object) && (paying[0] as { n: unknown }).n === 1;
-        if (body.kind === 'spell' ? one || stat !== undefined : paying.length === 1 && (single || (!one && !stat))) {
+        if (body.kind === 'spell' || (paying.length === 1 && (single || (!one && !stat)))) {
           if (stat) { const by = stat.stat; delete stat.stat; delete stat.of; Object.assign(stat, { result: kind, by, paid: true }); }
           else node.paid = true;
           continue;

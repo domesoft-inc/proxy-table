@@ -42,7 +42,7 @@ import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
-import { cameThisTurn, cardOf, findObject, isCommander, livingSeats, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
+import { cameThisTurn, cardOf, findObject, isCommander, livingSeats, objectsIn, opponentsOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
 import { canSee } from './view.js';
@@ -398,6 +398,10 @@ function pricedWay(state: GameState, lib: CardLibrary, seat: Seat, kw: string, c
   return altWay(kw, now.cost, now.less ? { ...p, less: [...(p.less ?? []), ...now.less] } : p);
 }
 
+/** "Have an opponent gain 3 life": which opponent is part of the choice of the way, one way for each. */
+const forEachOpponent = (state: GameState, seat: Seat, cost: CostIR): CostIR[] => (!cost.parts.some((c) => c.k === 'givesLife' && c.who === 'anOpponent') ? [cost]
+  : opponentsOf(state, seat).map((s) => ({ ...cost, parts: cost.parts.map((c) => (c.k === 'givesLife' && c.who === 'anOpponent' ? { ...c, who: { seat: s } } : c)) })));
+
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
   const free = cost.mana === undefined && cost.parts.length === 0;
@@ -554,7 +558,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
           // A condition the engine cannot judge offers nothing: the players pay by hand (a fix).
           if (m.rule.cond && condition(state, lib, m.rule.cond, { controller: seat, source: obj.id }) !== true) continue;
           if (a.cond && condition(state, lib, a.cond, { controller: seat, source: obj.id }) !== true) continue;
-          out.push(altWay(OWN_COST, m.rule.cost, p));
+          for (const c of forEachOpponent(state, seat, m.rule.cost)) out.push(altWay(OWN_COST, c, p));
         }
       }
     }

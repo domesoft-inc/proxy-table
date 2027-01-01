@@ -918,7 +918,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           // "Discard a card with mana value X": X is one of the mana values there are to give, and nothing in between.
-          const valued = st.ability?.kind === 'activated' && costs.asksValueX(st.ability.cost) ? valuedXs(state, lib, seat, obj, steps, st.ability.cost) : undefined;
+          const asked = st.ability?.kind === 'activated' ? st.ability.cost : st.kind === 'spell' ? wholeCost(state, lib, obj, steps) : undefined;
+          const valued = asked && costs.asksValueX(asked) ? valuedXs(state, lib, seat, obj, steps, asked) : undefined;
           // "Can't cast spells with even mana values": only the X that make it another one (CR 601.3a, 202.3e).
           const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', Math.min(could, ...mostXs(state, lib, seat, obj))) : null;
           const only = valued ?? left ?? undefined;
@@ -1359,6 +1360,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const mana = d ? [...kicked, ...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
+    || (st.kind === 'spell' && costs.asksValueX(wholeCost(state, lib, obj, [])))
     || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));
 }
 
@@ -1769,7 +1771,7 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || typeof part.n !== 'number') continue;
+        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || part.k === 'givesLife' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }

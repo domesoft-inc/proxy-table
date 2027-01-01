@@ -29,16 +29,17 @@ const playersWho: P<Quantity> = map(
   ([, w, cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
 );
 
+/** "Twice", "three times" an amount. */
+const timesWord: P<number> = alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => (n > 1 ? n : null)));
+
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('two to the power of x'), () => ({ twoToX: true as const })),
-  // "five times X damage"
-  map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
   // "~ deals X plus 2 damage", "X minus one tokens" (CR 107.1b).
   map(seq(word('x'), word('plus', 'minus'), number), ([, sign, n]): Quantity => ({ minus: [{ x: true }, sign === 'plus' ? 0 - n : n] })),
   map(word('x'), () => ({ x: true as const })),
-  map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
+  map(seq(timesWord, word('x')), ([times]) => ({ times, of: { x: true as const } })),
   // "That many cards from the top of your library", as sameWords.ts says it: "the top that many cards".
   (t, i, c) => { const before = t[i - 1]; return before?.k === 'word' && before.w === 'top' ? thatMany(t, i, c) : null; },
   // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
@@ -193,7 +194,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(number, word('minus'), word('x')), ([n]) => ({ minus: [n, { x: true as const }] as [Quantity, Quantity] })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
-  map(seq(word('twice'), lazy(() => plainQuantity)), ([, of]) => ({ times: 2, of })),
+  map(seq(timesWord, lazy(() => plainQuantity)), ([times, of]) => ({ times, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
@@ -257,7 +258,7 @@ export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
   // "one plus the number of instant and sorcery spells you've cast this turn".
   map(seq(number, word('plus'), plainQuantity), ([n, , q]): Quantity => ({ minus: [q, 0 - n] })),
-  map(seq(word('twice'), plainQuantity), ([, q]): Quantity => ({ times: 2, of: q })),
+  map(seq(timesWord, plainQuantity), ([times, of]): Quantity => ({ times, of })),
   // "... plus the number of Zombie cards in all graveyards": a sum, as a difference with the second turned about.
   map(seq(plainQuantity, word('plus'), plainQuantity), ([a, , b]): Quantity => ({ minus: [a, { times: -1, of: b }] })),
 );

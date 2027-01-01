@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref, TurnFactIR } from '../../ir.js';
 import { enlistedCondition } from './enlist.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
@@ -187,6 +187,9 @@ const statOf: P<Quantity> = map(seq(word('the'), statWord, word('of'), alt(attac
 /** "its mana value is less than the toughness of the equipped creature": a stat of what the event or the instruction before was about. */
 const itsStat: P<ConditionIR> = map(seq(alt<P<unknown>[]>(word('its'), lit("that card's")), statWord, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
 
+/** "Its mana value is X", "its power is 3": exactly that. */
+const itsStatIs: P<ConditionIR> = map(seq(word('its'), statWord, word('is'), alt<P<Quantity>[]>(number, map(word('x'), () => ({ x: true as const }))), not(word('or', 'plus', 'minus'))), ([, s, , b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp: '=' as const, b }));
+
 /**
  * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
  * only card types and who controlled it then are said; anything more about it is not read.
@@ -230,11 +233,13 @@ const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(map(lit('a player'), () => 'aPlayer' as const), map(lit('an opponent'), () => 'anOpponent' as const), map(lit('that player'), () => 'thatPlayer' as const)), wereDealtBy), ([who, cond]) => ({ c: 'forPlayer' as const, who, cond })),
   map(seq(atLeast, lit('creatures attacked'), thisTurn), ([n]) => did('creatureAttacked', 'anyone', n)),
   map(seq(lit('one or more cards were put into exile'), thisTurn), () => did('cardExiled', 'anyone')),
+  map(seq(lit('an opponent had'), atLeast, lit('cards put into their graveyard from anywhere'), thisTurn), ([, n]) => did('cardBuried', 'opponent', n)),
+  map(seq(alt(lit("you've been"), lit('you have been'), lit('you were')), lit('dealt damage by'), atLeast, word('creatures'), thisTurn), ([, , n]) => did('hurtByCreatures', 'you', n)),
   map(seq(atLeast, lit('creature cards were put into graveyards from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'anyone', n)),
   map(seq(lit('a creature card was put into'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit('a graveyard'), () => 'anyone' as const)), lit('from anywhere'), thisTurn), ([, who]) => did('creatureCardBuried', who)),
   map(seq(atLeast, lit('creature cards were put into your graveyard from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'you', n)),
 );
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, itsStatIs, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

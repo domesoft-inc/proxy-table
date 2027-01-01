@@ -1870,7 +1870,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
     case 'exile':
       if (p.totalMana !== undefined) return 'collect evidence ' + p.totalMana;
       if (p.orYours && p.what.t === 'choose') return 'behold ' + aFilter({ ...p.what.filter, zone: undefined } as ObjectFilter) + ' and exile it';
-      if (p.top && p.what.t === 'choose') return 'exile the top ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, false) + ' of your graveyard';
+      if (p.top && p.what.t === 'choose') return 'exile the top ' + (typeof p.n === 'number' && p.n > 1 ? amountText(p.n) + ' ' : '') + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, typeof p.n === 'number' && p.n > 1) + ' of your graveyard';
       if (p.orMore && !p.orYard && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' or more ' + filterText(p.what.filter, true);
       if (p.some && p.what.t === 'choose') return 'exile one or more ' + filterText(p.what.filter, true);
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
@@ -1881,7 +1881,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
       if (p.opponents) return "put a card an opponent owns from exile into that player's graveyard";
       return 'put ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " into its owner's graveyard";
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
-    case 'reveal': return p.what.t === 'self' ? 'reveal ~' + (p.from ? ' from your hand' : '') : p.orYours ? 'behold ' + aFilter(p.what.filter) : 'reveal ' + choose({ ...p.what.filter, zone: 'hand', controller: 'you' }, p.n);
+    case 'reveal': return p.all ? 'reveal your hand' : p.what.t === 'self' ? 'reveal ~' + (p.from ? ' from your hand' : '') : p.orYours ? 'behold ' + aFilter(p.what.filter) : 'reveal ' + choose({ ...p.what.filter, zone: 'hand', controller: 'you' }, p.n);
     case 'untapOther': return 'untap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'tapOther':
       // Crew (CR 702.122a).
@@ -1894,6 +1894,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
     case 'counterOn': return 'put ' + (p.counter?.n === 1 ? 'a ' : (typeof p.counter?.n === 'object' ? 'X' : p.counter?.n ?? 0) + ' ') + (p.counter?.kind ?? '') + (p.counter?.n === 1 ? ' counter' : ' counters') + ' on ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
     case 'energy': return typeof p.n === 'object' && !('x' in p.n) ? 'pay an amount of {E} equal to ' + quantityText(p.n) : 'pay ' + (typeof p.n === 'number' && p.n <= 5 ? '{E}'.repeat(p.n) : amountText(p.n) + ' {E}');
+    case 'givesLife': return 'have ' + (p.who === 'others' ? 'each other player' : p.who === 'anOpponent' ? 'an opponent' : 'player ' + (p.who.seat + 1)) + ' gain ' + amountText(p.n) + ' life';
     case 'exert': return 'exert ~';
     case 'unattach': return 'unattach ~';
     case 'mill':
@@ -1905,6 +1906,8 @@ function costPartWords(p: OwnPart<CostPart>): string {
 
 function choose(f: ObjectFilter, n: Quantity): string {
   if ((f.other || ownWords(f)) && n === 1) return filterText(f);
+  // (A count of the same things: all there are.)
+  if (typeof n === 'object' && 'count' in n) return 'all ' + filterText(n.count, true);
   return n === 1 ? article(filterText(f)) : amountText(n) + ' ' + filterText(f, true);
 }
 
