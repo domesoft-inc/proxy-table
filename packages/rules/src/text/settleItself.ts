@@ -114,7 +114,14 @@ function ofSource(e: EffectIR): EffectIR {
   const [first, ...rest] = e.steps;
   if (first?.op === 'damage' && plainIt(first.from)) {
     const { from: _it, ...plain } = first;
-    return { ...e, steps: [plain, ...rest] };
+    // "It deals 3 damage to target player and 3 damage to up to one target creature": one sentence, so one dealer.
+    let same = first.withNext === true;
+    return { ...e, steps: [plain, ...rest.map((s): StepIR => {
+      if (!same || s.op !== 'damage' || !plainIt(s.from)) { same = false; return s; }
+      same = s.withNext === true;
+      const { from: _too, ...more } = s;
+      return more;
+    })] };
   }
   const alone = first?.op === 'gainLife' || first?.op === 'loseLife' || first?.op === 'draw' || (first?.op === 'counters' && first.on.t === 'self');
   const n = alone ? ofSelf(first.n) : null;

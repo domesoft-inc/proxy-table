@@ -468,3 +468,12 @@ it('"whenever a Zombie you control enters, put a +1/+1 counter on it for each ot
   for (const n of all) t.cast(0, n);
   expect(all.map((n) => countersOf(t, n))).toStrictEqual([0, 1, 2]);
 });
+
+it('"exile this card from your graveyard: it deals 3 damage to target player and 3 damage to up to one target creature that player controls": the card deals both (CR 608.2c, 113.7a)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[], [bear('Test Cub', '1/9')]],
+    graveyards: [[readCard('Test Soul', 'Creature — Avatar', '{R}', "{3}{R}, Exile this card from your graveyard: It deals 3 damage to target player or planeswalker and 3 damage to up to one target creature that player or that planeswalker's controller controls.", '6/6')], []],
+  });
+  t.activate(0, 'Test Soul', 0, aimAt([1], ['Test Cub']));
+  expect([t.life(1), t.sc.find('Test Cub').damage]).toStrictEqual([37, 3]);
+});
