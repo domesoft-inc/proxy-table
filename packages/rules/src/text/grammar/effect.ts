@@ -68,6 +68,7 @@ import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhe
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
 import { digs } from './digs.js';
+import { changesTarget } from './changeTarget.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
@@ -707,8 +708,7 @@ const choices: P<Steps> = alt(
   map(seq(lit('reveal the top card of your library to counter'), alt(lit('that spell'), lit('it')), lit('if their mana values match')), () => one({ op: 'counter', what: { t: 'it' }, ifTopMatches: true })),
   map(lit('return ~ to the battlefield attached to that creature'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield', attachTo: { t: 'it' } })),
   map(seq(lit('return each aura card from your graveyard to the battlefield'), lit('on creatures only')), () => one({ op: 'move', what: { t: 'each', filter: { subtypes: ['Aura'], controller: 'you', zone: 'graveyard' } }, to: 'battlefield', creatureHostsOnly: true })),
-  map(lit('change the target of target spell or ability with a single target'), () => one({ op: 'changeTarget', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, min: 1, max: 1, singleTargetSpell: true, orAbility: true, text: 'target spell or ability with a single target' } } })),
-  map(lit('change the target of target spell with a single target'), () => one({ op: 'changeTarget', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, min: 1, max: 1, singleTargetSpell: true, text: 'target spell with a single target' } } })),
+  changesTarget,
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
   map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest, ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}) }))),

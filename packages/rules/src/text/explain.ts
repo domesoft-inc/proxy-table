@@ -911,7 +911,7 @@ const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they ge
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
 /** "You may have it deal 3 damage": the first verb said of something else, as "have" wants it. */
 const doneTo = (words: string): string => (IMPERATIVE.test(words) ? words : words.replace(/^([^,.]*?)\b(deals|gets|gains|loses|becomes|fights|connives|explores|assigns|draws|discards|mills|creates|sacrifices|puts|has)\b/, (_, who: string, verb: string) => who + (verb === 'has' ? 'have' : verb === 'loses' ? 'lose' : verb === 'becomes' ? 'become' : verb.replace(/s$/, ''))));
-const IMPERATIVE = /^(?:distribute|behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|repeat|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:change|distribute|behold|bolster|cloak|suspect|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|repeat|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 /** A payment said as something done: "pay {2}", "discard a card". */
 const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c.untap || c.parts.length === 0 || c.parts.some((p) => p.k === 'life' || p.k === 'energy') ? 'pay ' + costText(c).replace(/^pay /i, '') : c.parts.map(costPartText).join(' and '));
@@ -1289,7 +1289,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'shareCounters': return one('distribute ' + amountText(s.n) + ' ' + s.kind + ' counters among any number of ' + filterText(s.filter, true));
     case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
-    case 'changeTarget': return one('change the target of ' + refText(s.what));
+    case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : ''));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
