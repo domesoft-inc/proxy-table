@@ -431,6 +431,10 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'attachedController') {
+        const host = attached();
+        if (!host) return null;
+        seats = [host.controller];
       } else if (c.who === 'activePlayer') {
         seats = [state.turn.active];
       } else {

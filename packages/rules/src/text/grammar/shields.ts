@@ -11,6 +11,7 @@ import { filterPhrase } from './filter.js';
 import { colorWord, keywordName } from './vocab.js';
 import { amount } from './quantity.js';
 import { damageRecipient, itRef, objectRef, target } from './target.js';
+import { enchantedRef } from './referents.js';
 import { counterKind } from './counterWords.js';
 import { tokenPhrase } from './token.js';
 
@@ -43,6 +44,7 @@ const whom: P<Whom> = alt<P<Whom>[]>(
   map(word('you'), () => one('you')),
   map(lit('~'), (): Whom => ({ what: SELF })),
   map(word('it'), (): Whom => ({ what: { t: 'it' } })),
+  map(enchantedRef('creature', 'permanent', 'land', 'artifact'), (r): Whom => ({ what: r })),
 );
 
 const THIS_TURN = lit('this turn');

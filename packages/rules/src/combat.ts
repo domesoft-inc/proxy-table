@@ -159,7 +159,7 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     const held = cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d);
     const freed = held ? staticRulesOn(state, rb, 'ignoresDefender', d).flatMap((m) => (m.rule.defender === 'attackedYou' ? attackersLastTurn(state, m.src.controller) : [])) : [];
     if (held && freed.length === 0) continue;
-    if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords)) continue;   // CR 302.6, 702.10b
+    if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords) && staticRulesOn(state, rb, 'attacksAtOnce', d).length === 0) continue;   // CR 302.6, 702.10b
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null
       && condition(state, lib, m.rule.cond, { controller: m.src.controller, source: m.src.id }) === false)) continue;

@@ -292,7 +292,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
     if (rule.filter ? !matchesFilter(rule.filter, d, { controller, source }) : rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
     const color = rule.chosenColor && src ? chosenOf(src).color : undefined;
     if (rule.chosenColor && color === undefined) continue;
-    const only = rule.on === 'yoursForC' ? 'C' : color;
+    const only = rule.on === 'yoursForC' ? 'C' : rule.on === 'enchanted' ? undefined : color;
     if (only !== undefined) {
       const made = info.options.filter((o) => o.length > 0);
       const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"' + only + '"') : false;
@@ -301,15 +301,18 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
       if (inX || !made.every((o) => o.includes(only))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
     if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
+    const often = rule.each === undefined ? 1 : amountNow(state, lib, d, field ?? allChars(state, lib, 'battlefield'), { count: rule.each }) ?? 0;
+    if (often === 0) continue;
     const next = new Map<string, { made: ManaType[]; given: number[] }>();
     info.options.forEach((o, k) => {
       if (o.length === 0) return;
       const given = info.given[k] ?? [];
-      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [color === undefined ? rule.add : [color]];
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
+        : [Array.from({ length: often }, () => (color === undefined ? rule.add as ManaType[] : [color])).flat()];
       for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
     });
     if (next.size === 0) continue;
-    const added = typeof rule.add === 'string' ? 1 : rule.add.length;
+    const added = rule.add === 'anyTwo' ? 2 : typeof rule.add === 'string' ? 1 : rule.chosenColor ? 1 : rule.add.length * often;
     info.bonus = (info.bonus ?? 0) + added;
     const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
     info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];

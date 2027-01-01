@@ -80,7 +80,8 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       return 'Whenever ' + (w.oneOrMore ? 'one or more ' + what + 'cards are' : h.article(what + 'card') + ' is') + ' put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + ' from anywhere other than the battlefield';
     }
     case 'discards': return w.itself && !w.causedBy ? 'When you discard ~' : null;
-    case 'activates': return w.subject === 'attached' ? 'Whenever an ability of enchanted creature is activated' + (w.activated ? ", if it isn't a mana ability" : '') : null;
+    case 'activates': if (w.activated === 'loyalty' && w.whose === 'your' && (w.subject === 'attached' || f)) return 'Whenever you activate a loyalty ability of ' + (w.subject === 'attached' ? 'enchanted planeswalker' : h.aFilter(f ?? {}));
+      return w.subject === 'attached' ? 'Whenever an ability of enchanted creature is activated' + (w.activated ? ", if it isn't a mana ability" : '') : null;
     default: return null;
   }
 }

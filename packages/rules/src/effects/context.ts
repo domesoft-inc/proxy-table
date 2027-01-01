@@ -467,7 +467,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
     }
     case 'thatOrController': {
       const hit = run.st.targets.map((_t, i) => chosenAt(run, i)).find((ts) => ts.length > 0)?.[0];
-      return hit && 'player' in hit ? alive([hit.player]) : players(run, 'controllerOfIt');
+      if (hit && 'player' in hit) return alive([hit.player]);
+      // (Still there: also while the damage to it and to what its controller has is one event.)
+      const one = hit && findObject(state, hit.obj);
+      return one && one.zone === 'battlefield' ? alive([controllerOf(state, run.lib, one)]) : players(run, 'controllerOfIt');
     }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
@@ -504,6 +507,14 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return [];
     }
     // CR 303.4m: the player the source is attached to; CR 726.1: the monarch. Nobody when there is none.
+    case 'hostController': case 'hostOwner': {
+      // What it is attached to now, or was as it left (CR 608.2h).
+      const src = run.self === null || run.self === undefined ? undefined : findObject(state, run.self);
+      const to = src && src.zone === 'battlefield' ? src.attachedTo : run.st.sourceLki?.attachedTo;
+      const host = to && 'obj' in to ? findObject(state, to.obj) : undefined;
+      if (!host) return [];
+      return alive([who === 'hostOwner' ? host.owner : host.zone === 'battlefield' ? controllerOf(state, run.lib, host) : leftAs(state, host.id)?.controller ?? host.owner]);
+    }
     case 'enchantedPlayer': { const seat = enchantedPlayer(state, run.self ?? run.st.source, run.st.sourceLki); return seat === null ? [] : [seat]; }
     case 'monarch': { const seat = monarchOf(state); return seat === null ? [] : [seat]; }
     case 'opponentsWhoCouldNot': return opponentsOf(state, run.you).filter((s) => run.memo.missed?.includes(s));

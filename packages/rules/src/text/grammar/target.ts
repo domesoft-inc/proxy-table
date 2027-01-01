@@ -220,6 +220,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
     (f.f.zone !== undefined && f.f.zone !== 'graveyard' ? null : req('object', n.min, n.max, { filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), share: 'creatureType' as const }))),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
   // "Move a +1/+1 counter from target creature onto another target creature with the same controller" (CR 109.4, 601.2c).
+  // "Target creature that player or that permanent's controller controls": of the one target before it (CR 115.4, 601.2c).
+  map(seq(fixed, word('target'), filterPhrase, lit("that player or that permanent's controller controls")), ([n, , f]) => (f.f.controller !== undefined ? null : req('object', n.min, n.max, { filter: f.f, share: 'controller' as const, shareWithPrevious: true as const, theirs: true as const }))),
   map(seq(word('another'), word('target'), filterPhrase, lit('with the same controller')), ([, , f]) => (f.f.controller !== undefined ? null : req('object', 1, 1, { filter: { ...f.f, other: true }, share: 'controller' as const, shareWithPrevious: true as const }))),
   map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
   map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
@@ -335,6 +337,9 @@ const eachThisWay: P<Ref> = map(seq(word('each'), filterPhrase, alt<P<'gotCounte
 });
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
   eachThisWay,
+  // "Each creature that player or that permanent's controller controls" (text/settleCopies.ts keeps it to after damage to one target).
+  map(seq(opt(word('each', 'all')), filterPhrase, lit("that player or that permanent's controller controls")), ([each, f]) => ((each === undefined && !f.plural) || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : { t: 'each' as const, filter: f.f, of: { t: 'player' as const, p: 'thatOrController' as const } })),
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f })),
 );
 
@@ -491,6 +496,9 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   targetValued,
   cardAlike,
   target,
+  enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) controller"), (): Ref => ({ t: 'player', p: 'hostController' })),
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) owner"), (): Ref => ({ t: 'player', p: 'hostOwner' })),
   // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
   map(seq(lit('each of'), target), ([, r]) => r),
   map(lit('each opponent'), () => ({ t: 'player' as const, p: 'eachOpponent' as const })),

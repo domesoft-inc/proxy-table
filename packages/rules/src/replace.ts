@@ -24,6 +24,7 @@ import { emblemChars } from './emblems.js';
 import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
+import type { FilterEnv } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, partOf, zoneList } from './state.js';
@@ -243,6 +244,7 @@ function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat)
     case 'you': return seat === c.controller;
     case 'eachOpponent': return seat !== c.controller;
     case 'eachPlayer': return true;
+    case 'enchantedPlayer': { const to = c.src?.attachedTo; return to !== null && to !== undefined && 'player' in to && to.player === seat; }
     default: return false;
   }
 }
@@ -285,7 +287,7 @@ export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, 
     // Counters a permanent enters with are its controller's doing (CR 122.6a).
     if (m.by !== undefined && (m.by === 'you') !== ((by ?? on.controller) === c.controller)) return false;
     if (m.what === undefined) return m.by !== undefined;
-    return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source);
+    return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source, { lib });
   });
 }
 
@@ -556,14 +558,14 @@ export interface DamagePlan {
 }
 
 /** Whether this is a source of damage such as f says; "a spell" is one on the stack only (CR 112.1). */
-export const sourceFits = (state: GameState, f: ObjectFilter, src: Derived, you: Seat, by: ObjId | null): boolean => (f.zone !== 'stack' || src.zone === 'stack') && matchBody(state, f, src, you, by);
+export const sourceFits = (state: GameState, f: ObjectFilter, src: Derived, you: Seat, by: ObjId | null, env?: FilterEnv): boolean => (f.zone !== 'stack' || src.zone === 'stack') && matchBody(state, f, src, you, by, env);
 
 function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: ReplHit, target: Derived | null, combat: boolean): boolean {
   const m = c.rep.match;
   if (c.rep.apply.k !== 'change') return false;
   if (m.combat !== undefined && m.combat !== combat) return false;
   if (c.sources) { if (!c.sources.includes(hit.src.id)) return false; }
-  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !sourceFits(state, m.source, hit.src, c.controller, c.source))) return false;
+  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !sourceFits(state, m.source, hit.src, c.controller, c.source, { lib }))) return false;
   if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) return false;
   if (m.player !== undefined || m.attachedController) {
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
@@ -1003,7 +1005,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
     if (m.what === undefined) return false;
-    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source);
+    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib });
   });
   if (all.length === 0) return { req, returned: false };
   const p: Picker = { picks: req.replPicks ?? [], used: 0 };

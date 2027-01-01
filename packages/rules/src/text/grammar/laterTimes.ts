@@ -133,5 +133,6 @@ export function inferZone<T extends { kind: string }>(body: T): T {
   const about = (w: TriggerIR): boolean => w.filter?.nameIsSelf === true || w.subject === 'attached' || w.ev === 'chapter';
   if (![b.when, ...(b.when.or ?? [])].some(about)) return { ...body, zone: 'graveyard' };
   // "When ~ dies, ... exile ~ from your graveyard": the card it has become there, which the event calls "it" (CR 400.7d).
-  return b.when.ev === 'dies' && !b.when.or && b.effect ? { ...body, effect: asIt(b.effect) } : body;
+  // (When what it was attached to dies, "it" is that: the card itself is found as the ability resolves.)
+  return b.when.ev === 'dies' && !b.when.or && b.when.subject !== 'attached' && b.effect ? { ...body, effect: asIt(b.effect) } : body;
 }

@@ -1578,6 +1578,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'chosenPlayer'
   /** "enchanted player": the player the source, an Aura, is attached to (CR 303.4b, 303.4m); nobody when it is attached to none. */
   | 'enchantedPlayer'
+  /** "Enchanted creature's controller", "enchanted permanent's owner": of what the source, an Aura, is attached to, or last was (CR 303.4, 608.2h). */
+  | 'hostController' | 'hostOwner'
   /** "The player to your right/left": the one before or after you in turn order among those still playing (CR 103.1). */
   | 'playerToRight' | 'playerToLeft'
   /** "the monarch" (CR 726.1); nobody while there is none. */
@@ -2185,7 +2187,7 @@ export type ConditionIR =
    * and aPlayer hold when cond holds for one of them, eachOpponent and eachPlayer when for all.
    * thatPlayer: the one player the triggering event was about ("if that player controls more lands than you").
    */
-  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer' | /** "Attacking player", as creatures block (CR 506.2). */ 'activePlayer'; cond: ConditionIR }
+  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer' | /** "Attacking player", as creatures block (CR 506.2). */ 'activePlayer' | /** The controller of what the source is attached to (CR 301.5, 303.4). */ 'attachedController'; cond: ConditionIR }
   /** "if it isn't that player's turn" (with not), inside a 'forPlayer' condition: the player looked at is the active one. */
   | { c: 'theirTurn' }
   /** "If the player is your opponent", inside a 'forPlayer' condition: the player looked at is not the controller (CR 102.2). */
@@ -2596,7 +2598,9 @@ export type RuleModIR =
       /** "Tapped creatures you control can block as though they were untapped" (CR 509.1a, 609.4). */
       | 'blocksTapped'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
-      | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
+      | 'ignoresDefender'
+      /** "can attack as though it had haste" (CR 302.6, 702.10b, 609.4): attacking only, no cost with {T}. */
+      | 'attacksAtOnce'; affected: { filter: ObjectFilter } | Ref;
       /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
       unlessMonarch?: true;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
@@ -2870,7 +2874,11 @@ export type RuleModIR =
    */
   | { k: 'tapBonus'; on: 'enchanted' | 'yours' /** "Whenever a player taps a land for mana, that player adds ...": any land, for whoever taps it. */ | 'each'
       /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
-      | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor';
+      | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor'
+      /** "An additional two mana in any combination of colors" (CR 106.1a). */
+      | 'anyTwo';
+      /** "An additional {G} for each Elf on the battlefield": add that often, counted as the land is tapped (CR 605.3b, 608.2h). */
+      each?: ObjectFilter;
       /** "Whenever you tap a Swamp for mana": only lands of this type. */
       of?: string;
       /** "Whenever you tap a creature for mana", "a snow land": any permanent like this, land or not. */
@@ -3328,6 +3336,8 @@ export interface TargetReq {
   /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). 'owner': cards of the player targeted before ("target cards from their graveyard"). */
   share?: 'creatureType' | 'cardType' | 'owner' | /** "Another target creature with the same controller" (CR 109.4). */ 'controller';
   shareWithPrevious?: true;
+  /** With share 'controller' and shareWithPrevious: "target creature that player controls", after a target that is a player or a planeswalker: when it changes hands only this target is illegal (CR 601.2c, 608.2b). */
+  theirs?: true;
   /** With share, filled in as the targets are asked for: the types each permanent has. */
   kinds?: Record<string, string[]>;
   /** With upTo, "X target creatures": exactly that many, not fewer (CR 601.2c). */

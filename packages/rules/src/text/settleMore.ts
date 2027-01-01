@@ -261,7 +261,7 @@ const powersOnBoard = (rule: Rec): boolean => [rule.affected && (rule.affected a
   const n = isRec(f) && isRec(f.powerIs) ? f.powerIs.n : undefined;
   return n === undefined || typeof n === 'number' || (isRec(n) && (n.cards === 'hand' && n.of === 'you' || (isRec(n.count) && (n.count.zone ?? 'battlefield') === 'battlefield' && n.distinct === undefined && moreFields(n.count).size === 0)));
 });
-const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
+const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'cantBeBlockedBy', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'attacksAtOnce', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
 /** The size of the source, or of what it is attached to. */
@@ -441,7 +441,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         const { unless, ...other } = rep as { unless?: unknown };
-        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf', 'inCombatWith') && comparedWith(source).every((r) => r.t === 'self') && only({ unless }, ...ASKED) ? body : null;
+        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf', 'attached', 'inCombatWith') && comparedWith(source).every((r) => r.t === 'self') && only({ unless }, ...ASKED) ? body : null;
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {
@@ -455,7 +455,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {
         const { what, ...match } = (rep.match ?? {}) as Rec;
         const { unless, ...other } = rep as { unless?: unknown };
-        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(what).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf') && only({ unless }, ...ASKED) ? body : null;
+        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(what).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf', 'attached') && only({ unless }, ...ASKED) ? body : null;
       }
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;

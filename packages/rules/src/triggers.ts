@@ -491,6 +491,10 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         const seat = ctx.defender ?? state.turn.combat?.attackers.find((a) => a.id === ctx.source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'attachedController') {
+        const host = attachedChars(state, lib, ctx);
+        if (!host) return null;
+        seats = [host.controller];
       } else if (c.who === 'activePlayer') {
         seats = [state.turn.active];
       } else if (c.who === 'thatPlayer') {

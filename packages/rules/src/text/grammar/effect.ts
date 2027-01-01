@@ -235,8 +235,12 @@ const playerAndTheirs: P<[Ref, Ref]> = map(seq(damageRecipient, word('and'), wor
   return player === 'target' || player === 'thatPlayer' ? [to, { t: 'each', filter: sortFilter({ ...what, controller: 'thatPlayer' }) }] : null;
 });
 
+/** "To target player or planeswalker and each creature that player or that permanent's controller controls": one event (CR 120.3, 608.2c; text/settleCopies.ts). */
+const eitherAndTheirs: P<[Ref, Ref]> = map(seq(damageRecipient, word('and'), eachRef), ([to, , also]): [Ref, Ref] | null =>
+  (to.t === 'target' && to.req.what === 'any' && to.req.max === 1 && also.t === 'each' && also.of?.t === 'player' && also.of.p === 'thatOrController' ? [to, also] : null));
+
 const damage: P<Steps> = longest(
-  map(seq(opt(damageSource), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), word('to'), playerAndTheirs), ([from, , n, , [to, also]]): Steps | null =>
+  map(seq(opt(damageSource), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), word('to'), alt(playerAndTheirs, eitherAndTheirs)), ([from, , n, , [to, also]]): Steps | null =>
     (from !== undefined && from.t !== 'self' && from.t !== 'it' ? null
       : [withFrom({ op: 'damage', n, to, withNext: true, ...(from?.t === 'it' ? { keepIt: true as const } : {}) }, from), withFrom({ op: 'damage', n, to: also }, from)])),
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
@@ -757,7 +761,7 @@ const choices: P<Steps> = alt(
   changesTarget,
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
-  map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest, ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}) }))),
+  map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent' && p !== 'targetOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest, ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}) }))),
   // "Choose a creature with the least power": you choose among those tied for it (CR 608.2d).
   map(seq(opt(word('you')), word('choose'), word('a', 'an'), withExtreme), ([, , , f]) => (f.plural || (f.f.zone === 'hand' || f.f.zone === 'library') ? null : one({ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }))),
   map(seq(word('destroy'), word('a', 'an'), withExtreme), ([, , f]): Steps | null => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, { op: 'destroy', what: { t: 'it' } }])),

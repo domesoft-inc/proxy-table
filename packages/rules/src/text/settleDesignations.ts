@@ -6,8 +6,8 @@ import { isFlipCard } from '../halves.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** "enchanted player" or "the monarch" as the player of an instruction, an amount or a rule. */
-const NAMED = /"(?:who|of|lifeOf|under)":"(?:enchantedPlayer|monarch)"/;
-const ENCHANTED = /"(?:who|of|lifeOf|under)":"enchantedPlayer"/;
+const NAMED = /"(?:who|of|lifeOf|under)":"(?:enchantedPlayer|monarch|hostController|hostOwner)"/;
+const ENCHANTED = /"(?:who|of|lifeOf|under|p)":"(?:enchantedPlayer|hostController|hostOwner)"/;
 
 /** Instructions that take the source off the battlefield. */
 const LEAVES: readonly string[] = ['sacrifice', 'destroy', 'exile', 'returnToHand'];

@@ -218,7 +218,7 @@ function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: rea
     const from = req.shareWithPrevious ? i - 1 : i;
     const pair = { ...req, kinds: withTheGone(state, req, chosen.slice(from, i + 1).flat()), apart: false, groups: [] };
     const problem = apartProblem(from < i ? [{ ...pair, share: undefined }, pair] as TargetReq[] : [pair as TargetReq], chosen.slice(from, i + 1));
-    if (problem !== null) for (let k = from; k <= i; k++) out.add(k);
+    if (problem !== null) for (let k = req.theirs ? i : from; k <= i; k++) out.add(k);
   });
   return out;
 }
