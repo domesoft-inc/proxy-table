@@ -1021,6 +1021,8 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** The creatures declared as attackers this turn, as they were then (CR 508.1). */
+  asAttacked?: Derived[];
   /** What left the battlefield for anywhere but a graveyard, and where it went, as it last was (CR 608.2h). */
   asGone?: { to: ZoneName; d: Derived }[];
   /** Damage dealt to a permanent whose own abilities ask how much it was (Quantity damageOn), by its id. */

@@ -36,7 +36,10 @@ type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
 /** "3/3" as a base power and toughness: plain numbers, no sign. */
 const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
 /** The same, or "X/X" with a "where X is ..." to say what X is (CR 107.3). */
-const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT, tok((tk) => (tk.k === 'pt' && tk.p.toLowerCase() === 'x' && tk.t.toLowerCase() === 'x' ? [{ x: true }, { x: true }] : null)));
+const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT,
+  // "Each equal to X plus 1" (CR 107.3).
+  map(seq(lit('each equal to x plus'), number), ([, n]): [Quantity, Quantity] => [{ minus: [{ x: true }, 0 - n] }, { minus: [{ x: true }, 0 - n] }]),
+  tok((tk) => (tk.k === 'pt' && tk.p.toLowerCase() === 'x' && tk.t.toLowerCase() === 'x' ? [{ x: true }, { x: true }] : null)));
 
 /** "red", "red and white", "white, blue, and black". */
 const colorList: P<Color[]> = (t, i, c) => {

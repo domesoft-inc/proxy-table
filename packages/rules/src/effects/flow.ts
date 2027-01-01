@@ -203,6 +203,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // "When ~ leaves the battlefield this turn, destroy that creature": the one this effect spoke of, not the one that leaves (CR 603.7c).
+  if (bindings.it !== undefined && JSON.stringify(step.body).includes('"name":"earlier"')) bindings.earlier = clone(bindings.it);
   // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
   const paid = paidSource(run);
   if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };

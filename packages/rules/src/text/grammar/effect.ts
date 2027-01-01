@@ -1535,7 +1535,8 @@ const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ta
 const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as const));
 /** "Pay an amount of {E} equal to that card's mana value" (CR 107.14): worked out as it is offered (effects/counterspells.ts). */
 const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
-const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
+const lifeCost: P<CostIR> = alt<P<CostIR>[]>(map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] })),
+  map(seq(lit('half your life'), opt(punct(',')), lit('rounded up')), (): CostIR => ({ parts: [{ k: 'life', n: { half: { lifeOf: 'you' }, up: true } }] })));
 /** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
 const unlessSo: P<ConditionIR> = alt(unless,
   // "... unless they control two or more basic lands": the player the event or the instruction is about.
@@ -2795,7 +2796,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const soon = seq(delayedThisTurn, opt(punct(',')))(t, s, c);
     const soonAll = soon && soon.i < e ? acrossSentences(all, soon.i, c) : null;
     if (soon && soonAll && soonAll.i > e && boundary(soonAll.i)) { out.steps.push({ op: 'delayed', when: soon.v[0], body: { steps: soonAll.v }, dur: 'untilEOT' }); skipTo = soonAll.i; return; }
-    if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
+    if (soon && soon.i < e) {
+      const later = body(soon.i);
+      // "When ~ leaves the battlefield this turn, destroy that creature": the one spoken of before, which the event is not about (CR 603.7c).
+      const aboutIt = JSON.stringify((soon.v[0] as { filter?: ObjectFilter }).filter) === '{"nameIsSelf":true}' && out.steps.length > 0 && later.steps.length === 1 && seq(word('destroy', 'sacrifice', 'exile', 'tap'), lit('that creature'))(t, soon.i, c)?.i === e;
+      out.steps.push({ op: 'delayed', when: soon.v[0], body: aboutIt ? { steps: later.steps.map((x) => ('what' in x ? { ...x, what: { t: 'bound', name: 'earlier' } } as StepIR : x)) } : later, dur: 'untilEOT' });
+      return;
+    }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(alt(untilEotWhenever, eachCombatThisTurn), opt(punct(',')))(t, s, c);
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }

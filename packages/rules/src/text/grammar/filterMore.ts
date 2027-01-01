@@ -134,6 +134,7 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
   map(seq(alt(lit("that wasn't cast"), lit("that weren't cast")), not(word('from'))), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
+  map(seq(lit('with an activated ability'), opt(lit("that isn't a mana ability"))), ([, notMana]): Part => ({ trait: { activates: notMana ? 'notMana' : 'any' } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
     (by && (by[2].plural || (by[2].f.zone ?? 'battlefield') !== 'battlefield' || !either) ? null : { trait: { fought: { as: either ? 'either' : 'blocker', ...(by ? { by: by[2].f } : {}) } } })),
@@ -220,6 +221,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "each creature that attacked this turn", "creatures that player controls that didn't attack this turn" (CR 508.1).
   map(lit('that attacked this turn'), (): Part => ({ attackedThisTurn: true })),
   map(alt(lit("that didn't attack this turn"), lit('that did not attack this turn')), (): Part => ({ not: { attackedThisTurn: true } })),
+  map(lit("that didn't attack or enter this turn"), (): Part => ({ not: { anyOf: [{ attackedThisTurn: true }, { enteredThisTurn: true }] } })),
   // "with no abilities", "with abilities" (CR 113.3).
   map(lit('with no abilities'), (): Part => ({ plain: true })),
   map(lit('with abilities'), (): Part => ({ not: { plain: true } })),

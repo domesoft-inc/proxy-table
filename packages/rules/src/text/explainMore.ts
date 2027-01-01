@@ -75,6 +75,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.taps) out.push((many ? 'that have' : 'that has') + ' an activated ability with {T} in its cost');
   if (trait?.manaCosts) out.push('with mana cost ' + trait.manaCosts.map((c) => costText({ mana: c, parts: [] })).join(' or '));
   if (trait?.makesMana) out.push('with a mana ability');
+  if (trait?.activates) out.push('with an activated ability' + (trait.activates === 'notMana' ? " that isn't a mana ability" : ''));
   if (trait?.loyalty) out.push('that is a loyalty ability');
   if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");
   if (trait?.uncast) out.push("that wasn't cast");
@@ -150,6 +151,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');
   if (f.not?.attackedThisTurn) out.push("that didn't attack this turn");
+  if (f.not?.anyOf?.[0]?.attackedThisTurn) out.push("that didn't attack or enter this turn");
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
   if (JSON.stringify(f.anyOf) === JSON.stringify(NO_BASIC_LAND)) { out.push(many ? 'other than basic land cards' : 'other than a basic land card'); return out; }

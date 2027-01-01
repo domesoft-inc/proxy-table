@@ -23,6 +23,7 @@ export function neverRegenerated(steps: readonly StepIR[]): StepIR[] | null {
   else if (last?.op === 'if' && !last.otherwise) { const then = inner(last.then); if (then) out = { ...last, then }; }
   else if (last?.op === 'may' && !last.ifYouDont && !last.whenYouDo) {
     if (last.ifYouDo) { const ifYouDo = inner(last.ifYouDo); if (ifYouDo) out = { ...last, ifYouDo }; } else { const body = inner(last.body); if (body) out = { ...last, body }; }
+  } else if (last?.op === 'delayed') { const body = inner(last.body); if (body) out = { ...last, body };
   } else if (last?.op === 'pay' && !(last.then && last.otherwise)) {
     const then = inner(last.then);
     const otherwise = inner(last.otherwise);

@@ -1287,7 +1287,7 @@ export type StepIR =
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
   | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
-      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot'; cond?: ConditionIR; did?: boolean;
       /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
@@ -1708,6 +1708,8 @@ export interface Trait {
   controllerDid?: 'spell' | 'attack';
   /** "With a mana ability" (CR 605.1). */
   makesMana?: true;
+  /** "With an activated ability", or with one "that isn't a mana ability" (CR 602.1, 605.1a). */
+  activates?: 'any' | 'notMana';
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
   sharesColor?: ObjectFilter;
   /** "With base power and toughness 1/1" (CR 208.4b). */
@@ -2018,7 +2020,8 @@ export type Quantity =
    * (turnFacts.ts keeps them); who: whose they were then.
    */
   /** left: left the battlefield for any zone; exiled, bounced: for exile, for a hand. */
-  | { turned: 'died' | 'entered' | 'cast' | 'left' | 'exiled' | 'bounced'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
+  /** attacked: declared as attackers, each as it was then (CR 508.1). */
+  | { turned: 'died' | 'entered' | 'cast' | 'left' | 'exiled' | 'bounced' | 'attacked'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
       /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue';
       /** Instead of how many: their mana values together ("the total mana value of other spells you've cast this turn"). */ sum?: 'manaValue';
       /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it; 'self': all but the spell that asks, or was the permanent that asks as it enters. */ butIt?: true | 'before' | 'self' }

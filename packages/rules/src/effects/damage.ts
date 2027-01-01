@@ -456,6 +456,16 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
   if (step.n !== undefined) return shield(run, step, step.n);
   if (step.nextTime) {
     const objs = step.what ? objectsOf(run, step.what) : [];
+    // "The next time target creature would deal damage": from that one only, to anything (CR 615.8).
+    if (step.side === 'by') {
+      for (const only of objs) {
+        const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
+        state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), { turn: state.turn.number, combat: step.combat === true, objs: null, side: 'to', left: ALL_OF_IT, id, nextTime: true, sources: { filter: {}, you: run.you, only }, ...riders(run, step) }];
+        memo.shield = id;
+      }
+      if (objs.length > 0) memo.them = objs;
+      return 'next';
+    }
     guard(run, step, ALL_OF_IT, objs, [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])]);
     return 'next';
   }

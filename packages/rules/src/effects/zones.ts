@@ -176,6 +176,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   }
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
   const all: ObjId[] = [];
+  // "Each opponent who can't loses 3 life": who has too few of them.
+  memo.missed = seats.filter((seat) => options(seat).length < (step.all ? 1 : count(seat)));
   for (const seat of seats) {
     const from = options(seat);
     const n = count(seat);

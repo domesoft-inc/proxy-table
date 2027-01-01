@@ -56,7 +56,7 @@ import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
-import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
+import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
@@ -729,7 +729,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
     case 'attack': {
       const log = turnLog(state);
       const d = find(b.obj);
-      if (d) bump(log.attackedWith, d.controller);
+      if (d) { bump(log.attackedWith, d.controller); (log.asAttacked ??= []).push(plain(d)); }
       if (d?.commander && !log.commanderAttacked?.includes(d.controller)) (log.commanderAttacked ??= []).push(d.controller);
       const defender = 'player' in b.target ? b.target.player : find(b.target.obj)?.controller;
       if (d && defender !== undefined) { const seats = (log.attackedSeats ??= {})[d.controller] ??= []; if (!seats.includes(defender)) seats.push(defender); }
