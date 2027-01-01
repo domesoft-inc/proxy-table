@@ -296,7 +296,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
   // With those a loop made before them (CR 608.2f).
-  const others = [...before, ...(memo.madeHere ?? [])];
+  const others = [...before, ...(step.withLast ? memo.them : []), ...(memo.madeHere ?? [])];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
     const room = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);

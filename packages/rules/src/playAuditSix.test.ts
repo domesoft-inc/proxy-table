@@ -1,6 +1,7 @@
 // What an audit by play found wrong in wordings that read as understood: one game for each, with invented cards.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, countNamed, fight, playedWhole, readCard } from './testing/play.js';
+import { chars } from './characteristics.js';
 import { basic, creature } from './testing/scenario.js';
 
 const wood = (n: number) => Array.from({ length: n }, () => basic('Forest'));
@@ -20,7 +21,78 @@ describe('who does it, and to what', () => {
     t.cast(0, 'Test Spark', both(aimAt(['Test Ox'])));
     const gone = t.sc.state.zones.exile;
     expect(t.names(gone)).toStrictEqual(exiled);
-    const plays = gone.filter((id) => { try { t.d.act(0, { t: 'playLand', obj: id }); return true; } catch { return false; } });
+    const plays = gone.filter((id) => { try { t.d.act(0, { t: 'playLand', obj: id, face: 'front' }); return true; } catch { return false; } });
     expect(plays).toHaveLength(1);
+  });
+});
+
+describe('the player an instruction goes on about', () => {
+  const both4 = (text: string) => playedWhole({ hands: [[readCard('Test Edict', 'Sorcery', '{B}', text)], [bear('Test Hen')]], battlefield: [[bear('Test Ox')], [bear('Test Elk'), bear('Test Cow')]], libraries: [wood(5), wood(5)] });
+  it.each([
+    ['Target opponent creates a Treasure token and loses 1 life.', [40, 39], [0, 1]],
+    ['Each opponent creates a Treasure token and loses 1 life.', [40, 39], [0, 1]],
+    ['Each player creates a Treasure token and gains 1 life.', [41, 41], [1, 1]],
+    ['Destroy target creature. Its controller creates a Treasure token and loses 3 life.', [40, 37], [0, 1]],
+    ['Destroy all creatures. For each creature destroyed this way, its controller creates a Treasure token and loses 1 life.', [39, 38], [1, 2]],
+    ['Destroy all creatures. For each creature destroyed this way, its controller loses 2 life and creates a Treasure token.', [38, 36], [1, 2]],
+  ])('%s', (text, life, tokens) => {
+    const t = both4(text);
+    t.cast(0, 'Test Edict', aimAt(text.includes('creature') ? ['Test Elk'] : [1]));
+    const made = (seat: number) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Treasure' && t.sc.state.objects[id]?.controller === seat).length;
+    expect([[t.life(0), t.life(1)], [made(0), made(1)]]).toStrictEqual([life, tokens]);
+  });
+  it('"then discards a card" after a token', () => {
+    const t = both4('Target opponent creates a Treasure token, then discards a card.');
+    t.cast(0, 'Test Edict', aimAt([1]));
+    expect(t.sc.find('Test Hen').zone).toBe('graveyard');
+  });
+});
+
+describe('what happens at one time', () => {
+  const COUNTS = readCard('Test Census', 'Enchantment', '{1}{W}', 'Whenever one or more creatures enter, put a charge counter on this enchantment.');
+  const GREETS = readCard('Test Herald', 'Enchantment', '{1}{W}', 'Whenever one or more artifacts you control enter, Test Herald deals that much damage to each opponent.');
+  const counters = (t: ReturnType<typeof playedWhole>) => t.sc.find('Test Census').counters.charge ?? 0;
+  it.each([
+    ['Create a 1/1 white Soldier creature token. Draw a card. Create a 1/1 white Soldier creature token.', 2],
+    ['Create two 1/1 white Soldier creature tokens.', 1],
+    ['Each player creates a 1/1 white Soldier creature token.', 1],
+    ['You and target opponent each create a 1/1 white Soldier creature token.', 1],
+    ['Create a 1/1 white Soldier creature token and a 2/2 black Zombie creature token.', 1],
+    ["For each creature you control, create a token that's a copy of that creature.", 1],
+  ])('"one or more enter" triggers once for each time tokens are made (CR 603.2c): %s', (text, n) => {
+    const t = playedWhole({ battlefield: [[COUNTS, bear('Test Ox'), bear('Test Elk')], []], hands: [[readCard('Test Muster', 'Sorcery', '{W}', text)], []], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Muster');
+    expect(counters(t)).toBe(n);
+  });
+  it('the number of each time is its own', () => {
+    const t = playedWhole({ battlefield: [[GREETS], []], hands: [[readCard('Test Muster', 'Sorcery', '{W}', 'Create two Treasure tokens. Draw a card. Create a Treasure token.')], []], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Muster');
+    expect(t.life(1)).toBe(37);
+  });
+  it('pay X life, of a spell with an X in its cost: what it was cast with (CR 107.3i)', () => {
+    const t = playedWhole({ battlefield: [[bear('Test Ox')], [bear('Test Elk'), bear('Test Cow')]], hands: [[readCard('Test Toll', 'Sorcery', '{X}{B}', "For each creature, its controller sacrifices it unless they pay X life.")], []], pools: ['BBB', ''], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Toll', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+    expect([t.sc.find('Test Ox').zone, t.sc.find('Test Elk').zone, t.sc.find('Test Cow').zone, t.life(0), t.life(1)]).toStrictEqual(['graveyard', 'battlefield', 'battlefield', 40, 36]);
+  });
+  it('a part of each hand is discarded by all at the same time, each choosing first (CR 101.4)', () => {
+    const notes = readCard('Test Ledger', 'Enchantment', '{1}{B}', 'Whenever one or more players discard one or more cards, put a charge counter on this enchantment.');
+    const t = playedWhole({ battlefield: [[notes], []], hands: [[readCard('Test Blight', 'Sorcery', '{B}', 'Each player discards half the cards in their hand, rounded up.'), ...wood(3)], wood(5)], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Blight');
+    expect([t.hand(0).length, t.hand(1).length, t.sc.find('Test Ledger').counters.charge]).toStrictEqual([1, 2, 1]);
+  });
+  it('the copies encore makes, one for each opponent, are made together (CR 702.141a)', () => {
+    const t = playedWhole({ players: 3, battlefield: [[COUNTS], [], []], graveyards: [[readCard('Test Ghoul', 'Creature — Zombie', '{B}', 'Encore {1}{B}', '2/2')], [], []], hands: [[], [], []], libraries: [wood(5), wood(5), wood(5)], pools: ['BBB', '', ''] });
+    t.activate(0, 'Test Ghoul', chars(t.sc.state, t.sc.lib, t.sc.id('Test Ghoul')).abilities.findIndex((a) => a.ir.kind === 'activated'));
+    expect([countNamed(t, 'Test Ghoul'), counters(t)]).toStrictEqual([2, 1]);
+  });
+  it('the copies myriad makes too (CR 702.116a)', () => {
+    const t = playedWhole({ players: 4, battlefield: [[COUNTS, readCard('Test Banner', 'Creature — Human', '{W}', 'Myriad', '2/2')], [], [], []], hands: [[], [], [], []], libraries: [wood(5), wood(5), wood(5), wood(5)] });
+    fight(t, [['Test Banner', 1]], [], (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(counters(t)).toBe(1);
+  });
+  it('to another and to itself: one event (CR 120.4)', () => {
+    const t = playedWhole({ battlefield: [[bear('Test Ox', 3, 5), readCard('Test Font', 'Enchantment', '{W}', 'Creatures you control have lifelink.'), readCard('Test Ledger', 'Enchantment', '{W}', 'Whenever you gain life, put a charge counter on this enchantment.')], []], hands: [[readCard('Test Burst', 'Sorcery', '{R}', 'Target creature you control deals X damage to any other target and X damage to itself, where X is its power.')], []], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Burst', aimAt(['Test Ox'], [1]));
+    expect([t.life(0), t.life(1), t.sc.find('Test Ox').damage, t.sc.find('Test Ledger').counters.charge]).toStrictEqual([46, 37, 3, 1]);
   });
 });

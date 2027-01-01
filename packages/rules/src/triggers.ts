@@ -1440,6 +1440,8 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
 // collect
 // ---------------------------------------------------------------------------------------------
 
+/** Which tokens were created at the same time: the seq of the event of the first of them (events.ts with). */
+const madeWith = (e: GameEvent): number | null => (e.e.k === 'created' ? e.e.with ?? e.seq : null);
 /** The sources that may have seen the batch, with their time on the battlefield. */
 function candidates(state: GameState, lib: CardLibrary, events: readonly GameEvent[]): { pool: Candidate[]; runs: Map<number, number> } {
   const entered = new Map<ObjId, number>();
@@ -1638,7 +1640,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
 
   /** "Whenever you discard one or more cards, ... that many ...": how many of them moved at that one time (CR 603.2c); the same moment as the ability's one trigger is counted by. */
   const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
-    const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k);
+    const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k === 'created' ? 'n' + madeWith(x) : x.e.k);
     let n = 0;
     for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, when.during ? { ...f, seq: x.seq } : f, ctx, lib)) n += 1;
     return n;
@@ -1788,15 +1790,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (when.more?.allAre) {
             const all = when.more.allAre;
             const batch = e.e.k === 'zone' ? e.e.batch : null;
+            const made = madeWith(e);
             const fits = { ...when, more: undefined };
-            if (events.some((x) => (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null) && factsOf(x, find, around).some((f) => f.ev === fact.ev && f.subject && triggerMatches(state, fits as TriggerIR, f, ctx, lib) && !matchesFilter(state, all, f.subject, ctx, lib)))) return;
+            if (events.some((x) => (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null && madeWith(x) === made) && factsOf(x, find, around).some((f) => f.ev === fact.ev && f.subject && triggerMatches(state, fits as TriggerIR, f, ctx, lib) && !matchesFilter(state, all, f.subject, ctx, lib)))) return;
           }
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
             const what = when.more?.players ? e.e.k : when.more?.together ? 'cc' + counterStart(e) : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs' ? 'a' + String(fact.attacked ?? 'w' + String(when.defender === 'yours' && fact.struck && 'obj' in fact.struck ? fact.struck.obj : fact.attackedOf)) 
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
-            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
+            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'created' ? 'n' + madeWith(e) : e.e.k === 'target' ? 't' + e.e.obj : what);
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1890,9 +1893,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // "Whenever one or more tokens enter, for each of them ...", "... leave your graveyard, exile them": every one that moved with it (CR 603.2c).
           if (when.oneOrMore && (e.e.k === 'zone' || e.e.k === 'created') && /"t":"it"/.test(JSON.stringify(ir.effect))) {
             const batch = e.e.k === 'zone' ? e.e.batch : null;
+            const made = madeWith(e);
             const own = fact.bindings.it;
             const with_ = new Set<ObjId>();
-            for (const x of events) if (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null) for (const f of factsOf(x, find, around)) {
+            for (const x of events) if (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null && madeWith(x) === made) for (const f of factsOf(x, find, around)) {
               const it = f.bindings.it;
               if (f.ev === fact.ev && f.subject && it && 'obj' in it && !(own && 'obj' in own && own.obj === it.obj) && triggerMatches(state, when, f, ctx, lib)) with_.add(it.obj);
             }

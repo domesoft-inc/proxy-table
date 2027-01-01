@@ -42,7 +42,7 @@ import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target, withAttached, withExtreme, phraseText } from './target.js';
-import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
+import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle, goesOn, takenForYou } from './thirdPerson.js';
 import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
@@ -315,7 +315,7 @@ const create: P<Steps> = alt(
   amass, empowerJace, lazy(() => theirChoice),
   eitherToken, choiceOfToken,
   // "For each creature exiled this way, its controller creates a 2/2 green Boar creature token": each player as many as were theirs (CR 608.2h).
-  map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase), ([each, , , r]) => {
+  map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase, not(goesOn)), ([each, , , r]) => {
     if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.attachTo || r.spec.copyOf) return null;
     return one({ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'token', spec: r.spec, n: { ...each, filter: sortFilter({ ...(each.filter ?? {}), controller: 'thatPlayer' }) }, under: 'thatPlayer', ...(r.tapped ? { tapped: true as const } : {}) }] } });
   }),
@@ -971,7 +971,7 @@ const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), 
 function forBoth(steps: Steps, other: PlayerRef): Steps | null {
   const [s] = steps;
   if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
-  if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
+  if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other, withLast: true }];
   return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
 }
 /** "You and target opponent each draw two cards" (CR 608.2c). */
@@ -1816,6 +1816,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       return steps;
     }
     const r = clause(t, i, c);
+    if (r && takenForYou(verb, r.v)) { steps.push({ op: 'manual', text: sliceText(text, t, i, to) }); return steps; }
     if (r && (r.i === to || at(t, r.i, joiner, c) !== null || at(t, r.i, end, c) !== null)) {
       // "~ deals 2 damage to each opponent and put a +1/+1 counter on it": the sentence is about the
       // source and the damage went to players, so "it" is the source (CR 608.2c), whatever an

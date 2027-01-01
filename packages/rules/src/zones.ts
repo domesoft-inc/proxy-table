@@ -382,7 +382,8 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
   // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed.
   const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
   for (const c of plan.applied) markUsed(state, c);
-  for (const g of plan.groups) createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+  const made: ObjId[] = [];
+  for (const g of plan.groups) made.push(...createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null, beside: made }));
   for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
 }
 

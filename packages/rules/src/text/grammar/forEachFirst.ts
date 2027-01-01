@@ -6,6 +6,7 @@ import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
+import { goesOn } from './thirdPerson.js';
 
 type Steps = StepIR[];
 const DOES: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'counters', 'mill', 'damage', 'proliferate', 'token'];
@@ -37,8 +38,12 @@ export const forEachFirst = (clause: P<Steps>): P<Steps> => (t, i, c) => {
   if (!rest) return null;
   const one = times(rest.v, n);
   if (!one) return null;
+  // ("Its controller creates a token" of each: effect.ts reads it for each player, or the loop does it for each of them.)
+  if (one.op === 'token' && one.under === 'controllerOfIt') return null;
   const whose = 'who' in one ? one.who : undefined;
   if (whose === 'controllerOfIt') {
+    // "... its controller draws a card and loses 1 life": both for each of them, so it is not read here.
+    if (goesOn(t, rest.i, c)) return null;
     // "Its controller draws a card": each player as many as were theirs (CR 608.2h).
     if (!way || typeof n !== 'object' || !('result' in n) || n.filter?.controller !== undefined) return null;
     return { v: [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ ...one, who: 'thatPlayer', n: { ...n, filter: { ...(n.filter ?? {}), controller: 'thatPlayer' } } } as StepIR] } }], i: rest.i };
