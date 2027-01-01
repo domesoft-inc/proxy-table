@@ -31,7 +31,7 @@ export function runTribute(state: GameState, lib: CardLibrary, t: Task): void {
   if (t.stage === 2) {
     if (answer?.k === 'yesNo' && answer.yes) {
       // CR 122.6: counters it enters with are put on it.
-      putCounters(state, lib, id, '+1/+1', n, d.controller);
+      putCounters(state, lib, id, '+1/+1', n, d.controller, 0, undefined, false, true);
       if (!(obj.designations ?? []).includes('tributePaid')) obj.designations = [...(obj.designations ?? []), 'tributePaid'];
       emit(state, 'public', { k: 'note', text: 'Tribute was paid for ' + d.name + '.' });
     } else emit(state, 'public', { k: 'note', text: 'Tribute was not paid for ' + d.name + '.' });

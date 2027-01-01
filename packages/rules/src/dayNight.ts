@@ -15,6 +15,7 @@ import type { CardLibrary } from './library.js';
 import { faceOf, getDef, hasBack, libraryFacts } from './library.js';
 import { partTurns } from './merged.js';
 import type { GameObject, GameState, ObjId } from './state.js';
+import { objectCant } from './playerRules.js';
 import { cardOf, findObject, stamp } from './state.js';
 import { loyaltyAfterTransform } from './zones.js';
 
@@ -68,8 +69,9 @@ function turnFaces(state: GameState, lib: CardLibrary): void {
   if (!libraryFacts(lib).daybound || state.dayNight === undefined) return;
   const [kw, face] = state.dayNight === 'night' ? ['daybound', 'front'] as const : ['nightbound', 'back'] as const;
   for (const d of allChars(state, lib, 'battlefield')) {
+    // CR 101.2: one that can't transform stays as it is, until nothing says so any more.
     const o = d.keywords.includes(kw) ? findObject(state, d.id) : undefined;
-    if (o && (o.face === face || (o.pile?.some((p) => p.face === face && partTurns(state, lib, p)) ?? false))) showOtherFace(state, lib, d.id);
+    if (o && (o.face === face || (o.pile?.some((p) => p.face === face && partTurns(state, lib, p)) ?? false)) && !objectCant(state, lib, d.id, 'transform')) showOtherFace(state, lib, d.id);
   }
 }
 

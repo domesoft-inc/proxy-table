@@ -37,12 +37,12 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
   const picked = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' && a.type.trim().toLowerCase() !== asked?.other?.toLowerCase() ? a.type : fallback;
   if (asked) emit(state, 'public', { k: 'choice', seat: run.you, text: some ? some.map((c) => COLOR_NAMES[c]).join(' and ') : asked.k === 'color' ? COLOR_NAMES[picked as Color] : picked });
   // CR 608.2h: a number the text counts is worked out once, as the instruction runs.
-  const mods: { layer: (typeof step.mods)[number]['layer']; modify: Modification }[] = [];
+  const mods: { layer: (typeof step.mods)[number]['layer']; modify: Modification; own?: true }[] = [];
   for (const m of step.mods) {
     let modify = m.modify;
     if (m.choice && modify.k === 'setColors') modify = { ...modify, colors: some ?? [picked as Color] };
     else if (m.choice && (modify.k === 'setTypes' || modify.k === 'addTypes')) modify = { ...modify, subtypes: [m.choice.k === 'creatureType' ? typeWord(picked) : picked] };
-    // "Each equal to its mana value" is the affected permanent's own, read by layers.ts for each of them, not that of the source.
+    // "Each equal to its mana value" is the affected permanent's own, not that of the source: worked out below for each of them.
     const own = modify.k === 'setPT' && JSON.stringify(modify.power) === '{"stat":"manaValue","of":{"t":"self"}}';
     if (!own && (modify.k === 'setPT' || modify.k === 'addPT')) {
       const p = modify.power === null ? null : quantity(run, modify.power);
@@ -50,7 +50,7 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
       if ((modify.power !== null && p === null) || (modify.toughness !== null && t === null)) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
       modify = modify.k === 'setPT' ? { k: 'setPT', power: p, toughness: t } : { k: 'addPT', power: p ?? 0, toughness: t ?? 0 };
     }
-    mods.push({ layer: m.layer, modify });
+    mods.push({ layer: m.layer, modify, ...(own ? { own } : {}) });
   }
   const were = new Set(ids.filter((id) => chars(state, lib, id).types.includes('creature')));
   // The parts take rising timestamps in the order written: they are in different layers, or the
@@ -58,7 +58,10 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
   for (const m of mods) {
     // The counters it has now go on counting: each permanent has its own (state.ts noIncrease).
     if (m.modify.k === 'noIncrease') for (const id of ids) addEffect(run, m.layer, [id], { k: 'noIncrease', counters: { ...getObject(state, id).counters } }, step.dur);
-    else addEffect(run, m.layer, ids, m.modify, step.dur);
+    else if (m.own && m.modify.k === 'setPT') {
+      // What it is now and stays, whatever its mana value becomes (CR 611.2d, 608.2h).
+      for (const id of ids) { const n = chars(state, lib, id).manaValue; addEffect(run, m.layer, [id], { k: 'setPT', power: n, toughness: m.modify.toughness === null ? null : n }, step.dur); }
+    } else addEffect(run, m.layer, ids, m.modify, step.dur);
   }
   began(run, 'becameCreature');
   for (const id of ids) if (!were.has(id) && chars(state, lib, id).types.includes('creature')) noteHere(run, 'becameCreature', id);

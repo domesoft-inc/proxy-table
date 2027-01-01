@@ -282,7 +282,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     if (step.faceDown) {
       // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3).
-      memo.them = moveAll(run, ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) });
+      memo.them = moveNoted(run, 'entered', ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) });
       return 'next';
     }
     const only = step.countersIf;

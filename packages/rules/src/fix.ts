@@ -158,8 +158,8 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
-    case 'encode': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can be encoded on a creature.' : op.on === null ? null : c.onBattlefield(op.on);
-    case 'haunt': return findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on);
+    case 'encode': return c.obj(op.obj) ?? (findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can be encoded on a creature.' : op.on === null ? null : c.onBattlefield(op.on));
+    case 'haunt': return c.obj(op.obj) ?? (findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on));
     case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
       return c.obj(op.obj) ?? (inRange(op.power, -1000, 1000) && inRange(op.toughness, -1000, 1000) ? null : 'That is not a power and toughness.');

@@ -25,7 +25,7 @@ import type { CardLibrary } from './library.js';
 import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
-import { quantitiesAsEntering, staticControl } from './statics.js';
+import { conditionsNow, quantitiesAsEntering, staticControl } from './statics.js';
 
 /** An object before any continuous effect (CR 613.1). Fresh arrays and objects only: layers and callers may change them. */
 function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Derived {
@@ -115,12 +115,15 @@ interface SaidWide { seat: Seat; source: ObjId; /** Only of spells like these. *
 /** What the permanents say of cards elsewhere, in the order they came: whose cards, and the type chosen for the one that says it. */
 function saidWide(state: GameState, lib: CardLibrary): SaidWide[] {
   const out: SaidWide[] = [];
+  const holds = conditionsNow(state, lib);
   for (const o of objectsIn(state, 'battlefield')) {
     // Printed first: hardly any game has such a permanent, and then no layers are worked out here.
     if (!printedWide(printedValues(state, lib, o)?.abilities ?? [])) continue;
     const source = chars(state, lib, o.id);
     const { types, color } = chosenFor(state, o.id);
-    for (const said of wideOf(source.abilities.map((x) => x.ir))) out.push({ seat: source.controller, source: o.id, ...said, types: types ?? [], color });
+    // "As long as ...": said only while that is so, as of the permanents it speaks of (CR 611.3a).
+    const inForce = source.abilities.map((x) => x.ir).filter((ir) => ir.kind !== 'static' || !ir.cond || holds(ir.cond, source.controller, o.id));
+    for (const said of wideOf(inForce)) out.push({ seat: source.controller, source: o.id, ...said, types: types ?? [], color });
   }
   return out;
 }

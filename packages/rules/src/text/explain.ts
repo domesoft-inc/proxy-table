@@ -2624,7 +2624,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'mustBlock': return many ? 'block each combat if able' : 'blocks each combat if able';
       case 'keepsDamage': return "don't lose damage during cleanup steps".replace("don't", many ? "don't" : "doesn't");
       case 'cantActivate': return (many ? "can't have their activated abilities activated" : "can't have its activated abilities activated") + (r.tapping ? ' when those have {T} in their costs' : '') + (r.exceptMana ? " unless they're mana abilities" : '');
-      case 'crewBonus': return r.toughness ? (many ? 'crew using their toughness rather than their power' : 'crews using its toughness rather than its power') : (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
+      case 'crewBonus': return (r.saddles ? (many ? 'saddle and ' : 'saddles and ') : '') + (r.toughness ? (many ? 'crew using their toughness rather than their power' : 'crews using its toughness rather than its power') : (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater');
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
       case 'drawInOthers': return "you draw a card during each opponent's draw step";
       case 'noLoyaltyRule': return 'may have no loyalty';

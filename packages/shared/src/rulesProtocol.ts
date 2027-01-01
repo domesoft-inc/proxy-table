@@ -40,7 +40,7 @@ export interface RulesCard {
   named?: string[];
 }
 
-/** Bounds the server enforces on rules-mode input, besides the 64 KiB message limit. */
+/** Bounds the server enforces on rules-mode input, besides the 64 KiB message limit (rulesOutside has its own). */
 export const RULES_LIMITS = {
   /** Card entries one seat may upload (a 400-card deck's distinct cards, back faces and tokens). */
   maxCardsPerSeat: 600,
@@ -52,6 +52,8 @@ export const RULES_LIMITS = {
   maxOverrideBytes: 60_000,
   /** Card entries in one rulesOutside message: the cards picked, their back faces and the tokens they make. */
   maxOutsideCards: 60,
+  /** Largest rulesOutside message, in bytes: it cannot be sent in parts, since it is the answer to one question. */
+  maxOutsideBytes: 256 * 1024,
   /** Most spectators watching one room, manual or rules. */
   maxSpectators: 8,
   /** Most seconds for the away timeout and the turn timer. */

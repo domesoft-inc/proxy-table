@@ -37,7 +37,7 @@ function stillControlled(state: GameState, lib: CardLibrary, e: Pick<ContinuousE
   return source !== undefined && source.zone === 'battlefield' && controllerOf(state, lib, source) === e.controller;
 }
 
-/** Whether an effect tied to its source by "you control ~" or "~ remains tapped" goes on (CR 611.2b). Once it ended it does not come back. */
+/** Whether an effect tied to its source by "you control ~" or "~ remains tapped" goes on (CR 611.2b). Once it ended it does not come back (an untap ends it at once: events.ts endTiedTo). */
 function stillTied(state: GameState, lib: CardLibrary, e: Pick<ContinuousEffect, 'source' | 'controller' | 'youControl' | 'sourceTapped'>): boolean {
   if (e.youControl && !stillControlled(state, lib, e)) return false;
   const source = e.sourceTapped && e.source !== null ? findObject(state, e.source) : undefined;
