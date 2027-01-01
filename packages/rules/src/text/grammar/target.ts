@@ -269,6 +269,15 @@ export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct
   return more.length > 0 && of.every((r) => r.t === 'target' && r.req.what === 'object') ? { t: 'several', of } : null;
 });
 
+/** "Each other creature that player controls", "other creatures its controller controls", said of a permanent just spoken of: other than that one, and of who controls or last controlled it (CR 608.2c, 608.2h). */
+const othersOfIts: P<Ref> = map(
+  seq(opt(word('each', 'all')), word('other'), filterPhrase, opt(alt(lit('that player controls'), lit('its controller controls'), lit('they control')))),
+  ([, , f, said]): Ref | null => {
+    const { controller, zone, ...rest } = f.f;
+    return (zone ?? 'battlefield') !== 'battlefield' || rest.notRef || (said === undefined) === (controller === undefined) || (controller !== undefined && controller !== 'thatPlayer' && controller !== 'controllerOfIt') ? null
+      : { t: 'each', filter: sortFilter({ ...rest, controller: 'controllerOfIt', notRef: { t: 'it' } }) };
+  });
+
 /** "creatures target player controls", "each creature target opponent controls". */
 const theyControl: P<Ref> = map(
   seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
@@ -417,6 +426,7 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
   eachExcept,
   theyControl,
+  othersOfIts,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).
@@ -453,6 +463,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
   theyControl,
+  othersOfIts,
   eachRef,
   // "deals 1 damage to itself": the one that deals it, also when a trigger or an earlier instruction spoke of something else (CR 608.2h).
   map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),

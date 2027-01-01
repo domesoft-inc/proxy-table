@@ -274,7 +274,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('bound' in q && q.bound === 'timesMutated') return (ctx.source === null ? undefined : findObject(state, ctx.source)?.mutated) ?? ctx.lki?.mutated ?? 0;
   if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
   if ('spent' in q && q.of !== 'this' && q.from) { const units = paidFor(state, q.of, ctx); return units && countFrom(state, lib, units, q.from, ctx.controller); }
-  if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || u.type === q.spent).length ?? null;
+  if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length ?? null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
     return v === null ? null : partOf(q, v);

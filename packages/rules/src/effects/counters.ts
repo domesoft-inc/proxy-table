@@ -13,7 +13,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, noteHere, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { seatWord } from '../turnOrder.js';
@@ -44,6 +44,11 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
 }
 
 /** As much mana again of each type in your pool (CR 701.10f); nothing that the first was kept for or given clings to it. */
+export function losesMana(run: Run, step: StepOf<'losesMana'>): Out {
+  for (const seat of step.whoRef ? playersMeant(run, step.whoRef) : players(run, step.who)) { const p = run.state.players[seat]; if (p) p.pool = []; }
+  return 'next';
+}
+
 export function doubleMana(run: Run): Out {
   const pool = run.state.players[run.you]?.pool ?? [];
   addMana(run.state, run.you, pool.map((u) => ({ type: u.type, snow: false, source: run.self, restriction: null })));

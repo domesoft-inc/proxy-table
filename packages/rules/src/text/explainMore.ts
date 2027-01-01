@@ -83,7 +83,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
-  if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
+  if (f.inCombatWith && f.foughtIt) out.push('that ' + { either: (many ? 'blocked or were' : 'blocked or was') + ' blocked by ', blocked: (many ? 'were' : 'was') + ' blocked by ', blocker: 'blocked ' }[f.foughtIt] + refText(f.inCombatWith) + ' this turn');
+  else if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
   if (f.damagedBySource) out.push('dealt damage by ~ this turn');

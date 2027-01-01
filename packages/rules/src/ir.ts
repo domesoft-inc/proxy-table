@@ -416,6 +416,7 @@ export type StepIR =
       keepIt?: true;
       /** On the first of the two instructions one sentence becomes, whatever its source: all of it is dealt at the same time (CR 608.2f), one event for "whenever ~ deals damage" (603.2c). */
       withNext?: true;
+      /** With from "it": "they each deal damage equal to their power to ...", every one of them its own, as from a group. */ fromAll?: true;
       /**
        * "to another creature chosen at random": of what to describes, the generator picks one for
        * each source, never the source itself; the damage is dealt all at once (CR 120.1).
@@ -515,6 +516,8 @@ export type StepIR =
   | { op: 'doubleCounters'; on: Ref; kind?: string }
   /** "Double the amount of each type of unspent mana you have" (CR 701.10f): as much again of each type, free to be spent on anything. */
   | { op: 'doubleMana' }
+  /** "Target player loses all unspent mana" (CR 106.4). */
+  | { op: 'losesMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -1768,6 +1771,8 @@ export interface ObjectFilter {
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */
   inCombatWith?: Ref;
+  /** With inCombatWith: at any time this turn, by the turn's log ("that blocked or was blocked by it this turn"); blocked: only what it blocked ("that was blocked by that creature"). */
+  foughtIt?: 'either' | 'blocked' | 'blocker';
   /**
    * "with power greater than ~'s power", "with toughness less than its power": its own stat
    * (power when absent) against a stat of what of names (the same stat when ofStat is absent), CR 208.
@@ -1992,7 +1997,7 @@ export type Quantity =
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any' | 'colors'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell'; /** Of 'this': only mana that a permanent like this made ("mana from Treasures"). */ from?: ObjectFilter };
+  | { spent: Color | 'C' | 'any' | 'colors' | 'snow'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell'; /** Of 'this': only mana that a permanent like this made ("mana from Treasures"). */ from?: ObjectFilter };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */

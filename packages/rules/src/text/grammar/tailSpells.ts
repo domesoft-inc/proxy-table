@@ -1,10 +1,11 @@
 // Instructions one to five spells print: several creatures that each deal their damage, two targets of one player of whom that player
 // gives up one, all combat phases of a turn skipped, life as much as the target has of something.
-import type { Quantity, Ref, StepIR } from '../../ir.js';
+import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, mapAt, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { amount } from './quantity.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
 
@@ -13,6 +14,8 @@ const hits = (from: Ref, to: Ref, more = {}): StepIR => ({ op: 'damage', n: thei
 
 /** "Up to two target creatures you control each deal damage equal to their power to another target creature" (CR 120.1, 608.2c): each its own, at the same time. */
 const eachDeals: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  // "They each deal damage ...": of the several targets of the instruction before.
+  map(seq(alt(word('they'), lit('those creatures')), lit('each deal damage equal to their power to'), lazy(() => target)), ([, , to]) => [hits({ t: 'it' }, to, { fromAll: true })]),
   map(seq(lazy(() => targetReq), lit('each deal damage equal to their power to'), lazy(() => target)), ([req, , to]) => (req.what !== 'object' || req.max < 2 ? null : [hits({ t: 'target', i: 0, req }, to)])),
   map(seq(lazy(() => target), word('and'), lazy(() => target), lit('each deal damage equal to their power to'), lazy(() => target)), ([a, , b, , to]) =>
     [hits(a, to, { withNext: true }), hits(b, to.t === 'target' ? { ...to, i: SAID_BEFORE } : to)]),
@@ -27,6 +30,15 @@ export const oneOfTwo: P<StepIR[]> = map(seq(word('choose'), lazy(() => targetRe
   if (req.what !== 'object' || req.max !== 2 || req.min !== 2 || req.equal?.stat !== 'controller') return null;
   const both: Ref = { t: 'target', i: 0, req };
   return [{ op: 'aim', what: both }, { op: 'chooses', who: 'controllerOfIt', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' }, byController: true }, ...(then ? [then({ ...both, i: SAME_AIM })] : [])];
+});
+
+/** "Choose three target permanents. Destroy one of them at random", "Choose two target creatures .... Exile one of those creatures and put two +1/+1 counters on the other" (CR 608.2d): the other is the one still there. */
+export const oneOfSeveral: P<StepIR[]> = map(seq(word('choose'), lazy(() => targetReq), punct('.'), word('destroy', 'exile'), lit('one of'), alt(word('them'), lit('those (creatures|permanents|lands|artifacts)')), opt(lit('at random')),
+  opt(map(seq(alt(word('and'), punct('.')), word('put'), amount, lit('+1/+1 counters on the other')), ([, , n]) => n))), ([, req, , verb, , , random, more]) => {
+  if (req.what !== 'object' || req.max < 2 || req.max > 9 || req.min !== req.max || (more !== undefined && req.max !== 2)) return null;
+  const all: Ref = { t: 'target', i: 0, req };
+  return [{ op: 'aim', what: all }, { op: 'chooses', who: 'you', filter: {}, n: 1, among: true, ...(random ? { random: true as const } : {}) }, { op: verb as 'destroy' | 'exile', what: { t: 'it' } },
+    ...(more === undefined ? [] : [{ op: 'counters' as const, kind: '+1/+1', n: more, on: { ...all, i: SAME_AIM } }])];
 });
 
 /** "Target player skips all combat phases of their next turn" (CR 500.11, 614.10). */
@@ -69,8 +81,13 @@ const likeIt: P<StepIR[]> = map(seq(word('create'), lazy(() => tokenPhrase), lit
 
 const exchanges: P<StepIR[]> = map(seq(lit('exchange your'), word('hand', 'graveyard'), word('and'), word('graveyard', 'library')), ([, a, , b]) => (a === b ? null : [{ op: 'exchangeZones', zones: [a as 'hand' | 'graveyard', b as 'graveyard' | 'library'] }]));
 
+/** "Target player loses all unspent mana", "each player ..." (CR 106.4). */
+const drained: P<StepIR[]> = map(seq(alt<P<{ who: PlayerRef; whoRef?: Ref }>[]>(
+  map(target, (r) => (r.t === 'target' && r.req.what === 'player' && r.req.max === 1 ? { who: r.req.players === 'opponent' ? 'targetOpponent' as const : 'targetPlayer' as const, whoRef: r } : null)),
+  map(lit('each player'), () => ({ who: 'eachPlayer' as const })), map(lit('that player'), () => ({ who: 'thatPlayer' as const }))), lit('loses all unspent mana')), ([who]) => [{ op: 'losesMana', ...who }]);
+
 /** "Shuffle a card from your hand into your library" (CR 701.24). */
 const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
 const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
+export const tailSpells: P<StepIR[]>[] = [withAttached, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];

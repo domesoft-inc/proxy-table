@@ -48,9 +48,10 @@ describe('a count said first', () => {
     };
     expect([play(ant, bee), play(ant, basic('Island')), play(basic('Swamp'), basic('Island'))]).toStrictEqual([[2, 1, 1], [1, 1, 1], [0, 1, 1]]);
   });
-  it('is not read of "that creature", which is each of them', () => {
+  it('of "that creature", which is each of them, it is done once for each and no count', () => {
     for (const s of ['Whenever ~ attacks, for each creature you control, put a +1/+1 counter on that creature.', 'Whenever ~ attacks, for each creature you control, its controller draws a card.']) {
-      expect(readings(written('Test Odd', 'Creature — Cat', '{W}', s, { pt: '1/1' })), s).not.toContain('understood');
+      expect(readings(written('Test Odd', 'Creature — Cat', '{W}', s, { pt: '1/1' })), s).toContain('understood');
+      expect(JSON.stringify(written('Test Odd', 'Creature — Cat', '{W}', s, { pt: '1/1' }).extra), s).toContain('"op":"eachOne"');
     }
   });
 });

@@ -133,6 +133,12 @@ export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enc
   return false;
 }
 
+/** The same at any time this turn, by the turn's log (CR 509.1): either way round, or as the one that blocked or was blocked. */
+function foughtThisTurn(state: GameState, a: ObjId, b: ObjId, as: 'either' | 'blocker' | 'blocked'): boolean {
+  const blocks = readTurnLog(state)?.blocks ?? {};
+  return (as !== 'blocked' && (blocks[b] ?? []).includes(a)) || (as !== 'blocker' && (blocks[a] ?? []).includes(b));
+}
+
 /** Whether two creatures are in combat against each other: one blocks the other (CR 509.1g). */
 export function inCombatWith(state: GameState, a: ObjId, b: ObjId): boolean {
   const combat = state.turn.combat;
@@ -283,7 +289,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.inCombatWith) {
     const other = f.inCombatWith.t === 'self' && !env?.look ? source : look(f.inCombatWith)?.id ?? null;
     // What has left the battlefield is in no combat now: the turn's log knows what it fought (turnFacts.ts, CR 608.2h).
-    if (other === null || !(inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
+    if (other === null || !(f.foughtIt ? foughtThisTurn(state, d.id, other, f.foughtIt) : inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
   }
   if (f.powerVs) {
     const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);

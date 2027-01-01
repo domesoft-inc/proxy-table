@@ -224,6 +224,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
   // "blocking or blocked by ~" (CR 509.1g).
+  // "That blocked or was blocked by it this turn", "that was blocked by that creature this turn" (CR 509.1, by the turn's log).
+  map(seq(word('that'), alt<P<'either' | 'blocker' | 'blocked'>[]>(map(lit('blocked or (was|were) blocked by'), () => 'either' as const), map(lit('(was|were) blocked by'), () => 'blocked' as const), map(word('blocked'), () => 'blocker' as const)),
+    alt<P<Ref>[]>(map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })), map(lit('~'), (): Ref => ({ t: 'self' }))), lit('this (turn|combat)')), ([, foughtIt, ref]): Part => ({ inCombatWith: ref, foughtIt })),
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).
   map(lit('blocked by ~'), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),

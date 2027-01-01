@@ -51,7 +51,7 @@ import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
-import { anotherCounter, counters, doubleCounters, doubleMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, losesMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -312,7 +312,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
-  doubleMana,
+  doubleMana, losesMana,
   anotherCounter,
   moveCounters,
   takeCounters,
