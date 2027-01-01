@@ -66,6 +66,10 @@ describe('the receipt of a finished game', () => {
     pay({});
     pay({ gameId: 'u2', supersedes: 'u1', won: false, place: 2 });
     await vi.waitFor(() => expect(uploaded).toEqual(['u1', 'u2']));
+    pay({ gameId: 'u2', supersedes: 'u1', won: false, place: 2 });
+    pay({ gameId: 'u3' });
+    await vi.waitFor(() => expect(uploaded).toContain('u3'));
+    expect(uploaded).toEqual(['u1', 'u2', 'u3']);
     shown.length = 0;
   });
 
