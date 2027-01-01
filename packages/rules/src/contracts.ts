@@ -395,9 +395,10 @@ export interface ObjectView {
   exiledWith?: ObjId;
   /**
    * A merged permanent (CR 731, mutate): the cards and tokens under the one def names, the upper ones
-   * first. Public like the permanent; null for one that lies face down, to those who may not know it.
+   * first. Public like the permanent; null for one that lies face down, to those who may not know it, and
+   * faceDown for one to those who may: it gives the permanent no abilities (CR 708.2a).
    */
-  under?: ({ key: DefKey; name: string; face: 'front' | 'back' } | null)[];
+  under?: ({ key: DefKey; name: string; face: 'front' | 'back'; faceDown?: true } | null)[];
   /** A battle on the battlefield: the seat that protects it (CR 310.9). */
   protector?: Seat;
 }

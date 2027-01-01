@@ -261,28 +261,25 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const seats = players(run, step.under ?? 'you', step.underRef);
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
-  // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
+  // Each such effect is offered in turn, whether or not one before it was taken up; all have had their first time.
   const crowns = kept.crowns ?? (n > 0 || besides.some((b) => (b.n ?? 0) > 0) ? crownsFor(run, seats) : []);
   const said = [...(kept.said ?? [])];
   const open = crowns[said.length];
   if (open && answers?.[0] && answers[0].k !== 'replacement') said.push(crownAnswer(open, answers[0]));
-  const taken = (seat: Seat): number => crowns.findIndex((c, i) => c.seat === seat && said[i] !== undefined && said[i] !== false);
   while (said.length < crowns.length) {
     const crown = crowns[said.length] as Crown;
-    if (taken(crown.seat) >= 0) { said.push(false); continue; }
     memo.scr = { picks, crowns, said } as never;
     return askFor(run, crownPrompt(run, crown));
   }
-  const swapOf = (seat: Seat): Parameters<typeof tokenPlan>[6] => {
-    const at = taken(seat);
-    const crown = crowns[at];
+  // One after another where several are taken up: each still applies to what the others made of the tokens (CR 616.1f).
+  const swapsOf = (seat: Seat): NonNullable<Parameters<typeof tokenPlan>[6]> => crowns.flatMap((crown, at) => {
     const what = said[at];
-    const def = crown && (typeof what === 'number' ? tokenDefOf(run, crown.tokens?.[what] as TokenSpec) : typeof what === 'string' ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, what) : null);
-    if (!crown || !def) return null;
+    const def = crown.seat !== seat ? null : (typeof what === 'number' ? tokenDefOf(run, crown.tokens?.[what] as TokenSpec) : typeof what === 'string' ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, what) : null);
+    if (!def) return [];
     const src = chars(state, lib, crown.equipment);
     const as: TokenSpec = { name: def.values.name, colors: [], supertypes: [], types: [], subtypes: [], abilities: [] };
-    return { def, as: { key: 'crown:' + crown.equipment, source: crown.equipment, src, controller: seat, name: src.name, self: false, rep: { event: 'token', match: { player: 'you' }, apply: { k: 'otherTokens', tokens: [as] } } } };
-  };
+    return [{ def, as: { key: 'crown:' + crown.equipment, source: crown.equipment, src, controller: seat, name: src.name, self: false, rep: { event: 'token', match: { player: 'you' }, apply: { k: 'otherTokens', tokens: [as] } } } }];
+  });
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
     const plan = tokenPlan(state, lib, seat, [...(defs as TokenDef[]).map((def) => ({ def, n })), ...(besides as { def: TokenDef; n: number }[])], picker, (spec, q) => {
@@ -291,7 +288,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       const blind = run.blind;
       run.blind = null;
       return d && k !== null && !blind ? { def: d, n: k } : null;
-    }, swapOf(seat));
+    }, swapsOf(seat));
     if (plan.ask) {
       memo.scr = { picks, crowns, said } as never;
       return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (tokens you would create)') }));

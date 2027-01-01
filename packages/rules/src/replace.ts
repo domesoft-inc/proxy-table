@@ -185,6 +185,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
+    case 'eachDrawsOne': return 'you and the player who controls it each draw one card instead';
     case 'loseInstead': return a.draws ? 'that many cards are drawn instead' : 'that much life is lost instead';
     case 'instead':
       if (rep.event === 'explore') return 'scry 1, then it explores';
@@ -500,8 +501,8 @@ function tokenAs(def: TokenDef, seat: Seat): Derived {
  */
 export function tokenPlan(
   state: GameState, lib: CardLibrary, seat: Seat, wanted: readonly TokenGroup[], p: Picker, make: (spec: TokenSpec, n: Quantity) => TokenGroup | null,
-  /** "Instead create that many tokens that are copies of ...", taken up by the player: one more effect with a place in the order. */
-  swap: { as: Applicable; def: TokenDef } | null = null,
+  /** "Instead create that many tokens that are copies of ...", taken up by the player: each is one more effect with a place in the order. */
+  swaps: readonly { as: Applicable; def: TokenDef }[] = [],
 ): { groups: TokenGroup[]; ask: string[] | null; byHand: string[]; applied: Applicable[] } {
   let groups = wanted.filter((g) => g.n > 0).map((g) => ({ ...g }));
   const byHand: string[] = [];
@@ -512,10 +513,11 @@ export function tokenPlan(
   };
   const done = new Set<string>();
   const applied: Applicable[] = [];
-  if (swap) {
+  const [only] = swaps;
+  if (only) {
     // Next to effects that only change how many of any token there are its place makes no difference, and nobody is asked.
-    if (all.every((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined)) groups = groups.map((g) => ({ ...g, def: swap.def }));
-    else all.push(swap.as);
+    if (swaps.length === 1 && all.every((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined)) groups = groups.map((g) => ({ ...g, def: only.def }));
+    else all.push(...swaps.map((s) => s.as));
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
@@ -526,7 +528,8 @@ export function tokenPlan(
     done.add(c.key);
     applied.push(c);
     const a = c.rep.apply;
-    if (swap && c === swap.as) groups = groups.map((g) => ({ ...g, def: swap.def }));
+    const swap = swaps.find((s) => s.as === c);
+    if (swap) groups = groups.map((g) => ({ ...g, def: swap.def }));
     else if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
     else if (a.k === 'otherTokens') {
       const other: TokenGroup[] = [];
@@ -785,6 +788,17 @@ export const without = (state: GameState, ids: readonly ObjId[]): GameState => (
 /** What entered in the moves of that number (events.ts), those of one moment. */
 export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
 
+/** What entered at the same moment as this permanent, itself among them: cards moved together, or tokens made together. */
+export function arrivedWith(state: GameState, id: ObjId): ObjId[] {
+  for (const { e, seq } of state.events) {
+    if (e.k === 'zone' && e.to === 'battlefield' && e.new === id) return enteredTogether(state, e.batch);
+    if (e.k !== 'created' || e.obj !== id) continue;
+    const first = e.with ?? seq;
+    return state.events.flatMap((x) => (x.e.k === 'created' && (x.e.with ?? x.seq) === first ? [x.e.obj] : []));
+  }
+  return [id];
+}
+
 /** "If at least three blue mana was spent to cast it", of a spell that is entering: with the amounts it was paid with (CR 106.4, 601.2h). A copy, or what was not cast, was paid with none. */
 function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
   if (cond.c === 'not') return { ...cond, cond: paidAs(cond.cond, from) };
@@ -793,6 +807,17 @@ function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
   const { spent } = cond.a;
   const mana = from?.kind === 'card' && from.stack?.kind === 'spell' ? from.stack.paid.mana : [];
   return { ...cond, a: spent === 'colors' ? colorsAmong(mana) : mana.filter((u) => spent === 'any' || u.type === spent).length };
+}
+
+/** Whether the condition of an effect on how something enters keeps it from applying. from: the spell it is or was, null when it was none; src: the permanent that says it, null for the one that enters. */
+export function entryExcused(state: GameState, lib: CardLibrary, rep: ReplacementIR, from: GameObject | null, controller: Seat, src: ObjId | null): boolean {
+  if (rep.unless === undefined) return false;
+  const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === controller;
+  // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
+  if (rep.unless.c === 'not' && rep.unless.cond.c === 'youCast') return !cast || (rep.unless.cond.fromHand === true && from?.stack?.castFrom !== 'hand');
+  // "... if you didn't cast it from your hand": it does not when they did.
+  if (rep.unless.c === 'youCast') return cast && (!rep.unless.fromHand || from?.stack?.castFrom === 'hand');
+  return excused(state, lib, { ...rep, unless: paidAs(rep.unless, from) }, controller, src);
 }
 
 /**
@@ -811,14 +836,7 @@ export function enteringChanges(
   let untapped = false;
   const applyOne = (said: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     const rep = src !== null && said.apply.k === 'entersWithCounters' ? { ...said, apply: { ...said.apply, n: ofSource(state, lib, said.apply.n, src) } } : said;
-    // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
-    if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
-      const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
-      if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
-    } else if (rep.unless?.c === 'youCast') {
-      // "... if you didn't cast it from your hand": it does not when they did.
-      if (from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController && (!rep.unless.fromHand || from.stack.castFrom === 'hand')) return;
-    } else if (excused(state, lib, rep.unless ? { ...rep, unless: paidAs(rep.unless, from) } : rep, srcController, src)) return;
+    if (entryExcused(state, lib, rep, from, srcController, src)) return;
     if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);

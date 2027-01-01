@@ -47,7 +47,7 @@ describe('a merged permanent', () => {
     const rules = new RulesController(fakeRulesLink(seatView({ battlefield: [top] })).link, { card: () => undefined });
     const card = { iid: 'm', ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false };
     expect(rulesBadges(rules, card, 'battlefield').filter((b) => b.className.includes('r-merged')).map((b) => b.textContent)).toEqual(['+ Dawn Recruit, a face-down card']);
-    expect(rules.under('m')).toEqual(['Dawn Recruit', null]);
+    expect(rules.under('m')).toEqual([{ name: 'Dawn Recruit', gives: true }, { name: null, gives: false }]);
   });
 });
 

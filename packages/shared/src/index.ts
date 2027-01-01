@@ -56,6 +56,7 @@ export type {
   RulesServerMsg,
 } from './rulesProtocol.js';
 export { RULES_LIMITS, RULES_PROTOCOL_VERSION } from './rulesProtocol.js';
+export { tokenNames } from './tokenNames.js';
 export { APP_VERSION, compareVersions, outdatedText, versionFromProtocols, versionProtocol } from './version.js';
 export { colorIdentityOf } from './colorIdentity.js';
 export type { Playmat, PlaymatFit, PlaymatPreset } from './playmat.js';

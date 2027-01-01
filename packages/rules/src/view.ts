@@ -81,7 +81,7 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
   // A card a player looked at and exiled face down is that player's to look at, not its owner's (CR 406.3).
   if (obj.status.faceDown && obj.zone === 'exile' && obj.onlyFor) return seat !== null && (obj.onlyFor.includes(seat) || hiddenFor(state, obj.id, seat));
-  if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
+  if (obj.status.faceDown) return seat !== null && (seat === (obj.heldBy ?? obj.controller) || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }
 
@@ -286,11 +286,11 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   /** What lies under a merged permanent: a face-down part is known to whoever controls it, and to all once the permanent is shown (CR 708.5). */
   const partView = (obj: GameObject, part: MergedPart, known: boolean): NonNullable<ObjectView['under']>[number] => {
     const alone = partAlone(obj, part);
-    if (part.faceDown && !(obj.status.faceDown ? known : viewer !== null && viewer === obj.controller) && state.result === null) return null;
+    if (part.faceDown && !(obj.status.faceDown ? known : viewer !== null && viewer === (obj.heldBy ?? obj.controller)) && state.result === null) return null;
     const values = printedValues(state, lib, alone);
     const key = defKeyOf(state, alone);
     noteReading(key);
-    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face } : null;
+    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face, ...(part.faceDown ? { faceDown: true as const } : {}) } : null;
   };
 
   const objectView = (obj: GameObject): ObjectView => {

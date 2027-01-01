@@ -4,7 +4,7 @@
 // cards that only some players know is asked whatever fits: with one card that fits, with none, and with more
 // alike. With none the player reads so and goes on; going on without a word would tell everybody.
 import type { AbilityIR } from './ir.js';
-import type { GameObject, GameState, ObjId, Seat } from './state.js';
+import type { GameObject, GameState, ObjId, Seat, ShownFor } from './state.js';
 import { findObject, zoneList } from './state.js';
 
 /** Whether a player holds a card that not everybody has been shown: of a hand of none, or one that lies open, there is nothing to give away. */
@@ -12,26 +12,25 @@ export const holdsSecret = (state: GameState, seat: Seat): boolean => zoneList(s
 
 /**
  * Shows a card of a hand for a while, to everyone or to some (CR 701.20a, 701.20e). until: the spell or ability it was
- * shown to pay for, while that is on the stack; without one, until the next time a player would get priority, which is
- * once what is resolving has resolved. What was seen of the card before is seen again afterwards (hideShown).
+ * shown to pay for, while that is on the stack, or another reason that lasts; without one, until the next time a player
+ * would get priority, which is once what is resolving has resolved. Shown for several things, it is shown until the last
+ * of them is over. What was seen of the card before is seen again afterwards (hideShown).
  */
-export function showInHand(state: GameState, id: ObjId, to: Seat[] | 'all', until?: ObjId): void {
+export function showInHand(state: GameState, id: ObjId, to: Seat[] | 'all', until: ShownFor = 'now'): void {
   const obj = findObject(state, id);
-  if (!obj || obj.revealedTo === 'all') return;
-  const now = to === 'all' ? to : [...new Set([...obj.revealedTo, ...to])];
-  if (now !== 'all' && now.length === obj.revealedTo.length) return;
-  if (obj.shownFor === undefined) {
-    if (obj.revealedTo.length > 0) obj.shownBefore = [...obj.revealedTo];
-    obj.shownFor = 'now';
-  }
-  if (until !== undefined) obj.shownFor = { stack: until };
+  if (!obj) return;
+  const now = to === 'all' || obj.revealedTo === 'all' ? 'all' : [...new Set([...obj.revealedTo, ...to])];
+  const known = now === 'all' ? obj.revealedTo === 'all' : now.length === obj.revealedTo.length;
+  // Known for good already, and not only for a while: nothing to end.
+  if (known && obj.shownFor === undefined) return;
+  if (obj.shownFor === undefined && obj.revealedTo.length > 0) obj.shownBefore = [...obj.revealedTo as Seat[]];
+  obj.shownFor = [...obj.shownFor ?? [], until];
   obj.revealedTo = now;
 }
 
-/** Whether what a card is shown for still goes on. */
-function stillShown(state: GameState, obj: GameObject): boolean {
-  const why = obj.shownFor;
-  if (why === undefined || why === 'now') return false;
+/** Whether this, which a card is shown for, still goes on. */
+function stillShown(state: GameState, obj: GameObject, why: ShownFor): boolean {
+  if (why === 'now') return false;
   if (why === 'upkeep') return state.turn.step === 'upkeep';
   if (why !== 'miracle') return state.zones.stack.includes(why.stack);
   const its = (x: { source: ObjId | null; ability: AbilityIR | null } | null | undefined): boolean => x?.source === obj.id && x.ability?.kind === 'triggered' && x.ability.when.ev === 'miracle';
@@ -43,7 +42,9 @@ export function hideShown(state: GameState): void {
   for (const hand of Object.values(state.zones.hand)) {
     for (const id of hand) {
       const obj = findObject(state, id);
-      if (!obj?.shownFor || stillShown(state, obj)) continue;
+      if (!obj?.shownFor) continue;
+      const left = obj.shownFor.filter((why) => stillShown(state, obj, why));
+      if (left.length > 0) { obj.shownFor = left; continue; }
       delete obj.shownFor;
       obj.revealedTo = obj.shownBefore ?? [];
       delete obj.shownBefore;

@@ -18,7 +18,6 @@ const printedEither = (f: unknown): boolean => isRec(f) && Array.isArray(f.anyOf
 
 /** "creatures other than target creature": the target inside the filter is one of the ability's targets (CR 115.1); it takes the next number. */
 export function numberOthers(r: Ref, next: () => number): Ref {
-  if (r.t === 'several') return { ...r, of: r.of.map((x): Ref => (x.t === 'target' ? { ...x, i: next() } : x)) };
   // "target player's graveyard": the player is the target, and takes its own number.
   if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
   if (r.t === 'each' && r.by?.t === 'target') return { ...r, by: { ...r.by, i: next() } };

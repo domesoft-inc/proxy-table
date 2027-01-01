@@ -37,6 +37,11 @@ const playerVote = (seat: Seat, options: Seat[], then: string, again: string) =>
   body: { k: 'choosePlayer' as const, options, text: again + 'Vote for a player.' + then }, default: { k: 'choosePlayer' as const, seat: options[0] ?? seat },
 });
 
+/** The same of who need not vote again: the players by their seats, and none of them. */
+const playerOrNone = (seat: Seat, options: Seat[], then: string, again: string) => ({
+  body: { k: 'chooseType' as const, options: [...options.map(seatWord), NO_MORE_VOTES], free: false as const, text: again + 'Vote for a player.' + then }, default: { k: 'chooseType' as const, type: seatWord(options[0] ?? seat) },
+});
+
 /** The votes so far, each with the player who cast it, and who is being asked: a player may leave the game meanwhile. */
 interface Ballot { cast: [Seat, string | null][]; asked: Seat[] }
 
@@ -62,11 +67,11 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const again = (seat: Seat): string => (!cast.some(([by]) => by === seat) ? '' : mayPass(seat) ? 'You may vote once more. ' : 'Your next vote. ');
   const prompt = (seat: Seat): Prompt => makePrompt(state, {
     seat, for: run.obj.id, title: 'voting', ...(step.secret ? { private: true } : {}),
-    ...(people ? playerVote(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : options ? { body: { k: 'chooseType' as const, options: [...options, ...(mayPass(seat) ? [NO_MORE_VOTES] : [])], free: false as const, text: again(seat) + 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
+    ...(people && mayPass(seat) ? playerOrNone(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : people ? playerVote(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : options ? { body: { k: 'chooseType' as const, options: [...options, ...(mayPass(seat) ? [NO_MORE_VOTES] : [])], free: false as const, text: again(seat) + 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
       : { body: { k: 'chooseObjects' as const, from: things, min: step.upTo || mayPass(seat) ? 0 : 1, max: 1, text: again(seat) + (step.upTo || mayPass(seat) ? 'Vote for one of these, or for none.' : 'Vote for one of these.') + then(seat) }, default: { k: 'chooseObjects' as const, objs: step.upTo ? [] : things.slice(0, 1) } }),
   });
   const said = (a: Answer | undefined, seat: Seat): string | null => {
-    if (people) { const open = people.filter((p) => step.players !== 'another' || p !== String(seat)); const p = a?.k === 'choosePlayer' ? String(a.seat) : ''; return open.includes(p) ? p : open[0] ?? null; }
+    if (people) { const open = people.filter((p) => step.players !== 'another' || p !== String(seat)); if (mayPass(seat) && a?.k === 'chooseType') return open.find((x) => seatWord(Number(x)) === a.type) ?? null; const p = a?.k === 'choosePlayer' ? String(a.seat) : ''; return open.includes(p) ? p : open[0] ?? null; }
     const v = a?.k === 'chooseType' ? a.type : chosenOf(a ? [a] : null, 0)[0] ?? null;
     return v !== null && choices.includes(v) ? v : step.upTo || mayPass(seat) ? null : choices[0] ?? null;
   };

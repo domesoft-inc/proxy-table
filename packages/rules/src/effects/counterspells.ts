@@ -331,6 +331,15 @@ function aimOf(v: unknown): Ref | null {
   return null;
 }
 
+/** The mana cost of this object, empty for {0}; null when it has none (CR 202.1b), as a token or what is face down. */
+function manaCostOf(state: GameState, lib: CardLibrary, id: ObjId): CostSymbol[] | null {
+  const d = chars(state, lib, id);
+  if (d.manaCost.length > 0) return d.manaCost;
+  // Both read as no symbols: the card of that name tells them apart, which for a copy is the one copied (CR 707.2).
+  const face = Object.values(lib.defs).flatMap((def) => def.faces).find((f) => f.name === d.name);
+  return face && !face.noManaCost && face.manaCost.length === 0 ? [] : null;
+}
+
 const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost.parts.length === 0 && !cost.tap && !cost.untap;
 
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
@@ -353,7 +362,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   let cost = step.cost;
   if (step.ownMana) {
     const source = run.self === null ? undefined : findObject(state, run.self);
-    const mana = source ? chars(state, run.lib, source.id).manaCost : null;
+    // What has no mana cost has one that can't be paid, which is not a cost of {0} (CR 202.1b, 118.6).
+    const mana = source ? manaCostOf(state, run.lib, source.id) : null;
     if (!mana) return step.otherwise?.steps ?? 'next';
     // (X is 0 but on the stack, CR 107.3g.)
     cost = withX({ ...cost, mana: [...mana, ...(cost.mana ?? [])] }, 0);

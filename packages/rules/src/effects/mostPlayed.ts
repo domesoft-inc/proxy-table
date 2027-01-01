@@ -4,7 +4,7 @@ import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { pay } from '../costs.js';
 import { matchesObjectFilter } from '../layers.js';
-import { cantBeSacrificed, lifeLocked } from '../playerRules.js';
+import { cantBeMadeToSacrifice, lifeLocked } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId } from '../state.js';
 import { findObject, makeMoveRequest, playerOf } from '../state.js';
@@ -122,7 +122,7 @@ export function tradeWithYard(run: Run, step: StepOf<'tradeWithYard'>): Out {
   const [back] = objectsOf(run, step.in).filter((id) => findObject(state, id)?.zone === 'graveyard');
   run.memo.them = [];
   if (out === undefined || back === undefined) return 'next';
-  const stays = cantBeSacrificed(state, lib, out);
+  const stays = cantBeMadeToSacrifice(state, lib, out);
   const moved = zones.moveObjects(state, lib, [...(stays ? [] : [makeMoveRequest(out, 'graveyard', 'sacrifice')]), makeMoveRequest(back, 'battlefield', 'effect', { controller: chars(state, lib, out).controller })]);
   const last = moved.at(-1);
   if (last?.k === 'moved' && last.obj !== null) run.memo.them = [last.obj];
