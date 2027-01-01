@@ -22,6 +22,8 @@ class Table {
   monarch: number | null = null;
   /** Commander damage dealt to the second seat. */
   commander = 0;
+  /** Poison counters on the second seat. */
+  poison = 0;
   hands: number[];
   status: string[];
   turn = 0;
@@ -34,7 +36,7 @@ class Table {
   }
   look(extra = {}): void {
     tallyView(this.t, {
-      players: this.life.map((life, seat) => ({ seat, life, handCount: this.hands[seat], libraryCount: 80, status: this.status[seat], commanderDamage: seat === 1 && this.commander ? { boss: this.commander } : {}, ...(this.monarch === seat ? { monarch: true } : {}) })),
+      players: this.life.map((life, seat) => ({ seat, life, handCount: this.hands[seat], libraryCount: 80, status: this.status[seat], commanderDamage: seat === 1 && this.commander ? { boss: this.commander } : {}, poison: seat === 1 ? this.poison : 0, ...(this.monarch === seat ? { monarch: true } : {}) })),
       battlefield: this.field.map((p) => ({
         id: p.id, kind: p.token ? 'token' : 'card', controller: p.seat, owner: p.owner ?? p.seat, counters: p.counters ?? {},
         rules: { name: p.name ?? p.id, types: p.types ?? ['creature'], subtypes: p.subs ?? [], supertypes: [], colors: [], pt: p.pt ?? null, commander: p.commander ?? false, keywords: p.keywords ?? [], attachedTo: p.on ? { obj: p.on } : null },
@@ -366,6 +368,18 @@ describe('a game decided by a fix', () => {
     const g = new Table();
     g.commander = 10;
     expect(decidedByHand(g.next(0).does(damage(12)).t, 0, [0], [1])).toBe(false);
+  });
+  it('counts the poison counters a fix really gave or took', () => {
+    const won = (...deltas: number[]): boolean => {
+      const g = new Table().next(0);
+      for (const delta of deltas) {
+        g.does({ k: 'fix', seat: 0, op: { op: 'counters', on: { player: 1 }, kind: 'poison', delta } });
+        g.poison = Math.max(0, g.poison + delta);
+        g.look();
+      }
+      return decidedByHand(g.t, 0, [0], [1]);
+    };
+    expect([won(10), won(-10, 10), won(10, -10), won(4)]).toEqual([true, true, false, false]);
   });
   it('takes the win from whoever did it to a computer player, not from who did it to a person', () => {
     const g = new Table(3).next(0).does(life(2, 0, 0));
