@@ -7,7 +7,8 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
+import { MOST_PARLAY_TIMES, MOST_TIMES, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
+import { marketOf } from './markets.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
@@ -60,6 +61,8 @@ export interface Profile extends Progress {
   wagers?: Wager[];
   /** The number of the last wager placed, so that none is ever used twice. */
   wagerNo?: number;
+  /** The XP the bets on a room's game have given, which has a limit. */
+  wagerXp?: { room: string; xp: number };
   /** When the featured item last won was due to give way. */
   featuredWon?: number;
   /** The marble race being run, or the last one. */
@@ -209,6 +212,16 @@ function deckOf(v: unknown): DeckProfile | null {
   return { name: d.name, ...(typeof d.id === 'string' && d.id !== '' ? { id: d.id } : {}), cards: strings(d.cards), colors: strings(d.colors) as DeckProfile['colors'], types: record(d.types) as DeckProfile['types'] };
 }
 
+/** What a bet was on, as it was saved; null for what this version cannot judge. */
+function legSaved(v: unknown): Leg | null {
+  const w = record(v);
+  if (typeof w.kind !== 'string' || !marketOf(w.kind)) return null;
+  return {
+    kind: w.kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), startingLife: count(w.startingLife), players: count(w.players) || 2,
+    ...(w.foe === undefined ? {} : { foe: count(w.foe), foeName: typeof w.foeName === 'string' ? w.foeName : '' }),
+  };
+}
+
 /** A profile from whatever was stored: a field that is missing or wrong (hand-edited) falls back, alone. */
 export function normalizeProfile(raw: unknown): Profile {
   const r = putBack(record(raw));
@@ -262,12 +275,16 @@ export function normalizeProfile(raw: unknown): Profile {
   }
   const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
     const w = record(raw);
-    const kind = WAGER_KINDS.find((k) => k === w.kind);
-    if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && w.times <= 200)) return [];
-    return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
+    const legs = w.kind === PARLAY && Array.isArray(w.legs) ? w.legs.map(legSaved) : null;
+    if (legs && (legs.length < 2 || legs.length > PARLAY_LEGS || legs.includes(null))) return [];
+    const own = legs ? { kind: PARLAY, seat: 0, name: '', pick: 0, startingLife: count(w.startingLife), players: count(w.players) } : legSaved(w);
+    if (!own || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && w.times <= (legs ? MOST_PARLAY_TIMES : MOST_TIMES))) return [];
+    return [{ id: count(w.id), room: w.room, ...own, amount: count(w.amount), times: w.times, ...(count(w.locked) ? { locked: count(w.locked) } : {}), ...(legs ? { legs: legs as Leg[] } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
+  const betXp = record(r.wagerXp);
+  if (typeof betXp.room === 'string') out.wagerXp = { room: betXp.room, xp: count(betXp.xp) };
   if (count(r.featuredWon)) out.featuredWon = count(r.featuredWon);
   const unlocked = UNLOCKS.flatMap((u) => (Array.isArray(r.unlocked) && r.unlocked.includes(u.id) ? [u.id] : []));
   if (unlocked.length) out.unlocked = unlocked;
@@ -347,6 +364,8 @@ export type ProfileAction =
   | { k: 'mines'; size: string; won: boolean }
   | { k: 'ttt'; beat: NoughtsFoe }
   | ({ k: 'wagerPlace'; room: string; amount: number } & OddsAsk)
+  /** Several picks that must all come in, for one stake. */
+  | { k: 'parlayPlace'; room: string; amount: number; picks: WagerPick[]; table: TableAsk }
   | { k: 'wagerCancel'; id: number }
   /** The game has started: its bets can no longer be taken back. */
   | { k: 'wagerLock'; room: string }
@@ -507,19 +526,30 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
 const ABANDONED_MS = 24 * 60 * 60 * 1000;
 
 function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace' }>): ActionResult {
-  const open = p.wagers ?? [];
-  if (open.some((w) => w.room === action.room && w.locked)) return no('The game has started: betting is closed.');
-  if (open.length >= WAGERS_OPEN) return no('That is as many wagers as can be open at once.');
   const odd = chance(action, p.matches);
   if (!odd) return no('That wager cannot be made.');
-  const { room, kind, seat, pick, amount, names, startingLife } = action;
+  return wagerStake(p, action.room, action.amount, { ...legOf(action, action), times: timesFor(odd) });
+}
+
+function parlayPlace(p: Profile, { room, amount, picks, table }: Extract<ProfileAction, { k: 'parlayPlace' }>): ActionResult {
+  const odds = quoteParlay(picks, table, p.matches);
+  if (odds.reason) return no(odds.reason);
+  const legs = picks.map((pick) => legOf(pick, table));
+  return wagerStake(p, room, amount, { kind: PARLAY, seat: 0, name: '', pick: 0, startingLife: table.startingLife, players: table.names.length, times: odds.times, legs });
+}
+
+/** Takes the stake of a bet whose odds are known. */
+function wagerStake(p: Profile, room: string, amount: number, bet: Omit<Wager, 'id' | 'room' | 'amount'>): ActionResult {
+  const open = p.wagers ?? [];
+  if (open.some((w) => w.room === room && w.locked)) return no('The game has started: betting is closed.');
+  if (open.length >= WAGERS_OPEN) return no('That is as many wagers as can be open at once.');
   // Any whole number of Pizza Rolls, up to all of them.
   if (!Number.isInteger(amount) || amount < 1) return no('That is not a bet.');
   if (p.rolls < amount) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= amount;
   const id = Math.max(p.wagerNo ?? 0, ...open.map((w) => w.id)) + 1;
   p.wagerNo = id;
-  p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
+  p.wagers = [...open, { id, room, amount, ...bet }];
   return { ok: true };
 }
 
@@ -703,10 +733,14 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return marbleEnd(p, action);
     case 'wagerPlace':
       return wagerPlace(p, action);
+    case 'parlayPlace':
+      return parlayPlace(p, action);
     case 'wagerCancel':
       if (p.wagers?.some((w) => w.id === action.id && w.locked)) return no('The game has started: that wager is locked in.');
       return wagerEnd(p, (w) => (w.id === action.id ? w.amount : null));
     case 'wagerLock':
+      // Another game begins: its bets have their own limit of XP.
+      delete p.wagerXp;
       for (const w of p.wagers ?? []) if (w.room === action.room) w.locked ??= now;
       return { ok: true };
     case 'wagerSweep':
@@ -725,7 +759,10 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
         return wagerPays(w);
       });
       // Winning bets teach too, so someone who only watches can still level up.
-      grantXp(p, wagerXp(paid), random);
+      const had = p.wagerXp?.room === action.room ? p.wagerXp.xp : 0;
+      const xp = wagerXp(paid, had);
+      if (xp) p.wagerXp = { room: action.room, xp: had + xp };
+      grantXp(p, xp, random);
       return ended;
     }
     case 'ttt':

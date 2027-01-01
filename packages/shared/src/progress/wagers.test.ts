@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile, type ProfileAction } from './profile.js';
-import { chance, rangesFor, timesFor, wagerPays, type GameFacts, type OddsAsk } from './wagers.js';
+import type { AdvancedStats } from './advanced.js';
+import { MARKETS } from './markets.js';
+import { noForm, normalizeScout, scoutDeck, scoutForm, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
+import { chance, clash, describeWager, legOf, quoteParlay, rangesFor, specials, timesFor, unhinged, wagerPays, won, type GameFacts, type OddsAsk, type Pick, type TableAsk, type Wager } from './wagers.js';
 
 const random = () => 0.5;
 const ask: OddsAsk = { kind: 'winner', seat: 0, pick: 0, names: ['Ann', 'Bo'], mine: 0, startingLife: 20 };
@@ -105,5 +108,146 @@ it('pays odds such as 1.15 in full', () => {
 
 it('drops a saved wager with odds no bet is ever given', () => {
   const wager = { id: 1, room: 'r', kind: 'winner', seat: 0, pick: 0, amount: 1, times: 1e308, startingLife: 20 };
+  expect(normalizeProfile({ ...freshProfile(), wagers: [{ ...wager, times: 2 }] }).wagers).toHaveLength(1);
   expect(normalizeProfile({ ...freshProfile(), wagers: [wager] }).wagers).toBeUndefined();
+});
+
+/* ------------------------------------------------------------------ every market, parlays, scouting */
+
+const four: TableAsk = { names: ['Ann', 'Bo', 'Cy', 'Di'], mine: 0, startingLife: 40 };
+const facts = (more: Partial<GameFacts>): GameFacts => ({ winner: 0, life: [20, 0, 0, 0], turns: 40, seconds: 2400, stats: [null, null, null, null], names: [...four.names], ...more });
+const single = (pick: Pick): Wager => ({ id: 1, room: 'r', amount: 10, times: 2, ...legOf(pick, four) });
+
+describe('the board', () => {
+  it('has fair chances in every market, for two players and for four', () => {
+    for (const names of [['Ann', 'Bo'], four.names]) {
+      const table = { ...four, names };
+      for (const [kind, market] of MARKETS) {
+        if (kind === 'exact') continue;
+        const outcomes = market.subject === 'who' ? names.map((_, seat) => ({ kind, seat, pick: 0 })) : rangesFor(kind, 40, names.length).map((_, pick) => ({ kind, seat: 0, foe: 1, pick }));
+        const odds = outcomes.map((o) => chance({ ...o, ...table }, []));
+        const all = odds.reduce((a, b) => a + b, 0);
+        expect(all, kind).toBeLessThan(1.001);
+        expect(all, kind).toBeGreaterThan(0.9);
+        expect(outcomes.length, kind).toBeGreaterThan(1);
+      }
+    }
+  });
+  it('has ranges with no gap and no overlap between them', () => {
+    for (const [kind, market] of MARKETS) {
+      if (market.subject === 'who' || kind === 'exact' || kind.startsWith('opp') || kind === 'knockedOut' || kind === 'outHow' || kind === 'turnOrder') continue;
+      const ranges = rangesFor(kind, 40, 4);
+      expect(new Set(ranges.map((r) => r.label)).size, kind).toBe(ranges.length);
+      const values = market.yes !== undefined || kind === 'vs:favorite' ? [0, 1] : [...(market.kind === 'turn' ? [Infinity] : [0]), 1, 2, 3, 7, 19, 50, 95, 400];
+      for (const x of values) expect(ranges.filter((r) => r.holds(x)).length, `${kind} at ${x}`).toBe(kind === 'lowestLife' && x > 40 ? 0 : 1);
+    }
+  });
+  it('covers well over a hundred and fifty bets', () => {
+    expect(MARKETS.size).toBeGreaterThan(150);
+  });
+});
+
+describe('scouting', () => {
+  const card = (typeLine: string, text = '', cmc = 2): ScoutCard => ({ typeLine, text, cmc, manaCost: '', colors: ['G'] });
+  const scouted = (cards: ScoutCard[]): Scout => ({ deck: scoutDeck('Deck', cards, 1), form: noForm() });
+  const many = (n: number, c: ScoutCard): ScoutCard[] => Array.from({ length: n }, () => c);
+
+  it('counts a deck, and gives away no card of it', () => {
+    const { deck } = scouted([...many(4, card('Basic Land — Forest', '', 0)), ...many(5, card('Creature — Elf', 'Create a 1/1 token.', 3)), card('Sorcery', 'Draw two cards.', 9)]);
+    expect(deck).toMatchObject({ cards: 10, lands: 4, creatures: 5, average: 4, curve: [0, 0, 0, 5, 0, 0, 1], colors: ['G'], traits: { tokens: 5, draw: 1 } });
+    expect(JSON.stringify(deck)).not.toContain('Elf');
+  });
+  it('makes tokens likelier for a deck that makes them', () => {
+    const scouts = [scouted([...many(30, card('Creature', 'Create a 1/1 token.'))]), scouted(many(30, card('Instant'))), null, null];
+    const many20 = (seat: number): number => chance({ kind: 'tokens', seat, pick: 4, ...four, scouts }, []);
+    expect(many20(0)).toBeGreaterThan(many20(2));
+    expect(many20(1)).toBeLessThan(many20(2));
+  });
+  it('learns from earlier games, and more from those with the same deck', () => {
+    const game = (sameDeck: boolean): PlayedGame => ({ won: true, draw: false, sameDeck, life: 30, rounds: 7, seconds: 1800, players: 4, stats: { draws: 35 } });
+    const form = scoutForm([game(true), game(false), game(false)]);
+    expect(form).toMatchObject({ games: 3, wins: 3, deckGames: 1, last: ['W', 'W', 'W'], seen: { draws: [0, 0, 0, 0, 4] } });
+    const scouts = [{ deck: null, form }, null, null, null];
+    expect(chance({ kind: 'winner', seat: 0, pick: 0, ...four, scouts }, [])).toBeGreaterThan(0.3);
+    expect(chance({ kind: 'draws', seat: 0, pick: 4, ...four, scouts }, [])).toBeGreaterThan(chance({ kind: 'draws', seat: 0, pick: 4, ...four }, []));
+  });
+  it('takes nothing out of shape from another player', () => {
+    expect(normalizeScout('x')).toEqual({ deck: null, form: noForm() });
+    const odd = normalizeScout({ deck: { name: 'D', lands: -4, curve: 'no', colors: ['G', 'Q'], traits: { tokens: 3, evil: 9 } }, form: { games: 2, wins: 99, seen: { draws: [1, 2], nothing: [1] }, sums: { draws: ['x'] } } });
+    expect(odd).toMatchObject({ deck: { lands: 0, colors: ['G'], traits: { tokens: 3 } }, form: { games: 2, wins: 2, seen: {}, sums: {} } });
+  });
+});
+
+describe('parlays', () => {
+  const win: Pick = { kind: 'winner', seat: 0, pick: 0 };
+  it('pays more than either pick, and less when the two go together', () => {
+    const apart = quoteParlay([win, { kind: 'tokens', seat: 2, pick: 3 }], four, []);
+    expect(apart.p).toBeLessThan(0.1);
+    expect(apart.linked).toBe(false);
+    const same = quoteParlay([{ kind: 'damage', seat: 1, pick: 4 }, { kind: 'dealt50', seat: 1, pick: 0 }], four, []);
+    expect(same.linked).toBe(true);
+    expect(same.p).toBeGreaterThan(chance({ kind: 'damage', seat: 1, pick: 4, ...four }, []) * 0.8);
+  });
+  it('refuses picks that cannot both come in, too few and too many', () => {
+    expect(clash(win, { kind: 'winner', seat: 1, pick: 0 })).toBeTruthy();
+    expect(clash(win, { kind: 'firstOut', seat: 0, pick: 0 })).toBeTruthy();
+    expect(clash(win, { kind: 'outHow', seat: 1, pick: 0 })).toBeTruthy();
+    expect(clash(win, { kind: 'outHow', seat: 0, pick: 0 })).toBeNull();
+    expect(quoteParlay([win], four, []).reason).toBeTruthy();
+    expect(quoteParlay([...MARKETS.keys()].filter((k) => k !== 'exact' && !k.startsWith('vs:')).slice(8, 19).map((kind) => ({ kind, seat: 0, pick: 0 })), four, []).reason).toBeTruthy();
+  });
+  it('pays once every pick is in, loses on the first that is not, and waits for the rest', () => {
+    const legs = [win, { kind: 'draws', seat: 1, pick: 3 }].map((p) => legOf(p, four));
+    const parlay: Wager = { ...single(win), kind: 'parlay', legs };
+    expect(won(parlay, facts({}))).toBeNull();
+    expect(won(parlay, facts({ winner: 2 }))).toBe(false);
+    expect(won(parlay, facts({ stats: [null, { draws: 25 }, null, null] }))).toBe(true);
+    expect(describeWager(parlay)).toContain('Parlay of 2');
+  });
+  it('is staked, saved and paid like any other bet', () => {
+    let p = { ...freshProfile(), rolls: 100 };
+    expect(applyAction(p, { k: 'parlayPlace', room: 'r', amount: 40, picks: [win, { kind: 'rounds', seat: 0, pick: 2 }], table: four }, 0, random).ok).toBe(true);
+    p = normalizeProfile(JSON.parse(JSON.stringify(p))) as typeof p;
+    const { times } = p.wagers![0]!;
+    applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: facts({}) }, 0, random);
+    expect(p.rolls).toBe(60 + wagerPays({ amount: 40, times }));
+  });
+  it('gives no more than 250 XP for the bets on one game', () => {
+    const p = { ...freshProfile(), rolls: 100_000, level: 50 };
+    const bet = (kind: string): void => void applyAction(p, { k: 'wagerPlace', room: 'r', kind, seat: 0, pick: 0, amount: 5000, ...four }, 0, random);
+    bet('winner');
+    bet('mostlife');
+    applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: facts({}) }, 0, random);
+    expect(p.xp).toBe(250);
+  });
+  it('offers ready-made ones that can all be bet on', () => {
+    for (const s of specials(four, [], true)) expect(quoteParlay(s.picks, four, []).reason, s.name).toBeUndefined();
+    expect(specials(four, [], true).length).toBeGreaterThan(5);
+    expect(specials(four, [], false).every((s) => s.picks.every((p) => !MARKETS.get(p.kind)!.rulesOnly))).toBe(true);
+    const wild = unhinged(four, [], true);
+    expect(wild).toHaveLength(24);
+    expect(chance({ ...wild[0]!, ...four }, [])).toBeLessThan(0.05);
+  });
+});
+
+describe('judging by the advanced statistics', () => {
+  const versus = (attacks: number): AdvancedStats['versus'][number] => ({ name: '', dealt: 0, taken: 0, attacksOn: attacks, attacksFrom: 0, bestHit: 0, worstHit: 0, targetedThem: 0, targetedYou: 0, turnsAhead: 0, lifeGap: 0 });
+  const values = { firstBlood: 'Cy', firstOut: 'Bo', hitEveryone: true, favoriteTarget: 'Di' };
+  const told = facts({ advanced: [0, 1, 2, 3].map((seat) => ({ values: { ...values, highestPower: seat === 2 ? 12 : 4, ...(seat === 1 ? { outHow: 'Poison' } : {}) }, versus: [versus(0), versus(4), versus(9)] })) });
+  const came = (kind: string, seat: number, pick = 0, foe?: number): boolean | null => won(single({ kind, seat, pick, ...(foe === undefined ? {} : { foe }) }), told);
+  it('knows who was first, who had the most and how someone went', () => {
+    expect([came('firstBlood', 2), came('firstBlood', 1), came('firstOut', 1)]).toEqual([true, false, true]);
+    expect([came('top:highestPower', 2), came('top:highestPower', 0)]).toEqual([true, false]);
+    expect([came('hitEveryone', 3, 0), came('hitEveryone', 3, 1)]).toEqual([true, false]);
+    expect([came('outHow', 1, 3), came('outHow', 0, 0)]).toEqual([true, true]);
+  });
+  it('reads a grudge off the line about that opponent', () => {
+    const at = (x: number): number => rangesFor('vs:attacksOn', 40, 4).findIndex((r) => r.holds(x));
+    expect(came('vs:attacksOn', 0, at(9), 3)).toBe(true);
+    expect(came('vs:attacksOn', 3, at(0), 0)).toBe(true);
+    expect([came('vs:favorite', 0, 0, 3), came('vs:favorite', 0, 0, 1)]).toEqual([true, false]);
+  });
+  it('gives the stake back where nobody knows', () => {
+    expect(won(single({ kind: 'hitEveryone', seat: 0, pick: 0 }), facts({}))).toBeNull();
+  });
 });

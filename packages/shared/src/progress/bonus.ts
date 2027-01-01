@@ -38,9 +38,6 @@ const EACH = [
 ] as const satisfies readonly (readonly [AdvancedKey, string, number, number?])[];
 
 const WINNING_BLOW = 25;
-/** Coming through unharmed is only a feat in a game that was played: these wait for this round, and are not for whoever conceded. */
-const UNHARMED: readonly AdvancedKey[] = ['neverLostCreature', 'noCombatDamage'];
-export const UNHARMED_ROUNDS = 5;
 
 export interface Bonus {
   text: string;
@@ -49,11 +46,10 @@ export interface Bonus {
   xp: number;
 }
 
-export function bonusesFor(stats: AdvancedStats, game: { won: boolean; rounds: number }): Bonus[] {
+export function bonusesFor(stats: AdvancedStats, game: { won: boolean }): Bonus[] {
   const { values } = stats;
-  const played = game.rounds >= UNHARMED_ROUNDS && values.outHow !== 'Conceded';
   const out: Bonus[] = [];
-  for (const [key, text, xp] of MOMENTS) if (values[key] === true && (played || !UNHARMED.includes(key))) out.push({ text, xp });
+  for (const [key, text, xp] of MOMENTS) if (values[key] === true) out.push({ text, xp });
   if (game.won && values.winningBlow) out.push({ text: 'Landed the winning blow', xp: WINNING_BLOW });
   for (const [key, text, each, top] of EACH) {
     const had = values[key];

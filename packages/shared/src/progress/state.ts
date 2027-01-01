@@ -191,7 +191,7 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   });
   for (const slot of finished) p.board[slot] = deal(slot, p.board, p.deck, random, p.level);
 
-  const bonuses = result.advanced ? bonusesFor(result.advanced, { won, rounds: placementOf(stats, at).rounds }) : [];
+  const bonuses = result.advanced ? bonusesFor(result.advanced, { won }) : [];
   const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
   const welcomeXp = p.level === 0 ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const levels = addXp(p, earned + welcomeXp, random);
