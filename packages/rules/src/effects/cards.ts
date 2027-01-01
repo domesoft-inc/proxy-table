@@ -15,7 +15,7 @@ import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
-import { emit } from '../events.js';
+import { emit, eventsSince } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { cantBeMadeToSacrifice, cantWin, drawCards, keepsTheirHand, searchedCards, searchForbidden } from '../playerRules.js';
@@ -118,12 +118,25 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
     return 'next';
   }
   began(run, 'drew');
+  const since = state.eventSeq;
   const drawn: ObjId[] = [];
-  for (const seat of players(run, step.who, step.whoRef)) {
+  const seats = players(run, step.who, step.whoRef);
+  for (const seat of seats) {
     drawn.push(...drawCards(state, lib, seat, n));   // as far as the rules in force allow (CR 121.3)
     winInstead(run, seat);
   }
-  if (step.op === 'draw' && step.note) run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
+  if (step.op !== 'draw' || !step.note) return 'next';
+  // Some of it waits for an answer (the order of two effects, CR 616.1; a commander's owner, CR 903.9b): what was drawn is known after that.
+  if (state.pending) return [{ op: '_drew', seats, since }];
+  run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
+  return 'next';
+}
+
+/** The cards an instruction had these players draw, where the draw had to wait for answers: each really drawn since then that is still in hand. */
+export function drew(run: Run, step: StepOf<'_drew'>): Out {
+  const { state } = run;
+  run.memo.them = eventsSince(state, step.since).flatMap(({ e }) =>
+    (e.k === 'zone' && e.cause === 'draw' && e.to === 'hand' && e.new !== null && step.seats.includes(e.seat) && findObject(state, e.new)?.zone === 'hand' ? [e.new] : []));
   return 'next';
 }
 

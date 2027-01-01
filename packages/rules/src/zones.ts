@@ -22,7 +22,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import type { Applicable, AlsoIs } from './replace.js';
-import { describeEffect, takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { describeEffect, mostOfOneDraw, takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -972,7 +972,8 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
   let count = n;
   let asked = 0;
   let left = count > 0 ? drawingEffects(state, lib, seat, used).filter((c) => c.rep.apply.k === 'eachDrawsOne' || (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number')) : [];
-  const most = left.reduce((sum, c) => sum + (c.rep.apply.k === 'change' ? Number(c.rep.apply.by) : 0), count);
+  // The most cards this can take from the library: as many as all of them together make, and what each single card may become after that.
+  const most = (): number => left.reduce((sum, c) => sum + (c.rep.apply.k === 'change' ? Math.max(0, Number(c.rep.apply.by)) : 0), count) * mostOfOneDraw(state, lib, seat, used);
   const applied: Applicable[] = [];
   const others: Seat[] = [];
   while (left.length > 0) {
@@ -981,7 +982,7 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
     // Sharing first and adding then gives the most cards.
     let next = shares[0] ?? more[0];
     if (!next) break;
-    if (shares.length > 1 || (shares.length > 0 && more.length > 0 && !(zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' })))) {
+    if (shares.length > 1 || (shares.length > 0 && more.length > 0 && !(zoneList(state, 'library', seat).length >= most() && moreIsBetter(state, lib, seat, { k: 'draw' })))) {
       const offered = [...shares, ...more];
       const pick = picks[asked];
       if (pick === undefined) {

@@ -360,6 +360,17 @@ export function moreCardsBetter(state: GameState, lib: CardLibrary, seat: Seat, 
   const most = [...cands].sort((a, b) => timesOf(a) - timesOf(b)).reduce((n, c) => changed(n, c.rep), 1);
   return zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' });
 }
+/** The most cards that one of several draws of this player can become by the effects on a single card, in whatever order, also those that leave the first draw of a draw step alone. */
+export function mostOfOneDraw(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[]): number {
+  let n = 1;
+  let times = 1;
+  for (const c of effectsOn(state, lib, 'draw')) {
+    if (c.rep.apply.k !== 'change' || used.includes(c.key) || !seatFits(state, lib, c, seat)) continue;
+    n += typeof c.rep.apply.by === 'number' ? Math.max(0, c.rep.apply.by) : 0;
+    times *= Math.max(1, c.rep.apply.times ?? 1);
+  }
+  return n * times;
+}
 const timesOf = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
 
 /** What one draw becomes: n cards, drawn by the controller of by when an effect handed the draw to them; the effects on it that are left are then asked of that player's draws (CR 616.1f). */

@@ -92,6 +92,8 @@ export type QStep = StepIR
   | { op: '_attackWhat'; ids: ObjId[]; others: Target[] }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
   | { op: '_shuffleLibraries'; seats: Seat[] }
+  /** What was drawn by these players since that event, once what the draw waited for is settled, is "it" (StepIR draw note, effects/cards.ts). */
+  | { op: '_drew'; seats: Seat[]; since: number }
   /** What counters really came to lie on these permanents, which had so many, once the order of the effects on their number is settled (CR 616.1, effects/counters.ts). */
   | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
