@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { advance, mainOf } from './testing/advance.js';
-import { both, countNamed, countersOf, pick, readings, say } from './testing/play.js';
+import { both, countNamed, countersOf, pick, readings, say, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
@@ -25,6 +25,10 @@ const TEXTS: [string, string][] = [
   ['When Test Thing enters, choose target creature. Its owner shuffles it into their library, then investigates.', 'Clue'],
   ["When Test Thing enters, target opponent may sacrifice a nonland, nontoken permanent of their choice. If they don't, they lose 2 life and you draw a card.", '2 life'],
   ['Red creatures have "Cumulative upkeep {1}."', 'age counter'],
+  ['Whenever you attack with one or more creatures, untap up to X lands, where X is the greatest power among those creatures.', 'untap'],
+  ["Whenever an artifact becomes tapped or a player activates an artifact's ability without {T} in its activation cost, Test Thing deals 1 damage to that artifact's controller.", 'artifact'],
+  ['Whenever a player casts an instant or sorcery spell, each other player copies that spell. Each of those players may choose new targets for their copy.', 'copies'],
+  ['Whenever a player casts an instant or sorcery spell, each other player may copy that spell and may choose new targets for the copy they control.', 'copy that spell'],
   ['Enchanted creature has "Cumulative upkeep {1}."', 'age counter'],
 ];
 const obj = (t: PlayTable, name: string) => getObject(t.sc.state, t.sc.id(name));
@@ -100,5 +104,21 @@ describe('at the table', () => {
     t.cast(0, 'Test Thing', pick('Test Ox'));
     expect(now(t, 'Test Ox').zone).toBe('library');
     expect(countNamed(t, 'Clue')).toBe(1);
+  });
+  it('an artifact used in either way hurts once', () => {
+    const t = tableOf([[thing(14), written('Test Lamp', 'Artifact', '{1}', '{T}: You gain 5 life.\n{0}: You gain 7 life.')], []]);
+    const before = t.life(0);
+    t.activate(0, 'Test Lamp', 0);
+    expect(t.life(0) - before).toBe(4);
+    t.activate(0, 'Test Lamp', 1);
+    expect(t.life(0) - before).toBe(10);
+  });
+  it('the other player has it too, or may', () => {
+    for (const [i, yes] of [[15, true], [16, true], [16, false]] as const) {
+      const t = tableOf([[thing(i)], []], { hands: [[sorcery('Test Gain', 'You gain 5 life.')], []] });
+      const [a, b] = [t.life(0), t.life(1)];
+      t.cast(0, 'Test Gain', say(yes));
+      expect([t.life(0) - a, t.life(1) - b]).toEqual([5, yes ? 5 : 0]);
+    }
   });
 });

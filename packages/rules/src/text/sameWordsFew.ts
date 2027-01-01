@@ -107,6 +107,8 @@ export const SAME_FEW: readonly Pair[] = [
   // CR 702.24a, given to others.
   [/\bhave "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'have "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
   [/\bhas "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'has "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
+  [/\b(each other player copies that spell)\. Each of those players may choose new targets for their copy\./g, '$1 and may choose new targets for the copy.'],
+  [/^(Whenever you attack with one or more creatures, untap up to X lands, where X is the greatest power among )those creatures\./gm, '$1attacking creatures you control.'],
   // What is not done is said first, and then what comes of it (CR 118.12a).
   [/\bthat player may exile a card from their graveyard\. If that player doesn't, creatures that player controls can't attack you this turn(?=\.)/g, "creatures that player controls can't attack you this turn unless that player exiles a card from their graveyard"],
   [/\btarget opponent may exile a card from their graveyard\. If that player doesn't, (you may draw a card|draw a card)(?=\.)/g, '$1 unless target opponent exiles a card from their graveyard'],

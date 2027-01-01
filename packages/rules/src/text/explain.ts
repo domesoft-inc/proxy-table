@@ -1310,6 +1310,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const named = sameTarget(s);
         if (JSON.stringify(named) !== JSON.stringify(s)) return stepWords(named, next);
       }
+      // "Each other player may copy that spell": the one who may is the one who copies.
+      const copies = s.body.steps[0];
+      if (copies?.op === 'copySpell' && copies.by === s.who && s.body.steps.length === 1 && !s.ifYouDo && !s.ifYouDont && !s.whenYouDo) { const { by: _by, ...own } = copies; return one(PLAYER_WORDS[s.who] + ' may ' + chainText([own])); }
       if (s.must && s.body.steps.length === 0 && s.whenYouDo) return one('at once, as an ability of its own, ' + chainText(s.whenYouDo.steps));
       if (s.must) return one(chainText(s.body.steps) + (s.whenYouDo ? '. When you do, ' + chainText(s.whenYouDo.steps) : ''));
       // "Its controller may search their library ...": orders to that player, in the card's own form (grammar/otherMay.ts).

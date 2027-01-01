@@ -55,6 +55,10 @@ const untapsPaid: P<StepIR[]> = map(seq(lit('that player may choose any number o
     return [{ op: 'pay', who: 'thatPlayer', cost: price, times: {}, most: { count: { ...tapped, controller: 'thatPlayer' } }, then: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: tapped, n: { x: true } }, { op: 'untap', what: IT }] } }];
   });
 
+/** "Each other player may copy that spell and may choose new targets for the copy they control" (CR 707.10c), besides whoever cast it. */
+const othersCopy: P<StepIR[]> = map(lit('each other player may copy that spell and may choose new targets for the copy they control'), (): StepIR[] =>
+  [{ op: 'eachDoes', who: 'eachButThatPlayer', body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [{ op: 'copySpell', what: IT, by: 'thatPlayer', newTargets: true }] } }] } }]);
+
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const paidAcross: P<StepIR[]> = untapsPaid;
-export const tailLast: P<StepIR[]>[] = [ownCost, offIt, strongestOfOne, razedUnless, exilesSome, attackerLoses, doublesTheirs];
+export const tailLast: P<StepIR[]>[] = [ownCost, offIt, othersCopy, strongestOfOne, razedUnless, exilesSome, attackerLoses, doublesTheirs];
