@@ -41,7 +41,7 @@ import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, asksHowOften, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, ruleBoard, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
+import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task, ZoneName } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, readTurnLog, task, turnLog,
@@ -624,7 +624,7 @@ function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: reado
  * by card type does not matter then, everything else does. free: without paying its mana cost,
  * so a card with no mana cost can be cast too (CR 118.9; a cost of nothing in its place).
  */
-export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; face?: 'front' | 'back'; transformed?: boolean } = {}): string | null {
+export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; face?: 'front' | 'back'; transformed?: boolean; /** What the effect asks of the spell. */ fits?: (spell: Derived) => boolean } = {}): string | null {
   const face = opts.face ?? 'front';
   if (state.casting !== null) return 'Another spell is in the middle of being cast.';
   const obj = findObject(state, id);
@@ -638,8 +638,9 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (info.types.includes('land')) return 'A land is played, not cast.';
   const { d, abilities } = faceChars(state, lib, obj, face, info);
   if (obj.zone !== 'graveyard' && yardOnly(abilities)) return info.name + ' can be cast only from a graveyard.';   // CR 702.127a
+  // CR 719.3a: a card with prototype is asked about as the prototyped spell too.
   const banned = castForbidden(state, lib, seat, d, obj.zone);
-  if (banned !== null) return banned;
+  if (banned !== null && !(face === 'front' && mayBePrototyped(state, lib, seat, d, obj.zone, opts.fits))) return banned;
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
@@ -652,6 +653,13 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
   if ((face === obj.face || castAsPart(state, lib, obj)) && !targetsThere(turnedTo(state, lib, obj, face), lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
   return null;
+}
+
+/** Whether the card could be cast prototyped now: no rule forbids that spell, and it is one the effect speaks of (CR 719.3a). */
+function mayBePrototyped(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName, fits?: (spell: Derived) => boolean): boolean {
+  if (prototypeCosts(d.abilities.map((a) => a.ir)).length === 0) return false;
+  const small = asPrototyped(d);
+  return castForbidden(state, lib, seat, small, from) === null && (fits?.(small) ?? true);
 }
 
 /**
@@ -718,8 +726,8 @@ export function castDuringResolution(
   // For its mutate cost likewise (CR 702.140a).
   const merging = opts.free || opts.instead || opts.copy || face !== 'front' || !couldMutate(state, lib, seat, card) ? [] : mutateCosts(printed.abilities.map((a) => a.ir));
   // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
-  const small = asPrototyped(printed);
-  const inset = face !== 'front' || castForbidden(state, lib, seat, small, from) !== null || !(opts.fits?.(small) ?? true) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const inset = face !== 'front' || !mayBePrototyped(state, lib, seat, printed, from, opts.fits) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const asItIs = (opts.fits?.(printed) ?? true) && castForbidden(state, lib, seat, printed, from) === null;
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -755,9 +763,9 @@ export function castDuringResolution(
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
-  // Too much as the card is, and allowed as the prototyped spell (CR 719.3a): that is the only way.
+  // Too much as the card is, or forbidden, and allowed as the prototyped spell (CR 719.3a): that is the only way.
   const elsewise = opts.free === true || opts.instead !== undefined;
-  const only = inset[0] && !(opts.fits?.(printed) ?? true) ? (elsewise && usual ? alsoPrototype(usual, inset[0]) : prototypeWay(usual, inset[0])) : null;
+  const only = inset[0] && !asItIs ? (elsewise && usual ? alsoPrototype(usual, inset[0]) : prototypeWay(usual, inset[0])) : null;
   if (only) { said.way = only.way as CastWay; queueCast(state, lib, spell.id, []); return { ok: true, spell: spell.id }; }
   queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : opts.instead ? 'Cast it ' + (usual?.label ?? '') : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (elsewise && usual ? alsoPrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
   return { ok: true, spell: spell.id };
@@ -940,12 +948,14 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const asked = st.ability?.kind === 'activated' ? st.ability.cost : st.kind === 'spell' ? wholeCost(state, lib, obj, steps) : undefined;
           const valued = asked && costs.asksValueX(asked) ? valuedXs(state, lib, seat, obj, steps, asked) : undefined;
           // "Can't cast spells with even mana values": only the X that make it another one (CR 601.3a, 202.3e).
-          const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', Math.min(could, ...mostXs(state, lib, seat, obj))) : null;
-          const only = valued ?? left ?? undefined;
-          if (only?.length === 0) { endCast(state, 'cancelled'); return; }
-          const max = only ? Math.max(...only) : Math.min(could, ...mostXs(state, lib, seat, obj));
+          const top = Math.min(valued ? Math.max(0, ...valued) : could, ...mostXs(state, lib, seat, obj));
+          const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', top) : null;
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
           const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastSpellX(state, lib, obj) ?? leastKickedX(state, lib, obj);
+          // Every bound holds of each value offered, also where only some values are.
+          const only = (valued ?? left)?.filter((x) => x >= (least ?? 0) && x <= top && (left?.includes(x) ?? true));
+          if (only?.length === 0) { endCast(state, 'cancelled'); return; }
+          const max = only ? Math.max(...only) : top;
           if ((least ?? 0) > max) { endCast(state, 'cancelled'); return; }
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(valued ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
           ask(state, prompt, { ...t, stage: 3 });
