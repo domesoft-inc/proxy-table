@@ -8,7 +8,7 @@ import { aimAt, both, playTable, written } from './testing/play.js';
 // Piles you make and another player chooses from, cards another player chooses among (CR 701.33),
 // and excess damage "dealt to that creature" (CR 120.10).
 
-const reads = (type: string, text: string): boolean => written('Test Words', type, '{1}', text).extra?.every(isAutomatic) ?? false;
+const reads = (type: string, text: string): boolean => written('Test Words', type, '{X}{1}', text).extra?.every(isAutomatic) ?? false;
 const forests = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 type Names = (ids: readonly string[]) => string[];
 /** Takes the cards of these names where the question has this title. */
