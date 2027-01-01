@@ -7,6 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { anyCounterOnIt } from './conditionMore.js';
+import { sourceAsIt } from './conditionFacts.js';
 import { eventFacts } from './conditionBoard.js';
 import { quantityPhrase } from './quantity.js';
 import { statWord } from './turnFacts.js';
@@ -61,7 +62,7 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('that player is the monarch'), () => ({ c: 'forPlayer', who: 'defendingPlayer', cond: { c: 'playerIs', as: 'monarch' } })),
   map(seq(lit('it was kicked'), alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n))), ([, n]) => ({ c: 'compare' as const, a: { bound: 'timesPaid' }, cmp: '>=' as const, b: n })),
   map(alt(lit('it was kicked'), lit('it was kicked with its kicker')), () => ({ c: 'kicked' })),
-  lazy(() => eventFacts),
+  lazy(() => eventFacts), lazy(() => sourceAsIt),
 );
 
 /** "if <what the event was about ...>". */
@@ -89,7 +90,7 @@ export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
   const said = JSON.stringify(cond);
   return [when, ...(when.or ?? [])].every((w) => {
     // "It's on the battlefield" is said of the source, so of no other thing the event is about.
-    if (said.includes('"is":"battlefield"')) return w.ev === 'step' || w.filter?.nameIsSelf === true;
+    if (said.includes('"is":"battlefield"') || said.includes('"is":"cameUnder"') || said.includes('"dealtEver"')) return w.ev === 'step' || w.filter?.nameIsSelf === true;
     // "Kicked" is said of the source itself, as it enters (CR 702.33e); so is an additional cost that was paid.
     if ((said.includes('"kicked"') || said.includes('"extraPaid"')) && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
     if (said.includes('"of":"source"')) return w.ev === 'enters' && w.filter?.nameIsSelf === true && !w.oneOrMore;
