@@ -218,6 +218,8 @@ export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): num
     if (m.rule.by !== undefined) size = size === null ? null : Math.max(0, size + m.rule.by);
     else size = Math.max(0, quantity(state, lib, m.rule.n, { controller: m.src.controller, source: m.src.id }) ?? 0);
   }
+  // "Is reduced by three for the rest of the game", by each spell that said so.
+  for (const e of state.playerRules ?? []) if (e.rule.k === 'maxHandSize' && e.rule.by !== undefined && e.seats.includes(seat) && size !== null) size = Math.max(0, size + e.rule.by);
   return size;
 }
 

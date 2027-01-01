@@ -130,10 +130,10 @@ function poolNames(book: KeywordBook | undefined): readonly string[] {
 }
 
 /** "token named Brass Shard": the name a card gives the token it makes (CR 111.4). */
-const TOKEN_NAMED = /\btokens? named ([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/g;
+const TOKEN_NAMED = /\btokens?(?: with [a-z]+(?: [a-z]+)?)? named ([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/g;
 
 /** "Create Brass Warden, a legendary 2/2 ... token": the same, the name said first. */
-const TOKEN_FIRST = /\bcreate ((?:The )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*), a legendary /g;
+const TOKEN_FIRST = /\b[Cc]reates? ((?:The )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*), a legendary /g;
 
 /** The names of these cards and of the tokens they say they make (CR 201.2, 111.4), for CompileOptions.names. */
 export function learnNames(cards: readonly Card[]): string[] {
@@ -197,9 +197,13 @@ const notYetACreature = (span: AbilityIR['span']): AbilityIR => ({
   mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }],
 });
 
+const WHOLE_KEYWORD = whole(keywordRead);
+/** The fixed idioms, each of which has to read a whole text. */
+const TEMPLATES = COMPILED_TEMPLATES.map((tpl) => ({ tpl, p: whole(tpl.p) }));
+
 /** A keyword the engine knows, read whole ("Ward {2}"), or null. */
 function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
-  return whole(keywordRead)(lex(strip(text)), 0, ctx)?.v ?? equipSaidMore(text, ctx);
+  return WHOLE_KEYWORD(lex(strip(text)), 0, ctx)?.v ?? equipSaidMore(text, ctx);
 }
 
 /** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
@@ -1621,8 +1625,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     return { bodies: [{ kind: 'static', mods: [{ rule: { k: 'mayExert', affected: { t: 'self' } } }], ...(exerting.once ? { cond: NOT_EXERTED } : {}) }, ...(linked?.bodies ?? [])], ...(linked?.loose ? { loose: true } : {}) };
   }
   // Fixed idioms first.
-  for (const tpl of COMPILED_TEMPLATES) {
-    const r = whole(tpl.p)(toks, 0, c);
+  for (const { tpl, p } of TEMPLATES) {
+    const r = p(toks, 0, c);
     if (r) {
       const body = tpl.t.build(r.v);
       if (body) return { bodies: [body] };

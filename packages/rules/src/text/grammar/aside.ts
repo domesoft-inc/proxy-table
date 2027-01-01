@@ -299,8 +299,8 @@ const taken: P<Steps> = (t, i, c) => {
 const untilAlone: P<Steps> = map(seq(untilHead, ahead(punct('.'))), ([h]) => (h.steps[0]?.op === 'revealUntil' && h.steps[0].exiles ? h.steps : null));
 
 /** "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard." (CR 701.33). */
-const piles: P<Steps> = map(seq(lit('reveal the top'), number, lit('cards of your library'), sentence, lit('an opponent separates those cards into two piles'), sentence, lit('put one pile into your hand and the other into your graveyard')),
-  ([, n]) => [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', one: 'hand', other: 'graveyard' }]);
+const piles: P<Steps> = map(seq(lit('reveal the top'), amount, lit('cards of your library'), opt(seq(opt(punct(',')), whereX)), sentence, lit('an opponent separates those cards into two piles'), sentence, lit('put one pile into your hand and the other into your graveyard')),
+  ([, n, , x]) => (x === undefined ? true : typeof n === 'object' && 'x' in n) ? [{ op: 'look', who: 'you', zone: 'library', n: x ? x[1] : n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', one: 'hand', other: 'graveyard' }] : null);
 
 /** "You may reveal the top card of your library. If you do, you may cast that card ...": all of it only when it was revealed. */
 const mayReveal: P<Steps> = (t, i, c) => {

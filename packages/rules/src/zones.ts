@@ -627,7 +627,7 @@ function runLoyalty(state: GameState, lib: CardLibrary, t: Task): void {
 export const moveObject: ZonesModule['moveObject'] = (state, lib, request) =>
   moveOne(state, lib, request, null, new Set([request.obj]), null, null);
 
-export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) => {
+export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests, moment) => {
   // CR 704.3, 800.4a: simultaneous moves see every object as it was before any of them moved.
   const lkis = requests.map((r) => (findObject(state, r.obj) ? lastKnown(state, lib, r.obj) : null));
   const batch = new Set(requests.map((r) => r.obj));
@@ -635,7 +635,7 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) =>
   // What leaves together is replaced together (CR 614.4): "exile it instead" of one of them still speaks of the others.
   const there = requests.length > 1 ? leavingEffects(state, lib, batch) : [];
   // One batch number for the whole call (events.ts): the seq its first event gets.
-  const batchNo = state.eventSeq;
+  const batchNo = moment ?? state.eventSeq;
   return requests.map((req, i) => {
     // Deferred commanders queue in request order beneath whatever waits for answers.
     if (queueAt.index < 0 && state.pending) queueAt.index = state.agenda.length - 1;
@@ -652,6 +652,15 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) =>
 const entersWithCounters = (c: { kind: string; n: number }): AbilityIR =>
   ({ kind: 'replacement', rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: c.kind, n: c.n } }, conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' } });
 
+/** The event of the first of these tokens that was created; undefined when that is not known any more. */
+function createdWith(state: GameState, ids: readonly ObjId[]): number | undefined {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const ev = state.events[i];
+    if (ev?.e.k === 'created' && ids.includes(ev.e.obj)) return ev.e.with ?? ev.seq;
+  }
+  return undefined;
+}
+
 export const createToken: ZonesModule['createToken'] = (state, lib, def, controller, opts) => {
   const ids: ObjId[] = [];
   const taken = idTaken(state);
@@ -667,6 +676,8 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       ...(opts.spell && isBestowed(opts.spell) ? { designations: [BESTOWED], attachedTo: opts.spell.stack?.targets[0]?.[0] ?? null } : {}) }, opts.beside, kind && typeof loyalty === 'number' && loyalty > 0 ? { [kind]: loyalty } : {});
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;
+  // What the same instruction made enters at the same time (CR 603.6a): told by the first of them (events.ts).
+  let together = opts.beside === undefined || opts.beside.length === 0 ? undefined : createdWith(state, opts.beside);
   for (let i = 0; i < opts.n; i++) {
     // CR 111.2: the player who creates a token is its owner; it enters under their control.
     const obj = makeObject({
@@ -700,7 +711,8 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       const defender = defenderFor(state, lib, opts.attacking);
       if (defender !== null) state.turn.combat.attackers.push({ id: obj.id, target: clone(opts.attacking), defender, blockedBy: [], blocked: false });
     }
-    emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller, ...(opts.copied ? { copied: true as const } : {}) });
+    const made = emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller, ...(opts.copied ? { copied: true as const } : {}), ...(together === undefined ? {} : { with: together }) });
+    together ??= made.seq;
     ids.push(obj.id);
   }
   madeTogether(state, [...opts.beside ?? [], ...ids]);

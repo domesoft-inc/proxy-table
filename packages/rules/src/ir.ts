@@ -439,6 +439,8 @@ export type StepIR =
       byController?: true;
       /** On regenerate only: "it can't be regenerated this turn", the opposite (CR 701.19c). */
       cant?: true;
+      /** On regenerate only: "when it regenerates this way" follows, said of this shield alone (CR 701.19a, 603.7). */
+      told?: true;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
@@ -720,6 +722,8 @@ export type StepIR =
       of?: Ref;
       /** "An opponent chooses two of those cards. Put the chosen cards ... and the rest ...": no piles are made, the player takes that many (of a kind) and those are the first pile. */
       pick?: { n: number; filter?: ObjectFilter };
+      /** With maker 'you': "a face-down pile and a face-up pile". The other player sees the cards of the second and only how many are in the first (CR 701.33). */
+      secret?: true;
       /** What becomes of the pile chosen, and of the other one. */
       one: PileFate; other: PileFate }
   /**
@@ -759,7 +763,7 @@ export type StepIR =
   /** "Target spell can't be countered", "that spell can't be countered": for as long as it is on the stack (CR 101.2, 701.6a). */
   | { op: 'uncounterable'; what: Ref }
   /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
-  | { op: 'colorShield'; what: Ref }
+  | { op: 'colorShield'; what: Ref; /** Only hexproof from the colour, without toxic. */ plain?: true; /** It becomes that colour as well. */ becomes?: true; /** And nothing of blocks. */ blocks?: false }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.
@@ -1042,7 +1046,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; /** Another player than you, for a card name only. */ who?: PlayerRef; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -1326,7 +1330,7 @@ export type StepIR =
       /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
       plus?: true;
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
-      orYard?: true;
+      orYard?: true | /** Any card of it, whatever filter says of the others. */ 'any';
       /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well. */
       orBoard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
@@ -1368,7 +1372,7 @@ export type StepIR =
       /** "When ... this turn": it triggers every time until the turn ends, not once (CR 603.7b). */
       /**
        * The trigger watches only the permanents the damage instruction before it dealt damage to ("if that creature dies this way", CR 603.7c),
-       * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
+       * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13), or the regeneration shield it made (CR 701.19a).
        */
       watch?: 'damaged' | 'shield' | 'object';
       /** "Exile all creatures you control. At the beginning of the next end step, ... that many": how many of these the effect did, counted as the trigger is made and kept for it (CR 603.7c). */
@@ -1664,6 +1668,10 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "The active player has controlled continuously since the beginning of the turn" (CR 102.1, 302.6). */
+  activeHeld?: true;
+  /** "Whose controller controls an Island": that player controls something of this description. */
+  hostHas?: ObjectFilter;
   /** "That's blocking a creature you control" (CR 509.1g). */
   blocksYours?: true;
   /** "That attacked you this turn" (CR 508.1), by the turn's log. */
@@ -1972,7 +1980,7 @@ export type Quantity =
       /** "Among noncreature permanents you control and noncreature cards in your graveyard": both groups together. */
       also?: ObjectFilter }
   /** "The greatest number of artifacts an opponent controls": the most any one opponent has (CR 107.1). */
-  | { mostOfOpponent: ObjectFilter; /** "... a player controls": of every player, you among them. */ all?: true }
+  | { mostOfOpponent: ObjectFilter; /** "... a player controls": of every player, you among them. */ all?: true; /** With all: "the number of lands controlled by the player who controls the fewest"; of zone 'hand', cards in hand. */ fewest?: true }
   /** "The greatest number of cards an opponent has drawn this turn": of the one opponent with the most. */
   | { mostHappened: Happening }
   | { lifeOf: PlayerRef }
@@ -2470,6 +2478,10 @@ export interface TriggerIR {
     | 'tapsForMana'
     /** A prevention shield prevented damage (CR 615.13); only in the delayed trigger an effect makes for its own shield (objs holds the shield's id). */
     | 'prevented'
+    /** A regeneration shield was used up (CR 701.19a); only in the delayed trigger made for that shield (objs holds its id). */
+    | 'regenerates'
+    /** "When you lose control of ~": another player gains control of it (CR 108.4a); leaving the battlefield is the event 'leaves'. */
+    | 'losesControl'
     /**
      * state: a state trigger (CR 603.8), "When you control no Islands, ...": it triggers when cond
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).
@@ -2612,6 +2624,8 @@ export interface TriggerIR {
    * you control attacks"). One event triggers it once, whichever of them it fits (CR 603.2c).
    */
   or?: TriggerIR[];
+  /** Of a delayed trigger: "it" stays what the instruction before spoke of, whatever object the event is about (CR 603.7c). */
+  keepsIt?: true;
   /** The zone the object came from: "enters from exile", "cast from exile", "exiled from a graveyard", "put into a graveyard from a library". */
   from?: ZoneName[];
   /**

@@ -86,11 +86,12 @@ export function colorShield(run: Run, step: StepOf<'colorShield'>, answers: Answ
   }
   const color = answers[0]?.k === 'chooseColor' ? answers[0].color : 'W';
   return [
+    ...(step.becomes ? [{ op: 'become' as const, what: step.what, mods: [{ layer: '5' as const, modify: { k: 'setColors' as const, colors: [color] } }], dur: 'untilEOT' as const }] : []),
     { op: 'grant', what: step.what, dur: 'untilEOT', abilities: [
-      { kind: 'keyword', kw: 'toxic', n: 1, conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' } },
+      ...(step.plain ? [] : [{ kind: 'keyword' as const, kw: 'toxic' as const, n: 1, conf: 'understood' as const, span: { line: 0, from: 0, to: 0, text: '' } }]),
       { kind: 'static', conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' }, mods: [{ rule: { k: 'objectCant', affected: { t: 'self' }, what: 'beTargeted', by: { who: 'opponents', colors: [color] } } }] },
     ] },
-    { op: 'combatRule', what: step.what, rule: { k: 'cantBeBlockedBy', by: { types: ['creature'], colors: [color] } }, dur: 'untilEOT' },
+    ...(step.blocks === false ? [] : [{ op: 'combatRule' as const, what: step.what, rule: { k: 'cantBeBlockedBy' as const, by: { types: ['creature' as const], colors: [color] } }, dur: 'untilEOT' as const }]),
   ];
 }
 

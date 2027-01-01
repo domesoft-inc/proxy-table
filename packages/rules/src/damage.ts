@@ -402,10 +402,8 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
  * loyalty; then lifelink for each source (CR 702.15b). Emits 'damage', 'life' and 'counters'
  * events. combat: this is combat damage (commander damage, CR 903.10a; toxic, CR 702.164c).
  * Returns what each hit really dealt, parallel to hits.
- * since: this is the second half of one instruction whose first half began at that event: what a
- * source dealt since then it dealt at the same time.
  */
-export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly Hit[], combat: boolean, picks: readonly number[] = [], since?: number): number[] {
+export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly Hit[], combat: boolean, picks: readonly number[] = []): number[] {
   const board = allChars(state, lib, 'battlefield');
   const byId = new Map(board.map((d) => [d.id, d]));
   // The effects that change the amounts, in the order the affected players chose (CR 614.1a, 616.1).
@@ -423,7 +421,6 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const guarded = new Set<ObjId>();
   /** The first event of the damage each source deals now ('damage'.with, events.ts). */
   const firstOf = new Map<ObjId, number>();
-  if (since !== undefined) for (const ev of eventsSince(state, since)) if (ev.e.k === 'damage' && !firstOf.has(ev.e.src)) firstOf.set(ev.e.src, ev.seq);
   const together = (src: ObjId): { with?: number } => {
     const first = firstOf.get(src);
     if (first !== undefined) return { with: first };

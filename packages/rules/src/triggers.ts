@@ -305,7 +305,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all);
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all, q.fewest);
   if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
@@ -671,6 +671,9 @@ interface Fact {
   struck?: { player: Seat } | { obj: ObjId };
 }
 
+/** What the event tells a delayed trigger: not who "it" is when that was said before (TriggerIR keepsIt). */
+const heardOf = (when: TriggerIR, b: Fact['bindings']): Fact['bindings'] => { const all = clone(b); if (when.keepsIt) delete all.it; return all; };
+
 /** What factsOf needs beyond the event itself. */
 interface Around {
   state: GameState;
@@ -998,6 +1001,13 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
       return [{ ...base, ev: 'prevented', subject: null, player: 'player' in b.to ? b.to.player : null, was: b.shield, bindings: { amount: { n: b.n } } }];
+    case 'control': {
+      const f = objFact('losesControl', b.obj);
+      return f ? [{ ...f, player: b.from }] : [];
+    }
+    case 'regenerated':
+      // Of the shield that was used up (CR 701.19a): only the delayed trigger made for it listens (when.objs).
+      return [{ ...base, ev: 'regenerates', subject: find(b.obj), player: null, was: b.shield, bindings: { it: { obj: b.obj } } }];
     case 'landPlayed': {
       // CR 305.1.
       const subject = find(b.obj);
@@ -1401,7 +1411,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
       left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki, ...(b.asEnters === undefined ? {} : { asEnters: b.asEnters }) });
     }
     if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
-    if (b.k === 'created' && b.zone === 'battlefield') entered.set(b.obj, e.seq);
+    if (b.k === 'created' && b.zone === 'battlefield') { entered.set(b.obj, e.seq); enteredRun.set(b.obj, b.with ?? e.seq); }
   }
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
@@ -1503,7 +1513,7 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
     return c.left === null || c.left.run >= runOf(e.seq);
   }
   // What entered at the same time as it did, it saw enter, whichever of them the move took first (CR 603.6a).
-  const together = e.e.k === 'zone' && e.e.to === 'battlefield' && e.e.from !== 'battlefield' && c.enteredRun !== undefined && e.e.batch === c.enteredRun;
+  const together = c.enteredRun !== undefined && (e.e.k === 'zone' ? e.e.to === 'battlefield' && e.e.from !== 'battlefield' && e.e.batch === c.enteredRun : e.e.k === 'created' && e.e.zone === 'battlefield' && (e.e.with ?? e.seq) === c.enteredRun);
   if (c.entered > e.seq && !together) return false;
   return c.left === null || c.left.seq > e.seq;
 }
@@ -1919,7 +1929,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? clone(fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

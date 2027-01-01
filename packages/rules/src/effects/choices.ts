@@ -498,7 +498,7 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
     : zone === 'graveyard' ? allChars(state, lib, zone).filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
-  if (step.among && step.orYard) return [...from, ...players(run, 'thatPlayer').flatMap((p) => allChars(state, lib, 'graveyard').filter((d) => d.owner === p && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id))];
+  if (step.among && step.orYard) return [...from, ...players(run, 'thatPlayer').flatMap((p) => allChars(state, lib, 'graveyard').filter((d) => d.owner === p && (step.orYard === 'any' || matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id))];
   if (!hand || !step.orYard) return from;
   // "from your hand or graveyard": their graveyard besides.
   return [...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];

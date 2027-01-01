@@ -491,6 +491,8 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
   seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
     alt(map(word('dies'), () => 'dies' as const), map(lit('leaves the battlefield'), () => 'leaves' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on })),
+  // "When it dies under your control this turn": only if you still control it then (CR 603.10a).
+  map(seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('dies under your control this turn')), ([, on]) => ({ when: { ev: 'dies' as const, filter: { controller: 'you' as const } }, on })),
   // "Whenever either of those creatures deals combat damage to a player this combat": of a group, whichever did.
   map(seq(word('whenever'), lit('(any|either|one) of those creatures deals combat damage to a player this'), word('turn', 'combat')),
     ([, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on: { t: 'it' as const }, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),

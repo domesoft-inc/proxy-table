@@ -308,6 +308,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'unblocked': return null;
     case 'block': return capital(obj(e.obj)) + ' blocks ' + obj(e.attacker) + '.';
     case 'prevented': return e.n + ' damage to ' + target(e.to) + ' is prevented.';
+    case 'regenerated': return capital(obj(e.obj)) + ' regenerates.';
     case 'attach': return e.to === null ? capital(obj(e.obj)) + ' becomes unattached.' : because(capital(obj(e.obj)) + ' is attached to ' + target(e.to) + '.', e.obj);
     case 'control': return who(e.to) + ' gains control of ' + obj(e.obj, e.to) + ' from ' + who(e.from) + '.';
     case 'step': return 'Turn ' + e.turn + ' (' + who(e.active) + '): ' + STEP_NAMES[e.step] + '.';

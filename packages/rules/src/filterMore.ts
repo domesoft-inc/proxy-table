@@ -103,8 +103,8 @@ export function countersOf(counters: Readonly<Record<string, number>>, kind: str
 export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'counters'): number => (of === 'counters' ? countersOf(d.counters, '*') : d[of] ?? 0);
 
 /** The most of these any one opponent of a player controls. */
-export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false): number =>
-  Math.max(0, ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
+export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false, fewest = false): number =>
+  (fewest ? Math.min : Math.max)(...(fewest ? [] : [0]), ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
 
 /** What a source is attached to. */
 const hostId = (state: GameState, source: ObjId | null): ObjId | null => { const on = source === null ? null : state.objects[source]?.attachedTo; return on && 'obj' in on ? on.obj : null; };

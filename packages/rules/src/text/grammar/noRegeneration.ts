@@ -21,9 +21,12 @@ export function neverRegenerated(steps: readonly StepIR[]): StepIR[] | null {
   let out: StepIR | null = null;
   if (last?.op === 'destroy') out = last.noRegenerate ? null : { ...last, noRegenerate: true };
   else if (last?.op === 'if' && !last.otherwise) { const then = inner(last.then); if (then) out = { ...last, then }; }
+  // "If ..., instead destroy that creature. It can't be regenerated": of the two only one destroys.
+  else if (last?.op === 'if' && last.otherwise && !JSON.stringify(last.otherwise).includes('"op":"destroy"')) { const then = inner(last.then); if (then) out = { ...last, then }; }
+  // "At the beginning of the next end step, destroy that creature. It can't be regenerated": of the destruction that waits (CR 603.7).
+  else if (last?.op === 'delayed') { const body = inner(last.body); if (body) out = { ...last, body }; }
   else if (last?.op === 'may' && !last.ifYouDont && !last.whenYouDo) {
     if (last.ifYouDo) { const ifYouDo = inner(last.ifYouDo); if (ifYouDo) out = { ...last, ifYouDo }; } else { const body = inner(last.body); if (body) out = { ...last, body }; }
-  } else if (last?.op === 'delayed') { const body = inner(last.body); if (body) out = { ...last, body };
   } else if (last?.op === 'pay' && !(last.then && last.otherwise)) {
     const then = inner(last.then);
     const otherwise = inner(last.otherwise);

@@ -208,7 +208,7 @@ describe('and more', () => {
     expect(readManaAbility(t.sc.state, t.sc.lib, chars(t.sc.state, t.sc.lib, t.sc.id('Test Altar')), 0)?.options.map((o) => o.join('')).sort().join()).toBe('BG,BR,RG,UB,UG,UR,WB,WG,WR,WU');
     expect(reads('Artifact', "{1}: Target creature can't be blocked this turn except by Walls.")).toBe(true);
     expect(reads('Sorcery', 'You have no maximum hand size for the rest of the game.')).toBe(true);
-    expect(reads('Sorcery', 'Your maximum hand size is reduced by three for the rest of the game.')).toBe(false);
+    expect(reads('Sorcery', 'Your maximum hand size is reduced by three for the rest of the game.')).toBe(true);
     expect(reads('Sorcery', 'Create a tapped Planet land token named New Rock with "{T}: Add one mana of any color."')).toBe(true);
   });
 });
