@@ -106,7 +106,7 @@ describe('instructions of much-played cards (text/grammar/playedMore.ts)', () =>
   });
   it('an extra turn for each coin that comes up heads, two more combats, tokens one after the other', () => {
     const t = playedWhole({ hands: [[spell('Flip five coins. Take an extra turn after this one for each coin that comes up heads.'), spell('After this main phase, there are two additional combat phases.\nAt the beginning of each combat this turn, untap all creatures that attacked this turn.', '{R}', 'Test Throttle'), spell('Populate X times.', '{X}{G}', 'Test Flowering')], []], battlefield: [[ox('Ox A')], []] });
-    const heads = t.cast(0, 'Test Spell').filter((e) => e.e.k === 'coin' && e.e.won).length;
+    const heads = t.cast(0, 'Test Spell').filter((e) => e.e.k === 'coin' && e.e.heads).length;
     expect(t.sc.state.turn.extraTurns.length).toBe(heads);
     t.cast(0, 'Test Throttle');
     expect(t.sc.state.turn.extraPhases?.length).toBe(2);
@@ -171,7 +171,7 @@ describe('words of one sentence and its neighbours (text/sameWordsPlayed.ts)', (
     const t = playedWhole({ battlefield: [[thing('Test Shield', '{T}: Target creature you control gains protection from the card type of your choice until end of turn.'), being('Ox A')], []], hands: [[spell('Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads.')], [spell('Destroy target creature.', '{B}', 'Kill')]] });
     t.activate(0, 'Test Shield', 0, both(aimAt(['Ox A']), (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'sorcery' } : undefined)));
     expect(JSON.stringify(chars(t.sc.state, t.sc.lib, t.sc.id('Ox A')))).toMatch(/sorcery/i);
-    const heads = t.cast(0, 'Test Spell', aimAt([1])).filter((e) => e.e.k === 'coin' && e.e.won).length;
+    const heads = t.cast(0, 'Test Spell', aimAt([1])).filter((e) => e.e.k === 'coin' && e.e.heads).length;
     expect((t.sc.state.turn.skips ?? []).length).toBe(heads);
   });
 });

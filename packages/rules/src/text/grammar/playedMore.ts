@@ -6,6 +6,7 @@ import type { P } from './kit.js';
 import { ahead, alt, end, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { cardOnly } from './library.js';
 import { manaRun } from './cost.js';
+import { HEADS_UP } from './chanceWords.js';
 import { count } from './quantity.js';
 import { thatRef } from './referents.js';
 import { withTogether } from './together.js';
@@ -58,7 +59,7 @@ const eachAttached: P<Steps> = map(seq(lit('for each'), filterPhrase, punct(',')
   (!f.f.subtypes?.every((s) => s === 'Aura' || s === 'Equipment') || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' || to.plural || (to.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : [{ op: 'eachOne', what: { t: 'each', filter: f.f }, body: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'attach', what: IT, to: { t: 'each', filter: to.f }, pick: 'to' }] } }] } }]));
 
-const HEADS: Quantity = { bound: 'flipsWon' };
+const HEADS: Quantity = { bound: HEADS_UP };
 /** "Take an extra turn after this one for each coin that comes up heads" (CR 500.7, 705.3). */
 const turnsForHeads: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('take an extra turn after this one for each coin that'), word('comes', 'came'), lit('up heads')), () => [{ op: 'extraTurn', who: 'you', n: HEADS }]),

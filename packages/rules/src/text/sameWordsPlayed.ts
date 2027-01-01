@@ -115,7 +115,6 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
     return 'Choose target player. Choose ' + both.map((b) => b.how + ' ' + b.k + 's').join(', ').replace(/, (?=[^,]*$)/, ', or ') + ':'
       + both.map((b, n) => ' | ' + (n + 1) + ' | ' + (b.how === 'tap' ? 'Tap all untapped ' : 'Untap all tapped ') + b.k + 's that player controls.').join('');
   }],
-  [/\bthe number of coins that came up heads\b/g, 'the number of flips you won'],
   // Targets that differ, with the limit on each said first (together.ts).
   [/\bReturn from your graveyard to the battlefield any number of target ([a-z ]+ cards) that each have a different mana value X or less\./g, 'Return any number of target $1 with mana value X or less with different mana values from your graveyard to the battlefield.'],
   // Chosen in secret and shown in the next breath.

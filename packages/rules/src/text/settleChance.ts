@@ -9,7 +9,7 @@
 import type { CostIR, CostPart, EffectIR, Ref, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
-import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, HEADS_UP, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
 import { titleCase, singular } from './grammar/vocab.js';
 
 const RANDOM_MODES = /^choose (one|two|three) at random\s*[—:.-]?\s*$/i;
@@ -51,6 +51,20 @@ function listedSacrifice(cost: CostIR): CostIR {
   return { ...cost, parts: [...cost.parts.slice(0, at), merged] };
 }
 
+/** "Flip two coins. If both come up heads, ...": of flips whose heads are counted nobody wins or loses one (CR 705.2). */
+export function headsCounted<B extends AbilityBody>(body: B): B {
+  if (!('effect' in body)) return body;
+  const words = JSON.stringify(body.effect);
+  if (!words.includes('"bound":"' + HEADS_UP + '"')) return body;
+  const mark = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(mark);
+    if (typeof v !== 'object' || v === null) return v;
+    const rec = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mark(x)]));
+    return rec['op'] === 'flip' && rec['n'] !== undefined ? { ...rec, faces: true } : rec;
+  };
+  return { ...body, effect: mark(body.effect) as EffectIR };
+}
+
 /** The effects inside one instruction, in the order they are carried out; abilities it hands out are not its own. */
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
@@ -69,7 +83,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
       const rec = s as unknown as Record<string, unknown>;
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
       if (own.includes('"bound":"flipsLost"') && !have.has(FLIPS_WON)) ok = false;
-      for (const name of [ROLLED, ROLLED_OTHER, CHOSEN_VALUE, FLIPS_WON, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
+      for (const name of [ROLLED, ROLLED_OTHER, CHOSEN_VALUE, FLIPS_WON, HEADS_UP, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
       // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
       for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)(?::[a-z]+)?"/g)) if (!have.has(m[1] as string)) ok = false;
       if (own.includes('"bound":"votesCast:') && !have.has('voted')) ok = false;
@@ -90,7 +104,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
       if (s.op === 'roll') { if (s.keep === 'choose') have.add(ROLLED_OTHER); else have.delete(ROLLED_OTHER); if (s.n === undefined || s.keep || s.total) { have.add(ROLLED); have.delete('dice'); } else { have.delete(ROLLED); have.add('dice'); } }
       if (s.op === 'chooseValue') { have.add(CHOSEN_VALUE); if (s.options?.join() === 'odd,even') have.add('odd'); else have.delete('odd'); }
       if (s.op === 'clash') have.add(CLASH_WON);
-      if (s.op === 'flip') have.add(FLIPS_WON);
+      if (s.op === 'flip') have.add(s.faces ? HEADS_UP : FLIPS_WON);
       // Of two branches only one is carried out: each starts from what there was, and what both leave stays (CR 608.2c).
       const apart = EITHER.find(([a, b]) => rec[a] !== undefined && rec[b] !== undefined);
       for (const key of INNER) {

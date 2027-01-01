@@ -1114,7 +1114,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; /** Who flips and wins or loses (CR 705.1), the controller unless said. */ who?: PlayerRef; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
+  | { op: 'flip'; /** Who flips and wins or loses (CR 705.1), the controller unless said. */ who?: PlayerRef; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true; /** Of several: only heads and tails count (the 'heads' binding), so nobody wins or loses these (CR 705.2). */ faces?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read

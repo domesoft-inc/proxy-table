@@ -107,7 +107,8 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
   const had = run.memo.scr as Flips | null;
   const at: Flips = had && typeof had === 'object' && 'won' in had ? { ...had } : { done: 0, won: 0, sure: mine.some((m) => m.rule.k === 'firstCoinsWon') && !flippedBefore(run, seat) };
   const pick = answers?.[0]?.k === 'modes' ? answers[0].modes[0] ?? 0 : 0;
-  const settle = (won: boolean): void => { emit(state, 'public', { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
+  // (Where only heads and tails count nobody wins, unless an effect says that they do, CR 705.2-705.3.)
+  const settle = (won: boolean, sure = false): void => { emit(state, 'public', step.faces ? { k: 'coin', seat, won: sure, heads: won } : { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
   const finish = (won: number): void => {
     run.memo.scr = null;
     run.st.bindings.flipsWon = { n: won };
@@ -127,11 +128,12 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
     // CR 705.2: the seeded generator flips; the player who flips wins or loses. Each "flip two coins and ignore one" doubles the coins.
     const sure = at.sure && (step.untilLost !== true || at.done === 0);
     const coins = sure ? [true] : Array.from({ length: 2 ** Math.min(5, mine.filter((m) => m.rule.k === 'twoCoins').length) }, () => nextInt(state, 2) === 1);
-    if (coins.length > 1) emit(state, 'public', { k: 'note', text: coins.length + ' coins are flipped for one: ' + coins.filter((c) => c).length + ' would win.' });
-    if (new Set(coins).size > 1) return ask('coin', COIN_TITLE, ['Keep the coin that wins the flip', 'Keep the coin that loses the flip'], 0);
-    settle(coins[0] === true);
+    if (coins.length > 1) emit(state, 'public', { k: 'note', text: coins.length + ' coins are flipped for one: ' + coins.filter((c) => c).length + (step.faces ? ' heads.' : ' would win.') });
+    if (new Set(coins).size > 1) return ask('coin', COIN_TITLE, step.faces ? ['Keep the coin that shows heads', 'Keep the coin that shows tails'] : ['Keep the coin that wins the flip', 'Keep the coin that loses the flip'], 0);
+    settle(coins[0] === true, sure);
   }
   run.memo.scr = null;
+  if (step.faces) { run.st.bindings.heads = { n: at.won }; return 'next'; }
   const lost = at.done > at.won;
   run.st.bindings.flipsWon = { n: step.wasted && lost ? 0 : at.won };
   run.st.bindings.flipsLost = { n: at.done - at.won };

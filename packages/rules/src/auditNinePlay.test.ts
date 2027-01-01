@@ -79,3 +79,21 @@ it('"put a counter on enchanted creature if it ... . Otherwise, remove a counter
   advance(t, (s) => s.turn.number > 3 && s.turn.active === 0 && s.turn.step === 'draw');
   expect(t.sc.find('Test Elk').counters['+1/+1']).toBe(2);
 });
+
+it('coins of which only heads and tails count are neither won nor lost, unless an effect says so (CR 705.2)', () => {
+  const luck = readCard('Test Luck', 'Enchantment', '{0}', 'Whenever you win a coin flip, you gain 1 life.');
+  const sure = readCard('Test Sure Coin', 'Enchantment', '{0}', 'The first time you flip one or more coins each turn, those coins come up heads and you win those flips.');
+  const texts = ['Flip five coins. Draw a card for each coin that comes up heads.', 'Flip two coins. If both coins come up heads, draw a card. If both coins come up tails, draw two cards.'];
+  const play = (text: string, board: CardSpec[], seed: number): { won: number; drawn: number; heads: number } => {
+    const t = playedWhole({ seed, libraries: libraries(), battlefield: [board, []], hands: [[readCard('Test Toss', 'Sorcery', '{0}', text)], []] });
+    const coins = t.cast(0, 'Test Toss').flatMap(({ e }) => (e.k === 'coin' ? [e] : []));
+    return { won: t.life(0) - 40, drawn: t.hand(0).length, heads: coins.filter((c) => c.heads).length };
+  };
+  for (let seed = 1; seed <= 6; seed++) {
+    const five = play(texts[0] as string, [luck], seed);
+    expect(five).toMatchObject({ won: 0, drawn: five.heads });
+    const two = play(texts[1] as string, [luck], seed);
+    expect(two).toMatchObject({ won: 0, drawn: [2, 0, 1][two.heads] });
+  }
+  expect(play(texts[0] as string, [luck, sure], 1)).toStrictEqual({ won: 5, drawn: 5, heads: 5 });
+});

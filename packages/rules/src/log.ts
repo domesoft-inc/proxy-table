@@ -331,7 +331,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'choice': return who(e.seat) + ' chooses ' + e.text + '.';
     case 'divided': return capital(obj(e.obj)) + ' is divided: ' + e.among.map((t, i) => (e.amounts[i] ?? 0) + ' to ' + target(t)).join(', ') + '.';
     case 'clash': return e.seats.map(who).join(' and ') + ' clashed. ' + (e.won === null ? 'Nobody' : who(e.won)) + ' won the clash.';
-    case 'coin': return who(e.seat) + ' flips a coin and ' + (e.won ? 'wins' : 'loses') + ' the flip.';
+    case 'coin': return who(e.seat) + ' flips a coin and ' + (e.heads !== undefined ? 'it comes up ' + (e.heads ? 'heads' : 'tails') + (e.won ? ': they win the flip.' : '.') : (e.won ? 'wins' : 'loses') + ' the flip.');
     case 'reveal': {
       const what = e.to === 'all' ? e.objs.map((id, i) => { const r = refOf(state, lib, id); const def = event.was?.shown?.[i]; return r.ability ? 'an ability' : r.name === HIDDEN && def ? lib.defs[def]?.faces[0]?.name ?? HIDDEN : r.name; }).join(', ') : count(e.objs.length, 'card');
       return 'Revealed ' + (e.to === 'all' ? 'to everyone' : 'to ' + e.to.map(who).join(' and ')) + ': ' + what + '.';

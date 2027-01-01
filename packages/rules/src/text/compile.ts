@@ -65,7 +65,7 @@ import { amountOfCondition, oneNumber, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
-import { settleChance } from './settleChance.js';
+import { headsCounted, settleChance } from './settleChance.js';
 import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
@@ -1021,7 +1021,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const more = designated === null ? null : oneNumber(amountOfCondition(designated));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);
-  const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);
+  const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(headsCounted(cast));
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
   // And "it becomes" right after the ability spoke of its own source is that source (grammar/become.ts).
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).

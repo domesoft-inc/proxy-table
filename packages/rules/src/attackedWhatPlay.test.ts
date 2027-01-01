@@ -39,7 +39,7 @@ it('two coins: both heads, both tails, or one of each', () => {
   for (let seed = 1; seed <= 24 && seen.size < 3; seed++) {
     const t = tableOf([[giant], []], { seed });
     const events = advance(t, (s) => s.turn.step === 'declareBlockers' || s.turn.step === 'main2', at('Test Twins', () => ({ player: 1 })));
-    const won = events.flatMap(({ e }) => (e.k === 'coin' ? [e] : [])).map((e) => JSON.stringify(e).includes('"won":true'));
+    const won = events.flatMap(({ e }) => (e.k === 'coin' ? [e] : [])).map((e) => (e as { heads?: boolean }).heads === true);
     expect(won).toHaveLength(2);
     const has = now(t, 'Test Twins').keywords.map((k) => JSON.stringify(k)).join();
     expect([has.includes('doubleStrike'), has.includes('menace')]).toEqual([won.every(Boolean), !won.some(Boolean)]);
