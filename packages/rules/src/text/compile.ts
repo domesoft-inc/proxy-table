@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, notTheGivenUp, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -994,7 +994,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
   if (past === null) return unread(span.text, span, 'which token "that token" means');
   const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
-  const dealt = settleDealer(that.body as AbilityBody, span.text);
+  const dealt = settleDealer(ofEveryTarget(that.body as AbilityBody, span.text), span.text);
   if (dealt === null) return unread(span.text, span, 'which of them deals the damage');
   const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(dealt))), { conditionText, effectText }));
   // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.

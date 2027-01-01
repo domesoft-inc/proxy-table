@@ -276,6 +276,23 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
 const IT_DEALS = /\bdamage (?:equal to [^.]* )?to [^.]*?(?:\. (?:then )?|,? (?:and|then|and then) )it (?:also )?deals\b/i;
 
 /**
+ * "Target creature gets +3/+3, up to one other target creature gets +2/+2, and ... Those creatures gain vigilance": every one of
+ * them, each of which had an instruction of its own, not the last (CR 608.2c). Once the targets have their numbers.
+ */
+export function ofEveryTarget(body: AbilityBody, words: string): AbilityBody {
+  if (!('effect' in body) || !/\. those creatures (?:gain|get) /i.test(words)) return body;
+  const aims: Ref[] = [];
+  const steps = body.effect.steps.map((s): StepIR => {
+    if (s.op === 'pump' && s.what.t === 'target') { aims.push(s.what); return s; }
+    const all: Ref = { t: 'several', of: [...aims] };
+    const many = aims.length > 1;
+    aims.length = 0;
+    return many && (s.op === 'grant' || s.op === 'pump') && plainIt(s.what) ? { ...s, what: all } : s;
+  });
+  return { ...body, effect: { ...body.effect, steps } } as AbilityBody;
+}
+
+/**
  * "If {R} was spent to cast this spell, it deals 3 damage to each creature without flying", "~ deals 2 damage to each white creature. It deals
  * 2 damage to each player who ...": the spell, as long as nothing but it was spoken of, or several at once, which are no "it" (CR 608.2c).
  */

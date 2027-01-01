@@ -395,3 +395,12 @@ it('"target creature an opponent controls deals damage equal to its power to tha
   t.cast(0, 'Test Tyrant', aimAt(['Test Brute']));
   expect([t.life(0), t.life(1)]).toStrictEqual([40, 35]);
 });
+
+it('"target creature gets +3/+3, up to one other target creature gets +2/+2. Those creatures gain vigilance": both do (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[bear('Test First'), bear('Test Second'), bear('Test Third')], []],
+    hands: [[readCard('Test Arms', 'Sorcery', '{W}', 'Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1. Those creatures gain vigilance until end of turn.')], []],
+  });
+  t.cast(0, 'Test Arms', aimAt(['Test First'], ['Test Second'], []));
+  expect(['Test First', 'Test Second', 'Test Third'].map((n) => [of(t, n).power, of(t, n).keywords.includes('vigilance')])).toStrictEqual([[5, true], [4, true], [2, false]]);
+});
