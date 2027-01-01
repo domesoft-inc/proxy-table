@@ -24,7 +24,7 @@ import { emblemChars } from './emblems.js';
 import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
-import type { FilterEnv } from './filterMore.js';
+import { countersOf, type FilterEnv } from './filterMore.js';
 import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
 import { libraryFacts } from './library.js';
@@ -790,7 +790,7 @@ function ofSource(state: GameState, lib: CardLibrary, q: Quantity, src: ObjId): 
   if ('minus' in q) return { ...q, minus: [ofSource(state, lib, q.minus[0], src), ofSource(state, lib, q.minus[1], src)] };
   if ('playersWho' in q) return quantity(state, lib, q, { controller: chars(state, lib, src).controller, source: src }) ?? 0;
   if ('stat' in q && q.of.t === 'self') return Math.max(0, chars(state, lib, src)[q.stat] ?? 0);
-  if ('countersOn' in q && q.countersOn.t === 'self') return state.objects[src]?.counters[q.kind] ?? 0;
+  if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[src]?.counters ?? {}, q.kind);
   return q;
 }
 
