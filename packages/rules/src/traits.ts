@@ -4,7 +4,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, Trait } from './ir.js';
 import { isForetold } from './foretell.js';
-import { wasKicked } from './kicker.js';
+import { paidExtra, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -90,6 +90,8 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.oneTarget && new Set((spell?.targets ?? []).flat().map((x) => ('obj' in x ? x.obj : x.player))).size !== 1) return false;
   if (t.targetsPlayer && !spell?.targets.some((req) => req.some((x) => 'player' in x))) return false;
   if (t.nthCast !== undefined && (readTurnLog(state)?.asCast ?? [])[t.nthCast - 1]?.id !== d.id) return false;
+  // CR 702.194b: an additional cost of it was paid, and that is teamwork.
+  if (t.teamwork && !(state.objects[d.id]?.stack && paidExtra(state.objects[d.id]) && JSON.stringify(d.abilities).includes('"team":true'))) return false;
   if (t.kicked && !(state.objects[d.id]?.stack && wasKicked(state.objects[d.id]))) return false;
   if (t.colorsAll && !t.colorsAll.every((c) => d.colors.includes(c))) return false;
   if (t.notYours && (you === undefined || d.owner === you)) return false;

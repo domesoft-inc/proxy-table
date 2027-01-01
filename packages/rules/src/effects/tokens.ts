@@ -1,4 +1,5 @@
 // Creating tokens (CR 111, 707.2).
+import { emit } from '../events.js';
 import { byGiver } from '../statics.js';
 import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
@@ -322,6 +323,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     }
   }
   memo.madeHere?.push(...made);
+  // CR 701.16a, 603.2c: each time is one, whatever was created for it.
+  if (step.investigate) for (const seat of seats) for (let i = 0; i < Math.min(n, MAX_TOKENS); i++) emit(state, 'public', { k: 'did', act: 'investigates', seat });
   // "All tokens created with ~": noted only where the one that makes them asks.
   const maker = made.length > 0 ? sourceDerived(run) : null;
   if (maker && JSON.stringify(maker.abilities).includes('"madeBySource":true')) for (const id of made) { const o = findObject(state, id); if (o) o.madeBy = maker.id; }

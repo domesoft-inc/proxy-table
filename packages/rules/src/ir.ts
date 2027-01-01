@@ -360,7 +360,9 @@ export type CostPart =
       /** With totalPower: it is saddle (CR 702.171a), and the source itself is none of them. */
       saddle?: true;
       /** With totalPower: it is teamwork (CR 702.194a), an additional cost of a spell; nothing is crewed. */
-      team?: true }
+      team?: true;
+      /** Paying this is foraging (CR 701.61a). */
+      forage?: true }
   | { k: 'life'; n: Quantity }
   /** "Pay {E}{E}", "pay X {E}": energy counters taken from the payer (CR 107.14, 122.1). */
   | { k: 'removeCounters'; kind: string; n: Quantity;
@@ -589,6 +591,8 @@ export type StepIR =
       most?: Quantity;
       /** "Pay its mana cost": the mana cost of the source as the payment is offered, over and above cost; without one it cannot be paid (CR 118.6, 202.1b). */
       ownMana?: true;
+      /** It is an echo cost (CR 702.30a): "when ~'s echo cost is paid". */
+      echo?: true;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
@@ -830,7 +834,9 @@ export type StepIR =
   /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
   | { op: 'explore'; what: Ref; /** "It explores X times": one after the other. */ times?: Quantity; /** The effects that have already applied to it (CR 614.5). Never in a text. */ settled?: string[] }
   /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
-  | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'> }
+  | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'>; /** What it was done to: the creature mentored, the card championed with. */ given?: Ref }
+  /** A player did this, for the abilities that watch for it: gave a gift (CR 702.174c). */
+  | { op: 'did'; act: PlayerDeed; who?: PlayerRef }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
   | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap'
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
@@ -922,7 +928,7 @@ export type StepIR =
       own?: 'power' | 'toughness';
       /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
       byThem?: true }                                                                     // CR 122
-  | { op: 'token'; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
+  | { op: 'token'; /** It is an investigation (CR 701.16a): so many times as n says. */ investigate?: true; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
@@ -1660,7 +1666,11 @@ export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess' | 'saddled';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess' | 'saddled'
+  /** mentors: CR 702.134c. champions: CR 702.72c. echoPaid, upkeepPaid: its echo cost, or its cumulative upkeep, was paid (CR 702.30a, 702.24a). teamsUp: it was tapped to pay a teamwork cost (CR 702.194a). */
+  | 'mentors' | 'champions' | 'echoPaid' | 'upkeepPaid' | 'teamsUp';
+/** What a player did: foraged (CR 701.61), investigated (CR 701.16), gave a gift (CR 702.174c). */
+export type PlayerDeed = 'forages' | 'investigates' | 'givesGift';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1738,6 +1748,8 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "Cast using teamwork" (CR 702.194b): said of a spell. */
+  teamwork?: true;
   /** "With enchant creature": an Aura whose enchant ability names this type and nothing else (CR 702.5a). */
   enchants?: CardType;
   /** "Whose controller has eight or more cards in their graveyard". */
@@ -2566,7 +2578,7 @@ export interface TriggerMore {
   aims?: { opponent?: true; player?: true; filter?: ObjectFilter };
   /** For activates: "without {T} in its activation cost" (CR 602.1a). */
   noTap?: true;
-  /** For exploits: what was sacrificed for it (CR 702.110b). */
+  /** For exploits, mentors and champions: what was sacrificed for it, given the counter, or exiled (CR 702.110b). */
   exploited?: ObjectFilter;
   /** For becomesTarget: of any player as well ("a player or permanent becomes the target"). */
   anyPlayer?: true;
@@ -2660,7 +2672,8 @@ export interface TriggerIR {
     | 'finishVoting'
     /** spellCountered: whose is the player who controlled the spell, more.byYou whose spell or ability countered it (CR 701.6a). solvesCase: CR 720.3a. saddled: CR 702.171b. */
     | 'spellCountered' | 'solvesCase' | 'saddled'
-    | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
+    | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary'
+    | PlayerDeed | 'mentors' | 'champions' | 'echoPaid' | 'upkeepPaid' | 'teamsUp';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
   looked?: 'scry' | 'surveil';

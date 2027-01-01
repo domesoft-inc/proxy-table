@@ -124,6 +124,7 @@ export const SAME_FEW: readonly Pair[] = [
   [/(~ and up to one other target [^.\n]*? )both gain your choice of\b/g, '$1each gain your choice of'],
   // Of the several things the event was about, one is chosen and then spoken of (CR 608.2c-d).
   [/^(Whenever one or more [^.\n]*?, )(you may )?(create a token that's a copy of|put an? \S+ counter on|return) one of (?:them|those (?:creatures|permanents))\b/gm, (_all, head, may, verb) => head + (may ?? '') + 'choose one of them' + (may ? '. If you do, ' : ', then ') + verb + ' it'],
+  [/\binvestigate an additional time\b/g, 'investigate'],
   // ~ is itself a creature with its name (CR 201.2).
   [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
   // The power of the creature given up, as it was (CR 608.2h).

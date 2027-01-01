@@ -2674,12 +2674,21 @@ function castTwoWays(card: Card, file: OverrideFile | null | undefined, opts: Co
   return { abilities, summary: whole ? base.summary : minConfidence(base.summary, 'none'), notes: base.notes };
 }
 
+/** On a card that forages, exiling three cards from your graveyard or sacrificing a Food as a cost is that (CR 701.61a): marked, for "whenever you forage". */
+function foraging(abilities: readonly AbilityIR[]): AbilityIR[] {
+  const pays = (p: { k?: string; n?: unknown; what?: { t?: string; filter?: ObjectFilter } }): boolean => p.what?.t === 'choose' && ((p.k === 'exile' && p.n === 3 && p.what.filter?.zone === 'graveyard') || (p.k === 'sacrifice' && p.n === 1 && p.what.filter?.subtypes?.join() === 'Food'));
+  const mark = (v: unknown): unknown => (Array.isArray(v) ? v.map(mark) : v === null || typeof v !== 'object' ? v
+    : Object.fromEntries([...Object.entries(v).map(([k, x]) => [k, mark(x)] as const), ...(pays(v) ? [['forage', true] as const] : [])]));
+  return abilities.map((a) => mark(a) as AbilityIR);
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
   const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
-  return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
+  const done = /\bforag(?:e|ing)\b/i.test(card.text) ? { ...face, abilities: foraging(face.abilities) } : face;
+  return /^overload\b/im.test(card.text) ? withOverload(done, card, file, opts) : done;
 }
 
 /** The face read once more in the words the reader knows (sameWords.ts), when that understands more of it; never a card somebody wrote an override for, whose lines are known by their numbers. */

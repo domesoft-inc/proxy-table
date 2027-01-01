@@ -961,7 +961,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
       if (f && b.act === 'dealtExcess') return [{ ...f, combat: b.combat === true, bindings: { ...f.bindings, amount: { n: b.x ?? 0 } } }];
-      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'exploits' && b.given !== undefined ? exploitOf(f, find(b.given)) : b.act === 'turnedFaceUp' && b.by !== undefined ? { ...f, by: b.by, ...(b.x === undefined ? {} : { x: b.x }) } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
+      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'exploits' && b.given !== undefined ? exploitOf(f, find(b.given)) : (b.act === 'mentors' || b.act === 'champions') && b.given !== undefined ? { ...f, exploited: find(b.given), bindings: { ...f.bindings, it: { obj: b.given } } } : b.act === 'turnedFaceUp' && b.by !== undefined ? { ...f, by: b.by, ...(b.x === undefined ? {} : { x: b.x }) } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];

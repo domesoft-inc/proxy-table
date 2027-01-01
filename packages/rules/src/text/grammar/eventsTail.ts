@@ -4,7 +4,7 @@ import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
-import { kindOf, subject, whoseWord } from './trigger.js';
+import { attachedSubject, kindOf, subject, whoseWord } from './trigger.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
 const FIRST: [Comparison, number] = ['=', 1];
@@ -27,6 +27,18 @@ const deeds: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('enters transformed')), ([f]) => ({ ev: 'enters' as const, filter: f, toBack: true as const })),
   map(seq(subject, lit('exploits a'), filterPhrase), ([f, , x]) => { const what = permanent(x); return what === null || what.controller !== undefined || Object.keys(what).join() === 'types' ? null : { ev: 'exploits' as const, filter: f, more: { exploited: what } }; }),
   map(lit('one or more opponents each lose exactly 1 life'), () => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const, more: { amount: FIRST } })),
+);
+
+const SWAPPED = ['echoPaid', 'upkeepPaid'] as const;
+/** What a player or a permanent did, called by a keyword (CR 701.16, 701.61, 702.24a, 702.30a, 702.72c, 702.134c, 702.174c, 702.194). */
+const byKeyword: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(whoseWord, alt(map(word('forage', 'forages'), () => 'forages' as const), map(word('investigate', 'investigates'), () => 'investigates' as const), map(lit('(give|gives) a gift'), () => 'givesGift' as const)), opt(lit('for the first time each turn'))),
+    ([w, ev, first]) => ({ ev, whose: w, ...(first ? { more: { time: FIRST } } : {}) })),
+  map(alt(map(lit("~ 's echo cost is paid"), () => SWAPPED[0]), map(alt(lit("~ 's cumulative upkeep is paid"), lit("you pay ~ 's cumulative upkeep")), () => SWAPPED[1])), (ev) => ({ ev, filter: SELF })),
+  map(seq(subject, lit('becomes tapped to pay a teamwork cost')), ([f]) => ({ ev: 'teamsUp' as const, filter: f })),
+  map(seq(whoseWord, lit('(cast|casts) a spell using teamwork')), ([w]) => ({ ev: 'cast' as const, whose: w, filter: { trait: { teamwork: true as const } } })),
+  map(seq(alt(attachedSubject, map(subject, (f) => ({ filter: f }))), lit('mentors a creature')), ([a]) => ({ ev: 'mentors' as const, ...a })),
+  map(seq(word('a', 'an'), filterPhrase, lit('is championed with ~')), ([, f]) => { const what = permanent(f); return what === null || what.controller !== undefined || Object.keys(what).length === 0 ? null : { ev: 'champions' as const, filter: SELF, more: { exploited: what } }; }),
 );
 
 const anAbility = seq(whoseWord, word('activate', 'activates'), lit('an ability'));
@@ -74,4 +86,4 @@ const others: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('a source of the chosen color deals damage to you'), () => ({ ev: 'dealsDamage' as const, filter: { chosenColor: true as const }, whose: 'your' as const })),
 );
 
-export const eventsTail: P<TriggerIR> = alt<P<TriggerIR>[]>(deeds, aimed, times, others);
+export const eventsTail: P<TriggerIR> = alt<P<TriggerIR>[]>(deeds, byKeyword, aimed, times, others);

@@ -32,6 +32,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const either = eitherWord(f);
   if (either !== null) out.push(either);
   if (f.trait?.kicked) out.push('kicked');
+  if (f.trait?.teamwork) out.push('teamwork');
   if (f.trait?.twoFaces) out.push('double-faced');
   if (f.trait?.transformed) out.push('transformed');
   if (f.designation) out.push(f.designation);

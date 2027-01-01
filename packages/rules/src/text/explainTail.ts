@@ -14,11 +14,17 @@ export function tailEventText(w: TriggerIR, h: Words): string | null {
     case 'dealsDamage': return m.toOwner ? 'Whenever ' + thing + ' deals ' + (w.combat ? 'combat ' : '') + 'damage to its owner' : null;
     case 'spellCountered': return m.byYou ? 'Whenever a spell or ability you control counters a ' + h.filterText({ ...f, zone: 'stack' }) : "Whenever a spell you've cast is countered";
     case 'solvesCase': return 'Whenever you solve a Case';
+    case 'forages': case 'investigates': case 'givesGift': return 'Whenever ' + who + ' ' + { forages: 'forage', investigates: 'investigate', givesGift: 'give' }[w.ev] + s + (w.ev === 'givesGift' ? ' a gift' : '') + (m.time ? ' for the first time each turn' : '');
+    case 'echoPaid': return "When ~'s echo cost is paid";
+    case 'upkeepPaid': return "Whenever ~'s cumulative upkeep is paid";
+    case 'teamsUp': return 'Whenever ' + thing + ' becomes tapped to pay a teamwork cost';
+    case 'mentors': return 'Whenever ' + (w.subject === 'attached' ? 'the creature this is attached to' : thing) + ' mentors a creature';
+    case 'champions': return 'When ' + h.aFilter(m.exploited ?? {}) + ' is championed with ~';
     case 'saddled': return 'Whenever ' + thing + ' becomes saddled' + (m.time ? ' for the first time each turn' : '');
     case 'enters': return w.toBack ? 'Whenever ' + thing + ' enters transformed' : null;
     case 'exploits': return m.exploited ? 'Whenever ' + thing + ' exploits ' + h.aFilter(m.exploited) : null;
     case 'losesLife': return w.oneOrMore && m.amount ? 'Whenever one or more opponents each lose exactly ' + m.amount[1] + ' life' : null;
-    case 'cast': return m.aims ? 'Whenever ' + who + ' cast' + s + ' a ' + h.filterText({ ...f, zone: 'stack' }) + ' that targets ' + at
+    case 'cast': return f.trait?.teamwork ? 'Whenever ' + who + ' cast' + s + ' a spell using teamwork' : m.aims ? 'Whenever ' + who + ' cast' + s + ' a ' + h.filterText({ ...f, zone: 'stack' }) + ' that targets ' + at
       : m.timeOf ? 'Whenever ' + who + ' cast' + s + ' ' + h.article(h.filterText({ ...f, zone: 'stack' })) + ' other than the first that player casts each turn' : null;
     case 'activates': {
       const lead = 'Whenever ' + who + ' activate' + s + ' ';

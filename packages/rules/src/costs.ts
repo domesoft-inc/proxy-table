@@ -14,6 +14,7 @@ import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contract
 import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
+import { noteActed } from './effects/acted.js';
 import type { AbilityOf, AbilitySort, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import { canUnattach, unattach } from './unattach.js';
@@ -1037,6 +1038,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   // CR 400.7j: a public zone only; a card in a hand or a library is found by nobody.
   if (own?.k === 'moved' && own.obj !== null && (own.to === 'exile' || own.to === 'graveyard')) paid.source = own.obj;
   if (cost.parts.some((p) => evidenceOf(p) !== undefined)) emit(state, 'public', { k: 'evidence', seat });
+  if (cost.parts.some((p) => 'forage' in p && p.forage)) emit(state, 'public', { k: 'did', act: 'forages', seat });
+  for (const { part, objs } of parts.objects) if (part.team) for (const id of objs) noteActed(state, id, 'teamsUp');
   return { ok: true, paid };
 };
 

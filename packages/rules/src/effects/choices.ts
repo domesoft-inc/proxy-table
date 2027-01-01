@@ -284,7 +284,8 @@ export function offerText(run: Run, step: StepOf<'may'>, after: { did: boolean; 
   // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
   const seat = players(run, step.who, step.whoRef)[0];
   const gains = step.ifYouDo ?? step.whenYouDo;
-  const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
+  // (That it was championed is only noted, for what watches for it: nothing to tell.)
+  const yes = gains && gains.steps.some((s) => s.op !== 'acted' || s.act === 'connives') && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
   const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
   // "Each opponent who doesn't loses 2 life": said in the next sentence of the card, of the players who chose so.
   if (after && yes + no === '') return 'You may: ' + offered(run, step, body) + whichIt(run, body) + (after.did ? '. If you do: ' : '. If you do not: ') + led(facedWords(run, { steps: after.body.steps.map((s) => amountKnown(run, s)) }), run.you);
