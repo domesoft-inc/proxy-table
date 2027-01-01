@@ -241,7 +241,8 @@ export function aboutTarget(heard: TriggerIR, rest: readonly Token[]): TriggerIR
   const w = heard.ev === 'cast' && targets && !heard.targets ? { ...event, ...some(what), targets } : heard;
   if (w.ev !== 'cast' || (!w.targets && !w.more?.targetsOnly)) return heard;
   const said = (k: number): string => { const x = rest[k]; return x?.k === 'word' ? x.w : ''; };
-  const at = rest.findIndex((_, k) => said(k) === 'that' && PERMANENTS.includes(said(k + 1)));
+  // "Those creatures": all it targets. ("A different one of those creatures" is said of copies of the spell.)
+  const at = rest.findIndex((_, k) => (said(k) === 'that' && PERMANENTS.includes(said(k + 1))) || (said(k) === 'those' && said(k - 1) !== 'of' && PERMANENTS.includes(said(k + 1).replace(/s$/, ''))));
   if (at < 0) return heard;
   // "Gain control of another target creature. Untap that creature": the ability's own target.
   if (rest.slice(0, at).some((_, k) => said(k) === 'target')) return heard;

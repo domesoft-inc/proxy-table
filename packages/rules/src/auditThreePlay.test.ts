@@ -311,3 +311,13 @@ it('"whenever you cast a spell, ~ deals 2 damage to target player. That player d
   t.cast(0, 'Test Spark', aimAt([1]));
   expect([t.life(1), t.names(t.sc.state.zones.hand[0] ?? []), t.names(t.sc.state.zones.graveyard[1] ?? [])]).toStrictEqual([38, ['Test Cub'], ['Test Foe']]);
 });
+
+it('"whenever you cast a spell that targets one or more creatures, those creatures gain flying": the creatures, not the spell (CR 608.2c)', () => {
+  const flies = (t: ReturnType<typeof playedWhole>, name: string): boolean => of(t, name).keywords.includes('flying');
+  const t = playedWhole({
+    libraries: libraries(), hands: [[readCard('Test Gust', 'Instant', '{U}', 'Two target creatures get +1/+1 until end of turn.')], []],
+    battlefield: [[bear('Test Cub'), bear('Test Pup'), readCard('Test Gale', 'Enchantment', '{U}', 'Whenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn.')], [bear('Test Foe')]],
+  });
+  t.cast(0, 'Test Gust', aimAt(['Test Cub', 'Test Foe']));
+  expect(['Test Cub', 'Test Foe', 'Test Pup'].map((n) => flies(t, n))).toStrictEqual([true, true, false]);
+});
