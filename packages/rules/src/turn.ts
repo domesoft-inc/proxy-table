@@ -205,6 +205,14 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   t.extraPhase = { resume, ...(extra.onlyAttack ? { onlyAttack: extra.onlyAttack } : {}), ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
+  if (extra.sent) {
+    // CR 508.1c-d: in this combat alone, those of them that are still there.
+    const { objs, controller } = extra.sent;
+    const made = { controller, duration: { untilStep: 'endCombat' as const, turn: t.number }, createdTurn: t.number };
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: 'mustAttack', objs: [...objs], ...made });
+    const all = state.combatRules ?? (state.combatRules = []);
+    all.push({ id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { k: 'cantAttackYou', walkers: true }, objs: [...objs], ...made, combat: true });
+  }
   for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
     if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped')) continue;

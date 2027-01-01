@@ -1054,7 +1054,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return f ? [f] : [];
     }
     case 'attackTriggered': {
-      const f = objFact('attackTriggers', b.source);
+      const f = objFact(b.entering ? 'entryTriggers' : 'attackTriggers', b.source);
       if (f) f.bindings.setOff = { obj: b.obj };
       return f ? [f] : [];
     }
@@ -1621,7 +1621,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
     if (causes && triggerStopped(state, lib, src, there(), causes, isWard(src, t.abilityIndex))) return;
     const times = 1 + (src && (src.zone === 'battlefield' || src.zone === 'stack' || src.kind === 'emblem') ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
-    for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
+    const ownEntry = src !== null && src !== undefined && causes !== undefined && causes('enters', t.controller).some((d) => d.id === src.id);
+    for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)), ...(ownEntry ? { ownEntry: true as const } : {}) });
     added += times;
   };
 
@@ -2034,6 +2035,7 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
   if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
     emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source });
   }
+  if (t.ownEntry && t.source !== null) emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source, entering: true });
   chooseTargets(state, lib, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: id, inline: true } });
 }
 

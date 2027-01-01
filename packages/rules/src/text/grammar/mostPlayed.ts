@@ -117,8 +117,13 @@ const fewBlockers: P<Steps> = map(seq(alt(map(lit('each opponent'), () => 'eachO
 const anotherPlayerHit: P<Steps> = map(seq(lit('choose another target player'), punct('.'), lit('~ deals'), alt(map(seq(lit('damage equal to'), quantityPhrase), ([, q]) => q), map(seq(number, word('damage')), ([n]): Quantity => n)), lit('to'), alt(lit('the chosen player'), lit('that player'))), ([, , , n]) =>
   [{ op: 'damage', n, to: { t: 'target', i: 0, req: { what: 'player', players: 'any', notOfEvent: true, min: 1, max: 1, text: 'another target player' } } }]);
 
+/** "For each opponent who does, you gain protection from that player until your next turn" (CR 702.16k): an opponent did when a creature of theirs got the counters. */
+const protectedFromEach: P<Steps> = map(seq(lit('for each opponent who does'), punct(','), lit('you gain protection from that player until your next turn')), (): Steps =>
+  [{ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { types: ['creature'], controller: 'opponent' } }, then: { steps: [{ op: 'playerRule', who: 'you', rule: { k: 'playerCant', who: 'you', what: 'protected', filter: { controller: 'thatPlayer' } }, dur: 'untilYourNextTurn' }] } }]);
+
 /** "Goad each creature that had counters put on it this way"; "If a player does, creatures that player controls can't attack you or planeswalkers you control until your next turn": done for each player in turn, after "each player may put counters on a creature they control". */
 export const afterTheirCounters: P<Steps> = alt<P<Steps>[]>(
+  protectedFromEach,
   map(alt(lit('goad each creature that had counters put on it this way'), lit('goad each of those creatures')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]),
   map(seq(lit('if a player does'), punct(','), lit("creatures that player controls can't attack you or planeswalkers you control until your next turn")), (): Steps =>
     [{ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { types: ['creature'] } }, then: { steps: [{ op: 'combatRule', what: { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, rule: { k: 'cantAttackYou', walkers: true }, dur: 'untilYourNextTurn' }] } }]),

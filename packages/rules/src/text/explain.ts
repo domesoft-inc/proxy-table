@@ -2148,6 +2148,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped' + (w.nth === 1 ? ' for the first time each turn' : '');
     case 'crewed': return 'Whenever ' + subject + ' becomes crewed';
     case 'unlocks': return w.full ? 'Whenever you fully unlock a Room' : f?.nameIsSelf ? 'When you unlock this door' : 'Whenever you unlock a door';
+    case 'entryTriggers': return 'Whenever entering causes a triggered ability of ' + subject + ' to trigger';
     case 'attackTriggers': return 'Whenever an attacking ability of a creature you control triggers';
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');
@@ -2820,7 +2821,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'cantCauseSearch': return "Spells and abilities your opponents control can't cause their controller to search their library";
     case 'payBan': return "Players can't pay life" + (r.sacrifice ? ' or sacrifice ' + filterText(r.sacrifice, true) : '') + ' to cast spells or activate abilities' + (r.notMana ? " that aren't mana abilities" : '');
     case 'cantCauseDiscard': return "Spells and abilities your opponents control can't cause you to discard cards";
-    case 'cantCauseSacrifice': return "Spells and abilities your opponents control can't cause you to sacrifice " + filterText(r.what, true);
+    case 'cantCauseSacrifice': return r.yourTriggers ? "Triggered abilities you control can't cause you to sacrifice or exile " + filterText(r.what, true) + ' you control' : "Spells and abilities your opponents control can't cause you to sacrifice " + filterText(r.what, true);
     case 'altCostOf': return altCostOfText(r);
     case 'altCost':
       if (r.cost.mana === undefined || r.cost.parts.length > 0) {
@@ -2880,7 +2881,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
   switch (r.what) {
     case 'ignoreHexproof': return hexproofSeen(r);
     case 'startOver': return 'start over instead of losing the game';
-    case 'protected': return r.filter?.controller === 'opponent' ? 'have protection from each of your opponents' : r.filter?.chosenName ? 'have protection from the chosen card name' : r.filter?.types ? 'have protection from ' + r.filter.types.map((type) => (type === 'sorcery' ? 'sorceries' : type + 's')).join(' and from ') : 'gain protection from everything';
+    case 'protected': return r.filter?.controller === 'thatPlayer' || r.filter?.ofSeat !== undefined ? 'gain protection from that player' : r.filter?.controller === 'opponent' ? 'have protection from each of your opponents' : r.filter?.chosenName ? 'have protection from the chosen card name' : r.filter?.types ? 'have protection from ' + r.filter.types.map((type) => (type === 'sorcery' ? 'sorceries' : type + 's')).join(' and from ') : 'gain protection from everything';
     case 'gainLife': return "can't gain life";
     case 'becomeMonarch': return "can't become the monarch";
     case 'blockMany': return "can't block with more than " + (r.limitPerTurn === 1 ? 'one creature' : r.limitPerTurn + ' creatures');

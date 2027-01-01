@@ -120,6 +120,12 @@ const phaseForSome: P<Steps> = map(
   ([[extra], , , f]) => (extra?.op !== 'extraPhase' || extra.phases[0] !== 'combat' || !f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ ...extra, onlyAttack: f.f })),
 );
 
+/** "... there is an additional combat phase. Each of those creatures attacks that combat if able. They can't attack you or planeswalkers you control that combat" (CR 508.1c-d). */
+const phaseSent: P<Steps> = map(
+  seq(extraPhase, punct('.'), lit('each of those creatures attacks that combat if able'), punct('.'), lit("they can't attack you or planeswalkers you control that combat")),
+  ([[extra]]) => (extra?.op !== 'extraPhase' || extra.phases[0] !== 'combat' || extra.untap !== undefined ? null : one({ ...extra, sent: { t: 'it' } })),
+);
+
 const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from combat')), ([, what]) => one({ op: 'removeFromCombat', what }));
 
 /** The clauses of this file; effect.ts lists them. */
@@ -130,7 +136,7 @@ export const turnClauses: P<Steps>[] = [map(extraTurn, one), extraPhase, skipNex
 const extraTurnWithout: P<Steps> = map(
   seq(extraTurn, punct('.'), lit('skip the'), alt(map(lit('untap step'), () => 'untap' as const), map(lit('upkeep step'), () => 'upkeep' as const), map(lit('draw step'), () => 'draw' as const), map(lit('combat phase'), () => 'combat' as const)), lit('of that turn')),
   ([turn, , , skip]) => (turn.n !== undefined || turn.who !== 'you' ? null : one({ ...turn, skip })));
-export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap, phaseForSome);
+export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap, phaseForSome, phaseSent);
 
 // ---------------------------------------------------------------------------------------------
 // Static abilities (CR 614.10): "skip your draw step", "players skip their untap steps"

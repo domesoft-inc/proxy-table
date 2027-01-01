@@ -1488,7 +1488,9 @@ export type StepIR =
       /** "Only land creatures can attack during that combat phase" (CR 508.1c). */
       onlyAttack?: ObjectFilter;
       /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
-      after?: 'secondMain' }
+      after?: 'secondMain';
+      /** "Each of those creatures attacks that combat if able. They can't attack you or planeswalkers you control that combat" (CR 508.1c-d). */
+      sent?: Ref }
   /**
    * "End the turn" and "end the combat phase" (CR 725.1, 725.2): the stack is exiled, combat is left
    * and the game goes straight to the cleanup step, or to the phase after combat. What the same
@@ -2564,7 +2566,7 @@ export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
     | 'becomesTarget' | 'draws' | /** "Whenever you reveal a land card this way": with its own 'revealsFirstDraw'. */ 'revealsDrawn' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'foretells' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
-    | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
+    | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'entryTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
     | 'enlists'
     /** "Attacks and isn't blocked" (CR 509.3g): no creature was declared as a blocker for it. defender as for attacks. */
@@ -2914,7 +2916,9 @@ export type RuleModIR =
   /** "Damage isn't removed from ~ during cleanup steps" (CR 514.2). */
   | { k: 'keepsDamage'; affected: { filter: ObjectFilter } | Ref }
   /** "Spells and abilities your opponents control can't cause you to sacrifice permanents" (CR 101.2, 701.21): what: of which permanents. Paying a cost is the player's own doing. */
-  | { k: 'cantCauseSacrifice'; what: ObjectFilter }
+  | { k: 'cantCauseSacrifice'; what: ObjectFilter;
+      /** "Triggered abilities you control can't cause you to sacrifice or exile ...": those alone, and exiling them too. */
+      yourTriggers?: true }
   /** "... can't cause you to discard cards" (CR 101.2, 701.9). */
   | { k: 'cantCauseDiscard' }
   /** "Players can't pay life or sacrifice creatures to cast spells or activate abilities" (CR 118.3, 601.2h, 602.2b): mana abilities too; effects, special actions and costs to attack or block are not touched. */
