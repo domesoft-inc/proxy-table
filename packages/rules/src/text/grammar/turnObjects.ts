@@ -26,6 +26,7 @@ const kept = (f: Read, turned: Turned['turned'], who: Turned['who']): Turned | n
 };
 /** "Put into your graveyard from the battlefield this turn": whose it was, not who controlled it (CR 404.2). */
 const intoYard = map(seq(lit('put into'), alt(map(word('a'), () => false), map(word('your'), () => true)), lit('graveyard from the battlefield')), ([, own]) => own);
+const intoYards = alt(intoYard, map(lit('put into graveyards from the battlefield'), () => false));
 const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
   const q = kept(f, 'died', mine ? 'you' : 'anyone');
   return q && own ? { ...q, filter: sortFilter({ ...q.filter, owner: 'you' as const }) } : q;
@@ -33,12 +34,15 @@ const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
 const under: P<Turned['who']> = map(opt(alt<P<Turned['who']>[]>(map(lit('under your control'), () => 'you' as const), map(alt(lit("under an opponent's control"), lit("under your opponents' control")), () => 'opponent' as const))), (w) => w ?? 'anyone');
 const entered = seq(word('entered'), opt(lit('the battlefield')));
 const thisTurn = lit('this turn');
+const leftIt = seq(word('left'), lit('the battlefield'));
 
 /** "creatures that died this turn", "creatures you controlled that died this turn", "creatures you had enter under your control this turn". */
 const those: P<{ q: Turned; many: boolean }> = alt<P<{ q: Turned; many: boolean }>[]>(
   map(seq(filterPhrase, opt(lit('you controlled')), lit('that died'), under, thisTurn), ([f, mine, , who]) => { const q = kept(f, 'died', mine ? 'you' : who); return q === null || (mine && who !== 'anyone') ? null : { q, many: f.plural === true }; }),
-  map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYard, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYards, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, word('that'), entered, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'entered', who); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, word('that'), leftIt, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'left', who); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, lit('that (was|were) exiled'), under, thisTurn), ([f, , who]) => { const q = who === 'anyone' ? null : kept(f, 'exiled', who); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, lit('you had enter'), opt(lit('the battlefield')), lit('under your control this turn')), ([f]) => { const q = kept(f, 'entered', 'you'); return q === null ? null : { q, many: f.plural === true }; }),
 );
 /** Plain creatures that died are in the count every ability can ask for (state.ts happened), also one that is always on. */
@@ -50,6 +54,9 @@ export const greatestCast: P<Quantity> = map(seq(opt(word('the')), word('greates
   const q = zone === 'stack' ? kept({ ...f, f: rest }, 'cast', 'you') : null;
   return q === null || !f.plural || rest.controller !== undefined ? null : { ...q, greatest: 'manaValue' as const };
 });
+/** "the number of other spells you've cast this turn", "the total mana value of (other) spells you've cast this turn" (CR 601.2i, 202.3); "other" than the spell that says it, so compile.ts keeps it to instants and sorceries. */
+export const castAmount: P<Quantity> = map(seq(opt(word('the')), alt(map(lit('number of'), () => false), map(lit('total mana value of'), () => true)), opt(word('other')), word('spells'), alt(lit("you've cast"), lit('you have cast')), thisTurn), ([, sum, other]) =>
+  (!sum && other === undefined ? null : { turned: 'cast' as const, filter: {}, who: 'you' as const, ...(sum ? { sum: 'manaValue' as const } : {}), ...(other !== undefined ? { butIt: 'self' as const } : {}) }));
 export const forEachTurned: P<Quantity> = map(seq(lit('for each'), those), ([, r]) => (r.many ? null : plainest(r.q)));
 
 const some: P<{ f: Read; n: number }> = alt<P<{ f: Read; n: number }>[]>(
@@ -62,7 +69,10 @@ const buriedCondition: P<ConditionIR> = map(seq(some, opt(lit('you controlled'))
   const q = buried(s.f, own, mine !== undefined);
   return q && { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
 });
-export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition, map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
+export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition,
+  // "A creature not named ~ died this turn" (CR 201.5).
+  map(lit('a creature not named ~ died this turn'), () => ({ c: 'compare' as const, a: { turned: 'died' as const, filter: { types: ['creature' as const], not: { namedAsSelf: true as const } }, who: 'anyone' as const }, cmp: '>=' as const, b: 1 })),
+  map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
   const q = kept(s.f, turned, who);
   if (q === null) return null;
   const plain = plainest(q);

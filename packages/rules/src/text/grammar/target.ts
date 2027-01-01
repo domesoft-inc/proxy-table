@@ -118,12 +118,19 @@ const beforeComma: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   return r && r.i === to ? r : null;
 };
 
+/** Whose the spell or permanent is, said after both. */
+const whoseEither: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(alt(alt(lit('an opponent controls'), lit('your opponents control')), lit("you don't control")), () => ({ controller: 'opponent' as const })),
+  map(lit('you control'), () => ({ controller: 'you' as const })),
+);
 /** The permanent of "spell or ...", or of "... or spell". */
 const orSpell: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
-  map(seq(lit('spell or'), filterPhrase), ([, b]) => ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? b.f : null)),
-  map(lit('creature or spell'), () => ({ types: ['creature' as const] })),
-  map(lit('nonland permanent or spell'), () => ({ not: { types: ['land' as const] } })),
-  map(lit('permanent or spell'), () => ({})),
+  map(seq(lit('spell or'), filterPhrase), ([, b]) => ((b.f.zone ?? 'battlefield') === 'battlefield' && [undefined, 'you', 'opponent'].includes(b.f.controller) ? b.f : null)),
+  map(seq(alt<P<ObjectFilter>[]>(
+    map(lit('creature or spell'), () => ({ types: ['creature' as const] })),
+    map(lit('nonland permanent or spell'), () => ({ not: { types: ['land' as const] } })),
+    map(lit('permanent or spell'), () => ({})),
+  ), opt(whoseEither)), ([f, whose]) => ({ ...f, ...whose })),
 );
 
 /** "Target spell or creature with flying", "another target nonland permanent or spell": filter is about the spell, or about the permanent. */
@@ -132,11 +139,12 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
   const r = targetOrSpell(t, i, c);
   if (!r || r.v[0].max !== 1) return null;
   const [n, other, , { zone: _z, ...or }] = r.v;
+  // "An opponent controls", "you control" at the end is said of both: each must be theirs, or yours (the owners' ruling; CR 109.4, 405.4).
   // "With mana value 3 or less" and "that's red" are said of both; what only a permanent can be ("with flying",
   // "tapped") and what stands before its noun ("white creature") of the permanent. Any other "that ..." may be either.
   const that = t.slice(i, r.i).some((tk) => tk.k === 'word' && /^that\b/.test(tk.w));
   if (that && or.colors === undefined) return null;
-  const both: ObjectFilter = { ...(or.manaValue ? { manaValue: or.manaValue } : {}), ...(that && or.colors ? { colors: or.colors } : {}), ...(other ? { other: true as const } : {}) };
+  const both: ObjectFilter = { ...(or.controller ? { controller: or.controller } : {}), ...(or.manaValue ? { manaValue: or.manaValue } : {}), ...(that && or.colors ? { colors: or.colors } : {}), ...(other ? { other: true as const } : {}) };
   return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
 };
 
@@ -358,8 +366,18 @@ const cardAlike: P<Ref> = map(seq(word('target'), opt(word('creature', 'artifact
 const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>
   (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || r.req.min !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural ? null : { ...r, alike: f.f, share: 'color' }));
 
+/**
+ * "Enchanted creature and other creatures that share a creature type with it", "it and other creatures you control that
+ * share a creature type with it each", "that creature and each other creature ...": the one and its kin (CR 205.3m), all at once.
+ */
+const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equipped creature'), (): Ref => ({ t: 'equipped' })), itRef), word('and'), alt(lit('each other'), lit('all other'), word('other')), filterPhrase, opt(word('each'))), ([one, , how, f]): Ref | null => {
+  const { sharesTypeWith: of, ...kin } = f.f;
+  return of?.t !== 'it' || f.f.cardTypes || (kin.zone ?? 'battlefield') !== 'battlefield' || kin.other || kin.notRef || f.plural !== (how !== 'each other') ? null
+    : { t: 'several', of: [one, { t: 'each', filter: sortFilter({ ...kin, sharesTypeWith: one, notRef: one }) }] };
+});
+
 /** What an instruction acts on. */
-export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
+export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,

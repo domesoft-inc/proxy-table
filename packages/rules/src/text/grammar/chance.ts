@@ -240,6 +240,8 @@ const named = map(seq(nameSaid, ahead(alt(punct('.'), end, seq(punct(','), word(
 const counterChoice: P<Steps> = map(
   seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), alt<P<string[]>[]>(
     map(seq(lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter')), ([, , kinds]) => kinds),
+    // "put a flying, lifelink, or +1/+1 counter on it": one counter, of a kind its controller chooses (CR 608.2d).
+    map(seq(word('a', 'an'), many(kindInList, listSep, 2), word('counter')), ([, kinds]) => kinds),
     // "your choice of a reach counter, a vigilance counter, or a trample counter"
     map(seq(lit('your choice of'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), listSep, 2)), ([, kinds]) => kinds),
     // "a counter from among flying, first strike, lifelink, or vigilance"

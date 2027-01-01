@@ -47,7 +47,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { settleItself, settleLoneTarget } from './settleItself.js';
+import { settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -57,7 +57,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX, ownX, xOfItself } from './linkedX.js';
+import { settleCastX, settleLinkedX, strayCostX, strayX, ownX, xOfItself } from './linkedX.js';
 import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -156,6 +156,8 @@ export interface CompileOptions {
   as?: string;
   /** Reading one of the two texts of a card with cleave or awaken. */
   asWay?: true;
+  /** Whether the card's mana cost, or its other face, brings an X; absent when text is read without a card (then any X is let through). */
+  castX?: boolean;
 }
 
 /** What one face is read with. */
@@ -558,7 +560,6 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
       case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
-      case 'digTheirs': return who(s);
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
@@ -611,6 +612,9 @@ function chooseCommander(body: AbilityBody): AbilityBody {
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
 
+/** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
+const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
+
 /**
  * "That player" must be somebody: the player of the trigger event, or a player an earlier
  * instruction targeted. After "return ... to its owner's hand" it is that owner. Anything else is
@@ -618,7 +622,7 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
+  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && /"who":"thatPlayer"/.test(JSON.stringify(body.ifCond, (_k, v: unknown) => (isGroupCond(v) ? undefined : v)) ?? '');
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
@@ -630,9 +634,12 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
-    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
+    // "If a Warrior you control dealt combat damage to a player this turn, ... that player" (turnFacts.ts factPlayers).
+    const conditionNames = body.ifCond?.c === 'turnFact' && body.ifCond.fact.k === 'dealtDamage' && body.ifCond.fact.to !== undefined;
+    // ("At the beginning of your upkeep" is about you, whom no card calls "that player".)
+    if ([w, ...(w.or ?? [])].every((e) => (NAMES_A_PLAYER.includes(e.ev) && (e.ev !== 'step' || e.whose !== 'your' || conditionNames)) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
-      || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
+      || e.ev === 'becomesTarget' || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
     if (asksThem && body.ifCond && !theirs) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }
@@ -677,7 +684,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
-      case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -693,8 +701,11 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
+          // "Put target creature card from an opponent's graveyard onto the battlefield under your control. Then that player mills": whose graveyard it was is its owner (CR 404.1).
+          else if (plain && st.prev?.op === 'move' && st.prev.under === 'you' && st.prev.what.t === 'target' && st.prev.what.req.max === 1 && st.prev.what.req.what === 'object' && st.prev.what.req.filter?.zone === 'graveyard' && st.prev.what.req.filter.controller === 'opponent') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
-          else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
+          // (What was put onto the battlefield under your control has you for its controller: whose it was is then left open.)
+          else if (st.prev && aboutTheirs(st.prev) && !(st.prev.op === 'move' && st.prev.under === 'you') && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
@@ -915,6 +926,11 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'static' && aimed.mods.every((m) => 'rule' in m && m.rule.k === 'cantBeCountered')) || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
   if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
+  // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
+  if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
+  // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
+  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
@@ -956,8 +972,13 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const that = settleThat(numberTargets(settleOwnWords(body)));
-  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(that.body as AbilityBody))), { conditionText, effectText }));
+  const own = settleOwnWords(body);
+  const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
+  if (past === null) return unread(span.text, span, 'which token "that token" means');
+  const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
+  const dealt = settleDealer(that.body as AbilityBody, span.text);
+  if (dealt === null) return unread(span.text, span, 'which of them deals the damage');
+  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(dealt))), { conditionText, effectText }));
   // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
@@ -1628,6 +1649,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    // "If ~ would be put into a graveyard from anywhere, ...": of the card wherever it is, no part of what the spell does (CR 113.6, 614.1a).
+    const moved = /^if ~ would be put into a graveyard from anywhere,/i.test(text) ? whole(entersReplacement)(toks, 0, c)?.v : undefined;
+    if (moved?.every((rep) => rep.match.anywhere === 'self')) return { bodies: moved.map((rep) => ({ kind: 'replacement' as const, rep })) };
     const tempted = temptingOffer(text, c);
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
@@ -2614,9 +2638,10 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
   const settled = settleChoices(markPuts(abilities));
+  const whichX = (a: AbilityIR): AbilityIR => byHand(a as AbilityBody, a.span, ['which X is meant'], false);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleCastX(settleLinkedX(settled, whichX), opts.castX !== false || opts.asWay === true, whichX)), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or, m.rule.orToo].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or, m.rule.orToo].filter((x): x is CostIR => x !== undefined) : []));
@@ -2657,8 +2682,9 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
   // A split, adventurer, omen or preparation card is read as its two parts (halves.ts); the override file knows it by its whole name.
   const two = opts.back ? null : halvesOf(applyCharOverrides(card, overrides));
-  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name })) : [compileFace(card, overrides, opts)];
-  if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
+  const castX = (c: Card, other?: Card): boolean => /x/i.test(c.manaCost + (other?.manaCost ?? '')) || /\{X\}/.test(other?.text ?? '');
+  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name, castX: castX(h) })) : [compileFace(card, overrides, { ...opts, castX: castX(card, opts.back) })];
+  if (opts.back) faces.push(compileFace(opts.back, overrides, { ...opts, castX: castX(opts.back, card) }));
   return {
     def: defKey(opts.owner ?? 'builtin', card.name),
     compilerVersion: COMPILER_VERSION,

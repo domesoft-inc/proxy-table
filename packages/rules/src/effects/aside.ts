@@ -11,7 +11,8 @@ import { enterForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
 import type { ObjId, Seat, Target, TokenDef } from '../state.js';
-import { findObject, getObject, makeObject } from '../state.js';
+import { getDef, hasBack } from '../library.js';
+import { cardOf, findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
@@ -55,7 +56,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
 }
 
 /** What an Aura put onto the battlefield could enchant: nothing is targeted, so hexproof does not matter (CR 303.4f, 702.5a). */
-export function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []): Target[] | null {
+function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []): Target[] | null {
   const { state, lib } = run;
   const d = chars(state, lib, id);
   if (!d.subtypes.includes('Aura')) return null;
@@ -69,6 +70,15 @@ export function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId
   const f = enchant.filter;
   return (f.zone ?? 'battlefield') !== 'battlefield' ? null : allChars(state, lib, 'battlefield')
     .filter((h) => h.id !== id && !beside.includes(h.id) && matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
+}
+
+/** The same table with this card on the battlefield with its other face up: what a card returned "transformed" enchants is what that face says (CR 712.14a, 303.4i). */
+export function asTurned(run: Run, id: ObjId, seat: Seat): Run {
+  const obj = getObject(run.state, id);
+  const card = cardOf(run.state, obj);
+  if (!card || !hasBack(getDef(run.lib, card.def))) return run;
+  const as = { ...obj, zone: 'battlefield' as const, controller: seat, face: 'back' as const };
+  return { ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } };
 }
 
 /** Whether an Aura about to be put onto the battlefield attached to that permanent can enchant it (CR 303.4i); true of anything that is no Aura. */
@@ -121,7 +131,7 @@ export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answe
  * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
  * a question is open, and the answers so far are kept in the memo.
  */
-export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false): Map<ObjId, Target | null> | 'asked' {
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false, as: (id: ObjId, seat: Seat) => Run = () => run): Map<ObjId, Target | null> | 'asked' {
   const { state, memo } = run;
   const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
   const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
@@ -129,7 +139,7 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
   for (const id of ids) {
     if (done.has(id)) continue;
     const seat = seatOf(id);
-    const all = hostsFor(run, id, seat, beside);
+    const all = hostsFor(as(id, seat), id, seat, beside);
     if (all === null) continue;
     const hosts = creaturesOnly ? all.filter((h) => 'obj' in h && chars(state, run.lib, h.obj).types.includes('creature')) : all;
     const a = given?.[0];

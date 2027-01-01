@@ -13,8 +13,8 @@ import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
-import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
-import { turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
+import { castAmount, forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
+import { forEachTurnFact, turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
@@ -62,6 +62,7 @@ const statOwner: P<Ref> = alt<P<Ref>[]>(
   thatRefs('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'enchantment', 'token'),
   map(lit("enchanted creature's"), () => ({ t: 'enchanted' as const })),
   map(lit("equipped creature's"), () => ({ t: 'equipped' as const })),
+  map(lit("the (creature's|spell's)"), () => ({ t: 'it' as const })),
   // What was sacrificed, as it last was (CR 608.2h); compile.ts settles whether that was a cost or the instruction before.
   map(lit("the sacrificed (creature's|artifact's|permanent's|land's|enchantment's|token's)"), () => ({ t: 'bound' as const, name: SACRIFICED })),
   // What the instruction before tapped.
@@ -96,8 +97,8 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
-const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
-  (f.plural && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const), map(lit('creature (type|types)'), () => 'creatureType' as const), map(lit('card types'), () => 'cardType' as const), map(lit('color pairs'), () => 'colorPair' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
+  (f.plural && (kind !== 'creatureType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).includes('creature'))) && (kind !== 'cardType' || (f.f.zone ?? 'battlefield') === 'battlefield') && (kind !== 'colorPair' || JSON.stringify(f.f.colorCount) === '["=",2]') && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
 
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';
@@ -110,7 +111,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
-  lazy(() => turnedAmount), lazy(() => greatestCast),
+  lazy(() => turnedAmount), lazy(() => greatestCast), lazy(() => castAmount),
   map(seq(lit('the number of cards'), opt(lit('that were')), lit('put into your graveyard from your hand or library this turn')), () => ({ happened: 'buriedUnplayed' as const, who: 'you' as const })),
   lazy(() => asCastAmount),
   chanceAmount,
@@ -125,6 +126,15 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit("the number of card types among cards in your opponents' graveyards"), () => ({ cardTypesIn: 'opponents' as const })),
   map(lit('the number of card types among cards in all graveyards'), () => ({ cardTypesIn: 'all' as const })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), filterPhrase), ([, kind, , , f]) => (f.f.zone === undefined && f.f.controller !== undefined ? { countersAmong: f.f, kind } : null)),
+  map(seq(lit('the number of counters'), word('it'), lit('had on it')), () => ({ countersOn: { t: 'it' as const }, kind: '*' })),
+  map(seq(lit('the number of'), opt(word('different')), lit('kinds of counters among'), filterPhrase), ([, , , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { countersAmong: f.f, kind: '**' } : null)),
+  map(lit('the number of players being attacked'), () => ({ players: 'attacked' as const })),
+  map(lit('the number of permanents you own that your opponents control'), () => ({ count: { owner: 'you' as const, controller: 'opponent' as const } })),
+  map(seq(lit('the number of your opponents with'), number, lit('or more cards in hand')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'opponents' as const })),
+  map(seq(lit('the number of cards in'), alt(map(lit("that player's hand minus the number of cards in your hand"), () => true), map(lit("your hand minus the number of cards in that player's hand"), () => false))), ([, theirs]) => {
+    const [you, they] = [{ cards: 'hand' as const, of: 'you' as const }, { cards: 'hand' as const, of: 'thatPlayer' as const }];
+    return { minus: (theirs ? [they, you] : [you, they]) as [Quantity, Quantity] };
+  }),
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
@@ -288,6 +298,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   map(seq(lit("for each card you've drawn this turn"), not(word('this', 'last', 'with'))), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })),
   lazy(() => forEachTurned),
+  lazy(() => forEachTurnFact),
   // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),
   map(lit("for each opponent who can't"), () => ({ opponentsWhoCouldNot: true as const })),

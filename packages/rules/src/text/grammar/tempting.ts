@@ -4,10 +4,10 @@
 //  - "you may reselect which player or permanent ... is attacking" (CR 508.7; effects/reselect.ts);
 //  - "that creature's controller sacrifices it" (CR 701.21a).
 // "Faces a villainous choice" (CR 701.55) is read by effect.ts, which reads its two options.
-import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
 import { itRef, target } from './target.js';
 
@@ -17,9 +17,14 @@ export const RING_BEARER_YOURS: ObjectFilter = { controller: 'you', designation:
 
 const ringTempts: P<Steps> = map(lit('the ring tempts you'), (): Steps => [{ op: 'ringTempts' }]);
 
-const incubate: P<Steps> = map(seq(word('incubate'), amount), ([, n]): Steps => [
-  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n } },
-]);
+const incubator = (n: Quantity, under?: PlayerRef): Steps => [
+  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n }, ...(under ? { under } : {}) },
+];
+const incubate: P<Steps> = alt(
+  map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times]): Steps => Array.from({ length: times ?? 1 }, () => incubator(n)).flat()),
+  // "Exile target nonland permanent. Its controller incubates X, where X is its mana value": that player creates it (CR 701.53a).
+  map(seq(lit('its controller incubates'), alt(map(seq(word('x'), punct(','), lit('where x is its mana value')), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } })), map(seq(amount, not(punct(','))), ([n]) => n))), ([, n]) => incubator(n, 'controllerOfIt')),
+);
 
 /** "Its controller sacrifices it", "that creature's controller sacrifices it": its controller, whoever that is (CR 701.21a). */
 const theirSacrifice: P<Steps> = alt(

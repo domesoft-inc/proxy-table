@@ -215,6 +215,7 @@ const ONLY_NOW: readonly string[] = ['other', 'notRef', 'namedAsSelf', 'nameIsSe
  * this turn as though they didn't have defender": it changes no characteristic, so it is not fixed on
  * the creatures there are now (CR 611.2c). Detained permanents are named one by one (CR 701.35a) and
  * "during its controller's next untap step" speaks of those there are: neither is for the turn only.
+ * "Until your next turn, creatures your opponents control attack each combat if able" is as open.
  * except: whether the caller can leave out single ones ("creatures other than target creature").
  */
 export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = false): { match: ObjectFilter; matchSeat?: Seat; except?: ObjId[] } | null {
@@ -232,7 +233,7 @@ export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
-  const open = step.what.t === 'each' && step.dur === 'untilEOT' && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
+  const open = step.what.t === 'each' && (step.dur === 'untilEOT' || (step.dur === 'untilYourNextTurn' && step.rule === 'mustAttack')) && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {
     state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
     memo.them = ids;

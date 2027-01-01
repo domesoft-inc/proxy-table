@@ -71,6 +71,11 @@ const owner: P<Ref> = alt<P<Ref>[]>(
   map(lit("equipped creature's"), (): Ref => ({ t: 'equipped' })),
   map(lit("enchanted creature's"), (): Ref => ({ t: 'enchanted' })),
 );
+/** One kind of thing a card can share a creature type with. */
+const kinGroup: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(lit('a creature you control'), (): ObjectFilter => ({ types: ['creature'], controller: 'you' })),
+  map(lit('a creature card in your graveyard'), (): ObjectFilter => ({ types: ['creature'], controller: 'you', zone: 'graveyard' })),
+);
 /** The other object named whole: "than ~", "than it", "by that creature". */
 const other: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), (): Ref => ({ t: 'self' })),
@@ -156,7 +161,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("with mana value less than or equal to the number of cards in its controller's graveyard"), (): Part => ({ manaValueYard: true })),
   // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
   // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
-  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), /* Of a card chosen after the roll; a target is chosen before it (CR 601.2c). */ map(seq(lazy(() => chanceAmount), ahead(lit('from your hand'))), ([n]) => n), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound":') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
+  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), /* Of a card chosen after the roll; a target is chosen before it (CR 601.2c). */ map(seq(lazy(() => chanceAmount), ahead(lit('from your hand'))), ([n]) => n), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound":') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true')
+    // "... the number of lands in its controller's graveyard": of each creature that is looked at, which this cannot say.
+    || /"count":.*"of":\{"t":"it"\}/.test(JSON.stringify(n)) ? null : { manaValueVs: { cmp, n } })),
   // "with power greater than or equal to the chosen number": a number chosen in the same effect.
   // "with power of the chosen quality": after "choose odd or even" (clash.ts).
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
@@ -174,6 +181,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
+  // "each creature that attacked this turn", "creatures that player controls that didn't attack this turn" (CR 508.1).
+  map(lit('that attacked this turn'), (): Part => ({ attackedThisTurn: true })),
+  map(alt(lit("that didn't attack this turn"), lit('that did not attack this turn')), (): Part => ({ not: { attackedThisTurn: true } })),
   // "with no abilities", "with abilities" (CR 113.3).
   map(lit('with no abilities'), (): Part => ({ plain: true })),
   map(lit('with abilities'), (): Part => ({ not: { plain: true } })),
@@ -207,6 +217,11 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
   map(seq(alt(lit('that (share|shares) a creature type with'), lit('that (share|shares) at least one creature type with')), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  // "that shares a creature type with a creature you control or a creature card in your graveyard", "that doesn't ..." (CR 205.3m).
+  map(seq(alt(map(lit('that shares a creature type with'), () => true), map(lit("that doesn't share a creature type with"), () => false)), kinGroup, opt(map(seq(word('or'), kinGroup), ([, g]) => g))), ([shares, a, b]): Part => {
+    const kinOf = b ? [a, b] : [a];
+    return shares ? { kinOf } : { not: { kinOf } };
+  }),
   // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),

@@ -850,6 +850,10 @@ export interface TurnState {
   extraCleanup: boolean;
   /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
   combats?: number;
+  /** The end step being played is not the first one of the turn ("if it's the first end step of the turn", CR 500.9). */
+  laterEnd?: true;
+  /** End steps still to come after this one (CR 500.9). */
+  extraEnds?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -872,7 +876,7 @@ export interface TurnState {
   /** An extra phase has begun this turn. */
   hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
-  extraPhase?: { resume: Step };
+  extraPhase?: { resume: Step; /** Of this beginning phase only the upkeep step is played. */ only?: true };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
   skips?: SkipEffect[];
   /** The player who took the first turn (CR 103.1). */
@@ -886,7 +890,8 @@ export interface TurnState {
  * untap: these as it begins. begins: "at the beginning of that combat", a delayed trigger made as that phase begins, so not when it is skipped (CR 500.11, 603.7).
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
-export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
+/** upkeep: a beginning phase of which only that step is played (CR 500.10). */
+export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
@@ -985,6 +990,16 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** What left the battlefield for anywhere but a graveyard, and where it went, as it last was (CR 608.2h). */
+  asGone?: { to: ZoneName; d: Derived }[];
+  /** Damage dealt to a permanent whose own abilities ask how much it was (Quantity damageOn), by its id. */
+  taken?: Record<ObjId, number>;
+  /** The creatures a permanent whose own abilities ask dealt damage to (TurnFactIR hitCreature), by its id. */
+  hitCreatures?: Record<ObjId, ObjId[]>;
+  /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
+  landsFrom?: Record<Seat, ZoneName[]>;
+  /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
+  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number }[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
@@ -1030,9 +1045,11 @@ export interface TurnLog {
   before?: LastTurn;
 }
 /** What can be asked of the turn before. */
-export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn';
+export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn' | 'creatureEntered';
 /** The part of a turn's log kept for one turn more. */
-export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'>;
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat }[] };
+/** The creatures that entered this turn, and under whose control (CR 603.6a). */
+const cameOf = (log: TurnLog): { id: ObjId; seat: Seat }[] => (log.asEntered ?? []).filter((d) => d.types.includes('creature')).map((d) => ({ id: d.id, seat: d.controller }));
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
 export function turnLog(state: GameState): TurnLog {
@@ -1044,8 +1061,8 @@ export function turnLog(state: GameState): TurnLog {
     creaturesDied: zeros(), attackedWith: zeros(), attacked: [], damagedBy: {},
   };
   const before = lastTurnLog(state);
-  if (before && [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0))) {
-    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}) };
+  if (before && (before.came !== undefined || [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0)))) {
+    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}), ...(before.came ? { came: [...before.came] } : {}) };
   }
   state.turn.log = fresh;
   return fresh;
@@ -1056,7 +1073,9 @@ function lastTurnLog(state: GameState): LastTurn | null {
   const have = state.turn.log;
   if (!have) return null;
   if (have.turn === state.turn.number) return have.before ?? null;
-  return have.turn === state.turn.number - 1 ? have : null;
+  if (have.turn !== state.turn.number - 1) return null;
+  const came = cameOf(have);
+  return came.length > 0 ? { ...have, came } : have;
 }
 
 /** The same without starting one: what conditions read. */
@@ -1091,6 +1110,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
     const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
     return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
   }
+  if (what === 'landFromExile' || what === 'landFromElsewhere') return seats.reduce((n, s) => n + (log.landsFrom?.[s] ?? []).filter((z) => what === 'landFromElsewhere' || z === 'exile').length, 0);
+  // plusYouPut: on creatures that player controls; plusOnYours: on any permanent of theirs, by anyone.
+  if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
@@ -1116,8 +1138,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened during the turn before this one, for one player or the most among the players asked: "a player cast two or more spells last turn" is one of them. */
-export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat): number {
+export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat, butNot: ObjId | null = null): number {
   const log = lastTurnLog(state);
+  if (what === 'creatureEntered') return (log?.came ?? []).filter((x) => x.id !== butNot && (who === 'aPlayer' || (x.seat === you) === (who === 'you'))).length;
   const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : log?.cardsDrawn) ?? [];
   return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }
@@ -1193,10 +1216,11 @@ export type Modification =
    */
   | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts), or, said of a group, for the source (statics.ts). */ chosen?: true;
-      /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' }                       // 4 (CR 205.1b)
+      /** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield" (characteristics.ts). */ elsewhere?: 'creature' | 'nonlandPermanent' | 'land' }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
-  | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true }                                              // 5
-  | { k: 'addColors'; colors: Color[] }                                              // 5
+  | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true;
+      /** "All cards that aren't on the battlefield, spells, and permanents are colorless": every player's, of any kind (CR 105.3). */ elsewhere?: 'all' }                                              // 5
+  | { k: 'addColors'; colors: Color[]; /** As of setColors. */ chosenColor?: true; elsewhere?: 'all' }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
@@ -1403,6 +1427,8 @@ export interface CombatRuleEffect {
 export interface PreventionShield {
   /** The turn it lasts for. */
   turn: number;
+  /** "Until your next turn": it lasts until this player's next turn begins, whatever turn says (CR 611.2a, 800.4m). */
+  until?: Seat;
   combat: boolean;
   /** null: everything. */
   objs: ObjId[] | null;

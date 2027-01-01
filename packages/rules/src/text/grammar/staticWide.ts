@@ -93,4 +93,19 @@ const kindsEverywhere: P<StaticRead> = map(
       : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true, chosen: true, ...elsewhere } }] };
   });
 
-export const wideStatics: P<StaticRead>[] = [handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, attackOnce, namedOff, landsAre, kindsEverywhere];
+/** "All cards that aren't on the battlefield, spells, and permanents are colorless", "... are the chosen color in addition to their other colors" (CR 105.3, 613.1e). */
+const colorsEverywhere: P<StaticRead> = map(
+  seq(lit("all cards that aren't on the battlefield"), punct(','), word('spells'), punct(','), lit('and permanents are'), alt<P<'none' | 'chosen' | 'also'>[]>(
+    map(word('colorless'), () => 'none' as const), map(lit('the chosen color in addition to their other colors'), () => 'also' as const), map(lit('the chosen color'), () => 'chosen' as const))),
+  ([, , , , , how]): StaticRead => ({ mods: [{ layer: '5', affected: { filter: { zone: 'battlefield' } }, modify: how === 'also'
+    ? { k: 'addColors', colors: [], chosenColor: true, elsewhere: 'all' } : { k: 'setColors', colors: [], ...(how === 'chosen' ? { chosenColor: true as const } : {}), elsewhere: 'all' } }] }));
+/** "Lands you control and land cards you own that aren't on the battlefield are Deserts in addition to their other types" (CR 205.1b). */
+const landsEverywhere: P<StaticRead> = map(
+  seq(lit("lands you control and land cards you own that aren't on the battlefield are"), manyOfThem, besidesTypes),
+  ([, what]): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['land'], controller: 'you' } }, modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [what.sub], elsewhere: 'land' } }] }));
+/** "Creature cards you own that aren't on the battlefield have flash" (CR 702.8a): flash says only when its card may be cast, by whoever casts it. */
+const flashEverywhere: P<StaticRead> = map(
+  seq(lit("creature cards you own that aren't on the battlefield have flash")),
+  (): StaticRead => ({ mods: [{ rule: { k: 'flashFor', spells: { types: ['creature'], owner: 'you' }, who: 'eachPlayer' } }] }));
+
+export const wideStatics: P<StaticRead>[] = [colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, attackOnce, namedOff, landsAre, kindsEverywhere];

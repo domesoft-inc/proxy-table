@@ -73,6 +73,8 @@ const wholeGraveyards: P<Move['what']> = map(alt(
   map(alt(lit('all graveyards'), lit("each player's graveyard")), () => ({})),
   map(alt(lit("each opponent's graveyard"), lit("your opponents' graveyards")), () => ({ controller: 'opponent' as const })),
   map(lit('your graveyard'), () => ({ controller: 'you' as const })),
+  // Of the player spoken of before.
+  map(lit("that player's graveyard"), () => ({ controller: 'thatPlayer' as const })),
 ), (whose) => ({ t: 'each' as const, filter: { ...whose, zone: 'graveyard' as const } }));
 
 /** Several targets of which the last says "from your graveyard" and the others are cards: all of them are there. */
@@ -234,13 +236,15 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   }),
   // "Put a land card from a graveyard onto the battlefield under your control": one graveyard, anybody's (CR 608.2d, 404.2).
   map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , f, , h]): Steps | null =>
-    (f.f.zone === 'graveyard' && f.f.controller === undefined && !f.plural && h.under === 'you' && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, arrive({ t: 'it' }, h)] : null)),
+    (f.f.zone === 'graveyard' && (f.f.controller === undefined || f.f.controller === 'thatPlayer') && !f.plural && h.under === 'you' && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, arrive({ t: 'it' }, h)] : null)),
   // "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one" (CR 608.2d, 401.4).
   map(seq(lit('put any number of cards from your hand on the bottom of your library'), punct(','), lit('then draw that many cards'), opt(lit('plus one'))), ([, , , plus]): Steps => [
     { op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: { cards: 'hand', of: 'you' }, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'library', pos: 'bottom', tally: true },
     { op: 'draw', who: 'you', n: plus ? { minus: [{ result: 'tucked' }, -1] } : { result: 'tucked' } }]),
   // "put two cards from your hand on top of your library in any order" (CR 401.4): the last one chosen ends up on top.
   map(seq(word('put'), count, filterPhrase, alt(map(lit('on top of your library'), () => 'top' as const), map(lit('on the bottom of your library'), () => 'bottom' as const)), opt(lit('in any order'))), ([, n, f, pos]): Steps | null => {
+    // "Put an artifact card from your graveyard on top of your library": chosen as this happens, no target (CR 608.2d, 115.1).
+    if (f.f.zone === 'graveyard' && f.f.controller === 'you' && !f.f.linkedTo) return [{ op: 'chooses', who: 'you', filter: f.f, n, any: true }, { op: 'move', what: { t: 'it' }, to: 'library', pos }];
     if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }];

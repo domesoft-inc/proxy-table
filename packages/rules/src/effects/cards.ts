@@ -413,10 +413,18 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // player says), then what was found, then where the cards found go when they go to two places.
   const scr: { lib?: boolean; found?: ObjId[]; placed?: ObjId[][]; field?: boolean; name?: string } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as typeof scr) : {};
   memo.scr = scr;
+  // CR 701.23h: "Search your library for A. Search your library for B, then shuffle" is one search of it, with one shuffle at its end.
+  const next = memo.q[1];
+  const goesOn = next?.op === 'search' && !step.shuffle && step.who === 'you' && next.who === 'you' && (next.zones ?? ['library']).includes('library');
+  const begun = memo.searching === true;
   const shuffles = (): void => {
+    memo.searching = goesOn;
+    if (goesOn) return;
     zones.shuffleLibrary(state, lib, seat);
     dropShuffle(run, seat);
   };
+  /** The library was searched, or an earlier part of this same search did. */
+  const searchedIt = (): boolean => scr.lib === true || begun;
   // CR 701.23, 101.2: a player who can't search libraries finds nothing there; the shuffle still happens.
   const forbidden = where.includes('library') && searchForbidden(state, lib, seat, run.you);
   if (forbidden && scr.lib === undefined) {
@@ -475,7 +483,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (scr.found === undefined) {
     if (!answers) {
       const library = scr.lib ? searchedCards(state, lib, seat, seat) : [];
-      if (scr.lib) noteSearch(state, seat);
+      if (scr.lib && !begun) noteSearch(state, seat);
       if (scr.lib && library.length === 0 && other.length === 0) {
         // Nothing was found: "it" after this is no card, not what was spoken of before the search.
         memo.them = [];
@@ -529,13 +537,13 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const rest = found.filter((id) => !placed.flat().includes(id));
   const host = step.attachTo ? objectsOf(run, step.attachTo)[0] : undefined;
   // With nothing left to attach it to, it stays where it is (CR 303.4g).
-  if (step.attachTo && host === undefined) { if (scr.lib) shuffles(); memo.them = []; return 'next'; }
+  if (step.attachTo && host === undefined) { if (searchedIt()) shuffles(); memo.them = []; return 'next'; }
   const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat, ...(step.counters ? { counters: { ...step.counters } } : {}), ...(host !== undefined ? { attachTo: { obj: host } } : {}) } : {});
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
-    if (scr.lib) shuffles();
+    if (searchedIt()) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);
     const top = step.at !== undefined ? moveAll(run, now, 'library', 'effect', { pos: step.at }) : tuck(run, now, 'top');
     // The searcher knows what they put there; with "reveal it", so does everyone (CR 701.20a).
@@ -565,7 +573,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
-  if (scr.lib) shuffles();
+  if (searchedIt()) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
   // "Put the exiled card into your hand if it wasn't cast this way" (effects/aside.ts putRest).
   if (step.faceDown) memo.hits = memo.them;

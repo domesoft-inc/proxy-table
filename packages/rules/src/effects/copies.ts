@@ -8,6 +8,7 @@ import { announcedReqs } from '../division.js';
 import { findDef, isRoom, printedValues } from '../library.js';
 import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt, targetsAt } from '../copies.js';
 import { matchesObjectFilter } from '../layers.js';
+import { ruleBoard } from '../rules.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { GameObject, GameState, Json, ObjId, Seat, Target } from '../state.js';
@@ -110,8 +111,8 @@ export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */
-/** at: what the copies still to make are to target, one each (step aim). */
-interface CopyScr { orig: ObjId; seat: Seat; left: number; at?: Target[]; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
+/** at: what the copies still to make are to target, one each (step aim). extra: how many of them, the last ones, a rule of the copier's adds (extraSpellCopy). */
+interface CopyScr { orig: ObjId; seat: Seat; left: number; extra?: number; at?: Target[]; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
 
 const isCopyScr = (v: unknown): v is CopyScr => typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { orig?: unknown }).orig === 'string' && Array.isArray((v as { made?: unknown }).made);
 
@@ -180,7 +181,9 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     if (at === 'gone') { memo.them = []; return MANUAL('Copy that spell by hand: it has left the stack, and the game cannot tell any more what it could target.'); }
     const n = at ? at.length : step.n === undefined ? 1 : whole(quantity(run, step.n));
     if (n === null) { memo.them = []; return MANUAL('Copy that spell: the game could not work out how many times.'); }
-    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n)), made: [], cur: null, ph: null, ...(at ? { at } : {}) };
+    // "... copy it that many times plus an additional time" (CR 614.1a): of a spell, and only when it is copied at all.
+    const extra = n > 0 && was !== undefined && was.kind !== 'ability' ? ruleBoard(state, lib).mods.filter((m) => m.rule.k === 'extraSpellCopy' && m.src.controller === seat).length : 0;
+    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n + extra)), made: [], cur: null, ph: null, ...(extra > 0 ? { extra } : {}), ...(at ? { at } : {}) };
     if (step.optional && scr.left > 0) scr.ph = 'may';
   }
   const save = (): void => { memo.scr = scr as unknown as Json; };
@@ -235,7 +238,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     const copy = findObject(state, made);
     const targets = at && copy?.stack ? targetsAt(state, lib, orig, scr.seat, at) : null;
     if (copy?.stack && targets) copy.stack.targets = targets;
-    const offer = step.newTargets ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
+    const offer = step.newTargets || scr.left < (scr.extra ?? 0) ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
     if (offer) {
       scr.ph = 'targets';
       const out = ask();

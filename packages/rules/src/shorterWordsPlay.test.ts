@@ -95,7 +95,7 @@ describe('others', () => {
     expect(t.sc.state.zones.hand[0]).toHaveLength(2);
   });
   it('twice -X/-X', () => {
-    const t = run('Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.', () => undefined, { battlefield: [[ox, owl], []] }, '{G}{G}');
+    const t = run('Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.', () => undefined, { battlefield: [[ox, owl], []] }, '{X}{G}{G}');
     expect(zones(t, 'Test Ox', 'Test Owl')).toEqual(['battlefield', 'battlefield']);
   });
   it('a token of each of two creatures, hasty', () => {

@@ -460,7 +460,17 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
  * "When you sacrifice a Food this turn, ...": inside an effect, a delayed triggered ability that
  * lasts until the turn ends (CR 603.7b).
  */
-export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
+const eventThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
+export const delayedThisTurn: P<TriggerIR> = (t, i, c) => {
+  const plain = eventThisTurn(t, i, c);
+  if (plain) return plain;
+  // "Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, ...": to the player spoken of, settled as it is set up (CR 603.7c).
+  const at = t.findIndex((tk, k) => k > i && tk.k === 'word' && tk.w === 'that' && lit('that player this turn')(t, k, c) !== null && lit('damage to')(t, k - 2, c) !== null);
+  const that = t[at];
+  if (that?.k !== 'word') return null;
+  const r = eventThisTurn([...t.slice(0, at), { ...that, w: 'a' }, ...t.slice(at + 1)], i, c);
+  return r && r.i === at + 4 && r.v.ev === 'dealsDamage' && r.v.whose === 'each' && r.v.of === undefined ? { v: { ...r.v, of: 'thatPlayer' }, i: r.i } : null;
+};
 
 /** "When you next cast an instant or sorcery spell this turn": the first such event only (CR 603.7b). */
 export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {

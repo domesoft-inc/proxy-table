@@ -61,7 +61,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'dealtDamage': return w.toPlayer ? 'Whenever ' + (w.whose === 'your' || w.whose === undefined ? "you're" : who + ' is') + ' dealt ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage'
       : w.combat || w.noncombat ? 'Whenever ' + thing + ' is dealt ' + (w.combat ? 'combat' : 'noncombat') + ' damage' : null;
     case 'dealsDamage': return f && !Object.keys(f).every((k) => k === 'controller' || k === 'colors' || k === 'colorless' || k === 'other') || w.oneOrMore || w.subject ? null
-      : 'Whenever ' + h.aFilter(f ?? {}).replace(/\bpermanent\b/, 'source') + ' deals ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage' + (w.victim ? ' to ' + h.aFilter(w.victim) : w.whose === 'each' ? ' to a player' : w.whose === 'opponent' ? ' to an opponent' : w.whose === 'your' ? ' to you' : '');
+      : 'Whenever ' + h.aFilter(f ?? {}).replace(/\bpermanent\b/, 'source') + ' deals ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage' + (w.victim ? ' to ' + h.aFilter(w.victim) : w.of === 'thatPlayer' ? ' to that player' : w.whose === 'each' ? ' to a player' : w.whose === 'opponent' ? ' to an opponent' : w.whose === 'your' ? ' to you' : '');
     case 'scries': return w.looked ? 'Whenever ' + who + ' ' + (w.looked === 'surveil' ? 'surveil' + s : w.whose === 'your' ? 'scry' : 'scries') : null;
     case 'draws': return w.pastDrawStep ? 'Whenever ' + who + ' draw' + s + ' a card except the first one drawn in each of their draw steps' : null;
     case 'leaves': return w.undying ? 'Whenever ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) + ' leave' : thing + ' leaves') + ' the battlefield without dying' : null;

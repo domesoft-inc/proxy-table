@@ -173,7 +173,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
+  | { kind: 'keyword'; kw: KeywordId; n?: number; /** Kicker only: "X can't be 0". */ xMin?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
       /** Equip only: what is said of the ability after its cost, as on any activated ability. */
@@ -550,6 +550,8 @@ export type StepIR =
       together?: true;
       /** "Starting with you, each player may pay any amount of mana": every player says how much, in turn order from you, and pays it; X of what follows is the total. */
       joined?: true;
+      /** "Where X is less than or equal to the amount of life you gained", "X can't be greater than ...": the X chosen is at most this (CR 107.3f). */
+      most?: Quantity;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
@@ -695,14 +697,8 @@ export type StepIR =
    * the source ("the exiled card"), and whoever controls the source may look at it.
    */
   | { op: 'hideaway'; n: Quantity }
-  /**
-   * "Look at the top four cards of target opponent's library, exile one of them face down, then put the rest on the
-   * bottom of that library in a random order": you look and choose, of another player's cards (effects/digTheirs.ts).
-   * take 'any': any number of them. rest 'stay': nothing is said of the others, which keep their place.
-   */
-  | { op: 'digTheirs'; who: PlayerRef; whoRef?: Ref; n: Quantity; take: number | 'any'; to: 'exile' | 'graveyard' | 'bottom'; faceDown?: true; rest: 'bottomRandom' | 'bottom' | 'top' | 'graveyard' | 'stay' }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
-  | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
+  | { op: 'dealOut'; n: number; to: ('hand' | /** It stays on top. */ 'top' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
@@ -940,6 +936,8 @@ export type StepIR =
       nextTime?: true;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
+      /** "Until your next turn, prevent ...": for longer than this turn (CR 611.2a). */
+      dur?: 'untilYourNextTurn';
       /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
       after?: ({ counters: string; /** As in RepIR: said "for each 1 damage prevented this way". */ eachPrevented?: true } | { tokens: TokenSpec } | /** "You gain life equal to the damage prevented this way." */ { life: true }
         /** "If damage is prevented this way, ~ deals that much damage to that source's controller", "... to any target" (chosen with the other targets): only of a shield that is used up. */
@@ -1095,7 +1093,7 @@ export type StepIR =
    * token copy; keepName: "except its name is ~" (it keeps the name it has by itself). When of
    * names nothing (the search before found no card), nothing happens.
    */
-  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
       /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
       keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */
@@ -1349,9 +1347,12 @@ export type StepIR =
    * "After this phase, there is an additional combat phase [followed by an additional main phase]"
    * (CR 500.8): the phases come directly after the phase being played, in this order. An additional
    * main phase is a postcombat one (CR 505.1a). untap: "untap it after this phase and there is an
-   * additional combat phase", what untaps as the first of them begins.
+   * additional combat phase", what untaps as the first of them begins. 'beginning' is an untap, an upkeep and a draw
+   * step, 'upkeep' such a phase with that step alone (CR 500.10), 'end' another end step after this one (CR 500.9).
    */
-  | { op: 'extraPhase'; phases: ('combat' | 'main')[]; untap?: Ref;
+  | { op: 'extraPhase'; phases: ('combat' | 'main' | 'beginning' | 'upkeep' | 'end')[]; untap?: Ref;
+      /** "You get that many additional upkeep steps": so many of each, and none in another player's turn (CR 500.10, 500.10a). */
+      n?: Quantity; yours?: true;
       /** "At the beginning of that combat, untap all creatures you control": judged as that phase begins (CR 603.7). */
       untapEach?: ObjectFilter;
       /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
@@ -1725,6 +1726,8 @@ export interface ObjectFilter {
   dealtDamageTo?: Ref; // Never a player: "that dealt damage to you this turn" is hasDealtDamage.
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
+  /** "that shares a creature type with a creature you control (or a creature card in your graveyard)": with any object that fits one of these, on the battlefield or in a graveyard (CR 205.3m). */
+  kinOf?: ObjectFilter[];
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
   sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
@@ -1818,6 +1821,8 @@ export type Quantity =
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
   /** "The damage dealt to target opponent this turn": all of it, whatever dealt it (CR 120.3). */
   | { damageTaken: Ref }
+  /** "The amount of damage dealt to it this turn", of the ability's own permanent, also when it has left (CR 120.3, 608.2h). */
+  | { damageOn: Ref }
   | { colorsAmong: ObjectFilter; /** "... and spells you've cast this turn": theirs as well, as they were cast. */ cast?: true }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
@@ -1841,9 +1846,11 @@ export type Quantity =
    * your control this turn": the objects of a kind that did so this turn, as they were then
    * (turnFacts.ts keeps them); who: whose they were then.
    */
-  | { turned: 'died' | 'entered' | 'cast'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
+  /** left: left the battlefield for any zone; exiled, bounced: for exile, for a hand. */
+  | { turned: 'died' | 'entered' | 'cast' | 'left' | 'exiled' | 'bounced'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
       /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue';
-      /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it. */ butIt?: true | 'before' }
+      /** Instead of how many: their mana values together ("the total mana value of other spells you've cast this turn"). */ sum?: 'manaValue';
+      /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it; 'self': all but the spell that asks, in an instant or sorcery only. */ butIt?: true | 'before' | 'self' }
   /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
   | { timesAttacked: 'each'; now?: Record<string, number> }
   /**
@@ -1903,7 +1910,7 @@ export type Quantity =
   | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true;
       /** "The mana value of a commander ...", not the greatest: the one chosen as the effect resolves (CR 608.2d), after a chooseValue step with commanders. */ pick?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
-  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
+  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */
@@ -1957,6 +1964,10 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'descended' | 'leftBattlefield'
   /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
   | 'landPlayed'
+  /** landFromExile, landFromElsewhere: the lands the player played from there, elsewhere being anywhere but a hand (CR 305.1). */
+  | 'landFromExile' | 'landFromElsewhere'
+  /** plusYouPut: +1/+1 counters the player put on creatures they controlled; plusOnYours: those put on permanents they controlled, by anyone (CR 122.6). */
+  | 'plusYouPut' | 'plusOnYours'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**
@@ -2002,6 +2013,12 @@ export type TurnFactIR =
   | { k: 'fought'; what: Ref }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
+  /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
+  | { k: 'hitCreature'; by: Ref }
+  /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
+  | { k: 'attackedOrBlocked'; what: Ref }
+  /** "~ was dealt damage this turn" (CR 120.3). */
+  | { k: 'wasHurt'; what: Ref }
   /** "~ has been exerted this turn" (CR 701.43). */
   | { k: 'exerted'; what: Ref }
   /** "It enlisted a creature this combat" (CR 702.154). */
@@ -2040,6 +2057,8 @@ export type ConditionIR =
   | { c: 'somePlayerHand'; atMost: number }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
+  /** "if it's the first end step of the turn" (CR 500.9). */
+  | { c: 'firstEndStep' }
   /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
   | { c: 'combatPhase'; first?: true; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
@@ -2051,7 +2070,7 @@ export type ConditionIR =
       /** For sacrificed: only permanents of this card type or subtype ("if you sacrificed two or more artifacts this turn", "a Food"). */
       of?: string }
   /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
-  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */
@@ -2545,6 +2564,8 @@ export type RuleModIR =
   | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
   /** "While voting, you may vote an additional time", "... you get an additional vote" (CR 701.38d; effects/vote.ts). may: the player may leave it. */
   | { k: 'extraVote'; may?: true }
+  /** "If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy" (CR 614.1a, 707.10c). */
+  | { k: 'extraSpellCopy' }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */

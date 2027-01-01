@@ -59,7 +59,11 @@ interface Noun { commander?: true; types: CardType[]; subtypes: string[]; allTyp
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
   permanentCard?: true;
   /** "Non-Aura enchantment" in a list: said of this alternative only. */
-  without?: string }
+  without?: string;
+  /** "A creature or basic land card": basic is said of this alternative only. */
+  basic?: true;
+  /** Whole alternatives of different make: an adjective before the first would be of which of them? */
+  mixed?: true }
 
 const typeWord: P<{ type: CardType; plural: boolean }> = tok((tk) => {
   if (tk.k !== 'word') return null;
@@ -143,6 +147,9 @@ const lastWithArticle: P<unknown> = (t, i, c) => {
 };
 const nounJoin = alt(lastWithArticle, orJoin);
 
+/** "... or basic land card", after another kind. */
+const basicLand: P<Noun> = map(seq(word('basic'), noun), ([, n]) => (n.types.join() === 'land' && n.subtypes.length === 0 ? { ...n, basic: true as const } : null));
+
 /**
  * The nouns of a list. A list ends in "or" or "and": what follows a comma alone is the next part of
  * the sentence ("as long as you control a Mountain, creatures you control have haste").
@@ -156,9 +163,11 @@ const nounList: P<Noun[]> = (t, i, c) => {
   let end = first.i;
   for (;;) {
     const join = nounJoin(t, at, c);
-    const next = join ? noun(t, join.i, c) ?? nonNoun(t, join.i, c) : null;
+    const next = join ? basicLand(t, join.i, c) ?? noun(t, join.i, c) ?? nonNoun(t, join.i, c) : null;
     if (!join || !next || next.i === at) break;
     const bare = join.i === at + 1 && t[at]?.k === 'punct';
+    // "Whenever you cast a red spell, Birds and Frogs you control ...": one spell ends there, and several things begin.
+    if (bare && next.v.plural && !(all[all.length - 1] as Noun).plural && (all[all.length - 1] as Noun).zone === 'stack') break;
     all.push(next.v);
     at = next.i;
     if (!bare) { keep = all.length; end = at; }
@@ -172,13 +181,23 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.
   const lastNoun = ns[ns.length - 1] as Noun;
+  // "Artifacts, enchantments, and/or tokens": a token of any type is one more alternative, and no word about the others (CR 111.1).
+  if (lastNoun.token && lastNoun.types.length + lastNoun.subtypes.length === 0 && lastNoun.plural && ns.slice(0, -1).every((n) => n.plural && n.types.length === 1 && n.subtypes.length === 0 && n.zone === undefined && n.token === undefined && n.without === undefined && n.permanentCard === undefined)) {
+    return { types: [], subtypes: [], plural: true, anyOf: [{ types: ns.slice(0, -1).flatMap((n) => n.types) }, { token: true }] };
+  }
   if (ns.slice(0, -1).every((n) => n.zone === undefined && n.token === undefined)) {
     ns = ns.map((n) => ({ ...n, ...(lastNoun.zone ? { zone: lastNoun.zone } : {}), ...(lastNoun.token ? { token: true as const } : {}), ...(lastNoun.permanentCard ? { permanentCard: true as const } : {}) }));
   }
   const first = ns[0] as Noun;
   // "Goblin permanent spell or Arcane spell": "permanent" is said of one alternative only (CR 110.4b), which one filter cannot keep.
   if (ns.some((n) => n.permanentCard !== first.permanentCard)) return null;
-  if (ns.some((n) => n.allTypes !== undefined || n.allSubtypes !== undefined)) return null;
+  // "A Bird or basic land card", "a Saga or enchantment creature": one of two whole descriptions (CR 205.2b, 205.4).
+  if (ns.length === 2 && ns.some((n) => n.basic || n.allTypes !== undefined) && ns.every((n) => n.allSubtypes === undefined && n.token === undefined && n.without === undefined && n.zone === first.zone && n.commander === undefined
+    && n.types.length + n.subtypes.length + (n.allTypes ? 1 : 0) === 1)) {
+    return { ...(first.zone ? { zone: first.zone } : {}), types: [], subtypes: [], plural: ns.some((n) => n.plural), mixed: true,
+      anyOf: ns.map((n) => (n.allTypes ? { allTypes: n.allTypes } : n.subtypes.length > 0 ? { subtypes: n.subtypes } : n.basic ? { types: n.types, supertypes: ['basic' as const] } : { types: n.types })) };
+  }
+  if (ns.some((n) => n.basic || n.allTypes !== undefined || n.allSubtypes !== undefined)) return null;
   if (ns.some((n) => n.without !== undefined)) {
     if (ns.some((n) => n.types.length !== 1 || n.subtypes.length > 0 || n.zone !== first.zone || n.token !== first.token)) return null;
     return { ...first, types: [], plural: ns.some((n) => n.plural), anyOf: ns.map((n) => ({ types: n.types, ...(n.without === undefined ? {} : { not: { subtypes: [n.without] } }) })) };
@@ -442,6 +461,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate.
   const own = f.supertypes?.[0] === 'basic' && n.anyOf !== undefined || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
   const { other: lone, ...said } = f;
+  if (n.mixed && Object.keys(said).length > 0) return null;
   if (own && Object.keys(said).length > 0) {
     const kinds: ObjectFilter[] = n.anyOf ?? (n.subtypes.length === 0 ? n.types.map((x) => ({ types: [x] })) : n.types.length === 0 ? n.subtypes.map((x) => ({ subtypes: [x] })) : []);
     if (kinds.length < 2 || said.anyOf || said.not && kinds[0]?.not) return null;
@@ -481,6 +501,8 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
       (f as Record<string, unknown>)[key] = value;
     }
   }
+  // "Land creatures and/or creatures you control with menace": which of the two has menace, nothing here keeps.
+  if (n.mixed && Object.keys(f).some((k) => !['anyOf', 'controller', 'zone', 'other', 'owner'].includes(k))) return null;
   return { v: { f: sortFilter(f), plural: n.plural }, i: sufs.i };
 });
 
@@ -494,7 +516,7 @@ const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'sameNameAsSource', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'plain', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'plain', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'kinOf', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesNameWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesNameWith }); }

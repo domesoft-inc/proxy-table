@@ -55,7 +55,7 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.nameOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.hasDealtDamage !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
-    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.sharesNameWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
+    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.kinOf !== undefined || f.sharesNameWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.manaValueYard !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
     || f.faceDown !== undefined || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.fromSource !== undefined || f.namedAsSelf !== undefined || f.sameNameAsSource !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
@@ -85,6 +85,9 @@ export function partnerOf(state: GameState, id: ObjId): ObjId | null {
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
+/** The counters of a kind on several permanents together; '**': how many kinds there are among them all (CR 122.1). */
+export const countersAmong = (each: readonly Readonly<Record<string, number>>[], kind: string): number =>
+  (kind === '**' ? new Set(each.flatMap((c) => Object.keys(c).filter((k) => (c[k] ?? 0) > 0))).size : each.reduce((n, c) => n + countersOf(c, kind), 0));
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
   if (kind === '**') return Object.values(counters).filter((v) => v > 0).length;
   if (kind !== '*') return counters[kind] ?? 0;
@@ -290,6 +293,16 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.sharesTypeWith) {
     const other = look(f.sharesTypeWith);
     if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t)) : shareCreatureType(d, other))) return false;
+  }
+  if (f.kinOf) {
+    const lib = env?.lib;
+    if (!lib || you === undefined) return false;
+    const kin = f.kinOf.some((g) => (g.zone === 'graveyard' ? state.zones.graveyard.flat() : state.zones.battlefield).some((id) => {
+      if (id === d.id) return false;
+      const other = chars(state, lib, id);
+      return again(g, other) && shareCreatureType(d, other);
+    }));
+    if (!kin) return false;
   }
   if (f.sharesNameWith) {
     const other = look(f.sharesNameWith);

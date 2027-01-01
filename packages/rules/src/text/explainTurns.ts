@@ -1,16 +1,16 @@
 // The words for extra turns and phases, skipping, ending the turn and leaving combat (explain.ts).
-import type { EffectIR, PlayerRef, Ref, RuleModIR, SkipWhat, StepIR } from '../ir.js';
+import type { EffectIR, PlayerRef, Quantity, Ref, RuleModIR, SkipWhat, StepIR } from '../ir.js';
 
 type TurnStep = Extract<StepIR, { op: 'extraTurn' | 'extraPhase' | 'endTurn' | 'endCombat' | 'skip' | 'removeFromCombat' }>;
-export interface TurnWords { ref: (r: Ref) => string; player: (p: PlayerRef) => string; chain: (e: EffectIR) => string }
+export interface TurnWords { ref: (r: Ref) => string; player: (p: PlayerRef) => string; amount: (q: Quantity) => string; chain: (e: EffectIR) => string }
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n: number): string => NUMBERS[n] ?? String(n);
 const UNIT: Readonly<Record<SkipWhat, [string, string]>> = {
   turn: ['turn', 'turns'], untap: ['untap step', 'untap steps'], upkeep: ['upkeep step', 'upkeep steps'], draw: ['draw step', 'draw steps'], combat: ['combat phase', 'combat phases'],
 };
-const phasesText = (phases: readonly ('combat' | 'main')[]): string =>
-  phases.map((p) => 'an additional ' + p + ' phase').join(' followed by ');
+const phasesText = (phases: Extract<StepIR, { op: 'extraPhase' }>['phases']): string =>
+  phases.map((p) => 'an additional ' + p + (p === 'upkeep' || p === 'end' ? ' step' : ' phase')).join(' followed by ');
 
 export function turnStepText(s: TurnStep, w: TurnWords): string {
   switch (s.op) {
@@ -21,6 +21,8 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
     }
     case 'extraPhase':
+      if (s.n !== undefined) return 'you get ' + w.amount(s.n) + ' additional ' + s.phases[0] + ' steps after this phase';
+      if (s.phases[0] === 'end') return 'there is an additional end step after this step';
       if (s.untapEach || s.after) return (s.after ? 'after the second main phase this turn, there is ' : 'after this phase, there is ') + phasesText(s.phases) + (s.untapEach ? '. At the beginning of that combat, untap ' + w.ref({ t: 'each', filter: s.untapEach }) : '');
       return s.untap ? 'untap ' + w.ref(s.untap) + ' after this phase and there is ' + phasesText(s.phases) : 'after this phase, there is ' + phasesText(s.phases);
     case 'endTurn': return 'end the turn';

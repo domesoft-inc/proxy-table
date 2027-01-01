@@ -181,6 +181,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('~ becomes plotted'), () => ({ ev: 'becomesPlotted' as const, filter: SELF })),   // CR 702.170c: in exile (compile.ts)
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   // CR 708.8. ("A face-down permanent" that is turned up lies so no more when that is looked at.)
+  map(seq(attachedSubject, lit('is turned face up')), ([a]) => ({ ev: 'turnedFaceUp' as const, ...a })),
   map(seq(subject, lit('is turned face up')), ([{ faceDown, ...f }]) => (faceDown === false ? null : { ev: 'turnedFaceUp' as const, filter: f })),
   map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),
   map(seq(subject, word('transforms'), lit('to its back face')), ([f]) => ({ ev: 'transforms' as const, filter: f, toBack: true as const })),
@@ -224,6 +225,9 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
   map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  // "When enchanted creature becomes the target of a spell or ability": "it" and "that creature" are that one.
+  map(seq(attachedSubject, lit('becomes the target of a spell'), opt(seq(word('or'), opt(word('an')), word('ability'))), opt(controlledBy)), ([a, , ability, by]) =>
+    ({ ev: 'becomesTarget' as const, ...a, ...(ability ? {} : { bySpell: true as const }), ...(by ? { whose: by } : {}) })),
   map(seq(subject, lit('becomes the target of a spell'), opt(controlledBy)), ([f, , by]) => ({ ev: 'becomesTarget' as const, filter: f, bySpell: true as const, ...(by ? { whose: by } : {}) })),
   // "One or more creatures you control become the target of an activated ability": once for each such ability (CR 603.2c).
   map(seq(lit('one or more'), filterPhrase, lit('become the target of an activated ability'), opt(controlledBy)), ([, f, , by]) => (!f.plural || f.f.zone !== undefined ? null : { ev: 'becomesTarget' as const, filter: f.f, oneOrMore: true as const, byActivated: true as const, ...(by ? { whose: by } : {}) })),

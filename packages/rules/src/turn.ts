@@ -160,6 +160,15 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
       leavePhase(state, lib, 'main2');
       return;
     default: {
+      // CR 500.9: another end step directly after this one. CR 500.10: of this beginning phase the draw step is skipped.
+      if (ending === 'end' && t.extraEnds) {
+        if (t.extraEnds > 1) t.extraEnds -= 1; else delete t.extraEnds;
+        t.laterEnd = true;
+        emit(state, 'public', { k: 'note', text: 'An extra end step begins.' });
+        goTo(state, lib, 'end');
+        return;
+      }
+      if (ending === 'upkeep' && t.extraPhase?.only) { leavePhase(state, lib, 'main1'); return; }
       const next = STEPS[STEPS.indexOf(ending) + 1];
       if (next === undefined) throw new Error('no step follows ' + ending);
       if (phaseOf(next) !== phaseOf(ending)) leavePhase(state, lib, next);
@@ -187,7 +196,7 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
     goTo(state, lib, resume);
     return;
   }
-  t.extraPhase = { resume };
+  t.extraPhase = { resume, ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
   for (const id of extra.untap ?? []) {
@@ -197,7 +206,7 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
     else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });
   }
-  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2', extra.begins);
+  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : extra.phase === 'beginning' ? 'untap' : extra.phase === 'upkeep' ? 'upkeep' : 'main2', extra.begins);
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -243,7 +252,7 @@ function goTo(state: GameState, lib: CardLibrary, step: Step, begins?: ExtraTurn
     return;
   }
   const next = STEPS[STEPS.indexOf(step) + 1] as Step;
-  if (phaseOf(next) !== phaseOf(step)) leavePhase(state, lib, next);
+  if (phaseOf(next) !== phaseOf(step) || (step === 'upkeep' && t.extraPhase?.only)) leavePhase(state, lib, next);
   else goTo(state, lib, next);
 }
 
@@ -331,6 +340,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   if (state.dayNight !== undefined) t.castBefore = readTurnLog(state)?.spells[t.active] ?? 0; else delete t.castBefore;
   t.number = n;
   delete t.combats;
+  delete t.laterEnd;
   delete t.hadExtraPhase;
   t.active = seat;
   t.combat = null;
@@ -424,6 +434,7 @@ function endNextTurnEffects(state: GameState, seat: Seat): void {
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   if (state.playerRules) state.playerRules = state.playerRules.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   keepCombatRules(state, (e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
+  if (state.shields?.some((s) => s.until === seat)) state.shields = state.shields.filter((s) => s.until !== seat);
 }
 
 /** "This combat" ends with the combat phase (CR 611.2a): the combat rules and the prevention effects said for it. */

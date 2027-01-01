@@ -1,7 +1,7 @@
 // Extra turns and phases, skipping, ending the turn (CR 500.7, 500.8, 500.11, 614.10, 725), as
 // instructions of an effect and as static abilities. Each wording is read whole or not at all: a
 // turn or a phase too many, or one too few, is not something the table shrugs off.
-import type { ConditionIR, ObjectFilter, PlayerRef, SkipWhat, StaticIR, StepIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, SkipWhat, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { asLongAs } from './condition.js';
@@ -11,7 +11,7 @@ import { player } from './player.js';
 import { objectRef } from './target.js';
 
 type Steps = StepIR[];
-type Phases = ('combat' | 'main')[];
+type Phases = Extract<StepIR, { op: 'extraPhase' }>['phases'];
 const one = (s: StepIR): Steps => [s];
 
 // ---------------------------------------------------------------------------------------------
@@ -45,9 +45,13 @@ const phases: P<Phases> = alt<P<Phases>[]>(
   map(lit('an additional combat phase followed by an additional main phase'), () => ['combat', 'main']),
   map(lit('an additional combat phase'), () => ['combat']),
   map(lit('an additional main phase'), () => ['main']),
+  map(lit('an additional beginning phase'), () => ['beginning']),
+  map(lit('an additional upkeep step'), () => ['upkeep']),
 );
 
 const extraPhase: P<Steps> = alt<P<Steps>[]>(
+  map(seq(thereIs, lit('an additional end step after this step')), () => one({ op: 'extraPhase', phases: ['end'] })),
+  map(seq(lit('you get'), alt(map(lit('that many'), (): Quantity => ({ bound: 'amount' })), number), lit('additional upkeep steps after this phase')), ([, n]) => one({ op: 'extraPhase', phases: ['upkeep'], n, yours: true })),
   map(seq(afterThis, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list })),
   map(seq(thereIs, lit('an additional combat phase'), afterThis, opt(punct(',')), lit('followed by an additional main phase')), () => one({ op: 'extraPhase', phases: ['combat', 'main'] })),
   map(seq(thereIs, phases, afterThis), ([, list]) => one({ op: 'extraPhase', phases: list })),
