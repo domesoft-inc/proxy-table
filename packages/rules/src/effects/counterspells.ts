@@ -345,6 +345,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'energy' && !(typeof p.n === 'object' && 'x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     // (Of a token that was never made, there is no amount and nothing to lose.)
+    // ("Choose up to one target card ... pay an amount equal to that card's mana value": with none chosen there is no amount, so nobody can pay it, CR 608.2b.)
+    const noCard = cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'stat' in p.n && (p.n.of.t === 'it' || p.n.of.t === 'target') && objectsOf(run, p.n.of).length === 0) && run.obj.stack?.targets.every((t) => t.length === 0) === true;
+    if (noCard && parts.some((p) => p.k === 'energy' && p.n === null)) return step.otherwise?.steps ?? 'next';
     if (parts.some((p) => p.k === 'energy' && p.n === null)) return !step.then && nothingAtStake(run, step) ? 'next' : MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }

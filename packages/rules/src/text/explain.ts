@@ -19,7 +19,7 @@ import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
 import { endureWords, secondOffer } from './grammar/offers.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
-import { saidText, secretCondition, chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
+import { choiceNamed, saidText, secretCondition, chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
 import { ROLLED_OTHER } from './grammar/chanceWords.js';
 import { castAsideText, pilesText, putRestText, takeAsideText } from './explainAside.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
@@ -127,7 +127,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
   if (f.onSource) out.push('attached to ~');
   if (f.targetsYou) out.push('that targets you');
-  if (f.targets) out.push('that targets ' + article(filterText(f.targets)));
+  if (f.targets) out.push('that targets ' + (f.trait?.oneTarget ? 'only ' : '') + (f.targets.nameIsSelf ? '~' : article(filterText(f.targets))));
   if (f.pairedWithSource) out.push('paired by ~');
   if (f.crewedSource) out.push('that crewed ~ this turn');
   if (f.unpaired) out.push("that isn't paired");
@@ -149,6 +149,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.keyword) out.push('with ' + KEYWORDS[f.keyword].name.toLowerCase());
   if (f.not?.keyword) out.push('without ' + KEYWORDS[f.not.keyword].name.toLowerCase());
   if (f.not?.anyOf?.length && f.not.anyOf.every((n) => Object.keys(n).join() === 'keyword')) out.push('without ' + list(f.not.anyOf.map((n) => KEYWORDS[n.keyword as keyof typeof KEYWORDS].name.toLowerCase()), 'or'));
+  else if (f.not?.anyOf) for (const n of f.not.anyOf) if (n.keyword && Object.keys(n).length === 1) out.push('without ' + KEYWORDS[n.keyword].name.toLowerCase());
   if (f.not?.owner === 'you') out.push("you don't own");
   for (const x of f.not?.anyOf ?? []) if (x.counters && Object.keys(x).length === 1) out.push('without ' + article(x.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
   if (f.not?.counters) out.push('without ' + article(f.not.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
@@ -228,6 +229,8 @@ function aFilter(f: ObjectFilter): string {
 function targetText(req: TargetReq): string {
   const vs = req.filter?.manaValueVs;
   const text = req.text.replace(/\bup to x\b/, 'up to X').replace(/\bmana value x\b/, 'mana value X');
+  // "Up to X target cards, where X is the number of ...": a number that is counted, said at the end of the sentence.
+  if (req.upTo !== undefined && !isNum(req.upTo) && !('x' in req.upTo) && /\bup to X\b/.test(text)) pendingX = req.upTo;
   return vs === undefined || !/mana value X/.test(text) ? text : text.replace(/mana value X(?: or (?:less|greater))?/, 'mana value ' + (vs.cmp === '<=' ? 'less than or equal to ' : vs.cmp === '>=' ? 'greater than or equal to ' : 'equal to ') + quantityText(vs.n).replace('that many', 'that amount'));
 }
 
@@ -249,9 +252,9 @@ function refText(r: Ref): string {
         r.of === undefined && r.filter.zone === 'hand' && Object.keys(r.filter).every((k) => k === 'zone' || k === 'controller') && r.filter.controller !== 'you' ? (r.filter.controller === 'opponent' ? "your opponents' hands" : 'all hands') : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
     case 'enchanted': return 'enchanted ' + (r.noun ?? 'creature');
     case 'equipped': return 'equipped creature';
-    case 'player': return PLAYER_WORDS[r.p];
+    case 'player': return r.of ? "that " + (r.of.req.filter?.types?.length === 1 ? r.of.req.filter.types[0] : 'permanent') + "'s controller" : PLAYER_WORDS[r.p];
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
-    case 'bound': return r.name === 'attacked' ? "the player or planeswalker it's attacking" : r.name === 'sacrificed' ? 'the sacrificed permanent' : r.name === EXILED_FOR_COST ? 'the exiled card' : r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' || r.name === 'enlisted' ? 'the tapped creature' : r.name === 'setOff' ? 'that ability' : r.name === 'earlier' ? 'that creature' : 'it';
+    case 'bound': return r.name === 'aimed' ? 'that creature' : r.name === 'attacked' ? "the player or planeswalker it's attacking" : r.name === 'sacrificed' ? 'the sacrificed permanent' : r.name === EXILED_FOR_COST ? 'the exiled card' : r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' || r.name === 'enlisted' ? 'the tapped creature' : r.name === 'setOff' ? 'that ability' : 'it';
     case 'oneOf': if (r.of.t === 'linked') return aFilter({ ...r.of.only, zone: undefined } as ObjectFilter).replace(/( cards?)?$/, ' card').replace(/^a permanent card$/, 'a card') + ' exiled with ~';
       return r.only && Object.keys(r.only).some((k) => k !== 'zone') ? aFilter({ ...r.only, zone: undefined } as ObjectFilter).replace(/( cards?)?$/, ' card') + ' from among those cards' : r.only?.zone === 'graveyard' ? 'one of them from your graveyard' : 'one of them';
     case 'top': if (r.end || r.zone) return 'the ' + (r.end ? 'bottom ' : 'top ') + (r.n === 1 ? 'card' : cardsText(r.n)) + ' of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' ' + (r.zone ?? 'library');
@@ -438,7 +441,7 @@ const turnedText = (q: Extract<Quantity, { turned: unknown }>, many: boolean): s
     ? filterText(q.filter, many).replace(/\bcard(s?)\b/, 'permanent$1') + (q.who === 'you' ? ' you controlled' : q.who === 'opponent' ? ' an opponent controlled' : '') + ' put into a graveyard from the battlefield this turn' :
   q.turned === 'attacked' ? filterText(q.filter, many) + (q.who === 'you' ? ' you attacked with' : q.who === 'opponent' ? ' an opponent attacked with' : ' that attacked') + ' this turn' :
   q.turned === 'left' || q.turned === 'exiled' || q.turned === 'bounced' ? filterText((({ owner: _o, ...f }) => f)(q.filter), many).replace(/\bcard(s?)\b/, 'permanent$1') + (q.turned === 'left' ? ' that left the battlefield' : q.turned === 'exiled' ? ' that ' + (many ? 'were' : 'was') + ' exiled' : ' that ' + (many ? 'were' : 'was') + ' put into ' + (q.filter.owner === 'you' ? 'your' : "its owner's") + ' hand from the battlefield') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn' :
-  q.turned === 'cast' ? (q.butIt === 'self' ? 'other ' : '') + filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" + (q.butIt === 'before' ? ' before it' : '') : q.who === 'opponent' ? ' an opponent cast' : q.who === 'thatPlayer' ? ' that player cast' : ' cast') + ' this turn' : filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
+  q.turned === 'cast' ? (q.butIt === 'self' ? 'other ' : '') + filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" + (q.butIt === 'before' ? ' before it' : '') : q.who === 'opponent' ? ' an opponent cast' : q.who === 'thatPlayer' ? ' that player cast' : ' cast') + ' this turn' : (q.butIt ? 'other ' : '') + filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
 /** Said as "for each": how many there are, not the greatest or the total of their mana values. */
 const eachTurned = (q: Quantity): q is Extract<Quantity, { turned: unknown }> => typeof q === 'object' && 'turned' in q && !q.greatest && !q.sum;
 
@@ -460,14 +463,15 @@ function whoText(c: ConditionIR, many: boolean): string {
     // Written of "you": "you control fewer creatures than that player".
     const more = c.cmp === '<' ? 'more ' : 'fewer ';
     if ('count' in c.a) { const { controller: _c, ...f } = c.a.count; return 'who ' + (many ? 'control ' : 'controls ') + more + filterText(f, true) + ' than you'; }
-    if ('cards' in c.a) return 'who ' + has + ' ' + more + 'cards in hand than you';
+    if ('cards' in c.a) return 'who ' + has + ' ' + more + 'cards in ' + c.a.cards + ' than you';
     // Compared with someone else than you: "opponents who have less life than defending player".
     if ('lifeOf' in c.a && c.a.lifeOf === 'thatPlayer' && 'lifeOf' in c.b && c.b.lifeOf !== 'you') return 'who ' + has + ' ' + (c.cmp === '<' ? 'less' : 'more') + ' life than ' + PLAYER_WORDS[c.b.lifeOf];
     if ('lifeOf' in c.a) return 'who ' + has + ' ' + (c.cmp === '<' ? 'more' : 'less') + ' life than you';
   }
   if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'number' && (c.cmp === '<=' || c.cmp === '>=')) {
-    if ('cards' in c.a) return 'who ' + has + ' ' + (c.cmp === '<=' && c.b === 0 ? 'no' : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more')) + (c.a.cards === 'hand' ? ' cards in hand' : ' cards in their ' + c.a.cards);
+    if ('cards' in c.a) return 'who ' + has + ' ' + (c.cmp === '<=' && c.b === 0 ? 'no' : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more')) + ' cards in ' + (c.a.cards === 'hand' ? 'hand' : 'their ' + c.a.cards);
     if ('lifeOf' in c.a) return 'who ' + has + ' ' + c.b + (c.cmp === '<=' ? ' or less' : ' or more') + ' life';
+    if ('poison' in c.a) return 'who ' + has + ' ' + c.b + (c.cmp === '<=' ? ' or fewer' : ' or more') + ' poison counters';
   }
   if (c.c === 'controls' && !c.n && c.filter.controller === 'thatPlayer') { const { controller: _c, ...f } = c.filter; return 'who ' + (many ? 'control ' : 'controls ') + aFilter(f); }
   return 'for whom ' + conditionText(c);
@@ -513,7 +517,7 @@ function perCastWord(q: Quantity): boolean {
 const eachOwnText = (q: Extract<Quantity, { ofEach: unknown }>, many: boolean): string => (q.ofEach === 'counters' ? (q.kind === '*' ? '' : q.kind + ' ') + (many ? 'counters' : 'counter') + ' on it'
   : q.ofEach === 'bushido' ? (many ? 'points' : 'point') + ' of bushido it has' : q.ofEach === 'colors' ? (many ? 'its colors' : 'of its colors') : q.ofEach === 'manaValue' ? 'mana in its mana value'
   : q.ofEach === 'creatureTypes' ? (many ? 'its creature types' : 'of its creature types') + ', to a maximum of ' + q.max
-  : q.ofEach === 'attached' ? filterText(q.filter, many) + ' attached to it' : q.ofEach === 'kin' ? 'other ' + filterText(q.filter, many) + ' that ' + (many ? 'share' : 'shares') + ' a creature type with it' : 'other ' + filterText(q.filter, many) + ' with the same name as it');
+  : q.ofEach === 'attached' ? filterText(q.filter, many) + ' attached to it' : q.ofEach === 'others' ? (q.counters === undefined ? '' : q.counters + (many ? ' counters on ' : ' counter on ')) + 'other ' + filterText(q.filter, many || q.counters !== undefined) : q.ofEach === 'kin' ? 'other ' + filterText(q.filter, many) + ' that ' + (many ? 'share' : 'shares') + ' a creature type with it' : 'other ' + filterText(q.filter, many) + ' with the same name as it');
 
 /** What follows the amount: " for each Soldier you control", " equal to ~'s power". */
 function amountTail(q: Quantity): string {
@@ -558,7 +562,7 @@ function equalTo(q: Quantity): string | null {
   // "equal to the result", "equal to the chosen number" (explainChance.ts).
   const made = chanceEach(q) === null ? chanceQuantity(q) : null;
   if (made !== null) return 'equal to ' + made;
-  if (isNum(q) || 'x' in q || 'bound' in q || 'count' in q || 'times' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'distinctNames' in q || 'mostOfOneType' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || eachTurned(q)) return null;
+  if (isNum(q) || 'x' in q || 'bound' in q || 'count' in q || 'times' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || eachTurned(q)) return null;
   if ('result' in q && forEachResult(q) !== null) return null;
   return 'equal to ' + quantityText(q);
 }
@@ -570,6 +574,10 @@ function timesText(q: Quantity): string {
   pendingX = q;
   return 'X';
 }
+
+/** "Bolster X", "the top X cards": an amount that is counted is X, which the end of the sentence says ("where X is ..."). */
+const counted = (q: Quantity): string => (timesX(q) !== null ? amountText(q) : timesText(q));
+const countedCards = (q: Quantity): string => (isNum(q) || 'x' in q || timesX(q) !== null ? cardsText(q) : timesText(q) + ' cards');
 
 /** "A Hero spell from your hand", of the cards there one of which may be cast. */
 function oneFromHand(f: ObjectFilter): string {
@@ -609,15 +617,32 @@ function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
   return (upTo ? 'up to ' : '') + (many ? countText(n) + ' ' + words : upTo ? 'one ' + words : article(words));
 }
 
+/** "It's that player's turn" denied, where a few words are enough for it. */
+function negated(said: string): string {
+  for (const [yes, no] of [["it's ", "it's not "], ["you're ", "you're not "], ['it has ', "it doesn't have "], ['~ has ', "~ doesn't have "], ['there is no ', 'there is a '], ['~ was ', "~ wasn't "], ['you were ', "you weren't "], ['it was ', "it wasn't "]] as const) if (said.startsWith(yes)) return no + said.slice(yes.length);
+  const fewer = / is greater than or equal to (\S+)$/.exec(said);
+  return fewer ? said.slice(0, fewer.index) + ' is less than ' + fewer[1] : 'not ' + said;
+}
+
+/** "Target player reveals X cards from their hand": a number that is not fixed, of another player's hand; the number is told after it. */
+function othersShown(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR): { text: string; used: number } | null {
+  if (s.who === 'you' || s.kinds || s.among || s.aside || s.by === 'you' || s.random || s.filter.zone !== 'hand' || Object.keys(s.filter).length > 1 || typeof s.n === 'number') return null;
+  const shown = next?.op === 'revealCards' && next.what.t === 'it';
+  return { text: PLAYER_WORDS[s.who] + (shown ? ' reveals ' : ' chooses ') + (s.upTo ? 'up to ' : '') + cardsText('x' in s.n ? s.n : { x: true }) + ' from their hand' + ('x' in s.n ? '' : ', where X is ' + quantityText(s.n)), used: shown ? 2 : 1 };
+}
+
 /**
  * A choice that is not simply yours (CR 608.2d): another player's, of their own things or of yours ("a
  * nonland card in your graveyard"), or one you make, or chance makes, for each of them. null for one said elsewhere.
  */
 function othersChoiceText(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR): { text: string; used: number } | null {
-  if (s.orBoard || s.who === 'you' || s.kinds || s.among || s.aside || s.greatest || s.atMost || s.n === 99 || typeof s.n !== 'number') return null;
+  if (s.orBoard || s.who === 'you' || s.kinds || s.among || s.aside || s.greatest || s.atMost || typeof s.n !== 'number') return null;
+  // "Each opponent may put any number of creature cards from their hand onto the battlefield."
+  const all = s.n === 99;
+  if (all && !(s.upTo && s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield')) return null;
   const told = s.by === 'you' || s.random === true;
   const inCards = s.filter.zone === 'graveyard' || s.filter.zone === 'hand';
-  const what = inCards ? cardsOf(s.filter, s.n, s.upTo === true && !s.whole) : (s.upTo && !s.whole ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
+  const what = all ? 'any number of ' + cardsOf(s.filter, 2, false).replace(/^two /, '') : inCards ? cardsOf(s.filter, s.n, s.upTo === true && !s.whole) : (s.upTo && !s.whole ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
   const whose = told ? "that player's" : 'their';
   const where = s.filter.zone === 'graveyard' ? (s.filter.controller === 'you' ? ' in your graveyard' : s.any ? ' in a graveyard' : ' in ' + whose + ' graveyard') : s.filter.zone === 'hand' ? ' from ' + whose + ' hand'
     : s.any || s.filter.controller ? '' : told ? ' that player controls' : ' they control';
@@ -684,7 +709,7 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const ta = attacking ? (many ? ' that are ' : " that's ") + (tapped ? 'tapped and ' : '') + 'attacking' : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
   const how = (tapped ? 'tapped ' : '') + (tapped && attacking ? 'and ' : '') + (attacking ? 'attacking ' : '');
-  if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
+  if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1) + (spec.except?.halve ? (spec.except.mods.length > 0 ? ' and' : ', but') + ' with half its power and half its toughness, rounded up each time' : '');
   if (spec.predefined) return (count === 'a' && !tappedWord ? article(spec.predefined).split(' ')[0] : count) + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   if (spec.power === undefined && spec.name && spec.types.length === 0) return count + ' ' + tappedWord + spec.name + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   const colors = spec.colors.length === 0 ? 'colorless' : list(spec.colors.map((c: Color) => COLOR_NAMES[c]), 'and');
@@ -1020,7 +1045,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       : 'for each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way');
     case 'setLife': {
       const them = s.who === 'you' ? 'your' : (s.whoRef?.t === 'target' ? s.whoRef.req.text : PLAYER_WORDS[s.who]) + "'s";
-      return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
+      return one(them + ' life total becomes ' + (equalTo(s.n) ?? (isNum(s.n) || !('count' in s.n) ? amountText(s.n) : quantityText(s.n))));
     }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
     case 'friendOrFoe': return one('for each player, choose friend or foe');
@@ -1191,7 +1216,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.hold && s.n === 1) return one('search your library for ' + article(filterText(s.filter).replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ' and reveal it');
       if (s.hold) return one('search your library for ' + (s.differentNames || s.upTo ? 'up to ' : '') + s.n + ' ' + (filterText(s.filter).replace(/ ?cards?$/, '') + ' cards').trim() + (s.differentNames ? ' with different names' : '') + ' and reveal them');
       if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
-      if (s.attachTo) return one('search your library for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
+      if (s.attachTo) return one('search your ' + (s.zones && s.zones.length > 1 ? s.zones.slice(0, -1).join(', ') + ', and/or ' + s.zones[s.zones.length - 1] : 'library') + ' for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
       const wide = wideSearchText(s, { filterText, amountText, article, refText });
       if (wide !== null) return one(wide);
       const many = s.n !== 1;
@@ -1213,7 +1238,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const what = kind + (single ? 'card' : 'cards') + (chosenName ? ' with that name' : '') + (s.sameName ? ' with the same name as ' + refText(s.sameName) : '');
       const it = single ? 'it' : 'them';
       const who = PLAYER_WORDS[s.who];
-      return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + what)
+      return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + counted(s.n) + ' ' + what)
         + (s.to === 'exile' ? ' and exile ' + it + (s.faceDown ? ' face down' : '') : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
@@ -1323,6 +1348,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.watch === 'shield') return one((s.when.ev === 'regenerates' ? 'when it regenerates this way, ' : 'when damage is prevented this way, ') + chainText(s.body.steps));
       if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter?.types ? 'creature' : 'permanent') + (s.when.filter?.controller === 'you' ? ' you control' : '') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
       if (s.watch === 'damaged') return one('if ' + (s.when.filter ? article(filterText(s.when.filter)) + (s.when.ev === 'dies' ? ' dies' : ' was destroyed') : s.when.ev === 'dies' ? 'it dies' : 'it is destroyed') + ' this way, ' + chainText(s.body.steps));
+      if (s.once && s.when.ev === 'step' && s.when.step === 'main1' && s.when.or) return one('at the beginning of your next main phase this turn, ' + chainText(s.body.steps));
       if (s.once) return one(triggerText(s.when).replace(/^When(?:ever)? you cast /, 'when you next cast ') + ' this turn, ' + chainText(s.body.steps));
       if (s.dur === 'untilYourNextTurn') return one('until your next turn, ' + triggerText(s.when).replace(/^W/, 'w') + ', ' + chainText(s.body.steps));
       if (s.dur === 'untilEndOfYourNextTurn') return one('until the end of your next turn, ' + triggerText(s.when).replace(/^W/, 'w') + ', ' + chainText(s.body.steps));
@@ -1363,6 +1389,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     if (s.after && 'tokens' in s.after) return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt to you this turn. For each 1 damage prevented this way, create ' + tokenText(s.after.tokens, 1));
     if (s.after && 'counters' in s.after) return one('if damage would be dealt to ' + (s.what ? refText(s.what) : 'it') + ' this turn, prevent that damage and put that many ' + s.after.counters + ' counters on it');
+    if (s.nextTime && s.sources && s.player === 'you') {
+      return one('the next time ' + (s.sources.nameIsSelf ? '~' : aFilter(s.sources)) + ' would deal ' + (s.combat ? 'combat ' : '') + 'damage to you this turn, prevent that damage');
+    }
     if (s.player || s.sources || s.thisCombat) {
       const side = s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ';
       const from = !s.sources ? '' : Object.keys(s.sources).join() === 'controller' ? " by sources you don't control" : ' by ' + (s.sources.types ? filterText(s.sources, true) : filterText(s.sources, true).replace(/permanents/, 'sources'));
@@ -1377,12 +1406,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case '_setPlayer': return one('name the next player');
     case 'threeGifts': return one('choose a player. They put two +1/+1 counters on a creature they control. Choose a second player to draw a card. Then choose a third player to create two Treasure tokens');
     case 'threeOffers': return one('each opponent chooses money, friends, or secrets. For each player who chose money, you and that player each create a Treasure token. For each player who chose friends, you and that player each create a 1/1 green and white Citizen creature token. For each player who chose secrets, you and that player each draw a card');
-    case 'shareCounters': return one('distribute ' + amountText(s.n) + ' ' + s.kind + ' counters among any number of ' + filterText(s.filter, true));
+    case 'shareCounters':
+      if (!isNum(s.n) && 'spent' in s.n) pendingX = s.n;
+      return one('distribute ' + (!isNum(s.n) && 'spent' in s.n ? 'X' : amountText(s.n)) + ' ' + s.kind + ' counters among any number of ' + filterText(s.filter, true));
     case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
-    case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : ''));
+    case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : '') + (s.must ? '. The new target must be ' + (s.must === 'player' ? 'a player' : aFilter(s.must)) : ''));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
-    case 'look': return one(lookText(s, { filterText, amountText, article }));
+    case 'look': return one(lookText(s, { filterText, amountText: counted, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
     case 'suspend': return one(s.paid ? 'put ' + amountText(s.n as Quantity) + " time counters on the exiled card. If it doesn't have suspend, it gains suspend" : 'exile ' + refText(s.what) + ' with ' + (s.n === 'itsManaValue' ? 'a number of time counters on it equal to its mana value' : (s.n === 1 ? 'a time counter' : amountText(s.n) + ' time counters') + ' on it') + (s.gain ? ". If it doesn't have suspend, it gains suspend" : ''));
@@ -1394,7 +1425,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, amount: countText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
-      if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + amountText(next.n), used: 2 };
+      if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + counted(next.n), used: 2 };
       const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
       if (taken !== null) return { text: taken, used: 2 };
       if (s.kinds) {
@@ -1444,7 +1475,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const put = s.n === 1 || each !== '' ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true) + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : '');
         if (moved.startsWith(lead)) return { text: 'put ' + put + (s.random ? ' at random' : '') + ' onto the battlefield' + moved.slice(lead.length) + each, used: 2 };
       }
-      const others = othersChoiceText(s, next);
+      const others = othersChoiceText(s, next) ?? othersShown(s, next);
       if (others !== null) return others;
       const acted = chosenVerbText(s, next, { filterText, amountText, article });
       if (acted !== null) return { text: acted, used: 2 };
@@ -1470,7 +1501,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'playerSacrifices': if (s.rest) return one(who(s.who, 'sacrifice', 'sacrifices') + (Object.keys(s.filter).length === 0 ? ' the rest' : ' all other ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control')));
       if (typeof s.n === 'object' && 'bound' in s.n && s.n.bound.startsWith('votes:')) return one(who(s.who, 'sacrifice', 'sacrifices') + ' ' + aFilter(s.filter) + ' for each ' + s.n.bound.slice(6) + ' vote');
-      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control') : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))
+      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control') : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, amountText(s.n) !== '1') + (amountText(s.n) === '1' ? amountTail(s.n) : ''))
       + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among ' + (s.greatestOf ? (s.greatestOf.types ? 'creatures and planeswalkers' : 'permanents') : 'those') + ' they control' : '')
       + (s.elseDiscard ? ". Each player who can't discards " + (s.elseDiscard === 1 ? 'a card' : s.elseDiscard + ' cards') : ''));
     case 'spreadCounters': return one('move any number of ' + s.kind + ' counters from ' + refText(s.from) + ' onto ' + filterText(s.onto, true));
@@ -1552,7 +1583,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.rest === 'exile') {
         const theirs = s.who !== 'you' ? top.replace(/\byour library\b/, 'their library') : s.of ? top.replace(/\byour library\b/, (s.of.t === 'target' ? s.of.req.text + "'s" : "that player's") + ' library') : top;
         const place = s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'library' ? ' back on top of ' + (s.who !== 'you' || s.of ? 'that library' : 'your library') : s.to === 'graveyard' ? ' into ' + (s.who !== 'you' || s.of ? 'their' : 'your') + ' graveyard' : ' into ' + (s.who !== 'you' ? 'their' : 'your') + ' hand';
-        return one((s.who !== 'you' ? PLAYER_WORDS[s.who] + ' ' + theirs.replace(/^reveal/, 'reveals').replace(/^look/, 'looks') : theirs) + (s.all && s.filter ? '. All of them that are ' + cardWords(s.filter, true) + ' go' : s.filter ? '. You may put ' + article(cardWords(s.filter, false)) + ' from among them' : '. Put ' + (s.take === 1 ? 'one' : amountText(s.take)) + ' of them') + place + ' and exile the rest');
+        return one((s.who !== 'you' ? PLAYER_WORDS[s.who] + ' ' + theirs.replace(/^reveal/, 'reveals').replace(/^look/, 'looks') : theirs) + (s.all && s.filter ? '. All of them that are ' + cardWords(s.filter, true) + ' go' : s.filter ? '. You may put ' + (Object.keys(s.filter).length === 0 ? 'one of them' : article(cardWords(s.filter, false)) + ' from among them') : '. Put ' + (s.take === 1 ? 'one' : amountText(s.take)) + ' of them') + place + ' and exile the rest');
       }
       // The rest under another player's library, and these on top.
       if (s.of && s.to === 'library') return one(top.replace(/\byour library\b/, (s.of.t === 'target' ? s.of.req.text + "'s" : "that player's") + ' library') + ', put ' + (s.filter ? 'any number' : amountText(s.take)) + ' of them on top of that library in any order, then put the rest on the bottom of that library in any order');
@@ -1627,7 +1658,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
       if (s.attackTurns) return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library. During any turn you attacked with ' + attackTurnsWords(s.attackTurns) + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'that card' : 'those cards'));
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
-      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
+      return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'untilYourNextUpkeep' ? ' until the beginning of your next upkeep' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
     case 'mayCast':
       if (s.what.t === 'linked' && (s.only || s.uses !== undefined)) {
@@ -1636,8 +1667,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       if (s.what.t === 'result' && s.what.of === 'milled' && s.uses === 1) return one('until end of turn, you may ' + (s.play ? 'play' : 'cast') + ' one of the cards milled this way');
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? (s.what.t === 'result' ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
-    case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'top' ? 'leave one of them on top of your library' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
-    case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
+    case 'dealOut': return one('look at the top ' + countedCards(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'top' ? 'leave one of them on top of your library' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
+    case 'hideaway': return one('look at the top ' + countedCards(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'colorShield': if (s.plain) return one('choose a color. ' + refText(s.what) + (s.becomes ? ' becomes that color and' : '') + ' gains hexproof from that color until end of turn' + (s.blocks === false ? '' : ". It can't be blocked by creatures of that color this turn"));
       return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'uncounterable': return one(refText(s.what) + " can't be countered");
@@ -2116,7 +2147,9 @@ export function conditionText(c: ConditionIR): string {
   switch (c.c) {
     case 'controls': {
       const theirs = c.filter.controller === 'opponent';
-      const f: ObjectFilter = theirs ? (({ controller: _c, ...rest }) => rest)(c.filter) : c.filter;
+      // "At least five other Mountains": other than the one the event was about.
+      const named: ObjectFilter = c.filter.notRef?.t === 'it' ? (({ notRef: _n, ...rest }) => ({ ...rest, other: true as const }))(c.filter) : c.filter;
+      const f: ObjectFilter = theirs ? (({ controller: _c, ...rest }) => rest)(named) : named;
       const head = theirs ? 'an opponent controls ' : 'you control ';
       if (!theirs && !c.n && Object.keys(f).join() === 'commander') return 'you control a commander';
       if (!theirs && !c.n && f.commander && f.owner === 'you') return 'you control your commander';
@@ -2288,7 +2321,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'is' && /^(?:it's|~ is) /.test(conditionText(c.cond))) return conditionText(c.cond).replace(/^(it's|~ is) /, '$1 not ');
       if (c.cond.c === 'result' && c.cond.of === 'entered' && !c.cond.n) return conditionText(c.cond).replace(/^you put /, "you didn't put ");
       if (c.cond.c === 'result' && !c.cond.n && !c.cond.was && !c.cond.hand) return conditionText(c.cond).replace(/^(?:an?|the) /, 'no ');
-      return 'not ' + conditionText(c.cond);
+      return negated(conditionText(c.cond));
     case 'startingPlayer': return 'you were the starting player';
     case 'yourTurn': return "it's your turn";
     case 'extraTurn': return "it's an extra turn";
@@ -2363,6 +2396,7 @@ export function conditionText(c: ConditionIR): string {
       // The count beside it only says that there is one to be the greatest.
       if (c.conds.length === 2 && JSON.stringify(c.conds[1]).includes('"total":"manaValue","of":{"types":["artifact"]},"greatest":true')) return 'you control the artifact with the greatest mana value or tied for the greatest mana value';
       if (c.conds.length === 2 && JSON.stringify(c.conds[0]).includes('{"minus":[{"happened":"spell","who":"you"},{"happened":"noncreatureSpell"')) return "you've cast both a creature spell and a noncreature spell this turn";
+      if (JSON.stringify(c.conds) === '[{"c":"not","cond":{"c":"designated","as":"noMonarch"}},{"c":"not","cond":{"c":"designated","as":"monarch"}}]') return 'an opponent is the monarch';
       return c.conds.map(conditionText).join(' and ');
     case 'any': {
       // grammar/itsStats.ts: the second half is only there for a table with no other creature.
@@ -2887,7 +2921,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   if (typeof per === 'object' && 'happened' in per && per.happened === 'spell') return subject + ' ' + amount + dir + ' to cast for each spell you have already cast this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'lifeLost' && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each 1 life your opponents have lost this turn';
   if (typeof per === 'object' && 'countersOn' in per) return subject + ' ' + amount + dir + ' to cast for each ' + per.kind + ' counter on ' + (per.countersOn.t === 'self' ? '~' : 'it');
-  if (typeof per === 'object' && 'count' in per) return subject + ' ' + amount + dir + ' to cast for each ' + filterText(per.count);
+  if (typeof per === 'object' && 'count' in per) return subject + ' ' + amount + dir + ' to cast for each ' + (per.distinct ? 'differently named ' : '') + filterText(per.count);
   if (r.delta.some((s) => s.kind !== 'generic')) return subject + ' ' + amount + dir + ' to cast for each of ' + quantityText(per);
   // "{2} less for each" of something: twice as much as there are.
   const each = r.delta.length === 1 && r.delta[0]?.kind === 'generic' ? r.delta[0].n : 1;
@@ -2979,7 +3013,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'ninjutsu' && a.arg === 'commander') { const { arg: _arg, ...plain } = a; return 'Commander ninjutsu' + keywordText(plain).slice('Ninjutsu'.length); }
   const name = KEYWORDS[a.kw].name;
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
-  if (a.ownManaCost) return name + ' for its mana cost';
+  if (a.ownManaCost) return name + ' for its mana cost' + (a.cost && a.cost.parts.length > 0 ? ' and ' + costText({ parts: a.cost.parts }).replace(/^[A-Z]/, (c) => c.toLowerCase()) : '');
   if (a.kw === 'prototype' && a.cost) return 'Prototype ' + costText(a.cost) + ' \u2014 ' + (a.arg ?? '');
   if (a.kw === 'gift') return 'Gift ' + (a.arg !== undefined && Object.hasOwn(GIFTS, a.arg) ? GIFTS[a.arg as keyof typeof GIFTS] : 'a card');
   if (a.kw === 'splice' && a.cost) return 'Splice onto ' + (a.filter?.subtypes ? 'Arcane' : 'instant or sorcery') + (a.cost.parts.length === 0 && !a.cost.tap ? ' ' : '—') + costText(a.cost);
@@ -3013,7 +3047,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }
-  return name;
+  return a.kw === 'protection' ? name + ' from everything' : name;
 }
 
 /** "if A and only if B": the conditions of a restriction, each said on its own (grammar/activateOnly.ts reads them back). */
@@ -3022,12 +3056,36 @@ function onlyIfText(c: ConditionIR): string {
 }
 
 /** One ability in canonical card English. What it exiles says nothing about the ability it is quoted in, nor about the next one. */
+/** What two parts of a sentence say badly together, each of them right alone. */
+const wellSaid = (said: string): string => said
+  .replace(/^[a-z]/, (c) => c.toUpperCase())
+  // "Enchanted creatures or enchantment creatures": the second kind has no words of its own there.
+  .replace(/\b(that's|that are) (enchanted|equipped) or (?=[ .,])/g, (_all, be: string, how: string) => be + ' ' + how + ' or ' + (be === 'that are' ? (how === 'enchanted' ? 'enchantments' : 'Equipment') : how === 'enchanted' ? 'an enchantment' : 'an Equipment'))
+  .replace(/\b(number of (?:other )?(?:[A-Z][a-z]+s|Elves)) permanents\b/g, '$1 on the battlefield').replace(/\bpermanent permanent\b/g, 'permanent')
+  .replace(/\bsuspected suspected\b/g, 'suspected').replace(/\byou may may\b/g, 'you may').replace(/\byou you\b/g, 'you').replace(/\ban (?=Unicorn)/g, 'a ')
+  .replace(/\b([Cc])reate 1 (\d+\/\d+ [^.,"]*?creature token)s\b/g, '$1reate a $2')
+  .replace(/\bup to 1 creatures\b/g, 'up to one creature')
+  .replace(/\b(creature|land|artifact|enchantment|planeswalker)(s?) permanents?\b(?! cards?\b)/g, '$1$2')
+  // "Search your library for a card with mana value 2": what is said of a card after the word has that word once.
+  .replace(/\bcard ((?:with (?:mana value|the same name|flashback|disturb|power|toughness)|named|that's an?) (?:(?! and | then | a card| from )[^.,])*?) (cards?)(?=,|\.| and )/g, '$2 $1')
+  .replace(/\bcard (that's (?:enchanted|equipped)|with an? [^.,]*? on it) or a card that's (?=enchanted|equipped)/g, 'card $1 or ')
+  .replace(/\bit's a card that's (?=enchanted|equipped)/g, "it's ")
+  .replace(/\bif not you've /g, "if you haven't ").replace(/\bif not ~ escaped\b/g, 'unless it escaped')
+  .replace(/\b(players|creatures)'s\b/g, "$1'").replace(/\b(any number of target players') graveyard\b/g, '$1 graveyards')
+  .replace(/\bthe top a card (for each [^.]*?) of (your library|that player's library)/g, 'the top card of $2 $1')
+  .replace("reveal the top card of your library, then return it to its owner's hand", 'reveal the top card of your library and put it into your hand');
+
+/** "No cards in your library", not "0 or fewer"; "half the creatures", not "one in 2 of them". */
+const plainNumbers = (text: string): string => text.replace(/(?<![\d.])0 or fewer\b/g, 'no').replace(/\bone in 2 of the\b/g, 'half the').replace(/\bis level(?=\d)/g, 'is level ');
+
 export function explainAbility(a: AbilityIR): string {
   const outer = exiledCards;
   exiledCards = false;
   try {
     // ("An indestructible counter", "Mercenaries", whichever sentence says it.)
-    return abilityText(a).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
+    const plain = plainNumbers(abilityText(a));
+    const options = / chooses ([a-z]+) or ([a-z]+), then those choices are revealed/.exec(plain);
+    return wellSaid(options ? choiceNamed(plain, options.slice(1)) : plain).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
   } finally {
     exiledCards = outer;
   }
@@ -3117,7 +3175,7 @@ function abilityText(a: AbilityIR): string {
       return body + whileText(a) + '.';
     }
     case 'replacement': return replacementText(a.rep) + '.';
-    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'otherColors' ? 'A deck with this commander can have ' + (a.arg ?? '') + '.' : a.rule === 'canBeCommander' ? '~ can be your commander' : a.rule;
+    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'otherColors' ? 'A deck with this commander can have ' + (a.arg ?? '') + '.' : a.rule === 'canBeCommander' ? '~ can be your commander' : 'A deck can have ' + (a.arg === undefined ? 'any number of' : a.arg) + ' cards named ~.';
     case 'unread': return a.text;
   }
 }

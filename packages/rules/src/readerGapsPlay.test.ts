@@ -123,8 +123,10 @@ describe('damage to "that creature\'s controller" (CR 608.2c)', () => {
     for (const when of ['Whenever a creature becomes tapped, ', 'Whenever a creature dies, ', 'Whenever Test Card blocks a creature, ']) expect(conf('Creature \u{2014} Soldier', when + last), when).toStrictEqual(['understood']);
     for (const when of ['Whenever a land enters, ', 'At the beginning of your upkeep, ']) expect(conf('Creature \u{2014} Soldier', when + last), when).toStrictEqual(['none']);
   });
-  it('is left to the players when the last thing named is no creature', () => {
-    expect(conf('Sorcery', "Destroy target creature. Destroy target artifact. Test Card deals 2 damage to that creature's controller.")).toStrictEqual(['none']);
+  it('is the creature named before, when the last thing named is no creature', () => {
+    const t = playTable({ life: [40, 40], hands: [[written('Test Bolt', 'Sorcery', '{1}', "Destroy target creature. Destroy target artifact. Test Bolt deals 2 damage to that creature's controller.")], []], battlefield: [[written('Mine', 'Artifact', '{1}', '')], [man('Theirs')]] });
+    t.cast(0, 'Test Bolt', aimAt(['Theirs'], ['Mine']));
+    expect([t.life(0), t.life(1)]).toStrictEqual([40, 38]);
   });
 });
 

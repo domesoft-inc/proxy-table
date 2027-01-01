@@ -114,7 +114,14 @@ function ofSource(e: EffectIR): EffectIR {
   const [first, ...rest] = e.steps;
   if (first?.op === 'damage' && plainIt(first.from)) {
     const { from: _it, ...plain } = first;
-    return { ...e, steps: [plain, ...rest] };
+    // "It deals 3 damage to target player and 3 damage to up to one target creature": one sentence, so one dealer.
+    let same = first.withNext === true;
+    return { ...e, steps: [plain, ...rest.map((s): StepIR => {
+      if (!same || s.op !== 'damage' || !plainIt(s.from)) { same = false; return s; }
+      same = s.withNext === true;
+      const { from: _too, ...more } = s;
+      return more;
+    })] };
   }
   const alone = first?.op === 'gainLife' || first?.op === 'loseLife' || first?.op === 'draw' || (first?.op === 'counters' && first.on.t === 'self');
   const n = alone ? ofSelf(first.n) : null;
@@ -164,6 +171,48 @@ const byAttached = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): S
   const n = ofSelf(s.n, s.from);
   return n === null ? s : { ...s, n };
 }) });
+
+/**
+ * "You may put an Aura card from your hand onto the battlefield attached to it": the card just chosen is what the engine's "it"
+ * means by then, and nothing is attached to itself (CR 303.4d): it is what the event was about, or this permanent where the
+ * instruction before returned it.
+ */
+export function hostOfChosen(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const inside = (steps: readonly StepIR[], before: Ref | null): StepIR[] => steps.map((s, i): StepIR => {
+    const last = steps[i - 1];
+    const host: Ref | null = last?.op === 'move' && last.what.t === 'self' ? last.what : before;
+    if (s.op === 'may') return { ...s, body: { ...s.body, steps: inside(s.body.steps, host) } };
+    if (s.op !== 'move' || s.what.t !== 'it' || s.attachTo?.t !== 'it' || last?.op !== 'chooses' || before === null) return s;
+    return { ...s, attachTo: before };
+  });
+  const of: Ref | null = body.kind === 'triggered' && !NO_OBJECT.has(body.when.ev) ? { t: 'bound', name: 'it' } : null;
+  return { ...body, effect: { ...body.effect, steps: inside(body.effect.steps, of) } } as AbilityBody;
+}
+
+/** What something that was sacrificed cannot get or do any more. */
+const STAYING: ReadonlySet<string> = new Set(['pump', 'grant', 'untap', 'tap', 'counters', 'become', 'rule', 'combatRule', 'transform']);
+
+/**
+ * "You may sacrifice a Forest. If you do, that creature gains trample", "... it gets +2/+2": not what was sacrificed, but what the
+ * event was about. "You may behold an Elf. If you do, untap that land": an Elf is beheld in between, and the land stays what is spoken of.
+ */
+export function notTheGivenUp(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const event: Ref | null = body.kind === 'triggered' && events(body.when).every((w) => !NO_OBJECT.has(w.ev)) ? { t: 'bound', name: 'it' } : null;
+  const steps = body.effect.steps.map((s): StepIR => {
+    const [did, ...more] = s.op === 'may' ? s.body.steps : [];
+    const [first, ...rest] = s.op === 'may' ? s.ifYouDo?.steps ?? [] : [];
+    if (s.op !== 'may' || did === undefined || first === undefined || more.length > 0 || !STAYING.has(first.op)) return s;
+    const key = 'on' in first ? 'on' : 'what';
+    const ref = (first as unknown as Rec)[key] as Ref | undefined;
+    if (ref?.t !== 'it' || ref.itself) return s;
+    if (did.op === 'behold' && ref.noun === 'land') return { ...s, body: { ...s.body, steps: [{ ...did, keepIt: true }] } };
+    if (did.op !== 'playerSacrifices' || event === null) return s;
+    return { ...s, ifYouDo: { ...s.ifYouDo, steps: [{ ...first, [key]: event } as StepIR, ...rest] } };
+  });
+  return { ...body, effect: { ...body.effect, steps } } as AbilityBody;
+}
 
 /** Whether a condition is said of this permanent and of nothing the event was about. */
 function ofSelfAlone(cond: ConditionIR | undefined): boolean {
@@ -234,11 +283,52 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
 const IT_DEALS = /\bdamage (?:equal to [^.]* )?to [^.]*?(?:\. (?:then )?|,? (?:and|then|and then) )it (?:also )?deals\b/i;
 
 /**
+ * "Target creature gets +3/+3, up to one other target creature gets +2/+2, and ... Those creatures gain vigilance": every one of
+ * them, each of which had an instruction of its own, not the last (CR 608.2c). Once the targets have their numbers.
+ */
+export function ofEveryTarget(body: AbilityBody, words: string): AbilityBody {
+  if (!('effect' in body) || !/\. those creatures (?:gain|get) /i.test(words)) return body;
+  const aims: Ref[] = [];
+  const steps = body.effect.steps.map((s): StepIR => {
+    if (s.op === 'pump' && s.what.t === 'target') { aims.push(s.what); return s; }
+    const all: Ref = { t: 'several', of: [...aims] };
+    const many = aims.length > 1;
+    aims.length = 0;
+    return many && (s.op === 'grant' || s.op === 'pump') && plainIt(s.what) ? { ...s, what: all } : s;
+  });
+  return { ...body, effect: { ...body.effect, steps } } as AbilityBody;
+}
+
+/**
+ * "If {R} was spent to cast this spell, it deals 3 damage to each creature without flying", "~ deals 2 damage to each white creature. It deals
+ * 2 damage to each player who ...": the spell, as long as nothing but it was spoken of, or several at once, which are no "it" (CR 608.2c).
+ */
+function spellDeals(e: EffectIR): EffectIR {
+  const steps: StepIR[] = [];
+  for (const [i, s] of e.steps.entries()) {
+    let out: StepIR = s;
+    if (s.op === 'damage' && plainIt(s.from)) { const { from: _it, ...rest } = s; out = rest; }
+    else if ((s.op === 'if' && !/"t":"(?:target|it|bound)"/.test(JSON.stringify(s.cond))) || s.op === 'eachDoes') {
+      const rec = { ...(s as unknown as Rec) };
+      for (const k of INNER) if ((rec[k] as EffectIR | undefined)?.steps) rec[k] = spellDeals(rec[k] as EffectIR);
+      out = rec as unknown as StepIR;
+    }
+    steps.push(out);
+    if (!onlyDeals(out)) return { ...e, steps: [...steps, ...e.steps.slice(i + 1)] };
+  }
+  return { ...e, steps };
+}
+/** Nothing but damage of the spell to several at once, here or under its conditions. */
+const onlyDeals = (s: StepIR): boolean => (s.op === 'damage' ? s.from === undefined && (s.to.t === 'each' || s.to.t === 'player' || (s.to.t === 'bound' && s.to.name === 'player'))
+  : (s.op === 'if' || s.op === 'eachDoes') && INNER.every((k) => ((s as unknown as Rec)[k] as EffectIR | undefined)?.steps?.every(onlyDeals) ?? true));
+
+/**
  * "{T}: ~ deals 2 damage to target creature. It deals damage equal to its power to itself": the one that dealt the damage before goes on
  * dealing, not what was damaged, which the engine holds as "it" (CR 608.2c). Null when it was something else than ~ that dealt
  * it, or a spell, which has no power and can't be dealt damage: whom the sentence means is not told.
  */
-export function settleDealer(body: AbilityBody, words: string): AbilityBody | null {
+export function settleDealer(said: AbilityBody, words: string): AbilityBody | null {
+  const body = said.kind === 'spell' ? { ...said, effect: spellDeals(said.effect) } : said;
   if (!('effect' in body) || !IT_DEALS.test(words)) return body;
   let clear = true;
   const walk = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR => {
