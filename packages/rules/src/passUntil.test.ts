@@ -486,6 +486,17 @@ describe('questions asked of a passing player as something happens to them', () 
       if (kind !== 'change') { others(t, 0, (s) => s.turn.number > turn); expect(at(t).turn).toBe(turn + 1); }
     }
   });
+  it('what happens instead of losing the game waits for the answer, and the passing goes on after it (CR 614.1a, 616.1)', () => {
+    const saves = ['Test Throne', 'Test Crown'].map((name, i) => written(name, 'Artifact', '{4}', 'If you would lose the game, instead exile ~ and your life total becomes ' + (i + 1) + '.'));
+    for (const kind of ['endOfTurn', 'myTurn', 'change'] as const) {
+      const t = asked(kind, 'Test Ruin', null, { hands: [[], [written('Test Ruin', 'Sorcery', '{B}', 'Target player loses 50 life.')]], battlefield: [saves, []] });
+      expect([at(t).asks, at(t).seat, why(t, 0), until(t, 0) === null], kind).toEqual(['replacement', 0, { k: 'question' }, kind === 'change']);
+      const { turn } = at(t);
+      t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'replacement', choice: 1 } });
+      expect([t.life(0), t.sc.state.players[0]!.status]).toEqual([2, 'playing']);
+      if (kind !== 'change') { others(t, 0, (s) => s.turn.number > turn); expect(at(t).turn).toBe(turn + 1); }
+    }
+  });
 });
 
 it('nobody else is told that a player is passing, or why that stopped', () => {

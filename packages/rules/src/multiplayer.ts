@@ -7,7 +7,8 @@ import { drawCards, lifeLocked } from './playerRules.js';
 import { gainLife } from './replaceTasks.js';
 import { zoneList } from './state.js';
 import { startsOver } from './playerRules.js';
-import { dropPending } from './agenda.js';
+import { ask, dropPending, takeAnswers } from './agenda.js';
+import { clone } from './clone.js';
 import { endCast } from './casting.js';
 import * as characteristics from './characteristics.js';
 import * as combat from './combat.js';
@@ -15,11 +16,12 @@ import type { MultiplayerModule, Outcome } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { runAtOnce } from './atOnce.js';
-import { insteadOfLosing, markUsed } from './replace.js';
+import type { Applicable } from './replace.js';
+import { describeEffect, lossEffects, markUsed, orderPrompt } from './replace.js';
 import { effectText } from './text/explain.js';
-import type { Derived, GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
+import type { Derived, GameObject, GameState, Json, LossReason, ObjId, Seat, Task } from './state.js';
 import {
-  findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
+  apnapOrder, findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
 } from './state.js';
 import { initiativeLeft } from './dungeons.js';
 import { monarchLeft } from './monarch.js';
@@ -44,17 +46,19 @@ function statusFor(why: LossReason): 'lost' | 'left' {
  */
 export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: readonly Leaving[], board?: readonly Derived[]): void {
   const out: Leaving[] = [];
+  const saved: { seat: Seat; ways: Way[] }[] = [];
   for (const l of leaving) {
-    if (!isPlaying(state, l.seat) || out.some((o) => o.seat === l.seat)) continue;
+    if (!isPlaying(state, l.seat) || out.some((o) => o.seat === l.seat) || saved.some((o) => o.seat === l.seat)) continue;
     // "If you would lose the game, instead ...": a player who concedes or leaves is not asked (CR 104.3a).
-    const replaced = l.why !== 'conceded' && l.why !== 'left' && !l.won;
-    if (replaced && startsOver(state, lib, l.seat)) { startOver(state, lib, l.seat); continue; }
-    const by = replaced ? insteadOfLosing(state, lib, l.seat, board) : undefined;
-    if (!by || by.rep.apply.k !== 'instead') { out.push(l); continue; }
-    markUsed(state, by);
-    const does = effectText(by.rep.apply.effect);
-    emit(state, 'public', { k: 'note', text: 'A player would lose the game. Instead, by ' + by.name + ': ' + does });
-    runAtOnce(state, lib, { by: by.controller, source: by.source, src: by.src, steps: by.rep.apply.effect.steps, bindings: { player: { player: l.seat } }, text: by.name + ': ' + does });
+    const ways = l.why === 'conceded' || l.why === 'left' || l.won ? [] : insteadOfLosing(state, lib, l.seat, board);
+    if (ways.length === 0) out.push(l); else saved.push({ seat: l.seat, ways });
+  }
+  // One player at a time, each asked where two or more effects could apply (CR 101.4, 616.1): what has to wait waits beneath the first question.
+  const under = state.pending ? Math.max(0, state.agenda.length - 1) : state.agenda.length;
+  const order = apnapOrder(state);
+  for (const { seat, ways } of saved.sort((a, b) => order.indexOf(a.seat) - order.indexOf(b.seat))) {
+    const t: Task = { k: 'custom', module: 'multiplayer', name: 'insteadOfLosing', stage: 0, memo: { seat, ways: clone(ways) as unknown as Json } };
+    if (state.pending) state.agenda.splice(under, 0, t); else runInstead(state, lib, t);
   }
   if (out.length === 0) return;
   const seats = out.map((l) => l.seat);
@@ -77,6 +81,36 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
   checkGameEnd(state);
 }
 
+/** One thing that could take the place of losing: a new start (by: null), or the instructions of an effect. */
+interface Way { text: string; by: Applicable | null }
+
+/** Everything that could take the place of this player losing the game (CR 614.1a). Several new starts are all the same. */
+function insteadOfLosing(state: GameState, lib: CardLibrary, seat: Seat, board?: readonly Derived[]): Way[] {
+  const over = startsOver(state, lib, seat).slice(0, 1).map((name): Way => ({ text: name + ': starts over instead', by: null }));
+  return [...over, ...lossEffects(state, lib, seat, board).map((by): Way => ({ text: describeEffect(by), by }))];
+}
+
+/** Carries out the one way there is, or asks the player which of them applies and then carries that one out (CR 616.1; the stage rule, agenda.ts). */
+function runInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>): void {
+  const seat = t.memo.seat as Seat;
+  const ways = t.memo.ways as unknown as Way[];
+  const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (!isPlaying(state, seat)) return;
+  if (ways.length > 1 && answer?.k !== 'replacement') {
+    ask(state, orderPrompt(state, { seat, title: 'choosing what happens instead of losing the game', options: ways.map((w) => w.text) }), { ...t, stage: t.stage + 1 });
+    return;
+  }
+  const way = ways[answer?.k === 'replacement' ? Math.min(answer.choice, ways.length - 1) : 0];
+  if (!way) return;
+  if (!way.by) { startOver(state, lib, seat); return; }
+  const { by } = way;
+  if (by.rep.apply.k !== 'instead') return;
+  markUsed(state, by);
+  const does = effectText(by.rep.apply.effect);
+  emit(state, 'public', { k: 'note', text: 'A player would lose the game. Instead, by ' + by.name + ': ' + does });
+  runAtOnce(state, lib, { by: by.controller, source: by.source, src: by.src, steps: by.rep.apply.effect.steps, bindings: { player: { player: seat } }, text: by.name + ': ' + does });
+}
+
 /** A new start in place of losing: hand, graveyard and every permanent the seat owns go into the library. */
 function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   const ids = [...zoneList(state, 'hand', seat), ...zoneList(state, 'graveyard', seat), ...objectsIn(state, 'battlefield').filter((o) => o.owner === seat).map((o) => o.id)];
@@ -89,8 +123,9 @@ function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, { k: 'custom', module: 'multiplayer', name: 'startOver', stage: 0, memo: { seat } });
 }
 
-/** The task that shuffles and draws once the cards of a player who starts over are where they go. */
+/** The task that asks what happens instead of losing, or that shuffles and draws once the cards of a player who starts over are where they go. */
 export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
+  if (t.k === 'custom' && t.name === 'insteadOfLosing') { runInstead(state, lib, t); return; }
   const seat = t.k === 'custom' ? t.memo.seat : undefined;
   if (typeof seat === 'number' && isPlaying(state, seat)) goOn(state, lib, seat);
 }
