@@ -11,8 +11,10 @@ import { collect } from '../triggers.js';
 import { endTheCombat, endTheTurn } from '../turn.js';
 import { addExtraPhases, addExtraTurn, addSkip, phaseWords, seatWord, SKIP_WORDS } from '../turnOrder.js';
 import type { Out, Run, StepOf } from './context.js';
-import { describe, MANUAL, objectsOf, players, sourceDerived } from './context.js';
+import { describe, MANUAL, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 
+/** The most phases one instruction adds: each is played out. */
+const MOST_PHASES = 50;
 const sourceName = (run: Run): string => sourceDerived(run)?.name ?? 'An effect';
 const times = (n: number | undefined): number => Math.max(1, Math.min(20, Math.floor(n ?? 1)));
 
@@ -47,6 +49,15 @@ function mainsUntilSecond(state: GameState): number | null {
 /** "After this phase, there is an additional combat phase" (CR 500.8). */
 export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   const { state, memo } = run;
+  const [what] = step.phases;
+  // CR 500.9: another end step comes directly after the one being played.
+  if (what === 'end' && state.turn.step === 'end') {
+    state.turn.extraEnds = (state.turn.extraEnds ?? 0) + 1;
+    emit(state, 'public', { k: 'note', text: 'After this step there is an extra end step (' + sourceName(run) + ').' });
+    return 'next';
+  }
+  // CR 500.10a: "you get" one in your own turn only.
+  if (step.yours && state.turn.active !== run.you) return 'next';
   // After the ending phase a turn has nothing the game could go on with by itself: the players do it.
   if (state.stage !== 'playing' || phaseOf(state.turn.step) === 'ending') {
     return MANUAL('The game does not add a phase after the ending phase by itself: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
@@ -56,7 +67,11 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   if (mains === null) return MANUAL('The game cannot tell which main phase is the second one after an extra phase: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
   const body: EffectIR | null = step.untapEach ? { steps: [{ op: 'untap', what: { t: 'each', filter: clone(step.untapEach) } }] } : null;
   const begins: ExtraTurnRider | null = body && { controller: run.you, source: run.self, effect: body, bindings: clone(run.st.bindings), confidence: run.st.confidence, text: describe(body) };
-  const phases: ExtraPhase[] = step.phases.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
+  const many = step.n === undefined ? 1 : whole(quantity(run, step.n));
+  if (many === null) return MANUAL('The game could not work out how many: ' + describe({ steps: [step] }) + '.');
+  if (many <= 0) return 'next';
+  const list = Array.from({ length: Math.min(many, MOST_PHASES) }, () => step.phases).flat().filter((p) => p !== 'end');
+  const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
     ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;

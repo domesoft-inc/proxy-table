@@ -560,7 +560,6 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
       case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
-      case 'digTheirs': return who(s);
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
@@ -613,6 +612,9 @@ function chooseCommander(body: AbilityBody): AbilityBody {
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
 
+/** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
+const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
+
 /**
  * "That player" must be somebody: the player of the trigger event, or a player an earlier
  * instruction targeted. After "return ... to its owner's hand" it is that owner. Anything else is
@@ -620,7 +622,7 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
+  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && /"who":"thatPlayer"/.test(JSON.stringify(body.ifCond, (_k, v: unknown) => (isGroupCond(v) ? undefined : v)) ?? '');
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
@@ -632,7 +634,10 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
-    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
+    // "If a Warrior you control dealt combat damage to a player this turn, ... that player" (turnFacts.ts factPlayers).
+    const conditionNames = body.ifCond?.c === 'turnFact' && body.ifCond.fact.k === 'dealtDamage' && body.ifCond.fact.to !== undefined;
+    // ("At the beginning of your upkeep" is about you, whom no card calls "that player".)
+    if ([w, ...(w.or ?? [])].every((e) => (NAMES_A_PLAYER.includes(e.ev) && (e.ev !== 'step' || e.whose !== 'your' || conditionNames)) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
       || e.ev === 'becomesTarget' || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
@@ -913,6 +918,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'static' && aimed.mods.every((m) => 'rule' in m && m.rule.k === 'cantBeCountered')) || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
   if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
+  // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
+  if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
   if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);

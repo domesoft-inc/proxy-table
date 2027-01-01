@@ -341,8 +341,8 @@ const IT: Ref = { t: 'it' };
 const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?: boolean; anyMana?: boolean | 'color' | undefined; after?: 'exile' | 'bottom' | undefined }): Steps =>
   [{ op: 'mayCast', what, dur: d, ...(said.after ? { after: said.after } : {}), ...(said.play ? { play: true as const } : {}), ...(said.free ? { free: true as const } : {}), ...(said.anyMana ? { anyMana: said.anyMana } : {}) }];
 /** "If that spell would be put into a graveyard, put it on the bottom of its owner's library instead" (CR 614.1a), of the spell the leave was for. */
-const insteadOfYard: P<'exile' | 'bottom'> = map(seq(punct('.'), lit('if that spell would be put into a graveyard'), opt(lit('this turn')), opt(punct(',')),
-  alt(map(lit('exile it instead'), () => 'exile' as const), map(lit("put it on the bottom of its owner's library instead"), () => 'bottom' as const))), ([, , , , v]) => v);
+const insteadOfYard: P<'exile' | 'bottom'> = map(seq(punct('.'), lit('if'), alt(lit('that spell'), lit('a spell cast this way')), lit('would be put into'), word('a', 'your'), word('graveyard'), opt(lit('this turn')), opt(punct(',')),
+  alt(map(lit('exile it instead'), () => 'exile' as const), map(lit("put it on the bottom of its owner's library instead"), () => 'bottom' as const))), (x) => x[8]);
 /** "..., and mana of any type can be spent to cast it" (CR 609.4b). */
 const anyMana = seq(opt(punct(',')), alt(lit('and mana of any type can be spent to cast'), lit('and you may spend mana as though it were mana of any type to cast')), alt(lit('that spell'), lit('those spells'), word('it', 'them')));
 /** "Cards exiled this way that other players own" (CR 108.3): what the instruction before exiled, where it still lies. */
@@ -356,7 +356,7 @@ const exiledThisWay: P<Ref> = map(seq(opt(lit('spells from among')), alt(lit('ca
  * at all, and the second asks and casts in one.
  */
 export const castPermission: P<Steps> = alt<P<Steps>[]>(
-  map(seq(lit('you may'), word('cast', 'play'), thoseCards, dur, opt(unpaid), opt(insteadOfYard)), ([, verb, , d, free, after]) => mayCast(IT, d, { play: verb === 'play', free: free !== undefined, after })),
+  map(seq(lit('you may'), word('cast', 'play'), alt(thoseCards, lit('spells from among (those|the exiled) cards')), dur, opt(unpaid), opt(lazy(() => spendAny)), opt(insteadOfYard)), ([, verb, , d, free, any, after]) => (free !== undefined && any !== undefined ? null : mayCast(IT, d, { play: verb === 'play', free: free !== undefined, anyMana: any, after }))),
   map(seq(lit('you may'), word('cast', 'play'), thoseCards, unpaid, dur), ([, verb, , , d]) => mayCast(IT, d, { play: verb === 'play', free: true })),
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), thoseCards, opt(alt(map(unpaid, () => 'free' as const), lazy(() => spendAny)))), ([d, , , verb, , how]) => mayCast(IT, d, { play: verb === 'play', free: how === 'free', anyMana: how === 'free' ? undefined : how })),
   // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to
@@ -425,7 +425,7 @@ const spendAny = alt(
 );
 
 /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), after the leave to cast it. */
-export const ifYardExile = seq(lit('if that (spell|card) would be put into'), alt(word('a', 'your', 'their'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
+export const ifYardExile = seq(lit('if'), alt(lit('that (spell|card)'), lit('a spell cast this way')), lit('would be put into'), alt(word('a', 'your', 'their'), lit("its owner's")), word('graveyard'), opt(lit('this turn')), opt(punct(',')), lit('exile it instead'));
 const exiledAfter = seq(punct('.'), ifYardExile);
 const kindThere: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from your graveyard'), () => 'graveyard' as const))), opt(map(seq(lit('with mana value'), amount, lit('or less')), ([, n]) => n))), ([, f, from, most]) => {
   const zone = from ?? (f.f.zone === 'stack' ? undefined : f.f.zone);
@@ -452,11 +452,11 @@ const kindToCast: P<Offered> = (toks, i, c) => {
  * "you may cast a spell with mana value 4 or less from your hand without paying its mana cost":
  * cast while this resolves (CR 608.2g), with where the spell goes afterwards when that is said.
  */
-const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(map(alt(target, aimedCard), (ref): Offered => ({ what: ref })), kindToCast), opt(unpaid), opt(exiledAfter)), ([, verb, { what, only }, free, exile]): Steps | null => {
+const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(map(alt(target, aimedCard), (ref): Offered => ({ what: ref })), kindToCast), opt(unpaid), opt(anyMana), opt(exiledAfter)), ([, verb, { what, only }, free, any, exile]): Steps | null => {
   // A land is played only where one could be (CR 305.2), from among a kind said by its card types it is not offered.
-  if (verb === 'play' && what.t !== 'target') return null;
+  if ((verb === 'play' && what.t !== 'target') || (free && any)) return null;
   if (what.t === 'target' && !(what.req.what === 'object' && what.req.max === 1 && what.req.filter?.zone === 'graveyard')) return null;
-  return [{ op: 'castNow', what, optional: true, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}), ...(exile ? { exile: true as const } : {}), ...(only ? { only } : {}) }];
+  return [{ op: 'castNow', what, optional: true, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}), ...(any ? { anyMana: true as const } : {}), ...(exile ? { exile: true as const } : {}), ...(only ? { only } : {}) }];
 });
 
 /**

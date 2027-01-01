@@ -352,7 +352,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   }
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
   // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
-  if (!answers && doesNothing(run, step.body)) {
+  if (!answers && doesNothing(run, step.body, (step.ifYouDo ?? step.whenYouDo) !== undefined)) {
     if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
     return 'next';
@@ -379,10 +379,15 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
-  const done = doneAs(act);
+  // "Exile a red card from your hand", "reveal a Dragon card from your hand": whoever holds none has said yes and done nothing (CR 118.3).
+  const choice = only === undefined && step.body.steps[0]?.op === 'chooses' ? step.body.steps[0] : undefined;
+  const ofHand = choice?.filter.zone === 'hand' && !choice.upTo;
+  const done = doneAs(act) ?? (ofHand && act?.op === 'exile' ? 'exiled' : ofHand && act?.op === 'revealCards' ? 'revealed' : undefined);
+  const counted = ofHand ? choice : act?.op === 'playerSacrifices' || (act?.op === 'discard' && !act.upTo) ? act : undefined;
+  const needs = typeof counted?.n === 'number' && counted.n > 1 ? { n: ['>=', counted.n] as ['>=', number] } : {};
   // "You may put a land card from your hand onto the battlefield. If you do, ...": with no such card, or none chosen, nobody did.
-  const intoPlay = only === undefined && act?.op === 'move' && act.to === 'battlefield' && act.what.t === 'it';
-  const gate = (steps: QStep[]): QStep[] => (intoPlay && steps.length > 0 ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
+  const moved = only === undefined && act?.op === 'move' && (act.to === 'battlefield' || ofHand) && act.what.t === 'it';
+  const gate = (steps: QStep[]): QStep[] => (moved && steps.length > 0 ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done, ...needs }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);

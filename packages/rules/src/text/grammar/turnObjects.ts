@@ -34,12 +34,15 @@ const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
 const under: P<Turned['who']> = map(opt(alt<P<Turned['who']>[]>(map(lit('under your control'), () => 'you' as const), map(alt(lit("under an opponent's control"), lit("under your opponents' control")), () => 'opponent' as const))), (w) => w ?? 'anyone');
 const entered = seq(word('entered'), opt(lit('the battlefield')));
 const thisTurn = lit('this turn');
+const leftIt = seq(word('left'), lit('the battlefield'));
 
 /** "creatures that died this turn", "creatures you controlled that died this turn", "creatures you had enter under your control this turn". */
 const those: P<{ q: Turned; many: boolean }> = alt<P<{ q: Turned; many: boolean }>[]>(
   map(seq(filterPhrase, opt(lit('you controlled')), lit('that died'), under, thisTurn), ([f, mine, , who]) => { const q = kept(f, 'died', mine ? 'you' : who); return q === null || (mine && who !== 'anyone') ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYards, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, word('that'), entered, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'entered', who); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, word('that'), leftIt, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'left', who); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, lit('that (was|were) exiled'), under, thisTurn), ([f, , who]) => { const q = who === 'anyone' ? null : kept(f, 'exiled', who); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, lit('you had enter'), opt(lit('the battlefield')), lit('under your control this turn')), ([f]) => { const q = kept(f, 'entered', 'you'); return q === null ? null : { q, many: f.plural === true }; }),
 );
 /** Plain creatures that died are in the count every ability can ask for (state.ts happened), also one that is always on. */

@@ -8,8 +8,8 @@
 // it, so nothing here outlives its turn. A permanent that changes zones is a new object (CR 400.7):
 // what the log knows by its old id is no longer about it.
 import type { GameEvent } from './events.js';
-import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
-import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
+import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
+import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target, ZoneName } from './state.js';
 import { clone } from './clone.js';
 import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
 import { castHow } from './spellKeywords.js';
@@ -100,6 +100,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       return;
     }
     case 'counters': {
+      const grown = b.delta > 0 && b.kind === '+1/+1' && 'obj' in b.on ? find(b.on.obj) : null;
+      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta });
       if (b.delta > 0 && 'obj' in b.on) {
         const got = (turnLog(state).gotCounters ??= []);
         if (!got.includes(b.on.obj)) got.push(b.on.obj);
@@ -156,6 +158,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftBattlefield ??= zeros());
         list[b.lki.controller] = (list[b.lki.controller] ?? 0) + 1;
       }
+      if (b.from === 'battlefield' && b.to !== 'battlefield' && b.to !== 'graveyard') (turnLog(state).asGone ??= []).push({ to: b.to, d: plain(b.lki) });
       if (b.from === 'battlefield' && b.to === 'graveyard') (turnLog(state).asDied ??= []).push(plain(b.lki));
       if (b.to === 'battlefield' && b.new !== null) {
         const d = find(b.new);
@@ -194,6 +197,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       return;
     }
     case 'damage': {
+      noteHurt(state, b.src, b.to, b.n, find);
       noteDealt(state, b.src, b.n, b.combat === true, find);
       if (!('player' in b.to) || b.n <= 0 || !inRange(b.to.player)) return;
       const log = turnLog(state);
@@ -218,6 +222,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       const table = (log.damageToPlayers ??= Array.from({ length: state.seats }, zeros));
       const row = (table[by] ??= zeros());
       row[to] = (row[to] ?? 0) + b.n;
+      return;
+    }
+    case 'landPlayed': {
+      const from = cameFrom(state, b.obj);
+      if (from !== null && from !== 'hand' && inRange(b.seat)) ((turnLog(state).landsFrom ??= {})[b.seat] ??= []).push(from);
       return;
     }
     case 'block': {
@@ -261,6 +270,23 @@ function noteDealt(state: GameState, src: ObjId, n: number, combat: boolean, fin
   const obj = findObject(state, src);
   if (n <= 0 || !obj || obj.dealt === 'combat' || !JSON.stringify(find(src)?.abilities ?? []).includes('"k":"dealtEver"')) return;
   obj.dealt = combat ? 'combat' : 'any';
+}
+
+/** The zone a land just played was played from (CR 305.1): the move before its event says it. */
+function cameFrom(state: GameState, land: ObjId): ZoneName | null {
+  for (let i = state.events.length - 1; i >= 0; i--) { const x = state.events[i]?.e; if (x?.k === 'zone' && x.new === land) return x.from; }
+  return null;
+}
+const asks = (d: Derived | null, what: string): boolean => d !== null && JSON.stringify(d.abilities).includes('"' + what + '"');
+/** Notes how much damage a permanent was dealt, and which creatures one dealt damage to, for their own abilities that ask; no others keep it. */
+function noteHurt(state: GameState, src: ObjId, to: Target, n: number, find: (id: ObjId) => Derived | null): void {
+  if (n <= 0 || !('obj' in to)) return;
+  const hurt = find(to.obj);
+  if (asks(hurt, 'damageOn')) { const taken = (turnLog(state).taken ??= {}); taken[to.obj] = (taken[to.obj] ?? 0) + n; }
+  if (hurt?.types.includes('creature') && asks(find(src), 'hitCreature')) {
+    const hit = ((turnLog(state).hitCreatures ??= {})[src] ??= []);
+    if (!hit.includes(to.obj)) hit.push(to.obj);
+  }
 }
 
 /** What a target event is about, each once however often the spell or ability names it: the log's keys. */
@@ -436,6 +462,16 @@ function dealtTo(state: GameState, id: ObjId, fact: Extract<TurnFactIR, { k: 'de
   return fact.to === 'opponent' ? seats.filter((s) => s !== you) : seats;
 }
 
+/** The objects a Quantity turned is about, as they were then, of the whole turn so far. */
+export function turnedObjects(state: GameState, turned: Extract<Quantity, { turned: unknown }>['turned']): Derived[] {
+  const log = readTurnLog(state);
+  if (turned === 'died') return log?.asDied ?? [];
+  if (turned === 'cast') return log?.asCast ?? [];
+  if (turned === 'entered') return log?.asEntered ?? [];
+  const gone = (log?.asGone ?? []).filter((x) => turned === 'left' || x.to === (turned === 'exiled' ? 'exile' : 'hand')).map((x) => x.d);
+  return turned === 'left' ? [...(log?.asDied ?? []), ...gone] : gone;
+}
+
 /** Whether the object dealt damage this turn to anything at all (permanents are in the log state.ts keeps). */
 export function dealtAny(state: GameState, id: ObjId, combat: boolean): boolean {
   const log = readTurnLog(state);
@@ -520,6 +556,20 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       // The log says who attacked this turn; in a later combat phase of it only that combat's own lists do.
       const attacked = (state.turn.combats ?? 1) === 1 ? log?.attacked.includes(id) ?? false : (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
       return attacked || Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id));
+    }
+    case 'hitCreature': {
+      const id = env.idOf(fact.by);
+      return id === undefined ? null : id !== null && (readTurnLog(state)?.hitCreatures?.[id] ?? []).some((x) => x !== id);
+    }
+    case 'attackedOrBlocked': {
+      const id = env.idOf(fact.what);
+      if (id === undefined) return null;
+      const log = readTurnLog(state);
+      return id !== null && ((log?.attacked.includes(id) ?? false) || Object.values(log?.blocks ?? {}).some((by) => by.includes(id)));
+    }
+    case 'wasHurt': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && (readTurnLog(state)?.damagedBy[id] ?? []).length > 0;
     }
     case 'exerted': {
       const id = env.idOf(fact.what);

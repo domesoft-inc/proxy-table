@@ -4,8 +4,8 @@
 import type { Typed } from './creatureTypes.js';
 import { creatureTypesOf, everyCreatureType, isOfSubtype } from './creatureTypes.js';
 
-export type KindCounted = 'manaValue' | 'basicLandType' | 'power' | /** CR 205.3m. */ 'creatureType';
-export interface OfKind extends Typed { manaValue: number; power?: number | null }
+export type KindCounted = 'manaValue' | 'basicLandType' | 'power' | /** CR 205.3m. */ 'creatureType' | /** CR 205.2a. */ 'cardType' | /** Of what is exactly two colors: which two (CR 105.2). */ 'colorPair';
+export interface OfKind extends Typed { manaValue: number; power?: number | null; colors?: readonly string[] }
 
 const BASIC = ['plains', 'island', 'swamp', 'mountain', 'forest'];
 
@@ -18,6 +18,8 @@ export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
     const written = new Set(all.flatMap(creatureTypesOf));
     return all.some(everyCreatureType) ? Math.max(CREATURE_TYPES, written.size) : written.size;
   }
+  if (kind === 'cardType') return new Set(all.flatMap((d) => d.types ?? [])).size;
+  if (kind === 'colorPair') return new Set(all.flatMap((d) => (d.colors?.length === 2 ? [[...d.colors].sort().join('')] : []))).size;
   if (kind === 'power') return new Set(all.flatMap((d) => (typeof d.power === 'number' ? [d.power] : []))).size;
   return new Set(all.flatMap((d) => d.subtypes).map((s) => s.toLowerCase()).filter((s) => BASIC.includes(s))).size;
 }

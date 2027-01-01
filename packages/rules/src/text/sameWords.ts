@@ -218,6 +218,14 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Cc]reates? an? [^.\n"]*?creature token named (?:[A-Z][a-z]+ ?)+)\. It has (?=(?:[a-z ]+(?:, and |, | and ))+"[^"]*"$)/gm, '$1 with '],
   [/\bexile all cards from your library\./gi, 'exile the top X cards of your library, where X is the number of cards in your library.'],
   [/\breturn (an? [a-z]+ card from your graveyard) to the battlefield (with an? [a-z]+ counter on it)(?=\.)/g, 'put $1 onto the battlefield $2'],
+  // Three things one opponent does ("attacks you with two or more creatures, draws their second card each turn, or casts ..."): any of them (CR 603.2).
+  [/^(Whenever an opponent [^,.\n]+), ((?:draws|casts) [^,.\n]+), or ((?:draws|casts) [^,.\n]+), /gm, '$1 or $2 or $3, '],
+  // Another player blights (CR 701.68a): the same words as for you, said of them.
+  [/\b([Ee]ach|[Tt]arget) (opponent|player) blights 1\b/g, '$1 $2 puts a -1/-1 counter on a creature they control'],
+  [/\b([Ee]ach|[Tt]arget) (opponent|player) blights (\d+)\b/g, '$1 $2 puts $3 -1/-1 counters on a creature they control'],
+  // What the card must be, before where it comes from.
+  [/(\bput an? [a-z]+(?: card)?) (with mana value less than or equal to the number of [a-z]+ you control) from your hand (?=onto the battlefield)/g, '$1 from your hand $2 '],
+  [/^(At the beginning of each opponent's upkeep, )they lose (\d+ life)( and [^.\n]*\btarget creature )they control(?=\.)/gm, '$1that player loses $2$3that player controls'],
   // "They" and "that opponent" of a trigger that speaks of one other player: whose turn or whose permanent it is.
   [/^(Whenever an? [^,.\n]*\ban opponent controls (?:enters(?: untapped)?|dies), )they may\b/gm, '$1its controller may'],
   [/^(At the beginning of (?:combat on )?each opponent's (?:turn|upkeep|end step), (?:if you're the monarch, )?)(?:they|that opponent) may\b/gm, '$1that player may'],
@@ -341,6 +349,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // "Whenever X and whenever Y" triggers on either (CR 603.2).
   [/\b(Whenever you cast a spell from exile) and whenever (a permanent you control enters from exile,)/g, '$1 or $2'],
   [/(target creatures\. )They gain\b/g, '$1Those creatures gain'],
+  [/\b([Uu]ntap all (?:[a-z]+ )?creatures(?: you control)?\. )They gain\b/g, '$1Those creatures gain'],
   // What may become a creature stays a land (CR 205.1b): said after the offer, it adds nothing.
   [/(you may have it become a [^.]*? until end of turn\.) It's still a land\./gi, '$1'],
   [/\bRemove an (\w+) counter from (~|this land) and return it to its owner's hand:/g, "Remove an $1 counter from $2, Return $2 to its owner's hand:"],

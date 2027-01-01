@@ -35,7 +35,7 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const what = w.filterText(s.until).replace(/ ?card$/, '');
   const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library in any order'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'exile' ? 'exile the rest' : 'shuffle the rest into your library';
-  const noun = /\bcard\b/.test(what) ? what : /^with /.test(what) ? 'card ' + what : / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
+  const noun = /\bcard\b/.test(what) ? what : / that shares a (?:creature|card) type with /.test(what) ? what.replace(/ that shares a /, ' card that shares a ') : /^with /.test(what) ? 'card ' + what : / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
   const nouns = noun.replace(/\bcard\b/, 'cards');
   if (s.rest === 'aside') {
     const verb = s.exiles ? 'exile' : 'reveal';
