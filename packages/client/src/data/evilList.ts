@@ -4,7 +4,7 @@
 import type { Card } from '@proxytable/shared';
 import { cardEvil, deckEvil, type CardEvil, type DeckEvil, type EvilRow } from './evil.js';
 
-type Scored = Pick<Card, 'text' | 'typeLine' | 'name'>;
+type Scored = Pick<Card, 'text' | 'typeLine' | 'name'> & { isCustom?: boolean };
 
 let known: ReadonlyMap<string, number> = new Map();
 let loading: Promise<void> | undefined;
@@ -42,7 +42,7 @@ export function loadEvil(): Promise<void> {
 
 export function evilOf(card: Scored): CardEvil {
   let evil = read.get(card);
-  if (!evil) read.set(card, (evil = cardEvil(card, known.get(card.name))));
+  if (!evil) read.set(card, (evil = cardEvil(card, card.isCustom ? undefined : known.get(card.name))));
   return evil;
 }
 

@@ -6,6 +6,8 @@ import type { FakeElement } from '../../testing/fakeDom.js';
 import { mountRulesView, obj, prompt, rulesPlayer, seatView } from '../../testing/rulesKit.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 
+import { keepsPicture } from './pickCards.js';
+
 useFakeDom();
 
 const lib = (id: string, name: string) => obj(id, name, { zone: 'library' });
@@ -38,6 +40,18 @@ describe('choosing cards that are not on the table', () => {
     expect(tiles(t.root).map((el) => el.dataset.n)).toEqual(['1', '2', '3', '4']);
     expect(panelHidden(t.root)).toBe(true);
     expect(t.root.elements().filter(has('r-chip'))).toEqual([]);
+  });
+
+  it('keeps nothing of the question, and so of the table, once it is answered or the table is closed', () => {
+    const first = ask('searching their library', {});
+    expect(keepsPicture()).toBe(true);
+    first.t.arrive({ t: 'rulesView', view: seatView({ v: 9 }), v: 9 });
+    expect(keepsPicture()).toBe(false);
+    first.t.close();
+    const second = ask('searching their library', {});
+    expect(keepsPicture()).toBe(true);
+    second.t.close();
+    expect(keepsPicture()).toBe(false);
   });
 
   it('lists a search the same way whatever order the library is in', () => {

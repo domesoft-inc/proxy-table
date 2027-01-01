@@ -641,6 +641,19 @@ describe('a deck file when the app is closed in the middle', () => {
     expect(at.files.get(next.name + '.cod')).toBe(writeCod(storedToDeckList(next)));
   });
 
+  it('leaves half a file alone that is not what was being written', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    const theirs = '<?xml version="1.0"?><cockatrice_deck version="1"><deckname>Another';
+    const write = at.write;
+    at.write = async (name) => { await write(name, theirs); throw new Error('closed'); };
+    await deckFolder(at, store).save(deck).catch(() => {});
+    at.write = write;
+    await deckFolder(at, store).save(deck);
+    expect([...at.files]).toEqual([['Harbor.cod', theirs], ['Harbor (2).cod', writeCod(storedToDeckList(deck))]]);
+  });
+
   it('keeps the name the player gave a file that was cut off, also when the deck then says what it said before', async () => {
     const { at, store, decks } = table();
     const deck = named('Harbor');

@@ -1,7 +1,7 @@
 // The evil score on invented cards: what counts, what only reads alike, and how a deck adds up.
 import { describe, expect, it } from 'vitest';
 import { cardEvil, deckEvil, evilLabel, evilText, titleOf, titleOfCard, withVotes } from './evil.js';
-import { parseEvilList } from './evilList.js';
+import { evilOf, learnEvil, parseEvilList } from './evilList.js';
 
 const card = (text: string, typeLine = 'Enchantment', name = 'Grim Tidings') => ({ name, typeLine, text });
 const why = (text: string, typeLine?: string, name?: string): string[] => cardEvil(card(text, typeLine, name)).reasons.map((r) => r.why);
@@ -109,6 +109,20 @@ describe('a card', () => {
     expect(cardEvil(quiet, 2.2)).toMatchObject({ value: 2.2, shown: 2, reasons: [{ kind: 'Reputation' }] });
     const loud = card('Destroy all lands.', 'Sorcery');
     expect(cardEvil(loud, 3)).toEqual(cardEvil(loud));
+  });
+
+  it('of the group\'s own goes by its text, also when it has the name of a real one', () => {
+    learnEvil('975 Grim Tidings');
+    expect([evilOf(card('')).value, evilOf({ ...card(''), isCustom: true }).value]).toEqual([9.75, 0]);
+    learnEvil('');
+  });
+
+  it('with an endless text is read no further than any card goes', () => {
+    const long = (n: number): string => 'players '.repeat(n);
+    const took = (n: number): number => { const at = performance.now(); cardEvil(card(long(n))); return performance.now() - at; };
+    took(1000);
+    // (It took sixteen times as long for four times the text.)
+    expect(took(64_000)).toBeLessThan(500);
   });
 
   it('is only ever made worse by votes, and less by them than by its text', () => {

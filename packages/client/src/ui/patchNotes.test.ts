@@ -135,6 +135,9 @@ describe('after an update', () => {
   it('the home screen shows the news once', async () => {
     const { showNewsAfterUpdate } = await import('../screens.js');
     setPref('seen-version', '0.0.1');
+    // In a game by the time they are read: nothing, and then at the next start.
+    await showNewsAfterUpdate(() => false);
+    expect(asFake(document.body).elements().some((el) => el.classList.contains('pn-panel'))).toBe(false);
     await showNewsAfterUpdate();
     const shown = () => asFake(document.body).elements().filter((el) => el.classList.contains('pn-panel')).length;
     expect(shown()).toBe(1);

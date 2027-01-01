@@ -94,8 +94,8 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
       if (about.next === undefined) continue;
       const { next, ...before } = about;
       const text = (await folder.exists(file)) ? await folder.read(file) : undefined;
-      // Written, or cut off in the middle of it (then it is written again).
-      if (text !== undefined && (text === next || !whole(text))) {
+      // Written, or cut off in the middle of it (then it is written again). Half a file that says anything else is the player's.
+      if (text !== undefined && (text === next || (!whole(text) && next.startsWith(text)))) {
         // (made is the deck it was to say, so that nothing reads the name out of half a file.)
         files[file] = { ...before, disk: text, made: next };
         for (const [old, its] of Object.entries(files)) if (old !== file && its.id === about.id && !its.theirs) files[old] = { id: '', disk: its.disk, made: its.made, stale: true };

@@ -143,16 +143,18 @@ export function openHistoryLayer(): void {
 }
 
 /** The home screen's "What's new" button: the patch notes of every version so far. */
-export async function openPatchNotesLater(): Promise<void> {
+export async function openPatchNotesLater(atHome: () => boolean = () => true): Promise<void> {
   try {
-    (await import('./ui/patchNotes.js')).openPatchNotes();
+    const notes = await import('./ui/patchNotes.js');
+    // Not over a game the player went into meanwhile.
+    if (atHome()) notes.openPatchNotes();
   } catch (error) {
     console.error('The patch notes could not be loaded.', error);
   }
 }
 
-/** The first start after an update: what is new since the version this player had. Shown once. */
-export async function showNewsAfterUpdate(): Promise<void> {
+/** The first start after an update: what is new since the version this player had. Shown once; at the next start when they have left the home screen by then. */
+export async function showNewsAfterUpdate(atHome: () => boolean = () => true): Promise<void> {
   let playedBefore = false;
   try {
     // The player's name, kept since long before the last version seen was.
@@ -163,7 +165,9 @@ export async function showNewsAfterUpdate(): Promise<void> {
   const news = updated(playedBefore);
   if (!news) return;
   try {
-    (await import('./ui/patchNotes.js')).showNews(news.from);
+    const notes = await import('./ui/patchNotes.js');
+    if (!atHome()) return;
+    notes.showNews(news.from);
     noteSeen();
   } catch (error) {
     console.error('The patch notes could not be loaded.', error);

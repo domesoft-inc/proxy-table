@@ -82,7 +82,12 @@ interface RowEls {
   update(row: RoomRow, room: RoomSummary, marked: boolean): void;
 }
 
+let up = 0;
+/** Whether the player is on the home screen. */
+export const homeShown = (): boolean => up > 0;
+
 export function createRoomList(options: RoomListOptions): RoomListScreen {
+  up += 1;
   const reported = reportsButton();
   const name = h('input.name-input', { type: 'text', maxLength: LIMITS.maxName, placeholder: 'Your name', value: options.name, autocomplete: 'off', id: 'ptl-name' });
   const create = h('button.ptl-btn.primary.big.ptl-create', { type: 'button' }, 'Create room');
@@ -258,7 +263,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       options.onStore
         ? h('button.ptl-btn.ptl-store', { type: 'button', disabled: options.storeLocked === true, title: options.storeLocked ? 'Finish your first game to earn the Store Key' : 'Borders, emojis, themes and card backs', onclick: () => options.onStore?.() }, options.storeLocked ? '🔒 Store' : 'Store')
         : null,
-      h('button.ptl-btn.ptl-news', { type: 'button', title: 'What changed in each version', onclick: () => void openPatchNotesLater() }, "What's new"),
+      h('button.ptl-btn.ptl-news', { type: 'button', title: 'What changed in each version', onclick: () => void openPatchNotesLater(homeShown) }, "What's new"),
       reported.element,
       settingsButton(),
     ),
@@ -311,6 +316,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       return typed();
     },
     destroy() {
+      up -= 1;
       clearInterval(ticker);
       reported.destroy();
       closeDialog();

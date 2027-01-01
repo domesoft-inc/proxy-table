@@ -154,7 +154,11 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
   let tab: Tab = state.deck.entries.length === 0 ? 'Visual Database Display' : 'Visual Deck View';
   const shownTabs = (): Tab[] => TABS.filter((name) => !state.prefs.hiddenTabs.includes(name));
   if (!shownTabs().includes(tab)) tab = shownTabs()[0] ?? tab;
-  ctx.showAnalytics = () => showTab('Deck Analytics');
+  ctx.showAnalytics = () => {
+    showTab('Deck Analytics');
+    // In a narrow window the tabs are on another pane than the button that was pressed.
+    showPane('Cards');
+  };
   const showTab = (next: Tab, focus = false): void => {
     tab = next;
     // Going to a hidden tab (a shortcut, a new deck) brings it back.

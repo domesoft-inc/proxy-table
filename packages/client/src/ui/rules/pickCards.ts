@@ -78,6 +78,9 @@ interface Open {
   fill: () => void;
 }
 let open: Open | null = null;
+/** The question is answered, or the table is gone: nothing of it is kept. */
+export const keepsPicture = (): boolean => open !== null;
+export const forgetPicture = (): void => void (open = null);
 
 /** The cards of the question, with a filter box; null when it is not one to answer from pictures. */
 export function cardPictures(ui: Ui, picked: () => readonly ObjId[], toggle: (id: ObjId) => void): HTMLElement | null {

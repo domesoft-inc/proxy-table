@@ -212,12 +212,25 @@ export class DeckPicker {
   private dress(row: Row, summary: DeckSummary): void {
     const first = leadersOf(summary)[0];
     if (first) void this.art(row, first);
+    this.score(row, summary);
+  }
+
+  private score(row: Row, summary: DeckSummary): void {
     // The rest of what a deck says does not wait for the list of scores.
     void loadEvil().then(() => {
-      // A banner card alone is no commander: the same score as in the deck editor and beside the name.
-      setEvil(row.evil, summaryEvil(summary, summary.commanderZone, this.index).score);
+      // With the commanders chosen for the deck in force, as the waiting room is told. Of the others a banner card
+      // alone is no commander: the same score as in the deck editor.
+      const leads = this.current?.file === row.file ? this.current.commanders : summary.commanderZone;
+      setEvil(row.evil, summaryEvil(summary, leads, this.index).score);
       row.evil.hidden = false;
     });
+  }
+
+  /** The score of a deck whose commanders were chosen, or that is no longer the one in force. */
+  private scoreAgain(file: string | undefined): void {
+    const row = this.rows.find((r) => r.file === file);
+    const read = file === undefined ? undefined : this.previews.get(file);
+    if (row && read?.state === 'ok') this.score(row, read.summary);
   }
 
   /** The commander's picture on the row, when this computer has one. */
@@ -327,7 +340,9 @@ export class DeckPicker {
     const row = this.rows.find((r) => r.file === file);
     if (row) this.drawRow(row);
     const settled = settleDeck(this.current, attempt);
+    const before = this.current?.file;
     this.current = settled.selection;
+    if (before !== this.current?.file) this.scoreAgain(before);
     this.mark();
     this.render(settled.problem);
     this.onChange(this.current, byPlayer && settled.changed);
@@ -351,6 +366,7 @@ export class DeckPicker {
   private setCommanders(commanders: CardRef[]): void {
     if (!this.current) return;
     this.current = { ...this.current, commanders };
+    this.scoreAgain(this.current.file);
     this.render(null);
     this.onChange(this.current, true);
   }

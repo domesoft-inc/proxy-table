@@ -3,12 +3,17 @@ import type { SeatView } from '@proxytable/rules';
 import { afterEach, describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { fakeRules, mountRulesView, prompt, seatView } from '../../testing/rulesKit.js';
-import { useFakeDom } from '../../testing/tableKit.js';
+import { fireOnDocument, useFakeDom } from '../../testing/tableKit.js';
+import { escapeLayerOpen } from '../escape.js';
 import { LoopOfferChip, typedTimes } from './loopOffer.js';
 
 useFakeDom();
 const tables: { close(): void }[] = [];
-afterEach(() => tables.splice(0).forEach((t) => t.close()));
+const chips: LoopOfferChip[] = [];
+afterEach(() => {
+  tables.splice(0).forEach((t) => t.close());
+  chips.splice(0).forEach((c) => c.destroy());
+});
 
 const LOOP = { id: 'abc', steps: ['Seat 1 activates Candle Mite.'], changes: ['Seat 1 gains 1 life'], max: 500 };
 const names = { players: ['Ann', 'Bob'], objects: new Map(), stack: [] };
@@ -18,6 +23,7 @@ const press = (el: FakeElement, label: string): void => el.button(label).click()
 function chip() {
   const f = fakeRules(at());
   const c = new LoopOfferChip(() => f.controller);
+  chips.push(c);
   c.update(at(), names);
   return { f, c, el: asFake(c.element) };
 }
@@ -52,6 +58,18 @@ describe('the offer to repeat a loop', () => {
     expect(el.textContent).not.toContain('Infinite loop detected');
     press(el, 'Repeat this loop…');
     expect(el.textContent).toContain('Infinite loop detected');
+  });
+
+  it('folds on Escape, and lets go of the key once it is folded or gone', () => {
+    const { c, el } = chip();
+    expect(escapeLayerOpen()).toBe(true);
+    fireOnDocument('keydown', { key: 'Escape', defaultPrevented: false, target: document.body, preventDefault: () => {} });
+    expect(el.textContent).not.toContain('Infinite loop detected');
+    expect(escapeLayerOpen()).toBe(false);
+    press(el, 'Repeat this loop…');
+    expect(escapeLayerOpen()).toBe(true);
+    c.destroy();
+    expect(escapeLayerOpen()).toBe(false);
   });
 
   it('takes a number with commas or spaces', () => {

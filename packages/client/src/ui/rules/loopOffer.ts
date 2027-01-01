@@ -4,6 +4,7 @@
 // that loop until the turn is over. The others are asked in the usual pop-up.
 import type { Answer, PromptBody, SeatView } from '@proxytable/rules';
 import { h, setChildren } from '../dom.js';
+import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import type { Names } from './words.js';
 import { seatName } from './words.js';
@@ -80,6 +81,10 @@ export class LoopOfferChip {
   /** Loops the player put away this turn. */
   private away: { turn: number; ids: Set<string> } = { turn: -1, ids: new Set() };
 
+  private fold: () => void = () => {};
+  /** Escape does what "Not now" does, also while the number has the focus. */
+  private readonly escape = escapeLayer(() => this.fold());
+
   constructor(private readonly rules: () => RulesController) {
     this.element.hidden = true;
   }
@@ -96,6 +101,7 @@ export class LoopOfferChip {
     if (key === this.shown) return;
     this.shown = key;
     this.element.hidden = offer === null;
+    this.escape.set(open);
     if (!offer) {
       setChildren(this.element, []);
       return;
@@ -105,6 +111,7 @@ export class LoopOfferChip {
       else this.folded.add(offer.id);
       this.update(view, names);
     };
+    this.fold = () => again(false);
     if (!open) {
       const dismiss = (): void => {
         this.away.ids.add(offer.id);
@@ -142,5 +149,9 @@ export class LoopOfferChip {
             h('button.btn.accent', { type: 'button', onclick: send }, 'Repeat it'),
             h('button.btn', { type: 'button', onclick: () => again(false) }, 'Not now')))),
     ]);
+  }
+
+  destroy(): void {
+    this.escape.set(false);
   }
 }

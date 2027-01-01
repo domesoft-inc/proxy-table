@@ -49,6 +49,24 @@ it('says it also of the deck already in force when the picker is made again', as
   await vi.waitFor(() => expect(row(asFake(again.element), 'Soldiers.cod').textContent).toMatch(/Evil Score/));
 });
 
+it('goes by the commanders chosen for the deck in force, as the waiting room is told', async () => {
+  const evil = lookup([indexCard('Dread Queen', 'Legendary Creature — Demon', '{B}', 'Each opponent discards their hand.'), indexCard('Plains', 'Basic Land — Plains', '', '')]);
+  const index = { ...deckIndex(async () => ({ name: 'Soldiers', comments: '', format: 'commander', entries: [{ zone: 'main', count: 1, name: 'Dread Queen', set: '', num: '' }, { zone: 'main', count: 9, name: 'Plains', set: '', num: '' }] }) as never), ...evil } as CardIndex;
+  const picker = new DeckPicker(index, () => {});
+  await picker.open();
+  const score = (): number => Number(/([\d.]+) Evil Score/.exec(row(asFake(picker.element), 'Soldiers.cod').textContent)?.[1]);
+  await vi.waitFor(() => expect(score()).toBeGreaterThan(0));
+  const before = score();
+  row(asFake(picker.element), 'Soldiers.cod').click();
+  await settle();
+  const { inForce } = picker;
+  const queen = inForce!.summary.distinct.find((d) => d.ref.name === 'Dread Queen')!.ref;
+  (picker as unknown as { setCommanders(c: unknown[]): void }).setCommanders([queen]);
+  await vi.waitFor(() => expect(score()).toBeGreaterThan(before));
+  (picker as unknown as { setCommanders(c: unknown[]): void }).setCommanders([]);
+  await vi.waitFor(() => expect(score()).toBe(before));
+});
+
 describe('a deck that cannot be read', () => {
   it('tells a stale file (a folder chosen as a snapshot) to choose the folder again, without the raw error', async () => {
     const stale = new DOMException('The requested file could not be read, typically due to permission problems.', 'NotReadableError');

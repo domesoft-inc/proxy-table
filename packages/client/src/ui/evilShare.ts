@@ -5,7 +5,7 @@ import type { CardRef, ClientMsg, ServerMsg } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { evilLabel, titleOf, type DeckEvil } from '../data/evil.js';
 import { evilOfDeck, loadEvil } from '../data/evilList.js';
-import { onServerMessage } from '../net/serverBus.js';
+import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
 import { getPref, onPref, setPref } from '../prefs.js';
 import { h } from './dom.js';
 import type { DeckSelection, DeckSummary } from './lobbyModel.js';
@@ -63,6 +63,13 @@ export async function ownDeck(deck: DeckSelection | null, index: Pick<CardIndex,
 }
 
 onPref(SHARE_EVIL, tell);
+// The next room is told nothing of this one's deck. (A lost connection comes back to the same room, with the same deck.)
+onLeftRoom(() => {
+  asked += 1;
+  mine = null;
+  send = null;
+  told = null;
+});
 onServerMessage((message: ServerMsg, sender) => {
   // A new connection, which has been told nothing yet. Someone watching has no deck to tell of.
   const t = (message as { t: string }).t;

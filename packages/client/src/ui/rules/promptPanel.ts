@@ -13,7 +13,7 @@ import { rangeText, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { loopQuestion } from './loopOffer.js';
 import { costPips } from './pay.js';
-import { cardPictures } from './pickCards.js';
+import { cardPictures, forgetPicture } from './pickCards.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
@@ -490,6 +490,7 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
   const draft = rules?.draft ?? null;
   if (!rules || !prompt || !draft) {
     hidePeek();
+    forgetPicture();
     return null;
   }
   const names = rules.names;

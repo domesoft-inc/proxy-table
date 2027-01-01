@@ -92,12 +92,13 @@ export function placePreview(
 /**
  * The card's tooltips, and its badges', moved off the page while it is enlarged: the browser would
  * pop them up over the large copy. Returns a way to put them back. An empty title on the card also
- * silences the tooltip of whatever holds it (a pile's "click to look through it").
+ * silences the tooltip of whatever holds it (a pile's "click to look through it"). A badge that shortens a number
+ * keeps its own: nowhere else is the whole number.
  */
 export function takeTooltips(card: HTMLElement): () => void {
   const found: { el: HTMLElement; text: string }[] = [];
   const walk = (el: HTMLElement): void => {
-    if (el.title) found.push({ el, text: el.title });
+    if (el.title && el.dataset?.exact === undefined) found.push({ el, text: el.title });
     for (const child of Array.from(el.childNodes) as HTMLElement[]) if (child.childNodes) walk(child);
   };
   walk(card);

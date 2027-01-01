@@ -122,11 +122,14 @@ const RULES: readonly Rule[] = [
 /** A permanent's triggered or activated ability, which goes on; not one that happens once as it arrives. */
 const REPEATS = /^(?:whenever|at the beginning)|^(?!.*sacrifice this)[^."]*(?:\{[^}]+\}|\[?\+\d+\]?|\[0\])[^."]*:/;
 
+/** No card says so much, and no sentence of one: an endless text must not hold up the page. */
+const LONGEST = { text: 8000, sentence: 1000 };
+
 /** The text as separate sentences, each knowing whether what it does can happen again and again. */
 function sentences(card: Pick<Card, 'text' | 'typeLine' | 'name'>): { text: string; again: boolean }[] {
   const permanent = !/\b(?:instant|sorcery)\b/i.test(card.typeLine.split(' // ')[0] ?? '');
   const own = card.name.toLowerCase().split(' // ').flatMap((name) => [name, name.split(',')[0]!]);
-  let text = card.text.toLowerCase().replaceAll('’', "'").replace(/\([^)]*\)/g, '')
+  let text = card.text.slice(0, LONGEST.text).toLowerCase().replaceAll('’', "'").replace(/\([^)]*\)/g, '')
     .replace(/\bcannot\b/g, "can't").replace(/\bnon-(?=[a-z])/g, 'non').replace(/\bhis or her\b/g, 'their').replace(/\bbury\b/g, 'destroy')
     // "Your opponents discard" is "each opponent discards".
     .replace(/\b(?:all |your )?opponents (?:each )?(discard|sacrifice|exile|mill)\b/g, 'each opponent $1s')
@@ -139,7 +142,7 @@ function sentences(card: Pick<Card, 'text' | 'typeLine' | 'name'>): { text: stri
     // Without the bullet of a choice, or an ability's own name: "Landfall — Whenever…".
     const line = whole.trim().replace(/^• */, '').replace(/^[^—."]{1,40} — /, '');
     const again = permanent && REPEATS.test(line) && !/\bsacrifice this\b/.test(line);
-    return line.split(/(?<=[.!])\s+/).map((part) => ({ text: part.trim(), again })).filter((s) => s.text !== '');
+    return line.split(/(?<=[.!])\s+/).map((part) => ({ text: part.trim().slice(0, LONGEST.sentence), again })).filter((s) => s.text !== '');
   });
 }
 

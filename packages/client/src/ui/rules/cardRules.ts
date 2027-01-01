@@ -66,7 +66,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   const names = rules.names;
   const out: Badge[] = [];
   // One token that stands for many (rules/src/swarm.ts): how many comes first, in short, with the exact number in its tooltip.
-  if (obj?.many !== undefined) out.push({ cls: 'r-many', title: obj.many.toLocaleString('en-US') + ' of these tokens. They attack together; blocking, sacrificing or tapping takes one of them. Right-click to take some out.', text: '×' + bigNumber(obj.many) });
+  if (obj?.many !== undefined) out.push({ cls: 'r-many', title: obj.many.toLocaleString('en-US') + ' of these tokens. They attack together; blocking, sacrificing or tapping takes one of them. Right-click to take some out.', text: '×' + bigNumber(obj.many), exact: true });
   // What the player has picked for the question being answered, before it is sent.
   const draft = rules.draft;
   const asked = draft?.prompt.body;
@@ -97,14 +97,14 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
-      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it' + exactly(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), r.pt[0] + '/' + r.pt[1]) + ' (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]) });
+      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it' + exactly(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), r.pt[0] + '/' + r.pt[1]) + ' (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), ...(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]) === r.pt[0] + '/' + r.pt[1] ? {} : { exact: true }) });
     }
     if (r.loyalty !== null && r.types.includes('planeswalker')) out.push({ cls: 'r-loyalty', title: 'Loyalty', text: '◆' + (obj.counters.loyalty ?? r.loyalty) });
     if (r.types.includes('battle')) {
       out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
-    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn' + exactly(bigNumber(r.damage), String(r.damage)), text: bigNumber(r.damage) + ' dmg' });
+    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn' + exactly(bigNumber(r.damage), String(r.damage)), text: bigNumber(r.damage) + ' dmg', ...(bigNumber(r.damage) === String(r.damage) ? {} : { exact: true }) });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
     if (r.blocking.length > 0) out.push({ cls: 'r-block', title: 'Blocking', text: '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ') });

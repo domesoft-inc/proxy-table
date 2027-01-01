@@ -448,7 +448,8 @@ export type ServerMsg =
    * it changes. spectators: how many are watching without a seat. watching: how many may follow a
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out. evil: the evil
-   * scores of the decks whose players share them, and of every computer player's; an older server leaves it out.
+   * scores of the decks whose players share them, and of every computer player's whose score is known (an older
+   * app that added it says none); an older server leaves it out.
    */
   | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; evil?: [seat: number, score: number][] }
   /** A momentary event for sounds and effects, such as an attack declaration. */

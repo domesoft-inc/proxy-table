@@ -1,7 +1,7 @@
 // The evil score in the waiting room: told only by a player who shares it, and only to a server that knows it.
 import type { ClientMsg, ServerMsg } from '@proxytable/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { emitServerMessage } from '../net/serverBus.js';
+import { emitServerMessage, leftRoom } from '../net/serverBus.js';
 import { setPref } from '../prefs.js';
 import { indexCard, useFakeDom } from '../testing/tableKit.js';
 import { ownDeck, SHARE_EVIL, summaryEvil } from './evilShare.js';
@@ -56,6 +56,18 @@ describe('sharing the evil score', () => {
     join('spectator');
     room({ evil: [] });
     expect(evils()).toHaveLength(2);
+  });
+
+  it('tells the next room nothing of the deck of the one that was left', async () => {
+    setPref(SHARE_EVIL, true);
+    join();
+    room({ evil: [] });
+    await ownDeck(deckOf('Bare Earth'), index as never);
+    expect(evils()).toHaveLength(1);
+    leftRoom();
+    join();
+    room({ evil: [] });
+    expect(evils()).toHaveLength(1);
   });
 
   it('counts a commander for more', () => {

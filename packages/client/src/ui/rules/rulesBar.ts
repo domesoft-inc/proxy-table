@@ -16,6 +16,7 @@ import { openFixPanel } from './fixPanel.js';
 import { openShortcutSheet } from './keys.js';
 import { LoopOfferChip } from './loopOffer.js';
 import { refreshPictures, settlePictures } from './pickCards.js';
+import { forgetPicture } from './pickCards.js';
 import { renderPrompt } from './promptPanel.js';
 import { STEP_LABEL, forYou, seatName } from './words.js';
 
@@ -106,6 +107,12 @@ export class RulesBar {
       ),
     );
     this.notice.hidden = true;
+  }
+
+  /** The table is gone: nothing here listens or keeps it any more. */
+  destroy(): void {
+    this.loops.destroy();
+    forgetPicture();
   }
 
   /** Which of the viewer's two lists of stops the pips show: their own turn's, or other players' turns'. */
