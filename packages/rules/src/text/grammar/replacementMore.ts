@@ -224,9 +224,9 @@ const preventMore: P<Rep> = alt<P<Rep>[]>(
 
 // --- instead of entering (CR 614.12) ---------------------------------------------------------------
 
-const wouldEnter: P<Rep> = alt<P<Rep>[]>(
+export const wouldEnter: P<Rep> = alt<P<Rep>[]>(
   map(seq(word('if'), oneOrKinds, lit("would enter and it wasn't cast"), comma, insteadOf(map(seq(word('exile'), its), () => true))), ([, what]): Rep | null =>
-    (what.token === false ? { event: 'enter', match: { what, notCast: true }, apply: { k: 'moveInstead', to: 'exile' } } : null)),
+    (what.zone === undefined ? { event: 'enter', match: { what, notCast: true }, apply: { k: 'moveInstead', to: 'exile' } } : null)),
   map(seq(lit('if ~ would enter'), comma, alt<P<Extract<ReplacementOutcome, { k: 'payToEnter' }>>[]>(
     map(seq(word('sacrifice'), alt(map(word('a', 'an'), () => 1), number), filterPhrase, word('instead')), ([, n, f]) => ((n === 1) === !f.plural && onBoard(f.f) && f.f.controller === undefined ? { k: 'payToEnter' as const, act: 'sacrifice' as const, n, filter: f.f } : null)),
     map(seq(lit('you may discard'), word('a', 'an'), filterPhrase, opt(word('card')), word('instead')), ([, , f]) => (f.plural || Object.keys(f.f).join() !== 'types' ? null : { k: 'payToEnter' as const, act: 'discard' as const, n: 1, filter: f.f, may: true as const })),

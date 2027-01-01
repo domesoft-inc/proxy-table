@@ -709,6 +709,13 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     if (typeof cast?.x === 'number') obj.announcedX = cast.x;
     // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
     state.objects[obj.id] = obj;
+    // "If a creature would enter and it wasn't cast, exile it instead": the token is never on the battlefield, and a token elsewhere ceases to exist (CR 111.7, 614.12).
+    const kept = exiledInstead(state, lib, obj, controller);
+    if (kept !== null) {
+      emit(state, 'public', { k: 'note', text: kept + ': a token does not enter.' });
+      delete state.objects[obj.id];
+      continue;
+    }
     const copier = entersAsCopy(state, lib, obj, controller);
     if (!copier && entering.strip && i === 0) stripCounters(state, controller, opts.beside ?? []);
     obj.status.tapped = copier ? opts.tapped : !entering.untapped && (opts.tapped || entering.tapped);

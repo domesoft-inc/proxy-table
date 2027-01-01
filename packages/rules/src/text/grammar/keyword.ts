@@ -23,6 +23,8 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
   map(word('multicolored', 'monocolored'), (w): ObjectFilter => ({ colorCount: w === 'multicolored' ? ['>=', 2] : ['=', 1] })),   // CR 105.2
+  // From a player: from whatever they control, or own where nobody controls it (CR 702.16k).
+  map(alt(lit('each of your opponents'), lit('your opponents')), (): ObjectFilter => ({ controller: 'opponent' })),
   map(word('ring-bearers'), (): ObjectFilter => ({ designation: 'ringBearer' })),   // Anybody's (CR 701.54a).
   map(seq(word('snow'), not(alt(filterPhrase, word('permanents', 'creatures', 'lands')))), (): ObjectFilter => ({ supertypes: ['snow'] })),   // CR 205.4
   // Chosen as the permanent that gives it entered (CR 614.12, 607.2d; statics.ts chosenQuality).

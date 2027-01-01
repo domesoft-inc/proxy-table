@@ -356,6 +356,11 @@ const dividedDamage: P<Steps> = map(
   seq(opt(alt(lit('~'), word('it'))), word('deal', 'deals'), amount, word('damage'), opt(punct(',')), lit('divided as you choose among'), dividedAmong),
   ([from, , n, , , , to]): Steps => [{ op: 'damage', n, to, ...(from === 'it' ? { from: { t: 'it' as const } } : {}), divide: true }],
 );
+/** "Deals damage equal to its power divided as you choose among any number of targets": the power as the ability is put on the stack or activated (CR 601.2d). */
+const dividedPower: P<Steps> = map(
+  seq(alt(lit('~'), word('it')), lit('deals damage equal to'), alt(lit("~'s power"), lit('its power')), opt(punct(',')), lit('divided as you choose among'), dividedAmong),
+  ([from, , , , , to]): Steps => [{ op: 'damage', n: { stat: 'power', of: { t: from === 'it' ? 'it' : 'self' } }, to, ...(from === 'it' ? { from: { t: 'it' as const } } : {}), divide: true }],
+);
 /** "Three +1/+1 counters", "that many +1/+1 counters", "a number of +1/+1 counters equal to its power". */
 const countersToShare: P<[Quantity, string]> = alt<P<[Quantity, string]>[]>(
   map(seq(alt(amount, thatMany), counterKind, word('counters')), ([n, kind]) => [n, kind]),
@@ -388,4 +393,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedPower, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];

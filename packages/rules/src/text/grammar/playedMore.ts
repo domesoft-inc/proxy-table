@@ -69,8 +69,11 @@ const twoCombats: P<Steps> = map(seq(lit('after this'), opt(word('main')), word(
   (n < 2 || n > 10 ? null : [{ op: 'extraPhase', phases: Array.from({ length: n }, () => 'combat' as const) }]));
 
 /** What is done as a token or creature just spoken of leaves, or dies, whenever that is (CR 603.7c): only that one is watched. */
-export const watchedEver: P<{ when: TriggerIR; on: Ref }> = map(seq(word('when'), thatRef('creature', 'permanent', 'token'), alt(map(lit('leaves the battlefield'), () => 'leaves' as const), map(word('dies'), () => 'dies' as const)), ahead(punct(','))),
-  ([, on, ev]) => ({ when: { ev }, on }));
+/** "When you lose control of that artifact, tap it": another player gains control of it again (CR 108.4a, 603.7c). */
+const lostAgain: P<{ when: TriggerIR; on: Ref }> = map(seq(lit('when you lose control of'), alt(thatRef('creature', 'artifact', 'permanent'), map(seq(word('the', 'that'), word('creature', 'artifact', 'permanent', 'equipment')), (): Ref => ({ t: 'it', noun: 'permanent' }))), ahead(punct(','))),
+  ([, on]) => ({ when: { ev: 'losesControl', whose: 'your' }, on }));
+export const watchedEver: P<{ when: TriggerIR; on: Ref }> = alt(lostAgain, map(seq(word('when'), thatRef('creature', 'permanent', 'token'), alt(map(lit('leaves the battlefield'), () => 'leaves' as const), map(word('dies'), () => 'dies' as const)), ahead(punct(','))),
+  ([, on, ev]) => ({ when: { ev }, on })));
 
 /** "Return any number of cards with different mana values from your graveyard to your hand", "Choose any number of creatures with different powers": chosen as it is carried out (CR 608.2d). */
 const apartFrom: P<Steps> = (t, i, c) => {

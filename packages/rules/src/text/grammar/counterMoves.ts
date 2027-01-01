@@ -53,10 +53,13 @@ const sameHolder = alt(map(lit('that permanent or player'), () => 'any' as const
 const moreOfEach: P<Steps> = map(seq(lit('for each kind of counter on'), target, punct(','), alt(
   map(seq(word('give'), sameHolder, lit('another counter of that kind')), ([, h]) => h), map(seq(lit('put another counter of that kind on'), sameHolder), ([, h]) => h))), ([, on, , h]) =>
   (oneHolder(on) && on.req.what === h ? [{ op: 'anotherCounter', on, each: true }] : null));
+/** "For each kind of counter on target permanent, put another counter of that kind on it or remove one from it" (CR 608.2d). */
+const moreOrLess: P<Steps> = map(seq(lit('for each kind of counter on'), target, punct(','), lit('put another counter of that kind on it or remove one from it')), ([, on]) =>
+  (oneHolder(on) && on.req.what === 'object' ? [{ op: 'anotherCounter', on, each: true, orRemove: true }] : null));
 /** "Choose a counter on target permanent. Put an additional counter of that kind on that permanent" (CR 608.2d): two sentences, one instruction. */
 export const chosenKindMore: P<Steps> = map(seq(lit('choose a counter on'), target, punct('.'), alt(
   map(seq(word('give'), sameHolder, lit('another counter of that kind')), ([, h]) => h),
   map(seq(word('put'), alt(word('another'), lit('an additional')), lit('counter of that kind on'), sameHolder), ([, , , h]) => h))), ([, on, , h]) =>
   (oneHolder(on) && on.req.what === h ? [{ op: 'anotherCounter', on }] : null));
 
-export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome, moreOfEach);
+export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome, moreOrLess, moreOfEach);
