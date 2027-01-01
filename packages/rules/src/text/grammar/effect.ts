@@ -44,7 +44,7 @@ import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target, withAttached, withExtreme, phraseText } from './target.js';
-import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
+import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle, goesOn, takenForYou } from './thirdPerson.js';
 import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
@@ -320,7 +320,7 @@ const create: P<Steps> = alt(
   amass, empowerJace, lazy(() => theirChoice),
   eitherToken, choiceOfToken,
   // "For each creature exiled this way, its controller creates a 2/2 green Boar creature token": each player as many as were theirs (CR 608.2h).
-  map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase), ([each, , , r]) => {
+  map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase, not(goesOn)), ([each, , , r]) => {
     if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.blocking || r.attachTo || r.spec.copyOf) return null;
     return one({ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'token', spec: r.spec, n: { ...each, filter: sortFilter({ ...(each.filter ?? {}), controller: 'thatPlayer' }) }, under: 'thatPlayer', ...(r.tapped ? { tapped: true as const } : {}) }] } });
   }),
@@ -982,7 +982,7 @@ const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), 
 function forBoth(steps: Steps, other: PlayerRef): Steps | null {
   const [s] = steps;
   if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
-  if (s.op === 'token') return s.under !== undefined || s.attacking || s.blocking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
+  if (s.op === 'token') return s.under !== undefined || s.attacking || s.blocking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other, withLast: true }];
   return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
 }
 /** "You and target opponent each draw two cards" (CR 608.2c). */
@@ -1830,6 +1830,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       return steps;
     }
     const r = clause(t, i, c);
+    if (r && takenForYou(verb, r.v)) { steps.push({ op: 'manual', text: sliceText(text, t, i, to) }); return steps; }
     if (r && (r.i === to || at(t, r.i, joiner, c) !== null || at(t, r.i, end, c) !== null)) {
       // "~ deals 2 damage to each opponent and put a +1/+1 counter on it": the sentence is about the
       // source and the damage went to players, so "it" is the source (CR 608.2c), whatever an
@@ -2108,12 +2109,20 @@ function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] |
   else if (last?.op === 'if' && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
   return out ? [...steps.slice(0, -1), out] : null;
 }
+/** What leaves a card for "you may play that card" to speak of. */
+const FINDS_CARD: ReadonlySet<string> = new Set<StepIR['op']>(['exile', 'chooses', 'returnToHand', 'move', 'look']);
 /**
+ * "When that creature dies this turn, exile the top card of your library. You may play that card this turn": the card of that later
+ * trigger, so the leave is given there and not on the creature as the spell resolves (CR 603.7c, 611.2). And:
  * "Exile ~. Return it to the battlefield at the beginning of your next upkeep. It gains haste": the
  * sentence after the wait is said of what comes back then, not of the card in exile (CR 400.7, 603.7).
  */
 function saidOfReturned(steps: StepIR[]): StepIR[] {
   for (let k = 1; k < steps.length; k++) {
+    const waits = steps[k - 1], play = steps[k];
+    if (waits?.op === 'delayed' && waits.on && play && (play.op === 'mayCast' || play.op === 'castNow') && play.what.t === 'it' && FINDS_CARD.has(waits.body.steps[waits.body.steps.length - 1]?.op ?? '')) {
+      return saidOfReturned([...steps.slice(0, k - 1), { ...waits, body: { ...waits.body, steps: [...waits.body.steps, play] } }, ...steps.slice(k + 1)]);
+    }
     if (!saidOfIt(steps[k] as StepIR)) continue;
     let to = k;
     while (to < steps.length && saidOfIt(steps[to] as StepIR)) to += 1;

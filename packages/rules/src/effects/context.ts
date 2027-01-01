@@ -1089,3 +1089,13 @@ export function ofThem(run: Run, who: PlayerRef, seat: Seat, steps: readonly QSt
   if ((who !== 'controllerOfIt' && who !== 'ownerOfIt') || run.st.bindings.player !== undefined || !/"thatPlayer"|"name":"player"/.test(JSON.stringify(steps))) return [...steps];
   return [{ op: '_player', binding: { player: seat } }, ...steps, { op: '_player', binding: null }];
 }
+
+/** What f finds while "that player" is this one. */
+export function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
+  const { bindings } = run.st;
+  const had = bindings.player;
+  bindings.player = { player: seat };
+  const out = f();
+  if (had === undefined) delete bindings.player; else bindings.player = had;
+  return out;
+}

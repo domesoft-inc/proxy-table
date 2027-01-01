@@ -484,6 +484,14 @@ function numberEffect(effect: EffectIR): EffectIR {
   // other (CR 115.1). One phrase, one target: later steps about "target player" mean the same one.
   let playerTarget: Ref | null = null;
   let groupTarget: Ref | null = null;
+  // "Target opponent loses 2 life and gets a poison counter": that one player.
+  const onePlayer = (r: Ref): Ref | null => {
+    if (r.t !== 'target' || r.i === SAID_BEFORE || r.i === SAME_AIM || r.req.what !== 'player' || (r.req.text !== 'target player' && r.req.text !== 'target opponent')) return null;
+    if (playerTarget?.t === 'target' && playerTarget.req.text === r.req.text) return playerTarget;
+    const mine = numbered(r);
+    playerTarget ??= mine;
+    return mine;
+  };
   const who = <T extends { who: PlayerRef; whoRef?: Ref }>(s: T): T => {
     if (s.whoRef?.t === 'target' && s.whoRef.i === SAME_PLAYERS && groupTarget) return { ...s, whoRef: groupTarget };
     if (s.whoRef) return { ...s, whoRef: (groupTarget = ref(s.whoRef)) };
@@ -569,7 +577,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
-      case 'counters': return { ...s, on: ref(s.on) };
+      case 'counters': return { ...s, on: onePlayer(s.on) ?? ref(s.on) };
       case 'impulse': return s.of ? { ...who(s), of: ref(s.of) } : who(s);
       case 'fight': { const a = ref(s.a); return { ...s, a, b: ref(s.b) }; }
       case 'attach': { const what = ref(s.what); return { ...s, what, to: ref(s.to) }; }
