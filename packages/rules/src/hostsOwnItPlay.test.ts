@@ -1,5 +1,6 @@
 // "It" after a condition about what an Aura or Equipment is attached to (CR 608.2c): read only where the sentence settles whom it means.
 import { expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { countNamed, playedWhole, readCard, readings, written } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
@@ -24,4 +25,12 @@ it('the creature that is named goes, and the Aura with it', () => {
   t.cast(0, 'Goad');
   for (let i = 0; i < 40 && t.sc.state.turn.active === 0; i++) { if (t.sc.state.turn.priority === null) t.settle(); else t.d.pass(t.sc.state.turn.priority); }
   expect([countNamed(t, 'Ox'), countNamed(t, 'Goad')]).toEqual([0, 0]);
+});
+
+it('"when this Aura enters, if enchanted creature has flying, that creature gains hexproof" is of the creature', () => {
+  const mantle = readCard('Sky Mantle', 'Enchantment — Aura', '{0}', 'Enchant creature\nWhen this Aura enters, if enchanted creature has flying, that creature gains hexproof until end of turn.');
+  const t = playedWhole({ hands: [[mantle], []], battlefield: [[creature('Kite', '{0}', 2, 2, { keywords: ['flying'] })], []] });
+  t.cast(0, 'Sky Mantle');
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Kite')).keywords).toContain('hexproof');
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Sky Mantle')).keywords).not.toContain('hexproof');
 });

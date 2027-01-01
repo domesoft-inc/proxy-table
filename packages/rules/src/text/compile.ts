@@ -1806,7 +1806,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const about = cond ? JSON.stringify(cond[0]) : '';
     if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
       steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
-    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && cond[0].what.t === 'enchanted' && (steps[0]?.op === 'tap' || steps[0]?.op === 'untap') && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
+    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted' || cond[0].what.t === 'equipped') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it'
+      && (((steps[0].op === 'tap' || steps[0].op === 'untap') && cond[0].what.t === 'enchanted') || (steps[0].what as { noun?: string }).noun !== undefined)) {
+      // "..., that creature gains hexproof" names it, whatever is done to it.
       // "..., if enchanted creature is untapped, tap it", "When this Aura enters, if enchanted creature is red, tap it": what the condition spoke of,
       // for an Aura is never tapped for anything. "Destroy it" could be either of them (settleItself.ts hostOrItself).
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
