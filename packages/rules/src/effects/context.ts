@@ -28,7 +28,7 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, partOf, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
-import { howManyDevoured } from '../creatureTypes.js';
+import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -772,6 +772,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
+  if ('mostOfOneType' in q) return mostOfOneType(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOneType, d, run.you, run.self, filterEnv(run))));
   if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
