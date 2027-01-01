@@ -66,3 +66,16 @@ describe('counters of a kind removed this way (CR 608.2c)', () => {
     expect(t.hand(0)).toHaveLength(1);
   });
 });
+
+it('"with total mana value X or less from among them" is the X announced (CR 107.3a)', () => {
+  const words = 'Exile the top four cards of your library. You may put any number of permanent cards with total mana value X or less from among them onto the battlefield.';
+  const card = readCard('Test Spell', 'Sorcery', '{X}', words);
+  const t = playedWhole({ libraries: [[creature('Ant', '{1}', 1, 1), creature('Bee', '{2}', 1, 1), creature('Cow', '{4}', 1, 1), basic('Forest')], deck()], hands: [[card], []] });
+  let offered: string[] = [];
+  t.cast(0, 'Test Spell', both((p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined), (p) => {
+    if (p.body.k !== 'chooseObjects') return undefined;
+    offered = t.names(p.body.from).sort();
+    return { k: 'chooseObjects', objs: p.body.from };
+  }));
+  expect([offered, t.names(t.sc.state.zones.battlefield).sort()]).toStrictEqual([['Ant', 'Bee', 'Forest'], ['Ant', 'Bee', 'Forest']]);
+});

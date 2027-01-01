@@ -1,10 +1,10 @@
 // Words for what is done with cards an effect set aside (ir.ts Ref aside, StepIR putRest, chooses
 // aside, castNow of them), as grammar/aside.ts reads them.
-import type { ObjectFilter, PileFate, Ref, StepIR } from '../ir.js';
+import type { ObjectFilter, PileFate, Quantity, Ref, StepIR } from '../ir.js';
 
 type FilterText = (f: ObjectFilter, many?: boolean) => string;
-type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: unknown };
-const total = (t: Total | undefined): string => (t === undefined ? '' : ' with total ' + (t.stat === 'manaValue' ? 'mana value' : t.stat) + ' ' + String(t.n) + ' or less');
+type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: Quantity };
+const total = (t: Total | undefined): string => (t === undefined ? '' : ' with total ' + (t.stat === 'manaValue' ? 'mana value' : t.stat) + ' ' + (typeof t.n === 'number' ? t.n : 'X') + ' or less');
 
 export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
   const to = s.to === 'hand' ? "into its owner's hand" : s.to === 'graveyard' ? "into its owner's graveyard" : "on the bottom of its owner's library" + (s.to === 'bottomRandom' ? ' in a random order' : '');
