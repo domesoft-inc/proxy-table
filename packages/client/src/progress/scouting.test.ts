@@ -1,9 +1,27 @@
-import { describe, expect, it } from 'vitest';
-import type { MatchRecord } from '@proxytable/shared';
-import { isDriveGame, playedGames, type DriveGame } from './scouting.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { ClientMsg, MatchRecord, Scout } from '@proxytable/shared';
+import { emitServerMessage } from '../net/serverBus.js';
+import { isDriveGame, playedGames, scoutMyDeck, type DriveGame } from './scouting.js';
 
 const match = (id: string, at: number, extra: Partial<MatchRecord> = {}): MatchRecord =>
   ({ id, at, seconds: 600, deck: 'Elves', players: 2, outcome: 'win', stats: { turns: 9 }, table: [{ name: 'Ann', you: true, life: 12 }], ...extra }) as MatchRecord;
+
+describe('the deck told to the bookie', () => {
+  it('is told again when another of the same name and size takes its place', async () => {
+    const told: Scout[] = [];
+    const send = (m: ClientMsg): boolean => (m.t === 'bookie' && m.op === 'scout' && told.push(m.scout), true);
+    const index = { findCard: (ref: { name: string }) => ({ typeLine: ref.name === 'Hill' ? 'Basic Land' : 'Creature', text: '', cmc: 0, manaCost: '', colors: [] }) } as never;
+    const deck = (name: string) => ({ name: 'Mine', cards: [{ name, set: 'AAA', num: '1' }], commanders: [] });
+    emitServerMessage({ t: 'seat', seatKey: 'zz', seat: 0, room: 'ZZZA' }, send);
+    emitServerMessage({ t: 'room', betting: { on: true } } as never, send);
+    scoutMyDeck(index, deck('Hill'));
+    await vi.waitFor(() => expect(told).toHaveLength(1));
+    scoutMyDeck(index, deck('Hill'));
+    scoutMyDeck(index, deck('Elf'));
+    expect(told.map((s) => [s.deck!.lands, s.deck!.creatures])).toEqual([[1, 0], [0, 1]]);
+    scoutMyDeck(index, null);
+  });
+});
 
 describe('earlier games', () => {
   it('come oldest first, and a game both Drive and this computer know counts once', () => {

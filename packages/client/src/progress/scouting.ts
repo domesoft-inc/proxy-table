@@ -93,7 +93,7 @@ function tell(): void {
   if (!send || !supported || !mine) return;
   if (!manaValue) return void costs().then(tell, () => {});
   const { index, deck } = mine;
-  const key = JSON.stringify([deck.name, deck.id, deck.cards.length, deck.commanders, profile().matches.length, kept?.games.length]);
+  const key = JSON.stringify([deck.name, deck.id, deck.cards, deck.commanders, profile().matches.length, kept?.games.length]);
   if (key === told) return;
   // Through the same check as any other player's, so that what is sent is what would be taken.
   const scout = normalizeScout({ deck: deckOf(index, deck), form: scoutForm(playedGames(deck, kept?.games ?? [], profile().matches)) });
