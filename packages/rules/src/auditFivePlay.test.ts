@@ -128,3 +128,14 @@ it('"you may have it become a 0/0 Elemental creature until end of turn. It\'s st
   const now = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mire'));
   expect([[...now.types].sort(), now.power]).toStrictEqual([['creature', 'land'], 2]);
 });
+it('"when you next cast an instant or sorcery spell this turn, copy that spell X times": the X of the spell that said so, not of the one copied (CR 107.3, 603.7)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [plenty('Mountain', 9), []],
+    hands: [[readCard('Test Thunder', 'Sorcery', '{X}{R}', 'When you next cast an instant or sorcery spell this turn, copy that spell X times. You may choose new targets for the copies.'),
+      readCard('Test Sip', 'Instant', '{X}{R}', 'You gain X life.')], []],
+  });
+  const before = t.life(0);
+  t.cast(0, 'Test Thunder', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined));
+  t.cast(0, 'Test Sip', (p) => (p.body.k === 'x' ? { k: 'x', x: 4 } : undefined));
+  expect(t.life(0) - before).toBe(12);
+});
