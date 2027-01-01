@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, opposingEvent, subject, whoseWord } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, subject, whoseWord } from './trigger.js';
 import { ORDINAL_WORDS } from './vocab.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
@@ -31,16 +31,24 @@ const deed: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const inTheirTurn: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), ordinal, lit('spell during (your|their) turn')), ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth, turn: 'theirs' as const })),
   map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, lit('card during (your|their) turn')), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth, turn: 'theirs' as const })),
+  map(seq(whoseWord, alt(map(lit('(draw|draws) a card'), () => 'draws' as const), map(lit('(gain|gains) life'), () => 'gainsLife' as const)), lit('during their turn')), ([w, ev]) => (w === 'your' ? null : { ev, whose: w, turn: 'theirs' as const })),
   // "Your first or second card each turn": either of the two.
   map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, word('or'), ordinal, lit('card each turn')), ([w, , , a, , b]) => (a === b ? null : { ev: 'draws' as const, whose: w, nth: a, or: [{ ev: 'draws' as const, whose: w, nth: b }] })),
 );
+
+/** "An opponent who controls an artifact named ~ draws a card during their turn" (CR 603.2): asked as the event happens. */
+const controlling: P<TriggerIR> = map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), lit('who controls'), word('a', 'an'), filterPhrase,
+  alt(map(lit('draws a card'), () => 'draws' as const), map(lit('gains life'), () => 'gainsLife' as const)), opt(lit('during their turn'))), ([whose, , , f, ev, theirs]) => {
+  const what = f.plural ? null : onField(f.f);
+  return !what || what.controller !== undefined ? null : { ev, whose, ...(theirs ? { turn: 'theirs' as const } : {}), more: { who: what } };
+});
 
 /** "The fourth spell of a turn is cast": of all players' spells together (CR 603.2h). */
 const spellOfTurn: P<TriggerIR> = map(seq(word('the'), ordinal, lit('spell of a turn is cast')), ([, n]) => ({ ev: 'cast' as const, whose: 'each' as const, more: { spellOfTurn: n } }));
 
 /** What a creature does or becomes: CR 701.14, 702.100b, 702.112b. */
 const creatureDeed: P<TriggerIR> = map(
-  seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'becomesRenowned'>[]>(map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
+  seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'trains' | 'becomesRenowned'>[]>(map(word('trains'), () => 'trains'), map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
   ([a, ev]) => ({ ev, ...a }),
 );
 
@@ -117,7 +125,7 @@ const seldom: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, spellOfTurn, creatureDeed, attackPlayer, manyOpposed, anyPlayers, manyOpponents, seldom, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, controlling, map(seq(lit('damage that would be dealt to'), alt(map(word('you'), () => 'your' as const), map(lit('an opponent'), () => 'opponent' as const)), lit('is prevented')), ([, w]): TriggerIR => ({ ev: 'prevented', whose: w })), spellOfTurn, creatureDeed, attackPlayer, manyOpposed, anyPlayers, manyOpponents, seldom, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

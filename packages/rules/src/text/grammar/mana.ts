@@ -31,11 +31,13 @@ const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
 const choiceList: P<ManaChoice[]> = map(seq(opt(word('one', 'a', 'an')), many(group, orSep, 1), opt(word('mana'))), ([, cs]) => cs);
 
-type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | 'devotionColor' | LandsMana | AmongMana | EachColorMana; n: Quantity; combination?: true; or?: ManaChoice[] };
+type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | 'devotionColor' | LandsMana | AmongMana | EachColorMana; n: Quantity; combination?: true; or?: ManaChoice[]; noted?: true };
 
 const colorWord = alt(word('color'), word('colour'));
 /** "one mana of the chosen color": the colour chosen as the permanent entered (CR 614.12). */
 const chosenColor: P<AddBody> = map(seq(alt(number, map(opt(word('a')), () => 1)), lit('mana of the chosen'), colorWord), ([n]) => ({ choices: 'chosenColor' as const, n }));
+/** "one mana of ~'s last noted type" (CR 106.1b). */
+const notedType: P<AddBody> = map(seq(alt(number, map(opt(word('a')), () => 1)), lit("mana of ~ 's last noted type")), ([n]) => ({ choices: 'chosenColor' as const, noted: true as const, n }));
 /** "{G} or one mana of the chosen color". */
 const orChosenColor: P<AddBody> = map(seq(group, orSep, chosenColor), ([g, , c]) => ({ ...c, or: [g] }));
 
@@ -115,10 +117,10 @@ const anyForEach: P<AddBody> = map(seq(lit('one mana of any'), colorWord, forEac
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));
 
 export const addMana: P<StepIR> = alt(eachColor, map(
-  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyForEach, anyColor, amountOf, thatMuchOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, notedType, anyForEach, anyColor, amountOf, thatMuchOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
     // "Add X {G} or X {W}, where X is ...": all of the one kind chosen.
     map(many(map(seq(word('x'), group), ([, g]) => g), word('or'), 1), (choices): AddBody => ({ choices, n: { x: true } })),
     map(soMany, (g): AddBody => ({ choices: [g], n: 1 })),
     map(seq(choiceList, opt(forEach)), ([choices, each]): AddBody => ({ choices, n: each ?? 1, ...(each && choices.length > 1 ? { combination: true as const } : {}) })))),
-  ([, , body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}) }),
+  ([, , body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}), ...(body.or ? { or: body.or } : {}), ...(body.noted ? { noted: true as const } : {}) }),
 ));

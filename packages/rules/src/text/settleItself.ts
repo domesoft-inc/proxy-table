@@ -244,6 +244,18 @@ const ofOwnIf = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): Step
   return s.op === 'if' && first?.op === 'become' && plainIt(first.what) ? { ...s, then: { ...s.then, steps: [{ ...first, what: { t: 'self' } }, ...s.then.steps.slice(1)] } } : s;
 }) });
 
+/**
+ * "At the beginning of ... end step, if enchanted creature didn't attack this turn, destroy it": the creature or the Aura, and the
+ * sentence does not say which; left to the players. (Of an event about the creature itself, "it" is that creature.)
+ */
+export function hostOrItself(body: AbilityBody): boolean {
+  if (body.kind !== 'triggered' || body.ifCond === undefined) return false;
+  const of = [...JSON.stringify(body.ifCond).matchAll(/"t":"(\w+)"/g)].map((m) => m[1]);
+  const ownEvent = events(body.when).every((w) => NO_OBJECT.has(w.ev) || w.filter?.nameIsSelf === true);
+  const first = body.effect.steps[0] as unknown as Rec | undefined;
+  return ownEvent && of.length === 1 && (of[0] === 'enchanted' || of[0] === 'equipped') && first !== undefined && plainIt(first['what'] ?? first['on']);
+}
+
 /** words: the ability as it is written. */
 export function settleItself(said: AbilityBody, words: string): AbilityBody {
   if (said.kind !== 'triggered' && said.kind !== 'activated') return said;

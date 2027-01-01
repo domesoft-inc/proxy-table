@@ -417,6 +417,7 @@ function number_(q: Quantity, d: Derived): number {
   if (('timesAttacked' in q || 'ofEach' in q) && 'now' in q && q.now) return q.now[d.id] ?? 0;
   if ('ofEach' in q && q.ofEach === 'colors') return d.colors.length;
   if ('ofEach' in q && q.ofEach === 'bushido') return d.abilities.reduce((n, a) => n + (a.ir.kind === 'keyword' && a.ir.kw === 'bushido' ? a.ir.n ?? 0 : 0), 0);
+  if ('ofEach' in q && q.ofEach === 'symbols') return d.manaCost.filter((s) => ('c' in s && s.c === q.color) || ('options' in s && s.options?.includes(q.color))).length;
   if ('ofEach' in q && q.ofEach === 'manaValue') return d.manaValue;
   if ('ofEach' in q && q.ofEach === 'creatureTypes') return Math.min(q.max, d.everyCreatureType || d.keywords.includes('changeling') ? q.max : creatureTypesOf(d).length);
   if ('times' in q) return q.times * number_(q.of, d);
@@ -835,7 +836,8 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
   if (layer === '1') {
     for (const d of bf) {
       if (!d.faceDown) continue;
-      applyFaceDown(d, state.objects[d.id]?.downAs);
+      const as = state.objects[d.id]?.downAs;
+      applyFaceDown(d, as);
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
       if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];

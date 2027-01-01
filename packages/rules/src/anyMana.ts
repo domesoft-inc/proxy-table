@@ -26,6 +26,17 @@ function lifeInstead(state: GameState, lib: CardLibrary, seat: Seat, symbols: re
   });
 }
 
+/** "You may spend white mana as though it were red mana" (CR 609.4b): what asks for red may be paid with either. */
+function spentAs(state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[]): readonly CostSymbol[] {
+  let out = symbols;
+  for (const { rule, src } of ruleBoard(state, lib).mods) {
+    if (rule.k !== 'colorAs' || src.controller !== seat) continue;
+    out = out.map((s) => (s.kind === 'color' && s.c === rule.as ? { kind: 'hybrid', options: [rule.as, rule.mana] }
+      : s.kind === 'hybrid' && s.options.includes(rule.as) && !s.options.includes(rule.mana) ? { ...s, options: [...s.options, rule.mana] } : s));
+  }
+  return out;
+}
+
 /** How many of the symbols a rule lets this player pay with life: what a true Phyrexian symbol took is the rest (CR 702.150a). */
 export const lifeSymbols = (state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[]): number => {
   const colors = lifeColors(state, lib, seat);
@@ -35,7 +46,7 @@ export const lifeSymbols = (state: GameState, lib: CardLibrary, seat: Seat, symb
 /** The symbols as this player's mana may pay them now, for what is paid for (null: a cost of nothing on the stack). */
 export function asPaid(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[]): readonly CostSymbol[] {
   if (printed.every((s) => s.kind === 'generic' || s.kind === 'x')) return printed;
-  const symbols = lifeInstead(state, lib, seat, printed);
+  const symbols = spentAs(state, lib, seat, lifeInstead(state, lib, seat, printed));
   let color = false;
   for (const { rule, src } of ruleBoard(state, lib).mods) {
     if (rule.k !== 'anyMana' || (rule.who === 'you' && src.controller !== seat)) continue;

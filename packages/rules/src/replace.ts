@@ -27,7 +27,8 @@ import { applyFaceDown, matchBody } from './layers.js';
 import type { FilterEnv } from './filterMore.js';
 import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
-import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
+import { libraryFacts } from './library.js';
+import type { Derived, GameObject, GameState, Modification, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, partOf, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
@@ -686,7 +687,9 @@ export function damagePlan(
 // Entering the battlefield (CR 614.1c-d, 614.12)
 // ---------------------------------------------------------------------------------------------
 
-interface Entering { tapped: boolean; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
+/** A type a permanent has from its entering on, and whose effect says so. */
+export interface AlsoIs { modify: Modification; pt?: [number, number]; source: ObjId | null; controller: Seat }
+interface Entering { tapped: boolean; also?: AlsoIs[]; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: EnterAsk[];
   /** Every counter on every permanent is taken off as it enters (its own counters are counted in already). */
@@ -811,6 +814,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
+    else if (rep.apply.k === 'entersAlso') (out.also ??= []).push({ modify: rep.apply.modify, ...(rep.apply.pt ? { pt: rep.apply.pt } : {}), source: src, controller: srcController });
     else if (rep.apply.k === 'takesCounters') {
       out.strip = true;
       const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
@@ -847,11 +851,13 @@ export function enteringChanges(
     if (a.rep.match.what !== undefined && a.rep.match.what !== 'self') continue;
     applyOne(a.rep, null, controller);
   }
-  const as = entering && board.some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
-  for (const src of board) {
+  // "As long as ~ is in your graveyard, each Human creature you control enters with ..." (CR 113.6b).
+  const yard = libraryFacts(lib).inYard ? allChars(state, lib, 'graveyard').filter((src) => src.abilities.some((a) => a.ir.kind === 'replacement' && a.ir.inYard)) : [];
+  const as = entering && [...board, ...yard].some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
+  for (const src of [...board, ...yard]) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
-      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter') continue;
+      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || (ir.inYard === true) !== (src.zone === 'graveyard')) continue;
       const what = ir.rep.match.what;
       if (what === undefined || what === 'self') continue;
       if (!matchBody(state, what, as, src.controller, src.id)) continue;
@@ -908,7 +914,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
   for (const src of allChars(state, lib, 'battlefield')) {
     if (src.id === now.id || beside.includes(src.id)) continue;
     for (const { ir } of src.abilities) {
-      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
+      if (ir.kind !== 'replacement' || ir.inYard || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
       const { match: { what }, apply } = ir.rep;
       if (what === undefined || what === 'self') continue;
       if (!matchBody(state, what, now, src.controller, src.id) || excused(state, lib, ir.rep, src.controller, src.id)) continue;
@@ -936,7 +942,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
  * returning: it comes back to the battlefield from the battlefield as a new object ("instead
  * return it to the battlefield"), which is entering too. later: see Entering.
  */
-export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false, beside: readonly ObjId[] = []): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
+export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false, beside: readonly ObjId[] = []): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[]; also?: AlsoIs[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
   // What the instruction makes of it is so as it enters (CR 614.12): looked at with that effect in force.
   if (req.effect) {
@@ -951,7 +957,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside, req.counters);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
   if (changes.strip) stripCounters(state, controller, beside);
-  return { req: { ...req, tapped: req.tapped || changes.tapped, counters: changes.counters }, later: changes.later, reveal: changes.reveal };
+  return { req: { ...req, tapped: req.tapped || changes.tapped, counters: changes.counters }, later: changes.later, reveal: changes.reveal, ...(changes.also ? { also: changes.also } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -967,7 +973,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; madness?: true; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat }; then?: { by: Applicable; effect: EffectIR }[] } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; madness?: true; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat }; back?: { controller: Seat; source: ObjId | null }; then?: { by: Applicable; effect: EffectIR }[] } | { ask: OrderAsk } {
   // Away from the battlefield only an effect that says "from anywhere" is about the move.
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
@@ -1005,7 +1011,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return (obj.kind === 'card' || (obj.kind === 'token' && m.what === undefined)) && (m.what === undefined || (m.what !== 'self' && matchBody(state, m.what, me, c.controller ?? obj.owner, c.source)));
-    if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || req.by === obj.owner)) return false;
+    if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || (req.by === obj.owner && m.discardedBy !== 'effect'))) return false;
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
     if (m.anywhere === 'enchanted') return obj.kind === 'card' && obj.owner === enchantedPlayer(state, c.source);
@@ -1023,6 +1029,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   let returned = false;
   let token: { spec: TokenSpec; seat: Seat } | undefined;
   let life: { n: number; seat: Seat } | undefined;
+  let back: { controller: Seat; source: ObjId | null } | undefined;
   const then: { by: Applicable; effect: EffectIR }[] = [];
   while (!returned) {
     const cands = all.filter((c) => {
@@ -1035,6 +1042,16 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     // Outside the battlefield those that do nothing but send it to the same place come to the same, whoever controls them, so there
     // is no order to choose; its owner chooses between any others (CR 616.1): exile, a library, a card that enters, madness.
     const alike = (c: Applicable): string => (c.rep.apply.k === 'moveInstead' && !c.rep.apply.linked && !c.rep.apply.token && !c.rep.apply.then && !c.rep.apply.life && !c.rep.match.discardedBy && !c.madness && c.rep.limit === undefined ? JSON.stringify(c.rep.apply) : c.key);
+    // "... but you may put it on top of your library instead": its owner may also leave it as it is, which is asked with the order.
+    if (elsewhere && cands.some((c) => c.rep.optional)) {
+      const how = cands.find((c) => c.rep.optional) as Applicable;
+      const pick = p.picks[p.used];
+      if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: { seat: me.controller, options: [describeEffect(how), 'Nothing: it goes to the graveyard' + (cands.length > 1 ? ', or where another effect sends it' : '')] } };
+      p.used += 1;
+      done.push(how);
+      if (pick === 0 && how.rep.apply.k === 'moveInstead') cur = { ...cur, to: how.rep.apply.to, ...(how.rep.apply.pos ? { pos: how.rep.apply.pos } : {}) };
+      continue;
+    }
     const next = chooseNext(elsewhere && cands.every((c) => alike(c) === alike(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
@@ -1042,6 +1059,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
     if (a.k === 'moveInstead' && a.then) then.push({ by: next.one, effect: a.then });
+    if (a.k === 'moveInstead' && a.back) back = { controller: next.one.controller, source: next.one.source };
     if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
@@ -1052,7 +1070,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned, ...(done.some((c) => c.madness) ? { madness: true as const } : {}), ...(token ? { token } : {}), ...(life ? { life } : {}), ...(then.length > 0 ? { then } : {}) };
+  return { req: cur, returned, ...(done.some((c) => c.madness) ? { madness: true as const } : {}), ...(token ? { token } : {}), ...(life ? { life } : {}), ...(back && cur.to === 'exile' ? { back } : {}), ...(then.length > 0 ? { then } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------

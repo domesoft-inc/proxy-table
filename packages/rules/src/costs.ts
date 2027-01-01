@@ -27,7 +27,7 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, counterStays, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { gainLife, millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -257,7 +257,9 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   const ir = nothing ? { ...own, cost: nothing.cost } : own;
   const all = abilitiesLess(state, lib, seat, source, ir, null);
   if (!ir.cost.mana && all.more === 0) return ir.cost;
-  const off = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir)) + equipLess(state, lib, seat, ir, null);
+  const said = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir));
+  const off = (ir.less?.more ? 0 : said) + equipLess(state, lib, seat, ir, null);
+  if (ir.less?.more) all.more += said;
   const fresh = powerUpLess(state, lib, source, ir);
   if (off + all.off + all.floored + all.more + fresh.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
@@ -316,10 +318,10 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
 }
 
 /** The sorts of ability of which a card may ask whether it is the first of the turn (TurnLog.sorts). */
-export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : null);
+export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | 'powerUp' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : isOfSort(ir, 'powerUp') ? 'powerUp' : null);
 
 /** Counts an ability activated, or a card foretold, for "the first each turn". */
-export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell' | 'ofArtifact'): void {
+export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell' | 'powerUp' | 'ofArtifact'): void {
   const mine = ((turnLog(state).sorts ??= {})[sort] ??= Array.from({ length: state.seats }, () => 0));
   mine[seat] = (mine[seat] ?? 0) + 1;
 }
@@ -497,9 +499,10 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat()) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
+  const said = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat());
+  const off = (less?.more ? 0 : said) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
-  sum.generic += all.more;
+  sum.generic += all.more + (less?.more ? said : 0);
   if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
@@ -654,7 +657,7 @@ const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice
 /** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
 function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; kind: string; has: number }[] {
   const kinds = (id: ObjId): { id: ObjId; kind: string; has: number }[] => Object.entries(getObject(state, id).counters)
-    .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind)).map(([kind, has]) => ({ id, kind, has }));
+    .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind) && !counterStays(state, lib, id, kind)).map(([kind, has]) => ({ id, kind, has }));
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
   return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
@@ -776,6 +779,8 @@ function checkParts(
       for (const id of new Set(from)) counters.push({ on: id, kind: part.kind, n: from.filter((x) => x === id).length });
       const wanted = (id: ObjId): number => counters.filter((c) => c.on === id && c.kind === part.kind).reduce((s, c) => s + c.n, 0);
       if (from.some((id) => (getObject(state, id).counters[part.kind] ?? 0) < wanted(id))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
+      // CR 118.3, 101.2: counters that can't be removed can't pay for anything.
+      if (from.some((id) => counterStays(state, lib, id, part.kind))) return refuse('Its ' + part.kind + " counters can't be removed.");
       continue;
     }
     if (part.k === 'putCounters') {
@@ -1091,7 +1096,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
     } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
-      if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
+      if (!obj || (obj.counters[part.kind] ?? 0) < n || (n > 0 && counterStays(state, lib, obj.id, part.kind))) return false;
       removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
     } else if (part.k === 'putCounters') {
       if (!canPutOn(state, lib, source, part.kind)) return false;

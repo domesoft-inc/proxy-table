@@ -155,6 +155,10 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Discard another card named ~" (CR 201.2).
   map(lit('discard another card named ~'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const, namedAsSelf: true as const } }, n: 1 } })),
   map(lit('put a card from your hand on top of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 } })),
+  // "Discard a Mountain card or a red card": one card, of either description (CR 118.3).
+  map(seq(word('discard'), word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, , a, , , b]) =>
+    ([a, b].every((f) => !f.plural && (f.f.zone === undefined || f.f.zone === 'hand') && f.f.controller === undefined && f.f.owner === undefined)
+      ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const, anyOf: [a, b].map(({ f: { zone: _z, ...rest } }) => rest) } }, n: 1 } } : null)),
   map(seq(word('discard'), count, filterPhrase), ([, n, f]) =>
     (f.f.zone === undefined || f.f.zone === 'hand'
       ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n } }

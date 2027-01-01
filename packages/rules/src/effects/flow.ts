@@ -2,7 +2,7 @@
 // (CR 603.7, 603.12, 705).
 import { laterDuration } from '../later.js';
 import { makePrompt, pushTask } from '../agenda.js';
-import { chars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
 import type { AbilityOf, ConditionIR, EffectIR, StepIR } from '../ir.js';
@@ -49,7 +49,11 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
     const a = answers[0];
     return a?.k === 'yesNo' && a.yes ? step.then.steps : step.otherwise?.steps ?? [];
   }
-  const holds = holdsNow(run, step.cond);
+  // "As though it had no +1/+1 counters on it": once, the next time it adapts this turn.
+  const adapts = step.adapt && run.self !== null ? findObject(state, run.self) : undefined;
+  const fresh = adapts?.adaptsFresh === state.turn.number;
+  if (adapts) delete adapts.adaptsFresh;
+  const holds = fresh || holdsNow(run, step.cond);
   if (holds === null) {
     // The engine cannot tell: the controller says (docs section 2.6).
     return askFor(run, makePrompt(state, {
@@ -281,6 +285,13 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const { zone: _z, ...f } = cond.filter;
       return matchBody(run.state, f, d, run.you, run.self, filterEnv(run));
     }
+    case 'controls': {
+      // "A white permanent other than that creature or ~": that creature is what this effect spoke of.
+      if (!cond.filter.notRef || !cond.filter.other || cond.n || cond.powers) return inGeneral(run, cond);
+      const { notRef, ...plain } = cond.filter;
+      const out = objectsOf(run, notRef);
+      return allChars(run.state, run.lib, 'battlefield').some((d) => !out.includes(d.id) && matchBody(run.state, { ...plain, controller: plain.controller ?? 'you' }, d, run.you, run.self ?? run.st.source, filterEnv(run)));
+    }
     case 'not': {
       const v = holdsNow(run, cond.cond);
       return v === null ? null : !v;
@@ -357,16 +368,19 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
         fits: (f, id) => matchBody(run.state, f, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run)),
       });
     }
-    default: {
-      const def = run.st.bindings.defender;
-      // The player the event was about, or the one an earlier instruction named. Asked only when the condition
-      // speaks of them: with nobody to be found the engine notes that it is blind.
-      const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
-      const it = (cond.c === 'forPlayer' && cond.who === 'thatPlayer') || cond.c === 'sameNamed' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
-      // "Target opponent ... . If that player lost life this turn": whoever was targeted, before whoever controls what the event was about.
-      const aimed = speaks && run.st.bindings.player === undefined && run.st.targets.some((ts) => ts.some((x) => 'player' in x));
-      const about = (aimed ? undefined : playerOfEvent(run.st.bindings, it)) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(cond.c === 'sameNamed' && it ? { it } : {}) });
-    }
+    default: return inGeneral(run, cond);
   }
+}
+
+/** What is true of the game as it is, whatever the effect has done. */
+function inGeneral(run: Run, cond: ConditionIR): boolean | null {
+  const def = run.st.bindings.defender;
+  // The player the event was about, or the one an earlier instruction named. Asked only when the condition
+  // speaks of them: with nobody to be found the engine notes that it is blind.
+  const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
+  const it = (cond.c === 'forPlayer' && cond.who === 'thatPlayer') || cond.c === 'sameNamed' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+  // "Target opponent ... . If that player lost life this turn": whoever was targeted, before whoever controls what the event was about.
+  const aimed = speaks && run.st.bindings.player === undefined && run.st.targets.some((ts) => ts.some((x) => 'player' in x));
+  const about = (aimed ? undefined : playerOfEvent(run.st.bindings, it)) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
+  return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(cond.c === 'sameNamed' && it ? { it } : {}) });
 }

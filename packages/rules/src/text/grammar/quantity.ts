@@ -107,8 +107,8 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
-const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const), map(lit('creature (type|types)'), () => 'creatureType' as const), map(lit('planeswalker types'), () => 'planeswalkerType' as const), map(lit('card types'), () => 'cardType' as const), map(lit('color pairs'), () => 'colorPair' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
-  (f.plural && (kind !== 'planeswalkerType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).join() === 'planeswalker')) && (kind !== 'creatureType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).includes('creature'))) && (kind !== 'cardType' || (f.f.zone ?? 'battlefield') === 'battlefield') && (kind !== 'colorPair' || JSON.stringify(f.f.colorCount) === '["=",2]') && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (cost|costs)'), () => 'manaCost' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const), map(lit('creature (type|types)'), () => 'creatureType' as const), map(lit('planeswalker types'), () => 'planeswalkerType' as const), map(lit('card types'), () => 'cardType' as const), map(lit('color pairs'), () => 'colorPair' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
+  (f.plural && (kind !== 'planeswalkerType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).join() === 'planeswalker')) && (kind !== 'creatureType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).includes('creature'))) && (kind !== 'cardType' || (f.f.zone ?? 'battlefield') === 'battlefield') && (kind !== 'colorPair' || JSON.stringify(f.f.colorCount) === '["=",2]') && ((kind !== 'power' && kind !== 'manaCost') || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
 
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';
@@ -200,6 +200,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   }),
   map(seq(lit('the greatest number of'), filterPhrase, lit('a player controls')), ([, f]) => (f.plural && f.f.controller === undefined && f.f.zone === undefined ? { mostOfOpponent: f.f, all: true as const } : null)),
   map(seq(lit('the greatest number of'), alt(map(lit('cards an opponent (has|have) drawn'), () => 'cardDrawn' as const), map(lit('cards an opponent (has|have) discarded'), () => 'cardDiscarded' as const), map(lit('spells an opponent (has|have) cast'), () => 'spell' as const)), lit('this turn')), ([, what]) => ({ mostHappened: what })),
+  map(lit('its power minus its base power'), () => ({ minus: [{ stat: 'power' as const, of: { t: 'it' as const } }, { basePowerOf: { t: 'it' as const } }] as [Quantity, Quantity] })),
   map(seq(number, word('minus'), word('x')), ([n]) => ({ minus: [n, { x: true as const }] as [Quantity, Quantity] })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),

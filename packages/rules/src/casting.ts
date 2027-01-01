@@ -192,7 +192,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (sneakWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (ownTimedWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -213,15 +213,19 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   return faceDownWays(state, lib, seat, obj, abilities, down);
 }
 
-/** The ways seat could cast this card for its sneak cost at a time when it could not be cast otherwise (CR 702.190a): what else forbids it still does. */
-function sneakWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
-  if (!sneakTime(state, seat) || obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+/** Whether a card of these abilities has a way to be cast that may be used at times its other ways may not. */
+const ownTimed = (state: GameState, seat: Seat, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => (a.kind === 'keyword' ? a.kw === 'sneak' && sneakTime(state, seat)
+  : a.kind === 'static' && a.mods.some((m) => 'rule' in m && (m.rule.k === 'offering' || (m.rule.k === 'altCost' && m.rule.quick === true)))));
+
+/** The ways seat could cast this card at a time when it could not be cast otherwise: for its sneak cost (CR 702.190a), by an offering (CR 702.48a), or by a cost that gives it flash. What else forbids it still does. */
+function ownTimedWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const info = faceInfo(state, lib, obj, 'front');
   if (info === null) return [];
   const { d, abilities } = faceChars(state, lib, obj, 'front', info);
-  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'sneak')) return [];
+  if (!ownTimed(state, seat, abilities)) return [];
   if (castForbidden(state, lib, seat, d, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
-  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG);
+  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG || w.way?.quick === true);
 }
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
@@ -396,9 +400,9 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
   const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
-  const sneaking = face === 'front' ? sneakWays(state, lib, seat, obj) : [];
+  const sneaking = face === 'front' ? ownTimedWays(state, lib, seat, obj) : [];
   if (down.length + aura.length + inset.length + sneaking.length === 0) return up();
-  // (Among the ways of the card face up the sneak cost is already there.)
+  // (Among the ways of the card face up these are there already.)
   return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : sneaking), ...down, ...aura, ...inset];
 }
 
@@ -487,7 +491,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
   if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
   if (ability.mana && !slowMana(state, lib, d, index)) return 'A mana ability does not use the stack: activate it as a mana ability.';
-  if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
+  if (obj.zone !== (ability.zone ?? 'battlefield') && !(ability.yardToo && obj.zone === 'graveyard')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.
   // Or whoever the ability says may activate it ("any player may activate this ability").
   const who = mayActivate(ability, seat, obj.zone === 'battlefield' ? controllerOf(state, lib, obj) : obj.owner);
@@ -952,7 +956,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (reqs.length === 0) return next('divide');
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
-      const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
+      const legal = reqs.map((req) => (req.max === 0 ? [] : castTargets(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
       const first = firstTargets(reqs, legal);
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
@@ -1268,7 +1272,10 @@ const MAX_PLUS_X = 99;
 /** What the spell itself says its X can't be greater than (CR 107.3a, 601.2b); an amount the engine cannot work out bounds nothing. */
 function mostXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): number[] {
   if (obj.stack?.kind !== 'spell') return [];
-  return chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+  const d = chars(state, lib, obj.id);
+  return d.abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+    // "As though it had flash if X is 3 or less": cast at a time when only that allows it (CR 601.3b).
+    if ('rule' in m && m.rule.k === 'flashIf' && m.rule.xMost !== undefined) return timelyAnyway(state, lib, seat, { ...d, abilities: d.abilities.filter((a) => a.ir !== ir) }) ? [] : [m.rule.xMost];
     const n = 'rule' in m && m.rule.k === 'mostX' ? amountOf(state, lib, m.rule.n, { controller: seat, source: obj.id, lki: null, lib }) : null;
     return n === null ? [] : [Math.max(0, n)];
   })));
@@ -1532,7 +1539,7 @@ export function modalMin(state: GameState, lib: CardLibrary, obj: GameObject, mo
  */
 export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, req: TargetReq, without: readonly ObjId[] = []): boolean {
   if (req.min === 0) return true;
-  const legal = targetCandidates(state, lib, as, req);
+  const legal = castTargets(state, lib, as, req);
   const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
   if (!req.onePer) return open.length >= req.min;
   const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
@@ -1706,6 +1713,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
       const [theirs, own] = [of(target.player), of(by)];
       if (theirs === null || own === null || (req.beside.cmp === '>' ? theirs <= own : theirs >= own)) return false;
     }
+    if (req.notOfEvent) { const about = obj.stack?.bindings.player; if (about && 'player' in about && about.player === target.player) return false; }
     if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
     if (req.who && condition(state, lib, req.who, { controller: you, source: obj.stack?.source ?? obj.id, that: target.player }) !== true) return false;
     const who = req.players ?? 'any';
@@ -1770,6 +1778,13 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
   return out;
 }
 
+/** The same as the spell is cast: "you can't choose an untapped creature as ~'s target as you cast it" takes some away, then only (CR 601.2c). */
+function castTargets(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
+  const all = targetCandidates(state, lib, obj, req);
+  const never = obj.stack?.kind === 'spell' && all.some((c) => 'obj' in c) ? chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind === 'static' && ir.conf === 'understood' ? ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'neverAimed' ? [m.rule.filter] : [])) : [])) : [];
+  return never.length === 0 ? all : all.filter((c) => !('obj' in c) || !never.some((f) => matchesFilter(state, chars(state, lib, c.obj), f, obj.controller, obj.id, targetEnv(state, lib, obj))));
+}
+
 /**
  * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
  * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
@@ -1813,7 +1828,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   if (!reqs.some((req) => req.apart || req.share || (req.equal && req.min > 1))) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
-    const all = targetCandidates(state, lib, caster, req);
+    const all = castTargets(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
@@ -2012,7 +2027,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     // Also of cards in the seat's graveyard that work from there (CR 113.6), and of other players'
     // permanents that say any player, or any opponent, may activate them (CR 602.2): activateProblem tells.
     const others = objectsIn(state, 'battlefield').filter((o) => controllerOf(state, lib, o) !== seat);
-    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'command', seat), ...others]) {
+    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'exile', seat), ...objectsIn(state, 'command', seat), ...others]) {
       const d = chars(state, lib, perm.id);
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;

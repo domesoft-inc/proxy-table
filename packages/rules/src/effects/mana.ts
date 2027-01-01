@@ -16,7 +16,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { addMana, restrictionWith } from '../mana.js';
 import type { Answer } from '../prompts.js';
 import type { ManaType } from '../state.js';
-import { COLORS } from '../state.js';
+import { COLORS, turnLog } from '../state.js';
 import type { Out, Run } from './context.js';
 import { MANUAL, askFor, filterEnv, players, quantity, whole } from './context.js';
 
@@ -30,7 +30,8 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   if (step.choices === 'anyColor') options = COLORS.map((c) => [c]);
   else if (step.choices === 'chosenColor') {
     // The colour chosen for the source as it entered (chosen.ts); with none chosen there is no mana to add (CR 106.5).
-    const color = chosenFor(state, run.self, run.st.sourceLki).color;
+    const from = chosenFor(state, run.self, run.st.sourceLki);
+    const color = (step.noted ? from.noted : from.color) as ManaType | undefined;
     options = [...(step.or ?? []).map((c) => [...c] as ManaType[]), ...(color === undefined ? [] : [[color] as ManaType[]])];
   }
   else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: devotion(state, run.lib, run.you, c) }, (): ManaType => c)).filter((m) => m.length > 0);
@@ -65,6 +66,8 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     if (made === undefined) return MANUAL('Add the mana (it is one of several kinds, of your choice).');
     // CR 106.4.
     if (step.firebend) noteBend(state, run.you, 'fire');
+    // "If you haven't added mana with this ability this turn" (TurnFactIR addedMana).
+    if (run.st.source !== null && run.st.ability?.kind === 'triggered' && JSON.stringify(run.st.ability.ifCond ?? null).includes('"addedMana"')) (turnLog(state).counts ??= {})[run.st.source + ':mana'] = 1;
     addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
     emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made, ...(to === run.you ? {} : { by: run.you }),
       // A mana ability carried out step by step (mana.ts slowMana), with {T} in its cost (CR 106.12).

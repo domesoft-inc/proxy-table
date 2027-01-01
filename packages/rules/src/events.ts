@@ -214,7 +214,7 @@ export type EventBody =
   /** flipped: a flip card's permanent was flipped, which is no transforming (CR 710.4, 701.27). */
   | { k: 'transform'; obj: ObjId; flipped?: true }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned' | 'dealtExcess' | 'saddled';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess' | 'saddled';
       /** Turned face up: by whom, when a player did it. */
       by?: Seat;
       /** Exploits: the creature sacrificed for it, still as it is. */

@@ -45,6 +45,7 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
       const among = [...(req.shareWithPrevious ? chosen[i - 1] ?? [] : []), ...(chosen[i] ?? [])];
       const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : req.share === 'owner' || req.share === 'controller' ? [['P' + t.player]] : []));
       if (req.share === 'owner' && lists.some((l) => l[0] !== lists[0]?.[0])) return 'Choose cards from the graveyard of the player chosen before for ' + req.text + '.';
+      if (req.share === 'yardOf' && lists.some((l) => l[0] !== lists[0]?.[0])) return 'Choose a card in the graveyard of the player who controls the target before it for ' + req.text + '.';
       if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to ' + (req.theirs ? 'be controlled by the player chosen before.' : req.share === 'controller' ? 'have the same controller.' : 'share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.'));
     }
     const together = togetherProblem(req, chosen[i] ?? []);

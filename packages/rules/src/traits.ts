@@ -10,6 +10,7 @@ import { faceOf } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { attackedLastTurn, happened, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
+import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
 import { twoSided } from './cloak.js';
 import { enchantedPlayer } from './enchantPlayer.js';
@@ -55,7 +56,16 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!host || !host.colors.some((c) => d.colors.includes(c))) return false;
   }
   if (t.nameless && d.name !== '') return false;
+  if (t.enchants && !d.abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'enchant' && JSON.stringify(a.ir.filter) === JSON.stringify({ types: [t.enchants] }))) return false;
+  if (t.controllerYard !== undefined && (state.zones.graveyard[d.controller]?.length ?? 0) < t.controllerYard) return false;
+  if (t.colorOfLastSpell) {
+    const last = (readTurnLog(state)?.asCast ?? []).at(-1);
+    if (!last || !last.colors.some((c) => d.colors.includes(c))) return false;
+  }
   if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
+  if (t.wasCast && typeof castBy(state, d.id) !== 'number') return false;
+  if (t.unpaid && (state.objects[d.id]?.castMana ?? []).length > 0) return false;
+  if (t.fromYard && enteredFrom(state, d.id) !== 'graveyard' && castFromZone(state, d.id) !== 'graveyard') return false;
   if (t.uncast && (state.objects[d.id]?.kind ?? d.kind) !== 'spellCopy') return false;
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {

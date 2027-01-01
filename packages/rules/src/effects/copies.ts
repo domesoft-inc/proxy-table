@@ -173,6 +173,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     // "This spell can't be copied" (CR 101.2): the rest of the instructions go on.
     const was = spellAsItWas(state, id);
     if (was && printedValues(state, lib, was)?.abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCopied'))) { memo.them = []; return 'next'; }
+    if (was?.stack?.ability?.kind === 'activated' && was.stack.ability.noCopy) { memo.them = []; return 'next'; }
     const problem = copyProblem(state, lib, spellAsItWas(state, id));
     if (problem !== null) { memo.them = []; return MANUAL('Copy that spell by hand: ' + problem + '.'); }
     const values = step.except ? printedValues(state, lib, spellAsItWas(state, id) as GameObject) : null;

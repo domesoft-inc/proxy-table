@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, hostOrItself, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -292,6 +292,8 @@ export const OTHER_KEYWORDS: readonly string[] = [
 /** A CR keyword without a KeywordId: its name, or null. */
 export function otherKeyword(text: string): string | null {
   const t = strip(text).toLowerCase();
+  // "Boast abilities you activate cost ..." speaks of them, and has none.
+  if (/^boast abilities\b/.test(t)) return null;
   for (const k of OTHER_KEYWORDS) if (t === k || t.startsWith(k + ' ') || t.startsWith(k + '—') || t.startsWith(k + '-')) return k;
   return null;
 }
@@ -563,6 +565,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
       case 'exchangeLife': { const w = who(s); return { ...w, with: 'both' in w.with ? w.with : 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
+      case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
@@ -955,12 +958,13 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const asRead = known ?? asFound;
   const nothing = thoseOfNothing(asRead, span.text);
   if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
-  const unsettled = notTheGivenUp(hostOfChosen(otherThanAttached(asRead, span.text)));
+  const unsettled = notTheGivenUp(hostOfChosen(manaOfCountered(otherThanAttached(asRead, span.text))));
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
   const aimed00 = settleTargeter(either);
   const aimed0 = aimed00 === null ? null : settleOthers(aimed00, span.text);
+  if (aimed0 !== null && hostOrItself(aimed0)) return unread(span.text, span, 'whether "it" is this permanent or what it is attached to');
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(settleItself(aimed0, span.text)));
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : aimed0 === null ? 'who the other players are' : 'other than which of them it counts');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
@@ -1010,7 +1014,9 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
-  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
+  // "That permanent or player": only of one damage event (CR 120.1).
+  if (JSON.stringify(unsettled).includes('"name":"dealtTo"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'dealsDamage' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which permanent or player is meant');
+  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -1226,10 +1232,10 @@ function colonAt(toks: readonly Token[]): number {
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
 // Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
-const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) (?:less|(more)) to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
-function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR; more?: true } | null {
   const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
   const mod = read?.mods[0];
   if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
@@ -1290,6 +1296,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
+  const single = /\s*This ability can't be copied\./.exec(outsideQuotes(printed));
+  if (single) {
+    const text = printed.slice(0, single.index) + printed.slice(single.index + single[0].length);
+    const body = readActivated(text, lex(text), colon, c, modes);
+    return body && body.kind === 'activated' ? { ...body, noCopy: true } : null;
+  }
   // "Spend only black mana on X.", "Spend only mana of the chosen color to activate this ability.": said of the cost (CR 601.2f).
   const spend = ONLY_MANA.exec(outsideQuotes(printed));
   if (spend) {
@@ -1301,9 +1313,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
   // "... if it targets a creature with power 3 or less": by what it targets, never at any time.
-  const less = !said ? null : /\btargets\b/i.test(said[5] as string) ? lessByTarget(said[2] as string, (said[3] ?? said[4] as string).toLowerCase(), said[5] as string, c)
-    : abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c);
+  const less = !said ? null : /\btargets\b/i.test(said[6] as string) ? lessByTarget(said[2] as string, (said[4] ?? said[5] as string).toLowerCase(), said[6] as string, c)
+    : abilityLess(said[2] as string, said[4] ?? ', ' + (said[5] as string), said[6] as string, c);
   if (said && !less) return null;
+  if (less && said?.[3]) { if ('targets' in less || 'of' in less) return null; less.more = true; }
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
   let before = toks.slice(0, colon);
@@ -1403,6 +1416,15 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (eff.inYard) {
     if (body.zone !== undefined && body.zone !== 'graveyard') return null;
     body.zone = 'graveyard';
+  }
+  if (eff.yardToo) {
+    if (body.zone !== undefined || mana) return null;
+    body.yardToo = true;
+  }
+  if (eff.suspended) {
+    if (body.zone !== undefined || mana || body.cond !== undefined || eff.cond !== undefined) return null;
+    body.zone = 'exile';
+    body.cond = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'time' }, cmp: '>=', b: 1 };
   }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // Of any other ability the words would change nothing, so nobody writes them there.
@@ -1675,6 +1697,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const bodies = both.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
     return bodies.length === 2 ? { bodies, loose: both.some((r) => r?.loose === true) } : null;
   }
+  // "As long as this card is in your graveyard, each Human creature you control enters with ...": how others enter, from there (CR 113.6b, 614.12).
+  const yardEnters = /^as long as (?:~|this card) is in your graveyard, (?=[^.]* enters? with )/i.exec(text);
+  if (yardEnters) {
+    const r = readAbility(text.slice(yardEnters[0].length).replace(/^./, (ch) => ch.toUpperCase()), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b?.kind === 'replacement' && b.rep.event === 'enter' && b.rep.apply.k === 'entersWithCounters' && !b.rep.optional && typeof b.rep.match.what === 'object') return { ...r, bodies: [{ ...b, inYard: true }] };
+  }
   // "Whenever a creature you control dies while this card is in your graveyard": where the ability works (CR 113.6b).
   const fromYard = /^(whenever [^,.]+?) while (?:~|this card) is in your graveyard(?=,)/i.exec(text);
   if (fromYard) {
@@ -1781,8 +1810,11 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const about = cond ? JSON.stringify(cond[0]) : '';
     if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
       steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
-    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted' || cond[0].what.t === 'equipped') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
-      // "..., if enchanted creature is tapped, destroy it", "When this Aura enters, if enchanted creature is red, tap it": what the condition spoke of.
+    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted' || cond[0].what.t === 'equipped') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it'
+      && (((steps[0].op === 'tap' || steps[0].op === 'untap') && cond[0].what.t === 'enchanted') || (steps[0].what as { noun?: string }).noun !== undefined)) {
+      // "..., that creature gains hexproof" names it, whatever is done to it.
+      // "..., if enchanted creature is untapped, tap it", "When this Aura enters, if enchanted creature is red, tap it": what the condition spoke of,
+      // for an Aura is never tapped for anything. "Destroy it" could be either of them (settleItself.ts hostOrItself).
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
@@ -1926,6 +1958,7 @@ function tapBonus(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus'
     return f && !f.plural && f.f.zone === undefined && Object.keys(f.f).every((k) => TAPPED_FIELDS.includes(k)) ? { k: 'tapBonus', on: 'enchanted', ...of, add: symbolsOf(symbols as string), each: f.f } : null;
   }
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
+  if (/^Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color\.?$/i.test(text)) return { k: 'tapBonus', on: 'yours', add: 'produced', filter: { types: ['land'] }, chosenColor: true, anyWay: true };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   const each = /^Whenever a player taps an? (land|Plains|Island|Swamp|Mountain|Forest) for mana, that player adds (?:(an additional )?((?:\{[WUBRGC]\})+)|(?:an additional )?one mana of any type that land produced)\.?$/i.exec(text);
@@ -2910,3 +2943,10 @@ export function compileText(text: string, opts: { isSpell?: boolean; subtypes?: 
   return compileFace(card, null, { ...(opts.keywords ? { keywords: opts.keywords } : {}), ...(opts.names ? { names: opts.names } : {}) }).abilities;
 }
 
+/** "The amount of mana spent to cast that spell", after "counter target spell": remembered as it is countered (CR 608.2h). */
+function manaOfCountered(body: AbilityBody): AbilityBody {
+  if (!('effect' in body) || !JSON.stringify(body.effect).includes('"bound":"castMana"') || (body.kind === 'triggered' && body.when.ev === 'cast')) return body;
+  const [first, ...rest] = body.effect.steps;
+  if (first?.op !== 'counter' || first.what.t !== 'target' || first.what.req.max !== 1 || rest.some((x) => x.op === 'counter')) return body;
+  return { ...body, effect: { ...body.effect, steps: [{ ...first, tellMana: true }, ...rest] } };
+}

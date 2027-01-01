@@ -27,6 +27,8 @@ export interface MoreFact {
   won?: boolean;
   /** For tapped: tapped as it was declared as an attacker (CR 508.1f). */
   declared?: true;
+  /** For a land that entered: whether it was played. */
+  played?: boolean;
   /** Damage: all that one source dealt, or one permanent was dealt, at that moment (CR 510.2). */
   total?: number;
 }
@@ -82,6 +84,9 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
     if (env.source === null || !paid.some((u) => u.source === env.source)) return false;
   }
   if (m.notDeclared && fact.declared) return false;
+  const { who } = m;
+  if (who && !state.zones.battlefield.some((id) => { const d = env.chars(id); return d.controller === fact.player && env.matches(who, d); })) return false;
+  if (m.notPlayed && fact.played) return false;
   if (m.singleTarget && (fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : []).length !== 1) return false;
   if (m.blockers && !holds((state.turn.combat?.blockers ?? []).filter((x) => fact.subject !== null && x.blocking.includes(fact.subject.id)).length, m.blockers[0], m.blockers[1])) return false;
   if (m.blocking && !holds((state.turn.combat?.blockers ?? []).find((x) => x.id === fact.subject?.id)?.blocking.length ?? 0, m.blocking[0], m.blocking[1])) return false;

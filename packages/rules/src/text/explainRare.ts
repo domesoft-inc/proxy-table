@@ -14,6 +14,7 @@ export function rareText(w: TriggerIR, h: Words): string | null {
   const many = w.oneOrMore === true;
   const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : withSelf ? (many ? '~ and/or one or more ' + h.filterText(rest, true) : '~ or ' + h.aFilter(rest))
     : f ? (many ? 'one or more ' + h.filterText(f, true) : h.aFilter(f)) : 'a permanent';
+  if (w.ev === 'enters' && m.allAre) return 'Whenever ' + thing + (many ? ' enter' : ' enters') + ', if none of them were cast or no mana was spent to cast them';
   switch (w.ev) {
     case 'searches': return 'Whenever ' + who + ' search' + (s && 'es') + ' ' + their + ' library';
     case 'shuffles': return 'Whenever ' + who + ' shuffle' + s + ' ' + their + ' library';
@@ -21,6 +22,7 @@ export function rareText(w: TriggerIR, h: Words): string | null {
     case 'paysLife': return 'Whenever ' + who + ' pay' + s + ' life';
     case 'fights': return 'Whenever ' + thing + (many ? ' fight' : ' fights');
     case 'evolves': return 'Whenever ' + thing + ' evolves';
+    case 'trains': return 'Whenever ' + thing + ' trains';
     case 'becomesRenowned': return 'When' + (f?.nameIsSelf ? ' ' : 'ever ') + thing + ' becomes renowned';
     case 'ringTempts': return m.chosen ? 'Whenever you choose a creature as your Ring-bearer' : null;
     case 'draws': case 'cast': return m.spellOfTurn !== undefined ? 'Whenever the ' + ordinalWord(m.spellOfTurn) + ' spell of a turn is cast' : w.nth !== undefined && w.turn === 'theirs' && !f ? 'Whenever ' + who + ' ' + (w.ev === 'cast' ? 'cast' : 'draw') + s + ' ' + their + ' ' + ordinalWord(w.nth) + (w.ev === 'cast' ? ' spell' : ' card') + ' during ' + their + ' turn' : null;

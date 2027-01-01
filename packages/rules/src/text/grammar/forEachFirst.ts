@@ -18,6 +18,8 @@ function times(steps: Steps, n: Quantity): StepIR | null {
   // "~ deals 1 damage to that land's controller": to each of their controllers, which eachOne below says.
   if (s.op === 'damage' && JSON.stringify(s.to).includes('controllerOfIt')) return null;
   // (A counter on each of a group, so many times over, is so many counters on each.)
+  // "For each flip you won, create a token that's a copy of that creature": what was counted are no objects, so it is still the one spoken of.
+  if (s.op === 'token' && typeof n === 'object' && 'bound' in n && s.spec.copyOf?.t === 'it') return { ...s, n };
   const onAll = s.op === 'counters' && s.on.t === 'each' && !s.remove;
   if ((onAll ? /"t":"it"|"by":|"upTo"/ : /"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/).test(JSON.stringify(s))) return null;
   return { ...s, n } as StepIR;

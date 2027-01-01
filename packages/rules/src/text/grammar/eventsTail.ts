@@ -62,9 +62,6 @@ const others: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // Used in any way: by its {T} it becomes tapped, by another cost an ability of it is activated (CR 602.1a).
   map(lit("an artifact becomes tapped or a player activates an artifact's ability without {T} in its activation cost"), () => ({ ev: 'tapped' as const, filter: { types: ['artifact' as const] }, or: [{ ev: 'activates' as const, whose: 'each' as const, filter: { types: ['artifact' as const] }, ...untapped }] })),
   map(lit('enchanted artifact becomes tapped or a player activates an ability of enchanted artifact without {T} in its activation cost'), () => ({ ev: 'tapped' as const, subject: 'attached' as const, or: [{ ev: 'activates' as const, whose: 'each' as const, subject: 'attached' as const, ...untapped }] })),
-  // Asked as the damage is dealt, not again later (CR 603.2).
-  map(seq(subject, lit('deals combat damage to a player who controls more lands than you')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'each' as const, combat: true as const,
-    while: { c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'you' as const } }, cmp: '<' as const, b: { count: { types: ['land' as const], controller: 'thatPlayer' as const } } } } })),
   map(lit("you cast a doctor spell or creature spell with doctor's companion"), () => ({ ev: 'cast' as const, whose: 'your' as const, filter: { anyOf: [{ subtypes: ['Doctor'] }, { types: ['creature' as const], trait: { companion: true as const } }] } })),
   // Four kinds of permanent, one of which it is.
   map(seq(word('a'), word('swamp', 'mountain', 'plains', 'island', 'forest'), punct(','), word('swamp', 'mountain', 'plains', 'island', 'forest'), punct(','), filterPhrase, punct(','), word('or'), filterPhrase, lit('becomes tapped')), ([, a, , b, , f, , , g]) => {

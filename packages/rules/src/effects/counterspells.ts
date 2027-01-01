@@ -16,7 +16,7 @@ import type { Derived } from '../state.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
-import { condition } from '../triggers.js';
+import { CAST_MANA, condition } from '../triggers.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -240,6 +240,7 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   const { state, lib, memo } = run;
   const target = getObject(state, id);
   const lki = clone(chars(state, lib, id));
+  if (step.tellMana && target.stack) run.st.bindings[CAST_MANA] = { n: target.stack.paid.mana.length };
   // (Only a spell that counters is a "blue spell"; an ability of a blue permanent is not.)
   const source = run.st.kind === 'spell' && findObject(state, run.obj.id) ? chars(state, lib, run.obj.id) : null;
   if (target.stack?.kind === 'spell' ? cantBeCountered(state, lib, id, source) : ruledUncounterable(state, lib, id, source)) {

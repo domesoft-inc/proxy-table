@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { saidOfPlayer } from './otherPlayers.js';
@@ -175,6 +175,8 @@ export const withExtreme: P<{ f: ObjectFilter; plural: boolean }> = map(
     return { f: sortFilter({ ...f.f, ...(among.zone ? { zone: among.zone } : {}), trait: { extreme: { stat, ...(w === 'least' || w === 'lowest' ? { least: true as const } : {}), among } } }), plural: f.plural };
   });
 
+const FIELD_TYPES: readonly CardType[] = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker'];
+const fieldType: P<CardType> = tok((tk) => (tk.k === 'word' ? FIELD_TYPES.find((x) => x === tk.w || x + 's' === tk.w) ?? null : null));
 /** Every kind of target phrase; its words are put to it by targetReq. */
 const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target opponent, creature an opponent controls, or planeswalker an opponent controls": one target of the three (CR 115.1).
@@ -205,6 +207,11 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
+  // "Up to three other target creatures from the battlefield and/or creature cards from graveyards": each of either kind (CR 115.2).
+  map(seq(howMany, opt(word('another', 'other')), word('target'), fieldType, opt(lit('(from|on) the battlefield')), alt(lit('and / or'), word('or')), fieldType, word('card', 'cards'), alt(lit('(from|in) a graveyard'), lit('(from|in) graveyards'))), ([n, other, , a, , , b]) => {
+    const more = other ? { other: true as const } : {};
+    return req('object', n.min, n.max, { filter: { types: [a], ...more }, or: { types: [b], ...more, zone: 'graveyard' }, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) });
+  }),
   // "Target permanent or suspended card" (CR 702.62b).
   map(seq(fixed, word('target'), filterPhrase, word('or'), ahead(word('suspended')), filterPhrase), ([n, , a, , , b]) =>
     (a.plural || b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' ? null : req('object', n.min, n.max, { filter: a.f, or: b.f }))),
@@ -438,6 +445,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
 const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, all, f]): Ref | null =>
   ((!f.plural && all === undefined) || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
 
+/** "It and Zombies you control": what was spoken of and every one of those, the same one once. */
+const itAndGroup: P<Ref> = map(seq(lit('it and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, , f]): Ref | null =>
+  (!f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.notRef ? null : { t: 'several', of: [{ t: 'it' }, { t: 'each', filter: sortFilter({ ...f.f, notRef: { t: 'it' } }) }] }));
+
 /** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
 const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {
   // "That player controls" may be read as part of the description.
@@ -478,7 +489,7 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 /** What an instruction acts on. */
 /** "that creature and ~": both at once (CR 608.2c). */
 const itAndSelf: P<Ref> = map(seq(thatRef('creature', 'permanent', 'artifact', 'land'), lit('and ~'), ahead(alt(punct('.', ','), end))), ([it]): Ref => ({ t: 'several', of: [it, { t: 'self' }] }));
-export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
+export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? itAndGroup(t, i, c) ?? oneRef(t, i, c);
 /** "The top creature card of your graveyard" (CR 404.3): of that kind, the one nearest the top. */
 const topOfYard: P<Ref> = map(seq(lit('the top'), filterPhrase, lit('of'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit("defending player's graveyard"), () => 'defendingPlayer' as const))), ([, f, , whose]): Ref | null =>
   (f.plural || (f.f.zone !== undefined && f.f.zone !== 'graveyard') || f.f.controller !== undefined || Object.keys(f.f).length === 0 ? null
@@ -525,6 +536,8 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('the second player'), () => ({ t: 'player' as const, p: 'targetPlayer' as const })),
   // "... to the player or planeswalker it's attacking": bound as the attack is declared (triggers.ts; settleMore.ts keeps it to one attacker).
   map(seq(lit('the player or planeswalker'), alt(lit("it's attacking"), lit('that creature is attacking'), lit('~ is attacking'))), (): Ref => ({ t: 'bound', name: 'attacked' })),
+  // "Whenever a source deals damage to a permanent or player, ~ deals 2 damage to that permanent or player" (compile.ts keeps it to such an event).
+  map(lit('that permanent or player'), (): Ref => ({ t: 'bound', name: 'dealtTo' })),
   // "Whenever a source an opponent controls deals damage to you, ~ deals 1 damage to that source's controller" (CR 608.2h).
   map(lit("that source's controller"), (): Ref => ({ t: 'player', p: 'controllerOfSource' })),
   targetAlike,

@@ -403,6 +403,7 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
+  if (state.ruleEffects.some((e) => e.rule === 'cantBeSacrificed' && e.objs.includes(id))) return true;
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
 
@@ -571,7 +572,7 @@ export function cantWin(state: GameState, lib: CardLibrary, seat: Seat): boolean
 /** A number a cost change counts, worked out now; null when it cannot be. */
 export function counted(state: GameState, lib: CardLibrary, q: Quantity, controller: Seat, source: ObjId | null, targets: number): number | null {
   if (typeof q === 'number') return q;
-  if ('targets' in q) return Math.max(0, targets - 1);
+  if ('targets' in q) return q.targets === 'all' ? targets : Math.max(0, targets - 1);
   // CR 702.125a-b: the opponents still in the game.
   if ('players' in q) return q.players === 'opponents' ? opponentsOf(state, controller).length : null;
   const ctx = { controller, source };
@@ -597,7 +598,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
     return src ? src.counters[q.kind] ?? 0 : null;
   }
   if ('turnEvents' in q) return null;
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, controller);
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, controller);
   if ('times' in q) {
     const n = counted(state, lib, q.of, controller, source, targets);
     return n === null ? null : n * q.times;
@@ -633,6 +634,9 @@ export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
   return out;
 }
 
+/** With how many creatures a player may block in one combat ("can't block with more than one creature"). */
+export const blockersAllowed = (state: GameState, lib: CardLibrary, seat: Seat): number => Math.min(Infinity, ...cants(state, lib, seat, 'blockMany').map(({ rule }) => rule.limitPerTurn ?? 0));
+
 /** What the reductions in force, and the spell's own, ask it to target on the battlefield: asked before the targets are chosen, to say how large X may be. */
 export function reductionTargets(state: GameState, lib: CardLibrary, spell: Derived, caster: Seat): ((x: Derived) => boolean)[] {
   const out: ((x: Derived) => boolean)[] = [];
@@ -649,6 +653,14 @@ export function reductionTargets(state: GameState, lib: CardLibrary, spell: Deri
 function ofSpell(state: GameState, lib: CardLibrary, q: Extract<Quantity, { ofSpell: unknown }>, d: Derived, caster: Seat, source: ObjId | null): number {
   if (q.ofSpell === 'named') return (state.zones.graveyard[caster] ?? []).filter((id) => d.name !== '' && chars(state, lib, id).name === d.name).length;
   if (q.ofSpell === 'casters') return allChars(state, lib, 'battlefield').filter((x) => x.controller === caster && matchesFilter(state, q.filter, x, { controller: caster, source })).length;
+  if (q.ofSpell === 'targets') {
+    const fit = (x: Derived): boolean => x.zone === 'battlefield' && matchesFilter(state, q.filter, x, { controller: caster, source });
+    const aims = findObject(state, d.id)?.stack?.targets;
+    if (aims) return new Set(aims.flat().flatMap((t) => ('obj' in t && findObject(state, t.obj) && fit(chars(state, lib, t.obj)) ? [t.obj] : []))).size;
+    // Before it is cast nobody knows what it will target: as many as it could, and there are (CR 601.2c, 601.2f).
+    const room = d.abilities.reduce((n, a) => n + (a.ir.kind === 'spell' ? [...JSON.stringify(a.ir.effect).matchAll(/"t":"target","i":(\d+)/g)].reduce((s, m) => s.add(m[1] as string), new Set<string>()).size : 0), 0);
+    return Math.min(room, allChars(state, lib, 'battlefield').filter(fit).length);
+  }
   const seen = source === null ? [] : (linkedValues(state, lib, source, { linkedTo: 'exiled', zone: 'exile' }) ?? []).flatMap((v) => v.types);
   return new Set(d.types.filter((t) => seen.includes(t))).size;
 }
@@ -683,7 +695,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
         : typeof rule.per === 'object' && 'ofSpell' in rule.per ? ofSpell(state, lib, rule.per, d, caster, source) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
-      times = Math.max(0, Math.floor(n));
+      times = Math.min(rule.most ?? Infinity, Math.max(0, Math.floor(n)));
     }
     if (times === 0) return;
     if (rule.forLife !== undefined) {
@@ -719,10 +731,10 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).
     const zone = rule.targets.zone === 'stack' ? 'stack' : 'battlefield';
-    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
+    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib));
     return o.stack.targets.some((list) => list.some((t) => {
       const x = 'obj' in t && findObject(state, t.obj) ? chars(state, lib, t.obj) : null;
-      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
+      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib);
     }));
   };
   for (const f of rulesInForce(state, lib)) {

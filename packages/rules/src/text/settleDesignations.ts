@@ -80,7 +80,7 @@ export const settleFlips = (abilities: AbilityIR[], card: { layout?: string }): 
   (isFlipCard(card) ? abilities : abilities.map((a): AbilityIR => (a.kind !== 'unread' && /"op":"flipOver"|"flipped":true/.test(JSON.stringify(a)) ? { kind: 'unread', text: a.span.text, conf: 'none', span: a.span, why: 'the card has no lower half to flip to' } : a)));
 
 /** Words that speak of the enchanted "player" as of a creature: a card of a sport, not CR 702.5d. */
-const PLAYER_AS_CREATURE = /\benchanted (?:player|opponent)(?:'s)? (?:gets? [+-]|power\b|toughness\b|attacks?\b|blocks?\b|can['\u{2019}]t block\b|can['\u{2019}]t be blocked\b)/iu;
+const PLAYER_AS_CREATURE = /\benchanted (?:player|opponent)(?:'s)? (?:gets? [+-]|power\b|toughness\b|attacks?\b(?! you\b)|blocks?\b|can['\u{2019}]t block\b|can['\u{2019}]t be blocked\b)/iu;
 
 /**
  * The abilities of one face together. "Enchant player" is read as the enchant ability of CR 702.5d

@@ -40,8 +40,8 @@ const attackerLoses: P<StepIR[]> = map(seq(opt(word('the')), lit('attacking play
 /** "Double its controller's life total" (CR 119.10). */
 const doublesTheirs: P<StepIR[]> = map(lit("double its controller's life total"), (): StepIR[] => [{ op: 'gainLife', who: 'controllerOfIt', n: { lifeOf: 'controllerOfIt' } }]);
 
-/** "Sacrifice ~ unless you pay its mana cost" (CR 118.12a, 202.1): what it has printed or been given as its mana cost then. */
-const ownCost: P<StepIR[]> = map(lit('sacrifice ~ unless you pay its mana cost'), (): StepIR[] => [{ op: 'pay', who: 'you', cost: { parts: [] }, ownMana: true, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }]);
+/** "Sacrifice ~ unless you pay its mana cost" (CR 118.12a, 202.1) in an ability given to something (sameWordsFew.ts; a card's own cost is written out, sameWords.ts): what it has printed or been given as its mana cost then. */
+const ownCost: P<StepIR[]> = map(lit('sacrifice ~ unless you pay its own mana cost'), (): StepIR[] => [{ op: 'pay', who: 'you', cost: { parts: [] }, ownMana: true, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }]);
 
 /** "Unattach enchanted Equipment", "if it's an Equipment, unattach it" (CR 701.3d). */
 const offIt: P<StepIR[]> = map(alt(map(lit('unattach enchanted equipment'), (): Ref => ({ t: 'enchanted' })), map(lit('unattach it'), () => IT)), (from): StepIR[] => [{ op: 'unattach', from, itself: true }]);

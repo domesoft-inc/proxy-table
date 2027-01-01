@@ -17,7 +17,7 @@ const TEXTS: [string, string][] = [
   ['Whenever Test Thing deals combat damage to a player, if that player attacked you during their last turn, exile target nonland permanent that player controls.', 'attacked you during their last turn'],
   ["Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.", 'graveyard'],
   ['Whenever one or more nontoken creatures enter, if one or more of them entered from exile or was cast from exile, you draw a card. This ability triggers only once each turn.', 'exile'],
-  ["When Test Thing deals combat damage to a player who controls more lands than you, return it to its owner's hand.", 'fewer lands than that player'],
+  ["When Test Thing deals combat damage to a player who controls more lands than you, return it to its owner's hand.", 'more lands than you'],
   ["Whenever you cast a Doctor spell or creature spell with doctor's companion, draw a card.", "doctor's companion"],
   ["Whenever a Swamp, Mountain, black permanent, or red permanent becomes tapped, Test Thing deals 1 damage to that permanent's controller.", 'Swamp'],
   ['Whenever Test Thing or another creature with the same name deals combat damage to a player, you draw a card.', 'same name'],
