@@ -112,7 +112,7 @@ const some: P<Take> = map(
     map(seq(lit('up to'), one, ofThose), ([, n]) => ({ n, upTo: true })),
     map(seq(one, opt(ofThose), not(filterPhrase)), ([n]) => ({ n, upTo: false })),
   ), to),
-  ([mayTake, , { n, upTo }, t]): Take => ({ take: n, ...(mayTake || upTo ? { filter: {} } : {}), ...(mayTake && !upTo && n !== 1 && n !== 'every' ? { whole: true as const } : {}), ...t }),
+  ([mayTake, , { n, upTo }, t]): Take => ({ take: n, ...(mayTake || upTo ? { filter: {} } : {}), ...(mayTake && !upTo && n !== 1 ? { whole: true as const } : {}), ...t }),
 );
 
 type Kinds = Pick<Take, 'take' | 'filter' | 'oneOf'>;

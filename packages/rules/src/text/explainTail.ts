@@ -8,7 +8,7 @@ export function tailEventText(w: TriggerIR, h: Words): string | null {
   const m = w.more ?? {};
   const [who, s] = w.whose === 'opponent' ? ['an opponent', 's'] : w.whose === 'each' ? ['a player', 's'] : ['you', ''];
   const thing = f.nameIsSelf ? '~' : Object.keys(f).length === 0 ? 'a permanent' : h.aFilter(f);
-  const at = m.aims ? [...(m.aims.opponent ? ['an opponent'] : []), ...(m.aims.filter ? [h.aFilter(m.aims.filter)] : []), ...(m.aims.player ? ['a player'] : [])].join(' or ') : '';
+  const at = m.aims ? [...(m.aims.opponent ? ['an opponent'] : []), ...(m.aims.filter ? [h.aFilter(m.aims.filter)] : []), ...(m.aims.player ? [m.aims.filter ? 'player' : 'a player'] : [])].join(' or ') : '';
   switch (w.ev) {
     case 'turnedFaceUp': return m.byYou ? 'Whenever you turn ' + thing + ' face up' : null;
     case 'dealsDamage': return m.toOwner ? 'Whenever ' + thing + ' deals ' + (w.combat ? 'combat ' : '') + 'damage to its owner' : null;
@@ -28,7 +28,7 @@ export function tailEventText(w: TriggerIR, h: Words): string | null {
       : m.timeOf ? 'Whenever ' + who + ' cast' + s + ' ' + h.article(h.filterText({ ...f, zone: 'stack' })) + ' other than the first ' + h.filterText({ ...f, zone: 'stack' }) + ' that player casts each turn' : null;
     case 'activates': {
       const lead = 'Whenever ' + who + ' activate' + s + ' ';
-      return m.aims ? lead + 'an ability that targets ' + at : m.targetsOnly ? lead + 'an ability that targets only ' + (m.targetsOnly.nameIsSelf ? '~' : h.aFilter(m.targetsOnly)) : m.noTap ? lead + thing + "'s ability without {T} in its activation cost"
+      return m.aims ? lead + 'an ability that targets ' + at : m.targetsOnly ? lead + 'an ability that targets only ' + (m.targetsOnly.nameIsSelf ? '~' : h.aFilter(m.targetsOnly)) : m.noTap ? lead + (w.subject === 'attached' ? 'an ability of the permanent this is attached to' : thing + "'s ability") + ' without {T} in its activation cost'
         : f.zone === 'graveyard' ? lead + 'an ability of a card in your graveyard' : null;
     }
     case 'becomesTarget': return m.anyPlayer ? 'Whenever a player or permanent becomes the target of an ability ' + (w.whose === 'your' ? 'you control' : 'an opponent controls')

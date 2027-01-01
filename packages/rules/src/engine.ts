@@ -162,11 +162,11 @@ function reaskStale(draft: GameState, lib: CardLibrary): void {
 
 /**
  * An event after which the action cannot be undone: it was random or showed someone a hidden
- * card (a draw, a shuffle, a reveal or look, a mulligan, anything leaving a library).
+ * card (a draw, a shuffle, a reveal or look, a mulligan, a coin, a die, a choice at random, anything leaving a library).
  */
 function isFinal(event: GameEvent): boolean {
   const e = event.e;
-  return e.k === 'draw' || e.k === 'shuffle' || e.k === 'reveal' || e.k === 'mulligan' || (e.k === 'zone' && e.from === 'library');
+  return e.k === 'draw' || e.k === 'shuffle' || e.k === 'reveal' || e.k === 'mulligan' || e.k === 'coin' || e.k === 'roll' || e.k === 'random' || (e.k === 'zone' && e.from === 'library');
 }
 
 /**

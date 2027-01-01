@@ -17,7 +17,7 @@ import { findDef } from './library.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Comparison } from './ir.js';
 import type { GameState, ObjId, Seat } from './state.js';
-import { hasSubtype, zoneList } from './state.js';
+import { hasSubtype } from './state.js';
 import { emit } from './events.js';
 import * as zones from './zones.js';
 
@@ -75,7 +75,5 @@ export function bringIn(state: GameState, lib: CardLibrary, seat: Seat, def: Def
   return id;
 }
 
-/** "Shuffle them into your library" (CR 701.24). */
-export const shuffleAfter = (state: GameState, lib: CardLibrary, seat: Seat): void => {
-  if (zoneList(state, 'library', seat).length > 0) zones.shuffleLibrary(state, lib, seat);
-};
+/** "Shuffle them into your library" (CR 701.24): one without cards too, which those who wait for a shuffle hear of. */
+export const shuffleAfter = (state: GameState, lib: CardLibrary, seat: Seat): void => zones.shuffleLibrary(state, lib, seat);

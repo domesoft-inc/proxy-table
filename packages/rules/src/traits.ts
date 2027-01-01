@@ -20,11 +20,18 @@ import { matchesFilter } from './triggers.js';
 /** Whether a card of this name has an Adventure (CR 716.1). */
 export const hasAdventure = (lib: CardLibrary, name: string): boolean => name !== '' && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === name);
 
+/** Under whose control it entered (CR 110.2a). A change of control by an effect leaves GameObject.controller as it was (heldBy); of what has gone again the turn's log tells. */
+const enteredUnder = (state: GameState, d: Derived): Seat => {
+  const obj = state.objects[d.id];
+  return obj?.zone === 'battlefield' ? obj.controller : (readTurnLog(state)?.asEntered?.find((x) => x.id === d.id) ?? d).controller;
+};
+
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null, enchanted: Seat | null = null): boolean {
   if (t.twoFaces && !(lib && state.objects[d.id] && twoSided(state, lib, state.objects[d.id] as GameObject))) return false;
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
   if (t.activeHeld && !(d.zone === 'battlefield' && d.controller === state.turn.active && (state.objects[d.id]?.controlSinceTurn ?? state.turn.number) < state.turn.number)) return false;
+  if (t.enteredYours && enteredUnder(state, d) !== you) return false;
   if (t.hostHas) {
     const has = t.hostHas;
     if (!again || !(all ?? (lib ? allChars(state, lib, 'battlefield') : [])).some((x) => x.controller === d.controller && again(has, x))) return false;

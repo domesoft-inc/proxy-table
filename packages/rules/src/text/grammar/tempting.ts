@@ -20,8 +20,10 @@ const ringTempts: P<Steps> = map(lit('the ring tempts you'), (): Steps => [{ op:
 const incubator = (n: Quantity, under?: PlayerRef): Steps => [
   { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n }, ...(under ? { under } : {}) },
 ];
+/** More times than any card says are not written out: a short text with a huge number in it would fill the memory of who reads it. */
+const MOST_TIMES = 20;
 const incubate: P<Steps> = alt(
-  map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times]): Steps => Array.from({ length: times ?? 1 }, () => incubator(n)).flat()),
+  map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times = 1]): Steps | null => (times > MOST_TIMES ? null : Array.from({ length: times }, () => incubator(n)).flat())),
   // "Exile target nonland permanent. Its controller incubates X, where X is its mana value": that player creates it (CR 701.53a).
   map(seq(lit('its controller incubates'), alt(map(seq(word('x'), punct(','), lit('where x is its mana value')), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } })), map(seq(amount, not(punct(','))), ([n]) => n))), ([, n]) => incubator(n, 'controllerOfIt')),
 );

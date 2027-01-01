@@ -61,7 +61,8 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   const add = (said: ManaType[]): Out => {
     // "It produces three times as much of that mana instead" (CR 106.12b): of a mana ability with {T} in its cost.
     const tapped = run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap;
-    const from = tapped && run.self !== null ? (state.objects[run.self]?.zone === 'battlefield' ? chars(state, run.lib, run.self) : run.st.sourceLki) : null;
+    // (One sacrificed to pay for it was tapped for it all the same: as it last was, CR 608.2h.)
+    const from = !tapped ? null : run.self !== null && state.objects[run.self]?.zone === 'battlefield' ? chars(state, run.lib, run.self) : run.st.sourceLki;
     const ways = from ? tappedFor(state, run.lib, from, said) : [{ made: said }];
     const made = ways.length === 1 ? ways[0]?.made : undefined;
     if (made === undefined) return MANUAL('Add the mana (it is one of several kinds, of your choice).');

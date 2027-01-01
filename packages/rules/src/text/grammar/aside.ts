@@ -131,7 +131,7 @@ const ifCheap: P<{ cmp: '<=' | '<' | '='; n: Quantity }> = alt(
 
 type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield; found: with nothing asked about the card before. */ after?: 'put' | 'found'; /** The description the card looked for is called by. */ which?: string; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; /** Said of the player whose library it was, who is not you. */ theirs?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
 const howMany: P<{ any?: true; max?: number }> = alt<P<{ any?: true; max?: number }>[]>(
-  map(word('a', 'an'), () => ({})), map(lit('any number of'), () => ({ any: true as const })), map(seq(lit('up to'), number), ([, max]) => ({ any: true as const, max })));
+  map(word('a', 'an'), () => ({})), map(lit('any number of'), () => ({ any: true as const })), map(seq(lit('up to'), number), ([, max]) => (max < 1 ? null : { any: true as const, max })));
 const casts: P<Part> = alt<P<Part>[]>(
   // "Its controller exiles cards ... until they exile a nonland card, then they may cast that card without paying its mana cost": the player whose library it was.
   map(seq(lit('they may cast'), thatCard, free), (): Part => ({ steps: [{ op: 'castNow', what: IT, free: true, optional: true, by: 'ownerOfIt' }], one: true as const, theirs: true as const, done: 'cast' as const })),
@@ -289,9 +289,10 @@ const taken: P<Steps> = (t, i, c) => {
       const { manaValueX: cmp, ...only } = said.only;
       const { only: _only, ...cast } = said;
       // What X is was settled as the cards were taken (CR 608.2h): the library it may count is another one afterwards.
-      const live = !('x' in x);
+      // (A count made from the announced X, "twice X", "X plus two", leaves X what it is: CR 107.3a.)
+      const live = !JSON.stringify(x).includes('{"x":true}');
       if (live) steps[0] = { ...(first as Extract<StepIR, { op: 'impulse' | 'look' }>), keepsX: true };
-      part.steps = [{ ...cast, mv: { cmp, n: live ? { bound: 'takenX' } : x }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
+      part.steps = [{ ...cast, mv: { cmp, n: live ? { bound: 'takenX' } : 'x' in x ? x : { x: true } }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
     }
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;
     if (answers !== (before === 'cast') && answers) break;

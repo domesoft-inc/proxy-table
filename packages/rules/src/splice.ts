@@ -33,7 +33,8 @@ function offer(state: GameState, lib: CardLibrary, spell: GameObject, id: ObjId)
     // CR 702.96a: an overloaded spell says "each" for "target" in all of its text.
     const each = spell.stack?.way?.tag === OVERLOAD_TAG;
     const steps = card.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === undefined ? ((each && a.ir.overload) || a.ir.effect).steps : []));
-    if (steps.length === 0) return null;
+    // One whose text was not read that way is not offered: it would still have its targets (CR 702.96b).
+    if (steps.length === 0 || (each && targetsUsed(steps) > 0)) return null;
     if (!spellTargetSlots(steps).every((req) => req.min === 0 || targetsFor(state, lib, spell, req))) return null;
     if (partsProblem(state, lib, seat, { parts: ir.cost.parts }, spell.id) !== null) return null;
     return { name: card.name, cost: ir.cost, steps };

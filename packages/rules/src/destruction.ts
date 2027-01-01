@@ -71,7 +71,7 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
     const could = standIns(state, lib, id, how.byDamage === true && ids.includes(id), how.noRegenerate?.(id) === true);
     const chosen = could.includes(saves[id] ?? '') ? saves[id] as string : could.length < 2 ? could[0] ?? null : undefined;
     if (chosen === undefined) {
-      const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x.startsWith(NAMED) ? 'Regenerate it as ' + (findObject(state, id)?.regeneration?.told?.find((y) => NAMED + y.id === x)?.by || 'the effect') + ' says, with what follows from that' : x === SHIELD ? 'Remove a shield counter from it' : 'Destroy ' + chars(state, lib, x).name + ' instead');
+      const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x.startsWith(NAMED) ? 'Regenerate it as ' + (findObject(state, id)?.regeneration?.told?.find((y) => NAMED + y.id === x)?.by || 'the effect') + ' says, with what follows from that' : x === SHIELD ? 'Remove a shield counter from it' : x.startsWith(GIVEN_UP) ? 'Sacrifice ' + chars(state, lib, x.slice(GIVEN_UP.length)).name + ' instead' : 'Destroy ' + chars(state, lib, x).name + ' instead');
       return { ask: { seat: chars(state, lib, id).controller, options: could.map(words) }, about: id, options: could };
     }
     plan.push({ id, by: chosen });

@@ -80,7 +80,8 @@ export const castFromAmong: P<Read> = longest<P<Read>[]>(
     map(lit('play cards exiled with ~'), () => ({ w: { cards: {}, play: true as const }, p: { zone: 'exile' as const, linked: true as const } }))),
   opt(free), opt(tail), opt(map(seq(lit('as long as'), lazy(() => condition)), ([, c]) => c))), ([conds, , { w, p }, gratis, more, last]) =>
     // (Alone, "you may play cards exiled with ~" is read in casts.ts.)
-    build(w, p, { ...(more ?? {}), ...(gratis !== undefined ? { free: true as const } : {}) }, last ? [...conds, last] : conds)),
+    // "You can't cast more than one spell this way" says nothing of the lands, which a rule's one use a turn would count too.
+    w.play && more?.oncePerTurn ? null : build(w, p, { ...(more ?? {}), ...(gratis !== undefined ? { free: true as const } : {}) }, last ? [...conds, last] : conds)),
   // "Once each turn, you may cast a spell from among cards exiled with ~ without paying its mana cost."
   map(seq(HOW_OFTEN, lit('you may'), one, lit('from among'), pool, opt(free), opt(tail)), ([often, , w, , p, gratis, more]) =>
     build(w, p, { ...(more ?? {}), ...often, ...(gratis !== undefined ? { free: true as const } : {}) }, [])),

@@ -30,7 +30,7 @@ import type { Binding, ContinuousEffect, CopiableValues, Derived, EffectDuration
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
-import { castTypes } from '../kinds.js';
+import { castTypes, PERMANENT_TYPES } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -94,6 +94,8 @@ export type QStep = StepIR
   | { op: '_shuffleLibraries'; seats: Seat[] }
   /** What was drawn by these players since that event, once what the draw waited for is settled, is "it" (StepIR draw note, effects/cards.ts). */
   | { op: '_drew'; seats: Seat[]; since: number }
+  /** The players who have yet to scry n cards, once what took the place of another's scry has its answers (effects/cards.ts scry). */
+  | { op: '_scryRest'; seats: Seat[]; n: number }
   /** What counters really came to lie on these permanents, which had so many, once the order of the effects on their number is settled (CR 616.1, effects/counters.ts). */
   | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
@@ -943,7 +945,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('mostOfOneType' in q) return mostOfOneType(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOneType, d, run.you, run.self, filterEnv(run))));
   if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
-  if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
+  if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types).filter((k) => !q.permanent || PERMANENT_TYPES.includes(k))).size;
   if ('countersAmong' in q) return countersAmong(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).map((d) => d.counters), q.kind);
   if ('countersOn' in q) {
     const d = derivedOf(run, q.countersOn);
@@ -1089,6 +1091,14 @@ export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: Mo
   return zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + to)).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }
 
+/** The same for objects that go to different places at the same time, in one event (CR 608.2c): what became of each that arrived, by the id it had. */
+export function moveEach(run: Run, moves: readonly { id: ObjId; to: ZoneName; over?: Partial<MoveRequest> }[], cause: MoveRequest['cause']): Map<ObjId, ObjId[]> {
+  const there = moves.filter(({ id }) => findObject(run.state, id) !== undefined);
+  const reqs = there.map(({ id, to, over }) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, { ...(goes === to ? over : {}), ...asItEnters(run) }); });
+  const results = reqs.length === 0 ? [] : zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + there.map((m) => m.to).join()));
+  return new Map(results.flatMap((r, i): [ObjId, ObjId[]][] => (r.k === 'moved' && r.obj !== null ? [[there[i]?.id as ObjId, [r.obj, ...(r.also ?? [])]]] : [])));
+}
+
 export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
 
 /** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. A card in a hand is seen only until the resolution is over (CR 701.20a, hidden.ts). */
@@ -1136,6 +1146,18 @@ export function describe(e: EffectIR): string {
 export function ofThem(run: Run, who: PlayerRef, seat: Seat, steps: readonly QStep[]): QStep[] {
   if ((who !== 'controllerOfIt' && who !== 'ownerOfIt') || run.st.bindings.player !== undefined || !/"thatPlayer"|"name":"player"/.test(JSON.stringify(steps))) return [...steps];
   return [{ op: '_player', binding: { player: seat } }, ...steps, { op: '_player', binding: null }];
+}
+
+/**
+ * "Its controller may put a +1/+1 counter on ~, then draw a card": all of it is done by the one player who was offered it
+ * (CR 608.2c, 608.2d). An instruction on the way may make something else "it", so they are "that player" while it is done.
+ */
+export function byWhoWasOffered(run: Run, who: PlayerRef, seat: Seat, steps: readonly StepIR[]): QStep[] {
+  const words = JSON.stringify(steps);
+  if (steps.length < 2 || (who !== 'controllerOfIt' && who !== 'ownerOfIt' && who !== 'thatOrController') || /"thatPlayer"|"name":"player"/.test(words)) return [...steps];
+  const told = words.replace(new RegExp('"(who|under)":"' + who + '"', 'g'), '"$1":"thatPlayer"');
+  if (told === words) return [...steps];
+  return [{ op: '_player', binding: { player: seat } }, ...(JSON.parse(told) as StepIR[]), { op: '_player', binding: run.st.bindings.player ?? null }];
 }
 
 /** What f finds while "that player" is this one. */

@@ -139,9 +139,9 @@ export function amountOfTheirOwn(toks: readonly Token[], i: number, c: ParseCtx,
 
 /**
  * "Target opponent loses X life, where X is the number of cards in their hand": the instructions once their X is known, when that
- * is an amount of the player they are told of. "... and you gain X life" goes with it for one player, never for several.
+ * is an amount of the player they are told of (saidWithX: the same as the card says them). "... and you gain X life" goes with it for one player, never for several.
  */
-export function xOfTheirOwn(steps: readonly StepIR[]): StepIR[] | null {
+export function xOfTheirOwn(steps: readonly StepIR[], saidWithX: readonly StepIR[]): StepIR[] | null {
   const told = (s: StepIR): EachDoes['who'] | null => {
     if (s.op === 'damage') return s.to.t === 'player' ? s.to.p as EachDoes['who'] : s.to.t === 'bound' && s.to.name === 'player' ? 'thatPlayer' as EachDoes['who'] : s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1 && s.to.req.min === 1 ? (s.to.req.players === 'opponent' ? 'targetOpponent' : 'targetPlayer') : null;
     return (s.op === 'loseLife' || s.op === 'gainLife' || s.op === 'draw' || s.op === 'mill' || s.op === 'discard') && !s.whoRef ? s.who as EachDoes['who'] : null;
@@ -158,7 +158,10 @@ export function xOfTheirOwn(steps: readonly StepIR[]): StepIR[] | null {
     else return null;
   }
   // One X for all that is done with it, also where the first instruction changes what it counts (CR 608.2h).
-  return [{ op: 'eachDoes', who, ...(body.length > 1 ? { fixed: true as const } : {}), body: { steps: body } }];
+  // "... and you gain life equal to the number of cards in that player's hand": no X, so it is counted when it is done.
+  const own = (s: StepIR, i: number): boolean => 'n' in s && typeof s.n === 'object' && JSON.stringify(s) === JSON.stringify(saidWithX[i]);
+  const withX = steps.flatMap((s, i) => (own(s, i) ? [] : [i]));
+  return [{ op: 'eachDoes', who, ...(body.length > 1 ? { fixed: withX.length === steps.length ? true as const : withX } : {}), body: { steps: body } }];
 }
 
 /**
