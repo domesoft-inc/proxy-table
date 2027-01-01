@@ -36,6 +36,7 @@ import { seatWord } from './turnOrder.js';
 import { condition, quantity } from './triggers.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
+import { countFrom } from './spent.js';
 import { counterRoom, enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
@@ -800,13 +801,17 @@ export function arrivedWith(state: GameState, id: ObjId): ObjId[] {
 }
 
 /** "If at least three blue mana was spent to cast it", of a spell that is entering: with the amounts it was paid with (CR 106.4, 601.2h). A copy, or what was not cast, was paid with none. */
-function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
-  if (cond.c === 'not') return { ...cond, cond: paidAs(cond.cond, from) };
-  if (cond.c === 'all' || cond.c === 'any') return { ...cond, conds: cond.conds.map((c) => paidAs(c, from)) };
+function paidAs(state: GameState, lib: CardLibrary, cond: ConditionIR, from: GameObject | null, controller: Seat): ConditionIR {
+  const inner = (c: ConditionIR): ConditionIR => paidAs(state, lib, c, from, controller);
+  if (cond.c === 'not') return { ...cond, cond: inner(cond.cond) };
+  if (cond.c === 'all' || cond.c === 'any') return { ...cond, conds: cond.conds.map(inner) };
   if (cond.c !== 'compare' || typeof cond.a !== 'object' || !('spent' in cond.a)) return cond;
-  const { spent } = cond.a;
+  const { spent, from: made } = cond.a;
   const mana = from?.kind === 'card' && from.stack?.kind === 'spell' ? from.stack.paid.mana : [];
-  return { ...cond, a: spent === 'colors' ? colorsAmong(mana) : mana.filter((u) => spent === 'any' || u.type === spent).length };
+  // {S} is mana of a snow source, whatever its type (CR 107.4h).
+  const units = mana.filter((u) => spent === 'any' || spent === 'colors' || (spent === 'snow' ? u.snow : u.type === spent));
+  // "Mana from Treasures": what each unit came from (spent.ts).
+  return { ...cond, a: spent === 'colors' ? colorsAmong(units) : made === undefined ? units.length : countFrom(state, lib, units, made, controller) ?? 0 };
 }
 
 /** Whether the condition of an effect on how something enters keeps it from applying. from: the spell it is or was, null when it was none; src: the permanent that says it, null for the one that enters. */
@@ -817,7 +822,7 @@ export function entryExcused(state: GameState, lib: CardLibrary, rep: Replacemen
   if (rep.unless.c === 'not' && rep.unless.cond.c === 'youCast') return !cast || (rep.unless.cond.fromHand === true && from?.stack?.castFrom !== 'hand');
   // "... if you didn't cast it from your hand": it does not when they did.
   if (rep.unless.c === 'youCast') return cast && (!rep.unless.fromHand || from?.stack?.castFrom === 'hand');
-  return excused(state, lib, { ...rep, unless: paidAs(rep.unless, from) }, controller, src);
+  return excused(state, lib, { ...rep, unless: paidAs(state, lib, rep.unless, from, controller) }, controller, src);
 }
 
 /**
