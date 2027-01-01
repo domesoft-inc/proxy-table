@@ -47,9 +47,9 @@ const groupMayHave: P<Pay> = (t, i, c) => {
 
 /** "Target opponent may have you draw three cards": that player's choice, with nothing to pay; "If the player doesn't, ..." follows. */
 const oneMayHave: P<Pay> = (t, i, c) => {
-  const head = lit('target opponent may have you')(t, i, c);
+  const head = alt(map(lit('target opponent may have you'), () => 'targetOpponent' as const), map(lit('defending player may have you'), () => 'defendingPlayer' as const))(t, i, c);
   const body = head ? clause(t, head.i, c) : null;
-  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: 'targetOpponent', cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
+  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: (head as { v: PlayerRef }).v, cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
 };
 
 /** "~ deal 4 damage to them", after "has" or "have": to the player who agrees to it (pay, named). */

@@ -340,7 +340,7 @@ export function quantityText(q: Quantity): string {
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
-  if ('yours' in q) return q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
+  if ('yours' in q) return q.yours === 'ringTimes' ? 'the number of times the Ring has tempted you this game' : q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return q.pick ? "that commander's mana value" : q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
   if ('totalOf' in q && q.sum === 'number') return 'the number of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
@@ -1455,6 +1455,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('remove ' + what + ' from ' + (s.from.t === 'each' ? 'among ' + filterText(s.from.filter, true) : refText(s.from)));
     }
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : s.any ? 'any number of ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all || s.any ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));
+    case 'unlock': return one((s.lock ? 'lock or unlock a door of ' : 'unlock a locked door of ') + (s.of ? refText(s.of) : 'a Room you control'));
     case 'anotherCounter': {
       const what = refText(s.on);
       const that = s.on.t === 'target' && s.on.req.what === 'any' ? 'that permanent or player' : s.on.t === 'target' ? 'it' : what;

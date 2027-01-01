@@ -1,6 +1,6 @@
 // Wordings of triggered abilities a few cards share, each played once: a target that another player chooses (CR 601.2c, 603.3d),
 // what another player may do to ~ or with a target of their own, and other ways to say what the reader knows.
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
@@ -388,5 +388,75 @@ it('a card that may be played only on turns of such an attack (CR 508.1)', () =>
     'Whenever one or more tokens you control attack a player, exile the top card of your library. During any turn you attacked with a token, you may play that card.',
     'When this creature enters, exile the top card of your library. During any turn you attacked with this creature, you may play that card.',
     'Whenever this creature attacks, if defending player has more cards in hand than you, exile the top card of their library. During any turn you attacked with a Rogue, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.',
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
+});
+
+describe('doors unlocked and locked by an effect (CR 709.5)', () => {
+  const hall = (): CardSpec => written('Attic // Cellar', 'Enchantment \u{2014} Room', '{1} // {4}', 'Creatures you control get +1/+1.\n\n---\n\nWhen you unlock this door, you gain 3 life.');
+  const door = (label: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: p.body.options.find((o) => o === label) ?? 'none' } : undefined);
+  it('the locked one is unlocked, and what triggers on that does', () => {
+    const t = table([host('Whenever you gain life, draw a card.', undefined, '{1}', 'Test Well')], [hall(), written('Test Key', 'Sorcery', '{1}', 'Unlock a locked door of a Room you control.'), written('Test Latch', 'Sorcery', '{1}', 'Lock or unlock a door of target Room you control.')]);
+    t.cast(0, 'Attic // Cellar', say(true));
+    t.cast(0, 'Test Key');
+    expect([life(t, 0), t.sc.state.objects[t.sc.state.zones.battlefield.at(-1) as string]?.unlocked]).toEqual([43, [0, 1]]);
+    t.cast(0, 'Test Latch', both(aimAt(['Attic // Cellar']), door('lock Attic')));
+    expect([life(t, 0), t.sc.state.objects[t.sc.state.zones.battlefield.at(-1) as string]?.unlocked]).toEqual([43, [1]]);
+  });
+  it('with no locked door nothing happens, and the card is taken or the door unlocked', () => {
+    const text = 'When ~ enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.';
+    const t = table([], [host(text, '2/2')], [], { graveyards: [[written('Old Rite', 'Enchantment', '{1}', '')], []] });
+    t.cast(0, 'Test Host', say(true));
+    expect(where(t, 'Old Rite')).toEqual(['hand']);
+  });
+});
+
+it('all colors, equipped, how often the Ring tempted', () => {
+  const t = table([host('Whenever you cast a multicolored spell, scry 1. If that spell was all colors, you gain 4 life.')], [written('Test Rainbow', 'Sorcery', '{W}{U}{B}{R}{G}', 'You gain 1 life.'), written('Test Pair', 'Sorcery', '{W}{U}', 'You gain 1 life.')]);
+  t.cast(0, 'Test Pair');
+  t.cast(0, 'Test Rainbow');
+  expect(life(t, 0)).toBe(46);
+  const u = table([host('Whenever ~ attacks, the Ring tempts you. Then if ~ is your Ring-bearer and the Ring has tempted you two or more times this game, draw a card.', '2/2')]);
+  fight(u, [['Test Host', 1]]);
+  expect(u.hand(0).length).toBe(0);
+  advance(u, (s) => s.turn.active === 0 && s.turn.step === 'main1' && s.turn.number > 1);
+  const before = u.hand(0).length;
+  fight(u, [['Test Host', 1]]);
+  expect(u.hand(0).length - before).toBe(1);
+  const v = table([elk('Armed Elk'), elk('Bare Elk'), written('Test Blade', 'Artifact \u{2014} Equipment', '{1}', 'Equipped creature gets +1/+0.\nEquip {1}')], [written('Test Lesson', 'Instant', '{1}', "Target creature gains haste until end of turn. If that creature is equipped, it gains flying until end of turn."), written('Test Primer', 'Instant', '{1}', "Target creature gains haste until end of turn. If that creature is equipped, it gains flying until end of turn.")]);
+  const equip = legalActions(v.sc.state, v.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === v.sc.id('Test Blade'))?.action as { ability: number };
+  v.activate(0, 'Test Blade', equip.ability, aimAt(['Armed Elk']));
+  v.cast(0, 'Test Lesson', aimAt(['Armed Elk']));
+  v.cast(0, 'Test Primer', aimAt(['Bare Elk']));
+  expect(['Armed Elk', 'Bare Elk'].map((n) => chars(v.sc.state, v.sc.lib, v.sc.id(n)).keywords.includes('flying'))).toEqual([true, false]);
+});
+
+it('what the other player allows, or is given, and what follows only then', () => {
+  const heavy = 'Whenever ~ attacks, defending player may have you draw a card. If they do, untap ~ and remove it from combat.';
+  const yes = table([host(heavy, '5/5')]);
+  fight(yes, [['Test Host', 1]], [], say(true));
+  expect([yes.hand(0).length, life(yes, 1)]).toEqual([1, 40]);
+  const no = table([host(heavy, '5/5')]);
+  fight(no, [['Test Host', 1]], [], say(false));
+  expect([no.hand(0).length, life(no, 1)]).toEqual([0, 35]);
+  const t = table([host('Whenever ~ deals combat damage to a player, that player gains control of ~. If they do, you draw that many cards.', '2/2')]);
+  fight(t, [['Test Host', 1]]);
+  expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Host')).controller, t.hand(0).length]).toEqual([1, 2]);
+  const u = table([], [written('Test Scorch', 'Instant', '{1}', "~ deals 2 damage to any target. If a player is dealt damage this way, they can't gain life for the rest of the game."), written('Test Balm', 'Sorcery', '{1}', 'Each player gains 5 life.')]);
+  u.cast(0, 'Test Scorch', aimAt([1]));
+  u.cast(0, 'Test Balm');
+  expect([life(u, 0), life(u, 1)]).toEqual([45, 38]);
+});
+
+it('reads these as well', () => {
+  for (const text of [
+    'Whenever a card is put into an opponent\'s graveyard from anywhere, if ~ has three or more quest counters on it, you may have that player lose 2 life. If you do, you gain 2 life.',
+    "When ~ enters, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.",
+    "Whenever ~ attacks, destroy target nonbasic land defending player controls, and creatures that player controls without flying can't block this turn.",
+    'Whenever a permanent card is put into your graveyard from your library, exile it with a croak counter on it.',
+    'When ~ enters, put a +1/+1 counter on each of any number of target creatures and a charge counter on each of any number of target artifacts.',
+    "Whenever you sacrifice ~ or another artifact, you may pay {2}. If you do, at the beginning of the next end step, create a token that's a copy of that artifact.",
+    "At the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.",
+    'Whenever you attack, double the number of each kind of counter on each Spider and legendary creature you control.',
+    'At the beginning of combat on your turn, target creature gains your choice of first strike or vigilance until end of turn. If that creature is equipped, it gains first strike and vigilance until end of turn instead.',
   ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
 });

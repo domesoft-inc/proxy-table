@@ -779,9 +779,10 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'ringTimes' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
   if (what === 'dungeons') return new Set(state.players[seat]?.dungeons ?? []).size;   // CR 309.7
   if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
+  if (what === 'ringTimes') return state.players[seat]?.ring ?? 0;
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
   return attackersLastTurn(state, seat).length;

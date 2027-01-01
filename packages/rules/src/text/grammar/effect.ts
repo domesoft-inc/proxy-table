@@ -86,6 +86,7 @@ import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { dealtThisWay, replacementClauses } from './replacement.js';
 import { choosesNewTargets, copiesAcross, copyAimed, copyClauses, copyOrElse, foldCopies } from './copies.js';
+import { doorWork } from './doors.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
@@ -1353,7 +1354,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
     (d?.op === 'discard' && d.who === 'you' && d.upTo ? [d, { op: 'draw', who: 'you', n: { result: 'discarded' } }] : null)),
   map(seq(word('exile'), target, lit('and all tokens that player controls with the same name as that permanent')), ([, what]) => one({ op: 'exile', what, tokensToo: true })),
   map(seq(word('destroy'), target, lit('and all other permanents with the same name as that permanent')), ([, what]) => one({ op: 'destroy', what, andSameName: true })),
-  verbRef('destroy', 'destroy'), returnBoth, verbRef('exile', 'exile'), exileFromGraveyard, exileOneFromGraveyard, verbRef('tap', 'tap'), verbRef('untap', 'untap'), theyUntap, verbRef('counter', 'counter'), tapOrUntap,
+  verbRef('destroy', 'destroy'), returnBoth, verbRef('exile', 'exile'), doorWork, exileFromGraveyard, exileOneFromGraveyard, verbRef('tap', 'tap'), verbRef('untap', 'untap'), theyUntap, verbRef('counter', 'counter'), tapOrUntap,
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
@@ -2365,6 +2366,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "That player may draw a card. If they do, ...": the one who was offered it (CR 608.2c).
     const theyTook = at(t, s, seq(alt(lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(','))), c);
     if (theyTook !== null && continues((l) => (l.op === 'may' && ONE_OTHER.includes(l.who) && !l.ifYouDo && !l.whenYouDo && !l.ifYouDont ? { ...l, ifYouDo: body(theyTook) } : null))) return;
+    // "Defending player may have you draw a card. If they do, untap ~": more of what they allow.
+    if (theyTook !== null && continues((l) => (l.op === 'pay' && !l.each && !l.cost.mana && l.cost.parts.length === 0 && l.then && !l.otherwise ? { ...l, then: { steps: [...l.then.steps, ...body(theyTook).steps] } } : null))) return;
+    // "That player gains control of ~. If they do, ..." (CR 608.2c).
+    if (theyTook !== null && last?.op === 'control' && last.who === 'thatPlayer' && last.what.t === 'self' && out.steps.length === 1) {
+      out.steps.push({ op: 'if', cond: { c: 'is', what: { t: 'self' }, filter: { controller: 'opponent' } }, then: body(theyTook) });
+      return;
+    }
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => afterEither(l, { otherwise: body(didNot) }))) return;
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;

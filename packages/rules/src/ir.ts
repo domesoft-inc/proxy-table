@@ -517,6 +517,8 @@ export type StepIR =
   | { op: 'doubleMana' }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true }
+  /** "Unlock a locked door of a Room you control": one door, chosen as this resolves (CR 709.5, 608.2d). of: of that Room only. lock: or a door that is unlocked is locked instead. */
+  | { op: 'unlock'; of?: Ref; lock?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
   /**
    * "Remove up to three counters from target permanent", "remove any number of counters from among permanents on the
@@ -1969,7 +1971,7 @@ export type Quantity =
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
    * many players attacked you during their last turn.
    */
-  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | /** Differently named dungeons completed (CR 309.7). */ 'dungeons' }
+  | { yours: 'turnsTaken' | /** How often the Ring has tempted them (CR 701.54c). */ 'ringTimes' | 'attackedPower' | 'attackedYouLast' | 'speed' | /** Differently named dungeons completed (CR 309.7). */ 'dungeons' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */

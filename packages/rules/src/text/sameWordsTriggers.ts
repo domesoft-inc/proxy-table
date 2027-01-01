@@ -160,4 +160,17 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(that player gets (?:two|\d+|an?) ([a-z]+) counters?) if they don't have any \2 counters\./g, "if that player doesn't have any $2 counters, $1."],
   [/\b(if defending player has more cards in hand than you, exile the top card of )their library\b/g, "$1defending player's library"],
   [/\bexile the top card of your library\. During any turn you attacked with (?:this creature|~)/g, 'exile the top card of your library. During any turn you attacked with ~'],
+  // The one target was a player, so "that player or that permanent's controller" is that player.
+  [/\b(any (?:other )?target[^.\n]*\. If a player is dealt damage this way, )they (can't|discard|lose|draw|gain|sacrifice)\b/g, (_all, head: string, verb: string) => head + "that player or that permanent's controller " + (verb === "can't" ? verb : verb + 's')],
+  [/^(Whenever a card is put into an opponent's graveyard from anywhere, [^.\n]*\byou may have )that player lose\b/gm, '$1its owner lose'],
+  [/\bif they're not a token, create two tokens that are copies of them, except the tokens aren't legendary\b/g, "if it's not a token, create two tokens that are copies of it, except they aren't legendary"],
+  [/\b(destroy target nonbasic land defending player controls), and creatures that player controls without flying can't block this turn\b/g, "$1. Creatures without flying defending player controls can't block this turn"],
+  [/\b(is put into your graveyard from your library, exile it) with an? ([a-z]+) counter on it\b/g, '$1. Put a $2 counter on it'],
+  [/\b(put a \+1\/\+1 counter on each of any number of target creatures) and (a charge counter on each of any number of target artifacts)\b/g, '$1. Put $2'],
+  [/^Whenever you sacrifice (?:this artifact|~) or another artifact,/gm, 'Whenever you sacrifice an artifact,'],
+  [/\bfor each token you control that entered this turn, create a token that's a copy of it\b/g, "create a token that's a copy of each token you control that entered this turn"],
+  [/\bdouble the number of each kind of counter on each Spider and legendary creature you control\b/g, 'double the number of each kind of counter on each Spider you control. Double the number of each kind of counter on each legendary non-Spider creature you control'],
+  [/\breturn an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control\b/g, "you may return an enchantment card from your graveyard to your hand. If you don't, unlock a locked door of a Room you control"],
+  [/\bIf that creature is equipped, it gains first strike and vigilance until end of turn instead\b/g, 'If that creature is equipped, it gains first strike and vigilance until end of turn'],
+  [/\bIf it's equipped, (you may destroy all Equipment attached to that creature)\b/g, 'If that creature is equipped, $1'],
 ];

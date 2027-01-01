@@ -50,6 +50,7 @@ import { control, exchangeControl } from './effects/control.js';
 import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
+import { unlock } from './effects/doors.js';
 import { anotherCounter, counters, doubleCounters, doubleMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
@@ -314,6 +315,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   doubleCounters,
   doubleMana,
   anotherCounter,
+  unlock: (run, step, answers) => unlock(run, step, answers),
   moveCounters,
   takeCounters,
   spreadCounters,
