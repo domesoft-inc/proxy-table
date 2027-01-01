@@ -2176,7 +2176,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const read = readAbility(piece.text, piece.modes, f, c);
   const shown = piece.modes.length > 0 ? [piece.text, ...piece.modes.map((m) => '• ' + m), ...(piece.rider !== undefined ? [piece.rider] : [])].join('\n') : piece.text;
   const asItEnters = piece.modes.length === 0 ? asWhenItEnters(piece.text) : null;
-  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp);
+  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp, asItEnters.named);
   if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
   const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));

@@ -372,7 +372,7 @@ export type CostPart =
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
-export type Selection = { t: 'self' } | { t: 'giver'; id?: string } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
+export type Selection = { t: 'self' } | /** "Tap enchanted creature": what the source is attached to, whoever controls it (CR 303.4, 701.26). */ { t: 'host' } | { t: 'giver'; id?: string } | { t: 'choose'; filter: ObjectFilter; /** Chosen before as the cost was: only this object (emerge, CR 702.119c). */ only?: string };
 
 /** The parts that name objects to pay with. */
 export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
@@ -996,7 +996,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -3134,6 +3134,8 @@ export type ReplacementOutcome =
       /** "Its power and toughness are equal to ~'s". */ keepSize?: true;
       /** "When you do, exile that card" (CR 603.12). */ thenExile?: true }
   | { k: 'chooseAsEnters'; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
+      /** On cardName only: "a nonland card name", what the card named must be (CR 201.4a). */
+      kind?: ObjectFilter;
       /** "a color other than green": the colour that may not be chosen. */
       except?: Color }
   /** "If it would die, instead return it to the battlefield tapped": it comes back as a new object and never was in a graveyard (CR 614.6, 400.7). */

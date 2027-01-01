@@ -21,6 +21,7 @@ import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
 import { CHOSEN_CARD_TYPES } from '../chosen.js';
 import { anchored } from './anchors.js';
+import { nameKindOf, nameKindText } from './grammar/searchTheirs.js';
 import type { Piece } from './split.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
@@ -52,7 +53,8 @@ function plainChoice(body: string): Choice | null {
   // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
   const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
   if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
-  if (b === 'a card name') return { k: 'chooseAsEnters', of: 'cardName' };
+  const name = nameKindOf(b);
+  if (name) return { k: 'chooseAsEnters', of: 'cardName', ...name };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
   return null;
@@ -221,6 +223,8 @@ function placed(a: AbilityIR): boolean {
         if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         // The name a player has protection from is asked of the source (playerRules.ts qualityFits).
         if (m.rule.k === 'playerCant' && m.rule.what === 'protected') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
+        // "Activated abilities of sources with the chosen name cost {2} more" (costs.ts abilitiesLess asks from the source).
+        if (m.rule.k === 'abilitiesLess') return [...speaksOf(m.rule, new Set())].join() === 'cardName' && !speaks(m.rule.n);
         if (m.rule.k === 'maxHandSize') return !speaks(m.rule.n);
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         // Mana of the chosen colour gives more of it (mana.ts asks the source).
@@ -280,6 +284,8 @@ function chosenAtFirst(a: AbilityIR): Kind[] {
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
+    // "As ~ enters, look at an opponent's hand, then choose any card name" (enterDeed.ts).
+    if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'asEnters' && a.rep.apply.effect.steps.some((s) => s.op === 'chooseValue' && s.kept)) out.add('cardName');
     // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
     for (const k of chosenAtFirst(a)) out.add(k);
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
@@ -324,7 +330,7 @@ export function enterChoiceText(c: Choice): string {
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
     : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
-    : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
+    : c.of === 'cardName' ? nameKindText(c.kind) : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
   return 'As ~ enters, choose ' + what;
 }

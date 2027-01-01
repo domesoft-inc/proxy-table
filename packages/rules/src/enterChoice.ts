@@ -18,6 +18,7 @@ import { emit } from './events.js';
 import type { Color } from '@proxytable/shared';
 import type { ObjectFilter, ReplacementOutcome } from './ir.js';
 import { matchBody } from './layers.js';
+import { nameKindText } from './text/grammar/searchTheirs.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, ObjId, Seat, Task } from './state.js';
@@ -136,8 +137,8 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose a' + (taken.length > 0 ? 'nother' : '') + ' creature type (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback } }) };
     }
     case 'cardName': {
-      const options = seen(state, lib, 'names');
-      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose a card name (one shown, or type any other).' }, default: { k: 'chooseType', type: options[0] ?? d.name } }) };
+      const { options, fallback } = c.kind ? namesToOffer(state, lib, seat, c.kind) : { options: seen(state, lib, 'names'), fallback: undefined };
+      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose ' + nameKindText(c.kind) + ' (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback ?? options[0] ?? d.name } }) };
     }
     case 'player': case 'opponent': {
       const options = c.of === 'opponent' ? opponentsOf(state, seat) : apnapOrder(state);

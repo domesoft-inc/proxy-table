@@ -1834,9 +1834,10 @@ function anyNumberGiven(p: CostPart): string {
 
 const ALIKE_TEXT = { cardType: ' that share a card type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
 /** A part about its own source or about things that are chosen: the permanent that gives the ability is said before. */
-type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' }> } : T;
+type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' | 'host' }> } : T;
 function costPartText(p: CostPart): string {
   if ('what' in p && p.what?.t === 'giver') return 'Sacrifice the permanent that gives this ability';
+  if ('what' in p && p.what?.t === 'host') return (p.k === 'tapOther' ? 'Tap' : 'Sacrifice') + ' the permanent ~ is attached to';
   if (p.k === 'unattach' && p.giver) return 'Unattach the permanent that gives this ability';
   return costPartWords(p as OwnPart<CostPart>) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
 }

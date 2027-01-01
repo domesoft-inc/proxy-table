@@ -31,6 +31,9 @@ describe('as it enters', () => {
 });
 
 describe('what it enters with', () => {
+  it.each(['As ~ enters, you may sacrifice any number of lands. It enters with a flying counter on it.', '~ enters with a +1/+1 counter on it if mana from a Treasure was spent to cast it.'])('is read: %s', (text) => {
+    expect(beast(text).extra.map((a) => [a.kind, a.conf])).toStrictEqual([['replacement', 'understood']]);
+  });
   it('each other spell cast this turn, and another red one', () => {
     const t = table([], [], [spell('You gain 1 life.'), beast('~ enters with a +1/+1 counter on it for each other spell cast this turn.'), readCard('Red Giant', 'Creature — Giant', '{0}', "~ is red.\n~ enters with two -1/-1 counters on it unless you've cast another red spell this turn.", '4/4')]);
     t.cast(0, 'Test Word'); t.cast(0, 'Test Beast'); t.cast(0, 'Red Giant');

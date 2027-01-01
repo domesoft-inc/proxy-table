@@ -47,6 +47,10 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^(~|This creature) has (power and toughness) each equal to /gm, "$1's $2 are each equal to "],
   [/^Spells you control that target /gm, 'Spells you cast that target '],
   [/^(As long as your life total is greater than your starting life total, [^.\n]+\.) (~|[A-Z][a-z]+) gets an additional /gm, '$1\n~ gets '],
+  // A card named as it entered (CR 201.4).
+  [/^Spells with the chosen name can't be cast\./gm, "Players can't cast spells with the chosen name."],
+  [/^Spells your opponents cast with the chosen name cost /gm, 'Spells with the chosen name your opponents cast cost '],
+  [/^Spells with the chosen name enchanted player casts cost /gm, 'Spells enchanted player casts with the chosen name cost '],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],

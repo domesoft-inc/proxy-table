@@ -20,8 +20,14 @@ function formsOf(said: string): string[] | null {
   });
 }
 
+const NAMED = /^As (?:~|it) enters, look at an opponent's hand, then choose any card name\.?$/i;
+
 /** What the words are in the trigger's own: the modes as well when it is a choice of forms. */
-export function asWhenItEnters(text: string): { text: string; modes: string[]; orTurnedUp: boolean } | null {
+export function asWhenItEnters(whole: string): { text: string; modes: string[]; orTurnedUp: boolean; named?: true } | null {
+  // "..., then choose any card name" (CR 201.4): asked after the rest, and the permanent keeps it.
+  const named = NAMED.exec(whole);
+  if (named) return { text: 'When ~ enters, choose an opponent. Look at that player\'s hand.', modes: [], orTurnedUp: false, named: true };
+  const text = whole;
   const w = WITH.exec(text);
   // "~ enters with two -1/-1 counters on it unless you've cast another red spell": the same, when the number is not one the printed card tells.
   if (w) return { text: 'When ~ enters, put ' + (w[1] as string).replace(/\b(an?|X) additional /i, '$1 ').replace(/^an (?=[^aeiou])/i, 'a ') + ' on ~' + (w[2] as string).replace(/\bit enters with an additional X (\S+ counters) on it/, 'put X $1 on ~').replace(/\bit enters tapped\b/, 'tap ~'), modes: [], orTurnedUp: false };
@@ -41,8 +47,9 @@ export function asWhenItEnters(text: string): { text: string; modes: string[]; o
 }
 
 /** The replacement the trigger's instructions stand for; null for what only an ability on the stack could do. */
-export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean): AbilityIR | null {
-  const [a] = read;
+export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean, named?: true): AbilityIR | null {
+  const [said] = read;
+  const a = named && said?.kind === 'triggered' ? { ...said, effect: { steps: [...said.effect.steps, { op: 'chooseValue' as const, of: 'cardName' as const, kept: true as const }] } } : said;
   if (read.length !== 1 || a?.kind !== 'triggered' || a.conf !== 'understood' || !isAutomatic(a) || a.optional || a.when.ev !== 'enters' || a.when.filter?.nameIsSelf !== true || a.when.or) return null;
   if (/"t":"target"|"op":"(?:delayed|whenYouDo)"|"whenYouDo":\{/.test(JSON.stringify(a.effect))) return null;
   return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: a.effect }] } : a.effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}) } } };
