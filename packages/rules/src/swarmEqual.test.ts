@@ -879,19 +879,25 @@ describe('what a stack was divided for', () => {
     expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(400);
   });
 
-  it('so much of one symbol is too much from two sources as from one', () => {
-    const G = { kind: 'color' as const, c: 'G' as const };
-    const W = { kind: 'color' as const, c: 'W' as const };
-    const gw = { kind: 'hybrid' as const, options: ['G' as const, 'W' as const] };
-    const wg = { kind: 'hybrid' as const, options: ['W' as const, 'G' as const] };
+  it('very many symbols are paid by hand wherever they come from, and up to that every way to pay is there', () => {
+    const color = (c: 'G' | 'W') => ({ kind: 'color' as const, c });
+    const [G, W] = [color('G'), color('W')];
+    const hybrid = (...options: (number | 'G' | 'W' | 'U')[]) => ({ kind: 'hybrid' as const, options });
+    const [gw, wg, gu] = [hybrid('G', 'W'), hybrid('W', 'G'), hybrid('G', 'U')];
     const ways = (base: CostSymbol[], add: CostChanges['add'], more: Partial<CostChanges> = {}): number[] => applyChanges(base, 0, { add, reduce: [], notes: [], ...more }).map((w) => w.length);
     expect(ways([], [{ s: G, times: 600 }, { s: G, times: 400 }])).toEqual([MAX_POOL]);
-    expect(ways([], [{ s: G, times: 600 }, { s: G, times: 401 }])).toEqual([]);
     expect(ways([G], [{ s: G, times: MAX_POOL }])).toEqual([]);
-    expect(ways([], [{ s: gw, times: 600 }, { s: wg, times: 600 }])).toEqual([]);
-    // Other symbols are counted by themselves, and only what is left after the reductions counts.
-    expect(ways([], [{ s: G, times: 600 }, { s: W, times: 600 }])).toEqual([1200]);
-    expect(ways([], [{ s: gw, times: 600 }, { s: wg, times: 600 }], { colored: [{ s: G, times: 300 }] })).toEqual([900]);
+    // All of them count together, so that it is the same whichever symbols they are and however those are written.
+    for (const [a, b] of [[G, G], [G, W], [gw, wg], [gw, gu], [hybrid(12, 'W'), hybrid(21, 'W')]] as const) {
+      expect(ways([], [{ s: a, times: 600 }, { s: b, times: 400 }])).toEqual([MAX_POOL]);
+      expect(ways([], [{ s: a, times: 600 }, { s: b, times: 401 }])).toEqual([]);
+    }
+    // {G} less may come off either kind: both ways are offered up to the limit, and past it neither.
+    const colored = [{ s: G, times: 1 }];
+    expect(ways([gu], [{ s: gw, times: 500 }, { s: gw, times: 499 }], { colored })).toEqual([MAX_POOL - 1, MAX_POOL - 1]);
+    expect(ways([gu], [{ s: gw, times: 500 }, { s: gw, times: 500 }], { colored })).toEqual([]);
+    // What is sure to come off is counted first, and generic mana has no limit.
+    expect(ways([], [{ s: G, times: 5000 }, { s: { kind: 'generic', n: 1 }, times: 5000 }], { colored: [{ s: G, times: 4998 }] })).toEqual([3]);
   });
 
   it('eight parts that each take a counter off one of a stack are worked out at once', () => {
@@ -947,10 +953,10 @@ describe('what a stack was divided for', () => {
       expect(left([], { add: [{ s: G!, times }, { s: W!, times: 2 }], reduce: [{ s: either, times }], colored: [{ s: G!, times }] })).toBe('W W');
     }
     expect(left([], { add: [{ s: G!, times: 5000 }], reduce: [{ s: either, times: 2500 }, { s: G!, times: 2498 }] })).toBe('G G');
-    expect(left([], { add: [{ s: either, times: 5000 }], colored: [{ s: G!, times: 4997 }] })).toBe('hybrid hybrid hybrid');
+    expect(left([], { add: [{ s: either, times: MAX_POOL }], colored: [{ s: G!, times: MAX_POOL - 3 }] })).toBe('hybrid hybrid hybrid');
     // {G} less could take a {G/W} that {W} less needs: it takes the {G/U} instead, and all of it goes.
     const other = { kind: 'hybrid' as const, options: ['G' as const, 'U' as const] };
-    for (const many of [2, MAX_POOL + 2, 5000]) expect(left([], { add: [{ s: either, times: many }, { s: other, times: 2 }], colored: [{ s: G!, times: 2 }, { s: W!, times: many }] })).toBe('');
+    for (const many of [2, MAX_POOL - 2]) expect(left([], { add: [{ s: either, times: many }, { s: other, times: 2 }], colored: [{ s: G!, times: 2 }, { s: W!, times: many }] })).toBe('');
   });
 
   it('has the uses of "only once each turn" it had, divided or made one again', () => {

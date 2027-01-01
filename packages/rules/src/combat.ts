@@ -16,7 +16,7 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment, planTakes, tooMany, writeOut } from './costs.js';
+import { payCost, planDeclarationPayment, planTakes, TOO_MANY, writeOut } from './costs.js';
 import type { Repeated } from './playerRules.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
@@ -43,7 +43,7 @@ import {
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import { skipsAttack } from './passing.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
-import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally, MAX_POOL } from './state.js';
+import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally } from './state.js';
 import { divided, forEach, loosen, MAX_SWARM_TRIGGERS } from './swarm.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -263,9 +263,9 @@ function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'atta
       else runs.push({ s, times: howMany(d) });
     }
   }
-  // Of very many colored symbols the players settle it (costs.ts tooMany), whichever attackers they are for.
-  const { mana, over } = writeOut(runs);
-  costs.push({ mana, parts: over ? [tooMany(over)] : [] });
+  // Of very many colored symbols the players settle it (costs.ts TOO_MANY), whichever attackers they are for.
+  const mana = writeOut(runs);
+  costs.push({ mana: mana ?? [], parts: mana ? [] : [TOO_MANY] });
   return totalOf(costs);
 }
 

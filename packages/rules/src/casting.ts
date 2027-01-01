@@ -1656,13 +1656,13 @@ const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? 
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
-/** What this way of casting the card asks for besides mana, of the spell it would be. */
 /** The card as that way of casting it makes it. */
 function castAs(state: GameState, lib: CardLibrary, card: GameObject, face: 'front' | 'back', way: WayOption['way']): Derived {
   const up = chars(turnedTo(state, lib, card, face), lib, card.id);
   return turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up;
 }
 
+/** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
   return partsOfWay(state, lib, seat, way, info, castAs(state, lib, card, face, way));
 }
@@ -1671,14 +1671,14 @@ function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObje
 const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
   costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null)
   ?? (tooDear(state, lib, seat, castAs(state, lib, card, face, way), info, way) ? TOO_MUCH : null);
-/** Whether it costs too much of one symbol to be worked out (costs.tooMany), with what the card itself adds; of two halves, each of them. */
+/** Whether it costs too many symbols to be worked out (costs.TOO_MANY), with what the card itself adds; of two halves, each of them. */
 function tooDear(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, info: FaceInfo, way: WayOption['way']): boolean {
   const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));
   const mana = [...(wayCost(way, info.manaCost).mana ?? []), ...ownAdditional(d, !timelyAnyway(state, lib, seat, d)).mana];
   return (halves ?? [[]]).every((half) => costs.changedMana(state, lib, seat, d, [...mana, ...half], way?.less ?? [], true).length === 0);
 }
 /** (The refusal comes with its fix, "Do it anyway": the card goes on the stack and the players settle the rest.) */
-const TOO_MUCH = 'This costs more mana of one kind than the game can work out. Pay for it by hand.';
+const TOO_MUCH = 'This costs more mana than the game can work out. Pay for it by hand.';
 
 /** Whether it cannot only because of which cards are in the caster's hand (costs.secretlyShort). */
 const wayShort = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): boolean =>
