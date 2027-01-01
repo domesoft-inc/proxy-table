@@ -35,6 +35,20 @@ describe('"If ~ is in your opening hand, you may begin the game with it on the b
     expect(find(t.state, t.lib, 'Test Leyline')).toMatchObject({ zone: 'battlefield', controller: 1 });
     expect([t.state.stage, t.state.turn.number, t.state.turn.active]).toStrictEqual(['playing', 1, 0]);
   });
+  it('it begins with a counter on it, and a card of the hand is exiled for it', () => {
+    const lucky = readCard('Test Grotto', 'Land', '', "If this card is in your opening hand and you're not the starting player, you may begin the game with this card on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}.");
+    expect(readings(lucky)).toEqual(['understood', 'understood']);
+    const { t, d } = begun([lucky]);
+    d.answerDefault(0);
+    const p = question(t.state)!;
+    d.act(1, { t: 'answer', prompt: p.id, answer: { k: 'chooseObjects', objs: [find(t.state, t.lib, 'Test Grotto').id] } });
+    expect(find(t.state, t.lib, 'Test Grotto')).toMatchObject({ zone: 'battlefield', counters: { luck: 1 } });
+    const q = question(t.state)!;
+    expect(q).toMatchObject({ seat: 1, private: true, body: { min: 1, max: 1 } });
+    const [, second] = t.state.zones.hand[1]!;
+    d.act(1, { t: 'answer', prompt: q.id, answer: { k: 'chooseObjects', objs: [second!] } });
+    expect([t.state.stage, t.state.zones.exile.length, t.state.zones.hand[1]!.length]).toStrictEqual(['playing', 1, 5]);
+  });
   it('kept in hand, nobody else learns of it', () => {
     const { t, d } = begun([line]);
     d.answerDefault(0);

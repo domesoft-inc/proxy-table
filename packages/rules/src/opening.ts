@@ -41,8 +41,23 @@ export function openingActions(state: GameState, lib: CardLibrary, t: BeginTask)
     const { prompts, answers } = takeAnswers(state);
     const seat = prompts[0]?.seat;
     const chosen = (answers[0] as AnswerOf<'chooseObjects'> | undefined)?.objs ?? [];
-    if (seat !== undefined) for (const id of chosen) use(state, lib, seat, id);
+    if (seat !== undefined && t.exiling) for (const id of chosen) zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
+    else if (seat !== undefined) {
+      const due = chosen.filter((id) => use(state, lib, seat, id)).length;
+      // "If you do, exile a card from your hand": a card for each that was put there, by the same player at once (CR 103.6a, 608.2c).
+      const hand = zoneList(state, 'hand', seat);
+      const n = Math.min(due, hand.length);
+      if (n > 0) {
+        ask(state, makePrompt(state, {
+          seat, title: 'taking actions with their opening hand', private: true,
+          body: { k: 'chooseObjects', from: [...hand], min: n, max: n, text: 'Exile ' + (n === 1 ? 'a card' : n + ' cards') + ' from your hand.' },
+          default: { k: 'chooseObjects', objs: hand.slice(0, n) },
+        }), { ...t, exiling: true });
+        return true;
+      }
+    }
   }
+  delete t.exiling;
   const seat = order[at];
   if (seat === undefined) return false;
   const from = usable(state, lib, seat);
@@ -57,13 +72,14 @@ export function openingActions(state: GameState, lib: CardLibrary, t: BeginTask)
   return true;
 }
 
-function use(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): void {
+/** Uses a card; whether a card of the hand is to be exiled for it. */
+function use(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): boolean {
   const obj = findObject(state, id);
   const rule = obj?.zone === 'hand' && obj.owner === seat ? openingRule(state, lib, id) : null;
-  if (!obj || !rule) return;
+  if (!obj || !rule) return false;
   if (!rule.later) {
-    zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'effect', { controller: seat }));
-    return;
+    const r = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'effect', { controller: seat, ...(rule.counter ? { counters: { [rule.counter]: 1 } } : {}) }));
+    return rule.exiles === true && r.k === 'moved';
   }
   showInHand(state, id, 'all');
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
@@ -73,4 +89,5 @@ function use(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): void {
     when: rule.later.when, effect: rule.later.effect, bindings: {}, once: true, duration: 'permanent', confidence: 'understood',
     text: chars(state, lib, id).name + ', revealed from the opening hand',
   });
+  return false;
 }

@@ -54,7 +54,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { assistPayers, assistTask, runAssist } from './assist.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
-import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, leastKickedX, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, leastKickedX, leastSpellX, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
@@ -912,6 +912,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const part = st.ability.cost.parts.find((p) => p.k === 'removeCounters' && p.all) as { kind: string };
         st.x = findObject(state, st.source)?.counters[part.kind] ?? 0;
       } else if (stage === 2) {
+        // Cast without paying its mana cost X is 0 (CR 107.3b): one whose X can't be 0 can't be cast so.
+        if (!hasX(state, lib, obj) && (leastSpellX(state, lib, obj) ?? 0) > 0) { endCast(state, 'cancelled'); return; }
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
           // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).
@@ -928,7 +930,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           if (only?.length === 0) { endCast(state, 'cancelled'); return; }
           const max = only ? Math.max(...only) : Math.min(could, ...mostXs(state, lib, seat, obj));
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
-          const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastKickedX(state, lib, obj);
+          const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastSpellX(state, lib, obj) ?? leastKickedX(state, lib, obj);
           if ((least ?? 0) > max) { endCast(state, 'cancelled'); return; }
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(valued ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
           ask(state, prompt, { ...t, stage: 3 });
@@ -1694,6 +1696,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
+    if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
     if (req.who && condition(state, lib, req.who, { controller: you, source: obj.stack?.source ?? obj.id, that: target.player }) !== true) return false;
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
@@ -1704,7 +1707,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req === null) return true;
   if (req.what === 'player') return false;
   // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
-  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && !targetForbidden(state, lib, target, obj);
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && (!req.withTargets || (it.stack?.targets.flat().length ?? 0) > 0) && !targetForbidden(state, lib, target, obj);
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
     const { or, orToo, ...plain } = req;
@@ -1730,6 +1733,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   } else if (!matchesFilter(state, d, filter, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   // CR 702.11b hexproof, 702.18a shroud, 702.16b protection from the spell or the ability's source.
   if (req.singleTargetSpell && findObject(state, d.id)?.stack?.targets.flat().length !== 1) return false;
+  if (req.withTargets && (findObject(state, d.id)?.stack?.targets.flat().length ?? 0) === 0) return false;
   const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you, d) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
   return untargetable(state, seen, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
 }

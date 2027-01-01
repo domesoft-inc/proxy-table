@@ -633,20 +633,22 @@ function settleOrder(run: Run, n: number, lists: readonly ObjId[][]): void {
 function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seats: readonly Seat[], n: number, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { zone: _z, controller: _c, ...said } = step.filter;
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'hand')
-    .filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  // "A card from their hand or a permanent they control": what they control besides.
+  const board = (seat: Seat): ObjId[] => (step.orBoard ? allChars(state, lib, 'battlefield').filter((d) => d.controller === seat).map((d) => d.id) : []);
+  const options = (seat: Seat): ObjId[] => [...allChars(state, lib, 'hand')
+    .filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id), ...board(seat)];
   if (!answers) {
     // Someone with nothing that fits is asked all the same when others can see that they were not (CR 101.4a: nothing is given away):
     // their prompt offers no card. A player who must choose and holds nothing else has nothing to decide.
     const any = Object.keys(said).length === 0;
-    const asked = seats.filter((seat) => { const held = zoneList(state, 'hand', seat).length; return held > 0 && n > 0 && !(any && !step.upTo && held <= n); });
+    const asked = seats.filter((seat) => { const held = zoneList(state, 'hand', seat).length + board(seat).length; return held > 0 && n > 0 && !(any && !step.upTo && held <= n); });
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
         const from = options(seat);
         const max = Math.min(n, from.length);
         return makePrompt(state, {
-          seat, for: run.obj.id, title: 'choosing from their hand', private: true,
+          seat, for: run.obj.id, title: step.orBoard ? 'choosing a card or a permanent' : 'choosing from their hand', private: true,
           body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.whole && max > 1 ? '' : step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (step.whole && max > 1 ? ' or none' : '') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });

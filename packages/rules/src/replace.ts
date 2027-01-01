@@ -243,6 +243,8 @@ function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat)
     case 'you': return seat === c.controller;
     case 'eachOpponent': return seat !== c.controller;
     case 'eachPlayer': return true;
+    // CR 303.4: the player the Aura is attached to.
+    case 'enchantedPlayer': { const on = c.src?.attachedTo; return on !== null && on !== undefined && 'player' in on && on.player === seat; }
     default: return false;
   }
 }

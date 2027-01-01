@@ -159,11 +159,15 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     const held = cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d);
     const freed = held ? staticRulesOn(state, rb, 'ignoresDefender', d).flatMap((m) => (m.rule.defender === 'attackedYou' ? attackersLastTurn(state, m.src.controller) : [])) : [];
     if (held && freed.length === 0) continue;
-    if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords)) continue;   // CR 302.6, 702.10b
+    // CR 302.6, 702.10b; "as though it had haste" may be said of some players only (CR 609.4).
+    const sick = isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords);
+    const hasty = sick ? staticRulesOn(state, rb, 'attacksAsHasty', d) : [];
+    if (sick && hasty.length === 0) continue;
+    const reached = sick && hasty.every((m) => m.rule.foes) ? targets.filter((t) => hasty.some((m) => ('player' in t ? t.player : at(b, t.obj)?.controller) !== m.src.controller)) : targets;
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null
       && condition(state, lib, m.rule.cond, { controller: m.src.controller, source: m.src.id }) === false)) continue;
-    const open = openTargets(state, lib, b, rb, d, held ? targets.filter((t) => 'player' in t && freed.includes(t.player)) : targets);
+    const open = openTargets(state, lib, b, rb, d, held ? reached.filter((t) => 'player' in t && freed.includes(t.player)) : reached);
     if (open.length === 0) continue;
     // CR 508.1g: what attacking each of them would cost.
     const costs = open.map((t) => attackCost(state, rb, d, t));
