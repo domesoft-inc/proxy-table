@@ -957,8 +957,9 @@ locked in. The host can switch the zone off in the room's **Game settings**.
    yourself. The box at the top searches every bet.
 2. Choose **Parlay** or **Singles**. Singles are separate bets. A parlay puts 2 to 10 picks on one stake:
    all of them must come in, and the pay multiplies, with no top limit. Once you
-   have a pick, bets about the same thing turn gray: exactly 24 life and 21 to 40 life, or two bets on the
-   damage one player deals. Picks that are only loosely tied pay a little less. Singles have no such limit.
+   have a pick, the bets it already settles turn gray: with exactly 24 life, every range of that player's life;
+   with 10 to 19 tokens, "made 20 or more". Picks that only go together, such as many spells and many in
+   one turn, can share a parlay and pay a little less. Singles have no such limit.
 3. Type a stake, or use **+25**, **+100** or **All in**, and place it. You can have 20 bets on a game.
    **✕** takes one back until you lock in or the time runs out.
 4. Press **Lock in my bets**. **Change my mind** undoes that while there is still time.

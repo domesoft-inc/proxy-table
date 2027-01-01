@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
 import type { AdvancedStats } from './advanced.js';
 import { MARKETS } from './markets.js';
-import { TOPICS, betOf } from './overlap.js';
+import { NAMED } from './overlap.js';
 import { draftsWaiting, grantXp, pickDraft } from './state.js';
 import { noForm, normalizeScout, scoutDeck, scoutForm, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
 import { chance, clash, describeWager, legOf, quoteParlay, rangesFor, sayTimes, specials, timesFor, unhinged, wagerPays, won, type GameFacts, type OddsAsk, type Pick, type TableAsk, type Wager } from './wagers.js';
@@ -247,7 +247,7 @@ describe('parlays', () => {
     expect(quoteParlay([win], four, []).reason).toBeTruthy();
     expect(quoteParlay([...MARKETS.keys()].filter((k) => k !== 'exact' && !k.startsWith('vs:')).slice(8, 19).map((kind) => ({ kind, seat: 0, pick: 0 })), four, []).reason).toBeTruthy();
   });
-  it('refuses two picks about the same thing, whichever comes first', () => {
+  it('refuses two picks when one settles the other, whichever comes first, and no others', () => {
     const p = (kind: string, seat = 0, pick = 0, foe?: number): Pick => ({ kind, seat, pick, ...(foe === undefined ? {} : { foe }) });
     const apart = (a: Pick, b: Pick, players = 4): boolean => {
       expect(!clash(a, b, 40, players), `${a.kind} and ${b.kind}`).toBe(!clash(b, a, 40, players));
@@ -255,20 +255,26 @@ describe('parlays', () => {
     };
     // One number and every range of it, its own included.
     expect([0, 1, 2, 3].some((pick) => apart(p('exact', 1, 10), p('life', 1, pick)))).toBe(false);
+    const label = (kind: string, words: string): number => rangesFor(kind, 40, 4).findIndex((r) => r.label === words);
+    const tokens = p('tokens', 0, label('tokens', '10 to 19'));
     for (const [a, b] of [
-      [p('damage', 0, 2), p('dealt50')], [p('damage', 0, 2), p('top:damage')], [p('damage', 0, 2), p('vs:dealt', 0, 2, 1)], [p('spells', 0, 3), p('creature', 0, 2)],
-      [win, p('mostlife')], [win, p('life', 1, 0)], [win, p('mostlife', 1)], [p('vs:dealt', 0, 2, 1), p('vs:taken', 1, 2, 0)], [p('tableDamage', 0, 3), p('damage', 2, 4)], [p('rounds'), p('clock')],
+      [tokens, p('twentyTokens')], [tokens, p('twentyTokens', 0, 1)], [tokens, p('firstToken', 0, label('firstToken', 'never'))], [p('tokens'), p('copiedTokens')],
+      [p('damage', 0, 2), p('dealt50')], [p('draws', 0, 3), p('drew20')], [p('spells'), p('creature', 0, label('creature', '7 to 12'))],
+      [win, p('mostlife')], [win, p('life', 1, 0)], [win, p('mostlife', 1)], [win, p('exact', 0, 24)], [p('vs:dealt', 0, 2, 1), p('vs:taken', 1, 2, 0)], [p('exact', 0, 1), p('fellTo1')],
+      [p('life', 0, 2), p('lowestLife', 0, 2)], [p('life', 0, 2), p('lowestLife', 0, 0)], [p('life', 0, 2), p('outHow', 0, 1)], [p('life', 0, 2), p('outHow', 0, 0)],
     ] as const) expect(apart(a, b), `${a.kind} and ${b.kind}`).toBe(false);
     for (const [a, b] of [
-      [p('damage', 0, 2), p('damage', 1, 2)], [p('damage', 0, 2), p('dealt50', 1)], [p('creature', 0, 2), p('artifact', 0, 2)], [p('vs:dealt', 0, 2, 1), p('vs:dealt', 0, 2, 2)],
-      [win, p('rounds', 0, 1)], [win, p('damage', 0, 2)], [win, p('outHow', 1, 1)], [p('damage', 0, 2), p('tokens', 0, 2)],
+      [tokens, p('mostTokens', 0, 2)], [tokens, p('firstToken', 0, 1)], [tokens, p('copiedTokens', 0, 1)], [tokens, p('top:tokens')], [tokens, p('twentyTokens', 1)],
+      [p('spells', 0, 3), p('creature', 0, 1)], [p('spells', 0, 3), p('mostSpellsTurn', 0, 2)], [p('spells', 0, 3), p('firstSpell', 0, 1)], [p('draws', 0, 3), p('drawsPerTurn', 0, 2)], [p('draws', 0, 3), p('mostDrawnTurn', 0, 2)],
+      [p('attacks', 0, 3), p('attackTurns', 0, 2)], [p('lands', 0, 3), p('finalLands', 0, 2)], [p('damage', 0, 2), p('biggestHit', 0, 1)], [p('rounds', 0, 1), p('clock', 0, 1)], [p('vs:dealt', 0, 2, 1), p('vs:dealt', 0, 2, 2)],
+      [win, p('rounds', 0, 1)], [win, p('damage', 0, 2)], [win, p('outHow', 1, 1)], [win, p('highestLife', 0, 1)], [p('outHow', 1, 1), p('outTurn', 1, 1)],
+      [p('life', 0, 2), p('lowestLife', 0, 1)], [p('life', 0, 2), p('outHow', 0, 5)], [p('life', 0, 2), p('outTurn', 0, 1)],
     ] as const) expect(apart(a, b), `${a.kind} and ${b.kind}`).toBe(true);
     // With only two playing, one going out is the other winning.
     expect(apart(win, p('outHow', 1, 1), 2)).toBe(false);
   });
-  it('knows every bet it names as being about something', () => {
-    const named = TOPICS.flatMap((t) => [...t.whole, ...(t.part ?? [])]).map(betOf);
-    expect(named.filter((kind) => !MARKETS.has(kind))).toEqual([]);
+  it('knows every bet the rule names', () => {
+    expect(NAMED.filter((kind) => !MARKETS.has(kind))).toEqual([]);
   });
   it('pays once every pick is in, loses on the first that is not, and waits for the rest', () => {
     const legs = [win, { kind: 'draws', seat: 1, pick: 3 }].map((p) => legOf(p, four));

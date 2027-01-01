@@ -4,7 +4,7 @@
 import type { AdvancedStats } from './advanced.js';
 import type { MatchRecord } from './history.js';
 import { MARKETS, WAGER_STATS, figureOf, lifeRanges, marketOf, rangesFor, shifted, topOf, type Market, type Theme, type Trait, type WagerStat } from './markets.js';
-import { overlaps } from './overlap.js';
+import { settles } from './overlap.js';
 import type { Scout } from './scout.js';
 
 /** How long the Bookie Zone stays open. */
@@ -245,7 +245,7 @@ function linked(a: Pick, b: Pick): number {
 
 /**
  * Why two picks cannot share a parlay at a table of `players` that starts on `life`, in words for the
- * player; null when they can. Either they cannot both come in, or they are about the same thing.
+ * player; null when they can. Either they cannot both come in, or one of them settles the other.
  */
 export function clash(a: Pick, b: Pick, life: number, players: number): string | null {
   const one = marketOf(a.kind);
@@ -264,7 +264,7 @@ export function clash(a: Pick, b: Pick, life: number, players: number): string |
     if (y.kind === 'outTurn' && (x.seat === y.seat) !== (y.pick === rangesFor('outTurn', 40).length - 1)) return 'Only the winner never goes out.';
     return null;
   };
-  return pair(a, b) ?? pair(b, a) ?? (overlaps(a, b, players) ? 'Those two are about the same thing, so they cannot share a parlay.' : null);
+  return pair(a, b) ?? pair(b, a) ?? (settles(a, b, life, players) ? 'One of those picks already settles the other, so they cannot share a parlay.' : null);
 }
 
 export interface Quote {
@@ -421,7 +421,7 @@ export function specials(table: TableAsk, matches: readonly MatchRecord[], rules
     { name: 'The long haul', about: `${who(best)} wins after 13 rounds or more`, picks: [pick('winner', best), pick('rounds', 0, 3)] },
     { name: 'Bloodbath', about: 'Huge damage, a pile of bodies and exactly two board wipes', picks: [pick('tableDamage', 0, lastOf('tableDamage') - 1), pick('tableDeaths', 0, lastOf('tableDeaths') - 1), pick('boardWipes', 0, 2)] },
     ...(holds('tokens') ? [{ name: 'Token factory', about: `${who(lead('tokens'))} floods the table with tokens`, picks: [pick('tokens', lead('tokens'), 3), pick('tenCreatures', lead('tokens'), 0)] }] : []),
-    { name: 'Library card', about: `${who(lead('draw'))} draws the most cards and casts 15 to 24 spells`, picks: [pick('top:draws', lead('draw')), pick('spells', lead('draw'), 3)] },
+    { name: 'Library card', about: `${who(lead('draw'))} draws the most and never stops`, picks: [pick('top:draws', lead('draw')), pick('draws', lead('draw'), 3)] },
     { name: 'Untouchable', about: `${who(best)} wins without taking any combat damage`, picks: [pick('winner', best), pick('noCombatDamage', best, 0)] },
     { name: 'Glass cannon', about: `${who(lead('burn'))} draws first blood, then is first out`, picks: [pick('firstBlood', lead('burn')), pick('firstOut', lead('burn'))] },
     { name: 'One life to live', about: `${who(worst)} falls to exactly 1 life and still wins`, picks: [pick('fellTo1', worst, 0), pick('winner', worst)] },

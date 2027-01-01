@@ -355,7 +355,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     }
     box.append(rows);
     const blocker = offers.map(blockedBy).find(Boolean);
-    if (blocker) box.append(make('p', 'bz-blocked', `Grayed out: too close to your pick “${describePick(legOf(blocker, table()))}”.`));
+    if (blocker) box.append(make('p', 'bz-blocked', `Gray: already settled by your pick “${describePick(legOf(blocker, table()))}”.`));
     return box;
   }
 
@@ -476,7 +476,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         const box = make('section', 'bz-panel');
         box.append(
           make('h2', '', 'How a parlay works'),
-          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Once a pick is on the slip, bets about the same thing turn gray: a player’s exact life and their range of life, say. Picks that only go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
+          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Once a pick is on the slip, the bets it already settles turn gray: with exactly 24 life, every range of that player’s life. Picks that only go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
         );
         const cards = make('div', 'bz-cards');
         cards.append(...ready().map(specialCard));

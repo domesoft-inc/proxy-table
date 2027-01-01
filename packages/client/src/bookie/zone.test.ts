@@ -73,7 +73,7 @@ describe('the Bookie Zone screen', () => {
     at.press('exactly 20');
     expect(button('21 to 40').disabled).toBe(true);
     expect(button('21 to 40').title).toContain('Ann ends on exactly 20 life');
-    expect(at.text()).toContain('Grayed out: too close to your pick');
+    expect(at.text()).toContain('Gray: already settled by your pick');
     // The pick itself can still be taken off, and singles may overlap.
     expect(button('exactly 20').disabled).toBe(false);
     at.press('Singles');
