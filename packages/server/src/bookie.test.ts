@@ -103,6 +103,17 @@ describe('the Bookie Zone', () => {
     expect(other.room.started).toBe(false);
     expect(clock.now()).toBeGreaterThanOrEqual(0);
   });
+  it('tells everyone that a player who was locked in has come back and is not', () => {
+    const { room, players: [ann, bob] } = table('Ann', 'Bob');
+    for (const p of [ann!, bob!]) p.does({ t: 'ready', on: true });
+    bob!.bets('lock');
+    expect(ann!.zone()).toMatchObject({ locked: [1] });
+    const back = peer();
+    room.attach(1, back);
+    room.broadcast();
+    expect(ann!.zone()).toMatchObject({ locked: [] });
+    expect(back.of('bookie').at(-1)!.open).toMatchObject({ locked: [] });
+  });
   it('tells the time left to whoever comes back', () => {
     const { room, clock, players: [ann, bob] } = table('Ann', 'Bob');
     for (const p of [ann!, bob!]) p.does({ t: 'ready', on: true });

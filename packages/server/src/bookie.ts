@@ -84,6 +84,13 @@ export class RoomBookie {
     if (!this.open) return;
     const { seats, locked, skipped } = this.open;
     const people = this.people;
+    // Whoever comes back on a new connection has to say so again, and the others are to see that.
+    const gone = [...locked, ...skipped].filter((p) => !people.includes(p));
+    for (const p of gone) {
+      locked.delete(p);
+      skipped.delete(p);
+    }
+    if (gone.length) this.changed();
     if (this.room.seats().length !== seats) this.close();
     else if (people.length > 0 && people.every((p) => locked.has(p) || skipped.has(p))) this.finish();
   }
