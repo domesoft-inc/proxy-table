@@ -37,5 +37,7 @@ export const SHOW_FOR_COUNTERS_TITLE = 'revealing cards as it enters';
 export const ASSIST_TITLE = 'choosing a player to help pay';
 /** Of two coins that came up differently one is ignored; and whether another coin is flipped (effects/flow.ts). */
 export const COIN_TITLE = 'choosing which coin to ignore';
+/** The same for several things at once, a coin for each (effects/laterPlayed.ts). */
+export const COINS_TITLE = 'choosing which coins to ignore';
 export const FLIP_ON_TITLE = 'deciding whether to flip again';
 export const ASSIST_AMOUNT_TITLE = 'deciding how much to help pay';

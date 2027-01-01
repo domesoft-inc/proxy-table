@@ -309,7 +309,7 @@ function made(abilities: readonly AbilityIR[]): Set<Kind> {
   for (const a of abilities) {
     // "As ~ enters, look at an opponent's hand, then choose any card name" (enterDeed.ts).
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'asEnters' && a.rep.apply.effect.steps.some((s) => s.op === 'chooseValue' && s.kept)) out.add('cardName');
-    if (a.kind === 'triggered' && a.conf === 'understood' && a.when.ev === 'transforms' && a.effect.steps.some((s) => s.op === 'choosePlayer' && s.kept)) out.add('player');
+    if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'asEnters' && a.rep.apply.effect.steps.some((s) => s.op === 'choosePlayer' && s.kept)) out.add('player');
     // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
     for (const k of chosenAtFirst(a)) out.add(k);
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {

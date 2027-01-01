@@ -3051,7 +3051,7 @@ function plainReplacementText(r: ReplacementIR): string {
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
-    case 'asEnters': return 'As ~ enters' + (r.apply.orTurnedUp ? ' or is turned face up' : '') + ', ' + effectText(r.apply.effect).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
+    case 'asEnters': return (r.apply.at === 'transforms' ? 'As ~ transforms' : r.apply.at ? 'As ~ is turned face up' : 'As ~ enters') + (r.apply.orTurnedUp ? ' or is turned face up' : '') + ', ' + effectText(r.apply.effect).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
     case 'sacrificesForCounters': return 'As ~ enters, you may sacrifice any number of ' + filterText(r.apply.filter, true) + '. ~ enters with ' + (r.apply.each === 1 ? '' : r.apply.each + ' times ') + 'that many +1/+1 counters on it';
     case 'entersPrepared': return subject + ' prepared';
     case 'entersAsCopy': {

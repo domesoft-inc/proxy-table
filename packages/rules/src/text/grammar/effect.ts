@@ -619,6 +619,7 @@ const attach: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('attach'), lit('one of them to'), word('a', 'an'), filterPhrase), ([, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what: { t: 'oneOf', of: { t: 'it' } }, to: { t: 'each', filter: f.f }, pick: 'to' }))),
   map(seq(word('attach'), target, word('to'), word('another'), filterPhrase, opt(lit('it can enchant'))), ([, what, , , f]) =>
     (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || what.t !== 'target' || what.req.max !== 1 || what.req.filter?.attachedTo === undefined ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to', elsewhere: true }))),
+  map(seq(lit('attach (it|~) to a player')), (): Steps => [{ op: 'choosePlayer', from: 'any' }, { op: 'attach', what: { t: 'self' }, to: { t: 'player', p: 'thatPlayer' } }]),
   map(seq(word('attach'), objectRef, word('to'), word('a', 'an'), filterPhrase), ([, what, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to' }))),
 );
 

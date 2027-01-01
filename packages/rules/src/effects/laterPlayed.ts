@@ -10,6 +10,8 @@ import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
+import { flippedBefore } from './flow.js';
+import { COINS_TITLE } from '../promptTitles.js';
 import { emit } from '../events.js';
 import { ruleBoard } from '../rules.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -84,16 +86,24 @@ export function counterPerColor(run: Run, step: StepOf<'counterPerColor'>, answe
   return step.winAt !== undefined && given.length >= step.winAt ? [{ op: 'winGame', who: 'you' }] : 'next';
 }
 
-/** Everything of yours on the stack of that kind is copied, one after the other from the bottom, each copy with targets of its own (CR 707.10, 707.10c). */
-export function copyEvery(run: Run, step: StepOf<'copyEvery'>): Out {
-  const { state } = run;
+/** Everything of yours on the stack of that kind is copied, in the order its controller says, each copy with targets of its own (CR 707.10, 707.10c). */
+export function copyEvery(run: Run, step: StepOf<'copyEvery'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
   const was = run.st.bindings.it ?? null;
   const ids = state.zones.stack.filter((id) => {
     const o = findObject(state, id);
     return id !== run.obj.id && o?.controller === run.you && o.stack !== null && (o.stack?.kind === 'spell') === (step.of === 'spells');
   });
   if (ids.length === 0) return 'next';
-  return [...ids.flatMap((id) => [{ op: '_it' as const, binding: { obj: id } }, { op: 'copySpell' as const, what: { t: 'bound' as const, name: 'it' }, newTargets: true as const }]), { op: '_it', binding: was }];
+  // Objects one player puts onto the stack at the same time go there in the order that player says (CR 405.3). What is alike in everything needs none.
+  const alike = (id: ObjId): string => { const o = getObject(state, id); return JSON.stringify([o.kind === 'ability' ? null : chars(state, lib, id).name, o.stack]); };
+  if (!answers && ids.some((id) => alike(id) !== alike(ids[0] as ObjId))) {
+    const items = ids.map((id) => { const o = getObject(state, id); return { id, source: o.kind === 'ability' ? o.stack?.source ?? null : id, text: o.kind === 'ability' ? o.stack?.text ?? 'an ability' : 'a copy of this spell' }; });
+    return askFor(run, makePrompt(state, { seat: run.you, for: run.obj.id, title: 'ordering the copies', body: { k: 'orderTriggers', items }, default: { k: 'orderTriggers', order: ids } }));
+  }
+  const said = answers?.[0]?.k === 'orderTriggers' ? answers[0].order : [];
+  const order = [...said.filter((id) => ids.includes(id)), ...ids.filter((id) => !said.includes(id))];
+  return [...order.flatMap((id) => [{ op: '_it' as const, binding: { obj: id } }, { op: 'copySpell' as const, what: { t: 'bound' as const, name: 'it' }, newTargets: true as const }]), { op: '_it', binding: was }];
 }
 
 /** All at once; a creature that helped and is gone counts as it last was (CR 608.2h, 702.51c). */
@@ -113,18 +123,41 @@ export function backAfterwards(run: Run, step: StepOf<'backAfterwards'>): Out {
   return 'next';
 }
 
-/** One coin for each of them, in front of everyone; those with tails are destroyed together. */
-export function flipEach(run: Run, step: StepOf<'flipEach'>): Out {
+/**
+ * One coin for each of them, in front of everyone; those with tails are destroyed together. With "flip two coins and ignore
+ * one" each has two: where they differ the player who flips says which is ignored, for all of them at once (CR 614.1a, 705.3).
+ */
+export function flipEach(run: Run, step: StepOf<'flipEach'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  const names = (of: readonly ObjId[]): string => of.map((id) => chars(state, lib, id).name || 'a face-down creature').join(', ') || 'none';
+  const settle = (heads: readonly ObjId[], tails: readonly ObjId[]): Out => {
+    memo.scr = null;
+    emit(state, 'public', { k: 'note', text: 'A coin for each. Heads: ' + names(heads) + '. Tails: ' + names(tails) + '.' });
+    memo.them = [...tails];
+    return tails.length === 0 ? 'next' : [{ op: 'destroy', what: { t: 'it' } }];
+  };
+  const open = memo.scr as { heads: ObjId[]; tails: ObjId[]; either: ObjId[] } | null;
+  if (open && answers) {
+    const kept = chosenOf(answers, 0);
+    return settle([...open.heads, ...open.either.filter((id) => kept.includes(id))], [...open.tails, ...open.either.filter((id) => !kept.includes(id))]);
+  }
   const ids = objectsOf(run, { t: 'each', filter: step.filter });
   if (ids.length === 0) return 'next';
-  // "If you would flip a coin, instead flip two coins and ignore one" would ask for every one of them.
-  if (ruleBoard(state, lib).mods.some((m) => m.src.controller === run.you && m.rule.k === 'twoCoins')) return MANUAL('Flip two coins for each of them, ignore one of the two, and destroy those left with tails.');
-  const tails = ids.filter(() => nextInt(state, 2) === 0);
-  const names = (of: readonly ObjId[]): string => of.map((id) => chars(state, lib, id).name).join(', ') || 'none';
-  emit(state, 'public', { k: 'note', text: 'A coin for each. Heads: ' + names(ids.filter((id) => !tails.includes(id))) + '. Tails: ' + names(tails) + '.' });
-  memo.them = tails;
-  return tails.length === 0 ? 'next' : [{ op: 'destroy', what: { t: 'it' } }];
+  const mine = ruleBoard(state, lib).mods.filter((m) => m.src.controller === run.you);
+  const sure = mine.some((m) => m.rule.k === 'firstCoinsWon') && !flippedBefore(run, run.you);
+  const each = 2 ** Math.min(5, mine.filter((m) => m.rule.k === 'twoCoins').length);
+  emit(state, 'public', { k: 'coin', seat: run.you, won: null });
+  const up = ids.map((id) => ({ id, heads: sure ? each : Array.from({ length: each }, () => nextInt(state, 2)).reduce((a, b) => a + b) }));
+  const heads = up.filter((x) => x.heads === each).map((x) => x.id);
+  const tails = up.filter((x) => x.heads === 0).map((x) => x.id);
+  const either = up.filter((x) => x.heads > 0 && x.heads < each).map((x) => x.id);
+  if (either.length === 0) return settle(heads, tails);
+  memo.scr = { heads, tails, either };
+  return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: COINS_TITLE,
+    body: { k: 'chooseObjects', from: either, min: 0, max: either.length, text: 'One coin came up heads and one tails for each of these. Choose those that keep heads; the others keep tails and are destroyed.' },
+    default: { k: 'chooseObjects', objs: either.filter((id) => chars(state, lib, id).controller === run.you) },
+  }));
 }
 
 export function randomCounter(run: Run, step: StepOf<'randomCounter'>): Out {

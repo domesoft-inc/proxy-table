@@ -214,9 +214,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
-  [/\bAs (?:this creature|~) transforms into [^"\n]+?, choose an opponent\./g, 'Whenever this creature transforms to its back face, choose an opponent and keep that choice.'],
-  // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
-  [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
+  // The choice is the permanent's from then on (CR 607.2d).
+  [/\b(As (?:this creature|~) transforms into [^"\n]+?, choose an opponent)\./g, '$1 and keep that choice.'],
   [/\breveal the top card of your library\. If you do, counter that spell if it has the same mana value as the revealed card\b/g, 'reveal the top card of your library to counter that spell if their mana values match'],
   [/\bChoose any number of target opponents\. (Create X [^.]*?), where X is the number of creatures those opponents control\b/g, '$1, where X is the number of creatures controlled by any number of target opponents'],
   [/^If you would lose the game, instead shuffle your hand, your graveyard, and all permanents you own into your library, then draw seven cards and your life total becomes 20\.$/gm, 'You start over instead of losing the game.'],

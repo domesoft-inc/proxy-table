@@ -286,7 +286,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return payWindow(c, b);
     case 'orderTriggers':
       return [
-        h('p', null, 'Order your triggered abilities. The first goes on the stack first, so it resolves last.'),
+        h('p', null, (c.prompt.title === 'ordering the copies' ? 'Order the copies.' : 'Order your triggered abilities.') + ' The first goes on the stack first, so it resolves last.'),
         h(
           'ol.r-order',
           null,
