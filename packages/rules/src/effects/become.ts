@@ -20,10 +20,12 @@ import { MANUAL, addEffect, askFor, objectsOf, quantity } from './context.js';
 export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   const all = objectsOf(run, step.what);
-  const ids = all.filter((id) => getObject(state, id).zone === 'battlefield');
+  // A spell only changes color here ("target spell becomes white", CR 105.3); layers.ts and zones.ts follow it to the permanent it becomes.
+  const colorOnly = step.mods.every((m) => m.modify.k === 'setColors' || m.modify.k === 'addColors');
+  const ids = all.filter((id) => { const o = getObject(state, id); return o.zone === 'battlefield' || (colorOnly && o.zone === 'stack' && o.stack?.kind === 'spell'); });
   if (step.earthbend) noteBend(state, run.you, 'earth');
   if (step.crew) for (const id of ids) emit(state, 'public', { k: 'crewed', obj: id });
-  // A spell that "becomes" something (CR 611.2c: the permanent it becomes too) is not followed.
+  // A spell that "becomes" anything else (CR 611.2c: the permanent it becomes too) is not followed.
   if (ids.length < all.length && all.some((id) => getObject(state, id).zone === 'stack')) return MANUAL('Change the spell as the text says: the engine only changes permanents.');
   const asked = ids.length === 0 ? undefined : step.mods.find((m) => m.choice)?.choice;
   const { fallback, prompt } = asked ? askWhich(run, asked) : { fallback: '', prompt: null };

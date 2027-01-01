@@ -266,6 +266,10 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^As (~|[^\n]+?) enters, choose a basic land type\.\n(~|[^\n]+?) is the chosen type in addition to its other types\.$/gm, 'As $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $2 is a Plains in addition to its other types.\nIsland — $2 is an Island in addition to its other types.\nSwamp — $2 is a Swamp in addition to its other types.\nMountain — $2 is a Mountain in addition to its other types.\nForest — $2 is a Forest in addition to its other types.'],
   // "... and {2} less for each other artifact or creature you've sacrificed this turn": what is given up for the spell itself is not sacrificed yet as its cost is worked out (CR 601.2f, 601.2h), so all there are by then are the others.
   [/^((?:[^\n—.,]+ — )?)(As an additional cost to cast (?:~|this spell), you may sacrifice any number of artifacts and\/or creatures)\. (~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way and (\{\d+\}) less to cast for each other artifact or creature you've sacrificed this turn\.$/gim, "$1$2. $3 costs $4 less to cast for each permanent sacrificed this way.\n$3 costs $5 less to cast for each artifact or creature you've sacrificed this turn."],
+  // "Each other Vehicle and creature you control enters with an additional +1/+1 counter on it if its mana value is 4 or less. Otherwise, it enters with three ...": one line for each of the two (CR 614.1c).
+  [/^(Each (?:other )?)([^.\n]+?) you control enters with (an additional|\w+ additional) (\S+) (counters?) on it if its mana value is (\d+) or less\. Otherwise, it enters with (an additional|\w+ additional) \4 (counters?) on it\.$/gm,
+    (_all, each: string, what: string, few: string, kind: string, one: string, n: string, many: string, more: string) => [[few, one, n + ' or less'], [many, more, String(Number(n) + 1) + ' or greater']]
+      .map(([k, noun, size]) => each + what.replace(/ and /g, ' or ') + ' you control with mana value ' + size + ' enters with ' + k + ' ' + kind + ' ' + noun + ' on it.').join('\n')],
   // What X may be, on a line of its own.
   [/^(As an additional cost to cast (?:~|this spell), blight X)\. (X can't be greater than [^.\n]+\.)(?=$| \()/gim, '$1.\n$2'],
   // An ability word in front says nothing (CR 207.2c).
@@ -448,7 +452,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bFor each creature sacrificed this way, you add ((?:\{[WUBRGC]\})+)\./g, 'Add $1 for each creature sacrificed this way.'],
   [/\beach player on your team may discard a card, then each player who discarded a card this way draws a card\./g, 'you may discard a card. If you do, draw a card.'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
-  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs|Astartes|Custodes)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
   // The mana in the cost of each of those abilities.

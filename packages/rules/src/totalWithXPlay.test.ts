@@ -6,7 +6,7 @@ import { basic } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
+  const s = written('Test Card', 'Creature — Bear', '{X}{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
 const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;

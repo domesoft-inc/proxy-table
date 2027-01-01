@@ -192,11 +192,12 @@ describe('What the engine used to settle for the affected player is theirs to sa
       }
     }
   });
-  it('a permanent one effect has enter untapped and another tapped', () => {
+  it('a permanent one effect has enter untapped and another tapped, while something waits for it to enter tapped (without that it is untapped, ruling 9b)', () => {
     const light = readCard('Test Lantern', 'Enchantment', '{G}', 'Lands you control enter untapped.');
     const bog = readCard('Test Bog', 'Land', '', 'This land enters tapped.\n{T}: Add {B}.');
+    const amulet = readCard('Test Amulet', 'Artifact', '{1}', 'Whenever a land you control enters tapped, you gain 1 life.');
     for (const yes of [true, false]) {
-      const t = playTable({ hands: [[bog], []], battlefield: [[light], []], libraries: [woods, woods] });
+      const t = playTable({ hands: [[bog], []], battlefield: [[light, amulet], []], libraries: [woods, woods] });
       let asks = 0;
       t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Bog'), face: 'front' });
       t.settle((p) => { if (p.body.k !== 'yesNo') return undefined; asks += 1; return { k: 'yesNo', yes }; });

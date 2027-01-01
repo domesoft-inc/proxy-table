@@ -57,7 +57,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX, ownX, xOfItself } from './linkedX.js';
+import { settleCastX, settleLinkedX, strayCostX, strayX, ownX, xOfItself } from './linkedX.js';
 import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -156,6 +156,8 @@ export interface CompileOptions {
   as?: string;
   /** Reading one of the two texts of a card with cleave or awaken. */
   asWay?: true;
+  /** Whether the card's mana cost, or its other face, brings an X; absent when text is read without a card (then any X is let through). */
+  castX?: boolean;
 }
 
 /** What one face is read with. */
@@ -407,6 +409,17 @@ function numberTargets(body: AbilityBody): AbilityBody {
 }
 
 /**
+ * "Gain control of target Equipment, then create a … creature token and attach that Equipment to it":
+ * "that Equipment" is the target, and only the second "it" the token just made (CR 608.2c).
+ */
+function attachAimed(effect: EffectIR): EffectIR {
+  const first = effect.steps[0];
+  const aimed = first?.op === 'control' && first.what.t === 'target' && 'filter' in first.what.req && first.what.req.filter?.subtypes?.includes('Equipment') ? first.what : null;
+  if (!aimed) return effect;
+  return { ...effect, steps: effect.steps.map((s, i) => (s.op === 'attach' && s.what.t === 'it' && s.to.t === 'it' && effect.steps[i - 1]?.op === 'token' ? { ...s, what: aimed } : s)) };
+}
+
+/**
  * The targets of one effect, numbered from 0. What the effect sets up for later, a reflexive
  * "when you do" (CR 603.12) or a delayed trigger (CR 603.7), is a triggered ability of its own
  * whose targets are chosen when it is put on the stack (CR 603.3d): numbered from 0 again.
@@ -513,7 +526,12 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
       case 'combatRule': { const what = ref(s.what); return (s.rule.k === 'mustBlock' || s.rule.k === 'cantBlockIt') && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
-      case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
+      case 'shuffle': return who(s);
+      case 'prevent': {
+        const w = s.what ? { ...s, what: ref(s.what) } : s;
+        // "~ deals that much damage to any target": a target of its own, named after the one protected (CR 115.3).
+        return w.after && 'strikes' in w.after && w.after.strikes !== 'sourceController' ? { ...w, after: { ...w.after, strikes: ref(w.after.strikes) } } : w;
+      }
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
       case 'aim': return { ...s, what: (aimed = ref(s.what)) };
@@ -564,7 +582,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       default: return s;
     }
   };
-  return steps(effect);
+  return attachAimed(steps(effect));
 }
 
 /**
@@ -585,6 +603,12 @@ function hasOwnTarget(e: EffectIR): boolean {
   return e.steps.length > 0 && JSON.stringify(e, (k, v: unknown) => (notItsOwn(k, v) ? undefined : v)).search(/"t":"target"|"target(?:Player|Opponent)"/) >= 0;
 }
 
+/** "The mana value of a commander you own": which of them is chosen first, once (CR 608.2d). */
+function chooseCommander(body: AbilityBody): AbilityBody {
+  if ((body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') || !JSON.stringify(body.effect).includes('"pick":true')) return body;
+  return { ...body, effect: { ...body.effect, steps: [{ op: 'chooseValue', of: 'number', commanders: true }, ...body.effect.steps] } };
+}
+
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
 
@@ -599,9 +623,14 @@ const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && /"who":"thatPlayer"/.test(JSON.stringify(body.ifCond, (_k, v: unknown) => (isGroupCond(v) ? undefined : v)) ?? '');
-  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
+  // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
+  const [hit] = body.effect.steps;
+  if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
+  }
+  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
@@ -887,6 +916,9 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
   // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
   if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
+  // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
+  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
@@ -900,7 +932,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (/\bthe amassed army's\b/i.test(span.text) && !/\bamass \w+ (?:\d+|x)\. when you do, [^"]*the amassed army's/i.test(span.text)) return unread(span.text, span, 'which Army is meant');
   const subject = settleSubject(told);
   if (subject === null) return unread(span.text, span, 'which creature connives');
-  const designated = settleDesignations(settleMore(settleThatPlayer(subject), span.text));
+  const designated = settleDesignations(settleMore(settleThatPlayer(chooseCommander(subject)), span.text));
   const more = designated === null ? null : amountOfCondition(designated);
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);
@@ -1199,7 +1231,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     return body && body.kind === 'activated' && !body.mana && only && symbols.some((s) => s.kind === (only.part === 'x' ? 'x' : 'generic')) ? { ...body, cost: { ...body.cost, only } } : null;
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
-  const less = said ? abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c) : null;
+  // "... if it targets a creature with power 3 or less": by what it targets, never at any time.
+  const less = !said ? null : /\btargets\b/i.test(said[5] as string) ? lessByTarget(said[2] as string, (said[3] ?? said[4] as string).toLowerCase(), said[5] as string, c)
+    : abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c);
   if (said && !less) return null;
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
@@ -1572,8 +1606,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const about = cond ? JSON.stringify(cond[0]) : '';
     if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
       steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
-    } else if (when.ev === 'step' && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
-      // "..., if enchanted creature is tapped, destroy it": what the condition spoke of.
+    } else if ((when.ev === 'step' || (when.ev === 'enters' && when.filter?.nameIsSelf)) && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted' || cond[0].what.t === 'equipped') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
+      // "..., if enchanted creature is tapped, destroy it", "When this Aura enters, if enchanted creature is red, tap it": what the condition spoke of.
       steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
     }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
@@ -1598,6 +1632,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    // "If ~ would be put into a graveyard from anywhere, ...": of the card wherever it is, no part of what the spell does (CR 113.6, 614.1a).
+    const moved = /^if ~ would be put into a graveyard from anywhere,/i.test(text) ? whole(entersReplacement)(toks, 0, c)?.v : undefined;
+    if (moved?.every((rep) => rep.match.anywhere === 'self')) return { bodies: moved.map((rep) => ({ kind: 'replacement' as const, rep })) };
     const tempted = temptingOffer(text, c);
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
@@ -1994,7 +2031,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/\bchoose up to one target creature, then airbend all other creatures\./i, 'Airbend all creatures other than up to one target creature.') };
   // "If that spell is a Lesson, put an additional counter": the same earthbend with one more counter.
   piece = { ...piece, text: piece.text.replace(/\bearthbend (\d+)\. If that spell is (an? \w+), put an additional \+1\/\+1 counter on that land\./i, (_m, n: string, kind: string) => 'if that spell is ' + kind + ', earthbend ' + (Number(n) + 1) + '. Otherwise, earthbend ' + n + '.') };
-  piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to one or more of your opponents,') };
   // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
   piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
@@ -2584,9 +2621,10 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
   const settled = settleChoices(markPuts(abilities));
+  const whichX = (a: AbilityIR): AbilityIR => byHand(a as AbilityBody, a.span, ['which X is meant'], false);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleCastX(settleLinkedX(settled, whichX), opts.castX !== false || opts.asWay === true, whichX)), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or, m.rule.orToo].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or, m.rule.orToo].filter((x): x is CostIR => x !== undefined) : []));
@@ -2627,8 +2665,9 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
   // A split, adventurer, omen or preparation card is read as its two parts (halves.ts); the override file knows it by its whole name.
   const two = opts.back ? null : halvesOf(applyCharOverrides(card, overrides));
-  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name })) : [compileFace(card, overrides, opts)];
-  if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
+  const castX = (c: Card, other?: Card): boolean => /x/i.test(c.manaCost + (other?.manaCost ?? '')) || /\{X\}/.test(other?.text ?? '');
+  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name, castX: castX(h) })) : [compileFace(card, overrides, { ...opts, castX: castX(card, opts.back) })];
+  if (opts.back) faces.push(compileFace(opts.back, overrides, { ...opts, castX: castX(opts.back, card) }));
   return {
     def: defKey(opts.owner ?? 'builtin', card.name),
     compilerVersion: COMPILER_VERSION,

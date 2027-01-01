@@ -7,6 +7,8 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { sortColors } from './layers.js';
+import type { Color } from '@proxytable/shared';
 import { encodedAbilities } from './effects/cipher.js';
 import { applyBestow, isBestowed } from './bestow.js';
 import type { CharacteristicsModule } from './contracts.js';
@@ -19,7 +21,7 @@ import { applyChosen, chosenFor } from './chosen.js';
 import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { colorsOfCost, frontValue, halfCosts, manaValueOf, NO_VALUES, printedValues } from './library.js';
+import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
@@ -81,10 +83,10 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   return d;
 }
 
-type Wide = Extract<ContinuousEffect['modify'], { k: 'everyCreatureType' | 'addTypes' | 'setTypes' }>;
+type Wide = Extract<ContinuousEffect['modify'], { k: 'everyCreatureType' | 'addTypes' | 'setTypes' | 'setColors' | 'addColors' }>;
 /** What a permanent says of its controller's cards elsewhere as well ("the same is true for creature spells you control and creature cards you own ..."). */
 const wideOf = (abilities: readonly AbilityIR[]): Wide[] =>
-  abilities.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('modify' in m && (m.modify.k === 'everyCreatureType' || m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && m.modify.elsewhere ? [m.modify] : []));
+  abilities.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('modify' in m && (m.modify.k === 'everyCreatureType' || m.modify.k === 'addTypes' || m.modify.k === 'setTypes' || m.modify.k === 'setColors' || m.modify.k === 'addColors') && m.modify.elsewhere ? [m.modify] : []));
 
 /** Remembered per printed abilities list: library data is frozen and shared, so most lookups hit (as statics.ts does). */
 const SAYS = new WeakMap<readonly AbilityIR[], boolean>();
@@ -97,7 +99,7 @@ function printedWide(abilities: readonly AbilityIR[]): boolean {
   return says;
 }
 
-interface SaidWide { seat: Seat; modify: Wide; types: readonly string[] }
+interface SaidWide { seat: Seat; modify: Wide; types: readonly string[]; color: Color | undefined }
 /** What the permanents say of cards elsewhere, in the order they came: whose cards, and the type chosen for the one that says it. */
 function saidWide(state: GameState, lib: CardLibrary): SaidWide[] {
   const out: SaidWide[] = [];
@@ -105,7 +107,8 @@ function saidWide(state: GameState, lib: CardLibrary): SaidWide[] {
     // Printed first: hardly any game has such a permanent, and then no layers are worked out here.
     if (!printedWide(printedValues(state, lib, o)?.abilities ?? [])) continue;
     const source = chars(state, lib, o.id);
-    for (const modify of wideOf(source.abilities.map((x) => x.ir))) out.push({ seat: source.controller, modify, types: chosenFor(state, o.id).types ?? [] });
+    const { types, color } = chosenFor(state, o.id);
+    for (const modify of wideOf(source.abilities.map((x) => x.ir))) out.push({ seat: source.controller, modify, types: types ?? [], color });
   }
   return out;
 }
@@ -122,7 +125,7 @@ function elsewhere(state: GameState, lib: CardLibrary): Elsewhere {
   let said: SaidWide[] | null = null;
   let size: ReturnType<typeof quantitiesAsEntering> | null = null;
   return {
-    said: () => (said ??= saidWide(state, lib)),
+    said: () => (said ??= libraryFacts(lib).elsewhere ? saidWide(state, lib) : []),
     size: (q, you, self) => (size ??= quantitiesAsEntering(state, lib))(q, you, self),
   };
 }
@@ -133,10 +136,14 @@ function widelySaid(state: GameState, id: ObjId, d: Derived, from: Elsewhere): v
   if (obj.zone === 'battlefield' || d.types.length === 0) return;
   const seat = obj.zone === 'stack' ? obj.controller : obj.owner;
   // (Asked of the card as it was before any of this: an artifact by one of them is no creature by the next.)
-  const kinds = { creature: d.types.includes('creature'), nonlandPermanent: !d.types.includes('land') && !d.types.some((t) => NOT_PERMANENT.includes(t)) };
-  if (!kinds.creature && !kinds.nonlandPermanent) return;
-  for (const { seat: whose, modify: m, types } of from.said()) {
-    if (whose !== seat || !kinds[m.elsewhere === 'nonlandPermanent' ? 'nonlandPermanent' : 'creature']) continue;
+  const kinds = { creature: d.types.includes('creature'), land: d.types.includes('land'), nonlandPermanent: !d.types.includes('land') && !d.types.some((t) => NOT_PERMANENT.includes(t)) };
+  for (const { seat: whose, modify: m, types, color } of from.said()) {
+    if (m.k === 'setColors' || m.k === 'addColors') {
+      const colors = m.chosenColor ? (color === undefined ? null : [color]) : m.colors;
+      if (colors) d.colors = sortColors(m.k === 'addColors' ? [...d.colors, ...colors] : [...colors]);
+      continue;
+    }
+    if (whose !== seat || !kinds[typeof m.elsewhere === 'string' ? m.elsewhere : 'creature']) continue;
     if (m.k === 'everyCreatureType') { d.everyCreatureType = true; continue; }
     if (m.chosen && types.length === 0) continue;
     if (m.k === 'addTypes') {

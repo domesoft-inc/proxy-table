@@ -173,7 +173,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
+  | { kind: 'keyword'; kw: KeywordId; n?: number; /** Kicker only: "X can't be 0". */ xMin?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
       /** Equip only: what is said of the ability after its cost, as on any activated ability. */
@@ -992,7 +992,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; min?: number; max?: number; values?: number[]; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -1084,7 +1084,7 @@ export type StepIR =
       faceDown?: true;
       /** "... then draws a card for each card exiled from their hand this way": that player. */
       draws?: true }
-  | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
+  | { op: 'shuffle'; who: PlayerRef; whoRef?: Ref }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
    * gives what the copiable values of of, with the exceptions said (CR 707.9): except as for a
@@ -1847,7 +1847,8 @@ export type Quantity =
   /** left: left the battlefield for any zone; exiled, bounced: for exile, for a hand. */
   | { turned: 'died' | 'entered' | 'cast' | 'left' | 'exiled' | 'bounced'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
       /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue';
-      /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it. */ butIt?: true | 'before' }
+      /** Instead of how many: their mana values together ("the total mana value of other spells you've cast this turn"). */ sum?: 'manaValue';
+      /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it; 'self': all but the spell that asks, in an instant or sorcery only. */ butIt?: true | 'before' | 'self' }
   /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
   | { timesAttacked: 'each'; now?: Record<string, number> }
   /**
@@ -1904,7 +1905,8 @@ export type Quantity =
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
-  | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true }
+  | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true;
+      /** "The mana value of a commander ...", not the greatest: the one chosen as the effect resolves (CR 608.2d), after a chooseValue step with commanders. */ pick?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
@@ -2560,6 +2562,8 @@ export type RuleModIR =
   | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
   /** "While voting, you may vote an additional time", "... you get an additional vote" (CR 701.38d; effects/vote.ts). may: the player may leave it. */
   | { k: 'extraVote'; may?: true }
+  /** "If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy" (CR 614.1a, 707.10c). */
+  | { k: 'extraSpellCopy' }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */

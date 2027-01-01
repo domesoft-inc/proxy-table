@@ -38,7 +38,7 @@ import { keywordCounterAbilities } from './keywordCounters.js';
 // ---------------------------------------------------------------------------------------------
 
 const COLOR_ORDER: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
-const sortColors = (colors: readonly Color[]): Color[] => COLOR_ORDER.filter((c) => colors.includes(c));
+export const sortColors = (colors: readonly Color[]): Color[] => COLOR_ORDER.filter((c) => colors.includes(c));
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -520,7 +520,14 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     const d = base[id];
     if (!d) continue;
     if (d.zone === 'battlefield') bf.push(d);
-    else if (d.zone === 'stack' && d.faceDown) applyFaceDown(d);
+    else if (d.zone === 'stack') {
+      if (d.faceDown) applyFaceDown(d);
+      // "Target spell becomes white" (CR 105.3, 613.1e): of all effects only those that were made for this very spell, and only its color.
+      for (const e of state.effects) if (e.layer === '5' && 'locked' in e.affected && e.affected.locked.includes(d.id)) {
+        if (e.modify.k === 'setColors') d.colors = sortColors(e.modify.colors);
+        else if (e.modify.k === 'addColors') d.colors = sortColors([...d.colors, ...e.modify.colors]);
+      }
+    }
   }
   if (bf.length === 0) return;
 

@@ -632,7 +632,8 @@ export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat) && fits(state, e.rule.spells, d, seat, e.source ?? d.id))) return true;
   if (nextSpellGets(state, seat, d, 'flash')) return true;
   if (nowhere(state)) return false;
-  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && (m.rule.nth === undefined || castThisTurn(state, seat, m.rule.spells) === m.rule.nth - 1) && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
+  // ("You" in it is the one who controls what says it, whoever casts: "creature cards you own ... have flash".)
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && (m.rule.nth === undefined || castThisTurn(state, seat, m.rule.spells) === m.rule.nth - 1) && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, m.src.controller, m.src.id));
 }
 
 /**

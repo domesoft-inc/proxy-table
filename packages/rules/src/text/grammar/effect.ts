@@ -1474,6 +1474,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true;
   map(seq(word('unless'), payer, ahead(word('discard', 'discards', 'sacrifice', 'sacrifices')), deed), ([, p, , c]) =>
     // ("another creature" is other than the one the sentence is about, which a cost cannot say.)
     (PAYERS.includes(p) && !JSON.stringify(c).includes('"other":true') ? { who: p, cost: c, they: true as const } : null)),
+  // "Counter target spell unless its controller discards their hand": a whole hand, an empty one too (CR 118.12a).
+  map(seq(word('unless'), who, lit('discards their hand')), ([, p]) => (p === 'controllerOfIt' || p === 'thatPlayer' ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const }] } } : null)),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );

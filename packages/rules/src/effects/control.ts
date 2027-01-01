@@ -15,13 +15,15 @@ import { durationOf, objectsOf, players, sourceOver, counterOf, tiedDur } from '
  */
 export function control(run: Run, step: StepOf<'control'>): Out {
   const { state, lib, memo } = run;
+  // "That creature's controller gains control of ~": of the creature just spoken of, before ~ is what "it" means (CR 608.2c).
+  const taker = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
   const named = objectsOf(run, step.what);
   const ids = named.filter((id) => getObject(state, id).zone === 'battlefield');
   memo.them = ids;
   // "Gain control of target spell": it is that player's from then on, and a permanent it becomes enters under their control (CR 112.2, 608.3).
   const spell = named.map((id) => getObject(state, id)).find((o) => o.zone === 'stack' && o.stack?.kind === 'spell');
   if (spell && step.dur === 'permanent' && !step.toOwner) {
-    const seat = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
+    const seat = taker;
     memo.them = [spell.id];
     if (seat !== undefined && seat !== spell.controller) {
       const from = spell.controller;
@@ -35,7 +37,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
     if (home.length > 0) giveControl(state, lib, home, { source: run.self, controller: run.you, duration: 'permanent' });
     return 'next';
   }
-  const to = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
+  const to = taker;
   // Nobody to give it to (the player left, or was a target that is no longer legal, CR 608.2b).
   if (to === undefined && !step.toOwner) return 'next';
   // CR 611.2b: "until ~ leaves the battlefield" and "for as long as you control ~" do nothing when

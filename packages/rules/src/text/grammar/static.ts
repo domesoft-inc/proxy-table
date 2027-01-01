@@ -369,6 +369,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(anyMana, (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
   map(seq(lit('for each'), manaRun, lit('in a cost'), punct(','), lit('you may pay 2 life rather than pay that mana')), ([, m]) => (m.length === 1 && m[0]?.kind === 'color' ? { mods: [rule({ k: 'lifeForColor', color: m[0].c })] } : null)),
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
+  map(seq(lit('if you would copy a spell one or more times'), punct(','), lit('instead copy it that many times plus an additional time'), punct('.'), lit('you may choose new targets for the additional copy')), () => ({ mods: [rule({ k: 'extraSpellCopy' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
   map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
@@ -643,6 +644,9 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     map(forEach, (q) => (typeof q !== 'number' && ('turned' in q || 'playersWho' in q) ? q : null))))), ([, f, , kind, , each]) =>
     (each !== undefined && !('artifactManaSpent' in (each as object)) && (!(enterAmount(each) || 'turned' in (each as object) || 'playersWho' in (each as object)) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
+  // "Each other creature you control enters with three additional +1/+1 counters on it."
+  map(seq(word('each'), filterPhrase, lit('enters with'), number, word('additional'), counterKind, lit('counters on it')), ([, f, , n, , kind]) =>
+    (f.plural ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
   // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
   map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
     (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && ('turned' in each || 'playersWho' in each)))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),

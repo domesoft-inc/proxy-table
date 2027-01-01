@@ -53,6 +53,9 @@ export const greatestCast: P<Quantity> = map(seq(opt(word('the')), word('greates
   const q = zone === 'stack' ? kept({ ...f, f: rest }, 'cast', 'you') : null;
   return q === null || !f.plural || rest.controller !== undefined ? null : { ...q, greatest: 'manaValue' as const };
 });
+/** "the number of other spells you've cast this turn", "the total mana value of (other) spells you've cast this turn" (CR 601.2i, 202.3); "other" than the spell that says it, so compile.ts keeps it to instants and sorceries. */
+export const castAmount: P<Quantity> = map(seq(opt(word('the')), alt(map(lit('number of'), () => false), map(lit('total mana value of'), () => true)), opt(word('other')), word('spells'), alt(lit("you've cast"), lit('you have cast')), thisTurn), ([, sum, other]) =>
+  (!sum && other === undefined ? null : { turned: 'cast' as const, filter: {}, who: 'you' as const, ...(sum ? { sum: 'manaValue' as const } : {}), ...(other !== undefined ? { butIt: 'self' as const } : {}) }));
 export const forEachTurned: P<Quantity> = map(seq(lit('for each'), those), ([, r]) => (r.many ? null : plainest(r.q)));
 
 const some: P<{ f: Read; n: number }> = alt<P<{ f: Read; n: number }>[]>(
@@ -65,7 +68,10 @@ const buriedCondition: P<ConditionIR> = map(seq(some, opt(lit('you controlled'))
   const q = buried(s.f, own, mine !== undefined);
   return q && { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
 });
-export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition, map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
+export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition,
+  // "A creature not named ~ died this turn" (CR 201.5).
+  map(lit('a creature not named ~ died this turn'), () => ({ c: 'compare' as const, a: { turned: 'died' as const, filter: { types: ['creature' as const], not: { namedAsSelf: true as const } }, who: 'anyone' as const }, cmp: '>=' as const, b: 1 })),
+  map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
   const q = kept(s.f, turned, who);
   if (q === null) return null;
   const plain = plainest(q);

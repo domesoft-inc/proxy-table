@@ -45,6 +45,9 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(alt(lit('umbra armor'), lit('totem armor')), () => ({ kw: 'umbraArmor' as const })),   // CR 702.89b: the older name
 ];
 
+/** "Kicker {X}. X can't be 0." (CR 702.33a, 107.3a) */
+export const kickerX: P<KeywordRead> = map(seq(word('kicker'), manaRun, punct('.'), lit("x can't be"), number), ([, mana, , , least]) => (least === 0 && mana.some((s) => s.kind === 'x') ? { kw: 'kicker' as const, cost: { mana, parts: [] }, xMin: 1 } : null));
+
 /** Keyword lines of a card. Vanishing with no number has no counters of its own (CR 702.63b). */
 export const moreKeywordReads: P<KeywordRead>[] = [
   ...moreGrantable,

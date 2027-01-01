@@ -3,7 +3,7 @@
 // the same card, the one chosen as its cycling cost, its morph or disguise cost or its "monstrosity
 // X" was paid (CR 701.37c, 702.37f, 702.168e; for cycling the same reading). Any other X nobody
 // chooses: the ability is left to the players, it would be 0.
-import type { AbilityIR, CostIR, TriggerIR } from '../ir.js';
+import type { AbilityIR, CostIR, EffectIR, TriggerIR } from '../ir.js';
 import type { AbilityOf } from '../ir.js';
 
 type Triggered = Pick<AbilityOf<'triggered'>, 'when' | 'effect'>;
@@ -30,6 +30,36 @@ export function strayX(body: Triggered): boolean {
 
 /** Whether its event brings an X of its own: the one a spell was cast with, or that of a cost of the card. */
 export const ownX = (body: Triggered): boolean => eventsIn(body.when).some((w) => ofSpell(w) || ofOwnCost(w));
+
+/**
+ * An X in an activated ability that its cost does not bring (CR 107.3a, 107.3k): nobody chooses it, it would be 0.
+ * A cost has one in its mana, in how many of something it takes, or as the mana value or power of what is given up; so has a loyalty cost of minus X.
+ */
+export const strayCostX = (body: Pick<AbilityOf<'activated'>, 'cost' | 'effect' | 'loyaltyX'>): boolean => saysX(body.effect) && body.loyaltyX === undefined && !COST_X.test(JSON.stringify(body.cost));
+const COST_X = /"x":true|"kind":"x"|"manaValueX"|"x"/;
+
+/** Whether the ability asks for the X the spell was cast with: an instruction of the spell, the counters a permanent enters with, or "when ~ enters" and "when you cast ~" (CR 107.3, 107.3m). */
+function ofTheCast(a: AbilityIR): boolean {
+  if (a.conf === 'none') return false;
+  if (a.kind === 'spell') return saysX(a.effect);
+  if (a.kind === 'replacement') return a.rep.event === 'enter' && /\{"x":true\}/.test(JSON.stringify(a.rep.apply, (k, v: unknown) => (k === 'abilities' ? undefined : v)));
+  return a.kind === 'triggered' && eventsIn(a.when).every((w) => (w.ev === 'cast' || w.ev === 'enters') && w.filter?.nameIsSelf === true) && saysX(a.effect) && !asksForX(a.effect);
+}
+
+/** An effect whose X is how often a cost was paid as it resolved. ("You may reveal X black cards. If you do, ..." asks nobody for a number yet.) */
+const asksForX = (effect: EffectIR): boolean => /"op":"pay",[^]*"times":\{/.test(JSON.stringify(effect));
+
+/**
+ * The abilities of one face, those that speak of the X the spell was cast with given to the players where no cost of
+ * it has one. elsewhere: the mana cost has {X}, or the other face brings it. Any cost paid as it is cast will do: an
+ * additional or alternative one, or one of a keyword (kicker, foretell, flashback).
+ */
+export function settleCastX(all: readonly AbilityIR[], elsewhere: boolean, leave: (a: AbilityIR) => AbilityIR): AbilityIR[] {
+  // One that was not read may be that cost ("Kicker {X}. X can't be 0"): the line that speaks of it is as good as the reading was.
+  const brings = (a: AbilityIR): boolean => (a.conf === 'none' ? a.kind !== 'activated' && /\bX\b/.test(a.span.text) : (a.kind === 'keyword' || a.kind === 'static') && COST_X.test(JSON.stringify({ ...a, span: null })));
+  if (elsewhere || all.some(brings)) return [...all];
+  return all.map((a) => (ofTheCast(a) ? leave(a) : a));
+}
 
 const hasX = (cost: CostIR | undefined): boolean => (cost?.mana ?? []).some((s) => s.kind === 'x');
 /** Whether one of the abilities has a cost with {X} whose X that event carries. */

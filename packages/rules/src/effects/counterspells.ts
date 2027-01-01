@@ -107,7 +107,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
 function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number; evidence?: ReturnType<typeof costs.evidenceBody> } | null {
   for (const part of costs.freed(cost).parts) {
-    if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
+    if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number' || part.all) continue;   // (A whole hand: nothing to choose.)
     const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
     // "Collect evidence 4": as many as add up (CR 701.59a).
     if (part.totalMana !== undefined) return { part, from, n: 0, evidence: costs.evidenceBody(run.state, run.lib, from, part.totalMana) };
@@ -326,7 +326,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   // "Pay an amount of {E} equal to that card's mana value" (CR 107.14).
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'energy' && !(typeof p.n === 'object' && 'x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
-    if (parts.some((p) => p.k === 'energy' && p.n === null)) return MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
+    // (Of a token that was never made, there is no amount and nothing to lose.)
+    if (parts.some((p) => p.k === 'energy' && p.n === null)) return !step.then && nothingAtStake(run, step) ? 'next' : MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => (p.k === 'energy' || (p.k === 'life' && step.x === undefined && run.st.x === null)) && typeof p.n === 'object' && 'x' in p.n)) return payChosen(run, step, cost, seats[0], answers);

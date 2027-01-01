@@ -275,6 +275,8 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       card: old.card, tokenDef: old.tokenDef ? clone(old.tokenDef) : null,
       controller, controlSinceTurn: state.turn.number,
     });
+    // CR 400.7a: what changed the color of a permanent spell goes on for the permanent it becomes.
+    if (onBattlefield && from === 'stack') for (const e of state.effects) if (e.layer === '5' && 'locked' in e.affected && e.affected.locked.includes(old.id)) e.affected = { locked: [...e.affected.locked, created.id] };
     if (onBattlefield) {
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;

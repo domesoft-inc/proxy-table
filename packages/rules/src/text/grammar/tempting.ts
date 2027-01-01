@@ -7,7 +7,7 @@
 import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
 import { itRef, target } from './target.js';
 
@@ -17,9 +17,9 @@ export const RING_BEARER_YOURS: ObjectFilter = { controller: 'you', designation:
 
 const ringTempts: P<Steps> = map(lit('the ring tempts you'), (): Steps => [{ op: 'ringTempts' }]);
 
-const incubate: P<Steps> = map(seq(word('incubate'), amount), ([, n]): Steps => [
-  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n } },
-]);
+const incubate: P<Steps> = map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times]): Steps => Array.from({ length: times ?? 1 }, () => (
+  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n } }
+)));
 
 /** "Its controller sacrifices it", "that creature's controller sacrifices it": its controller, whoever that is (CR 701.21a). */
 const theirSacrifice: P<Steps> = alt(

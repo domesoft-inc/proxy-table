@@ -1,4 +1,5 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
+import { moreIsBetter } from '../plainlyBetter.js';
 import { amountPlan, markUsed, orderPrompt, playerCounterEffects } from '../replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
@@ -216,7 +217,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   const given = new Map<Seat, ReturnType<typeof amountPlan>>();
   if (!step.remove && !asked.kinds) {
     for (const seat of playersMeant(run, step.on)) {
-      const plan = amountPlan(playerCounterEffects(state, run.lib, step.kind, run.you, seat), all, picker);
+      const plan = amountPlan(playerCounterEffects(state, run.lib, step.kind, run.you, seat), all, picker, () => moreIsBetter(state, run.lib, seat, { k: 'counters', kind: step.kind, on: 'player' }));
       if (plan.ask) {
         run.memo.scr = picks;
         return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + all + ' ' + step.kind + ')') }));

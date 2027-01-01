@@ -254,7 +254,7 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   const ir = nothing ? { ...own, cost: nothing.cost } : own;
   const all = abilitiesLess(state, lib, seat, source, ir, null);
   if (!ir.cost.mana && all.more === 0) return ir.cost;
-  const off = activationLess(state, lib, seat, source, ir.less, null) + equipLess(state, lib, seat, ir, null);
+  const off = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir)) + equipLess(state, lib, seat, ir, null);
   const fresh = powerUpLess(state, lib, source, ir);
   if (off + all.off + all.floored + all.more + fresh.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
@@ -271,13 +271,13 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
  * hold. The one place that works it out, for the cost offered (reducedActivation) and the cost
  * paid (totalCost), so that the two cannot drift apart.
  */
-function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less'], targets: readonly Target[] | null): number {
+function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less'], targets: readonly Target[] | null, equip = false): number {
   if (!less) return 0;
   if (less.cond && condition(state, lib, less.cond, { controller: seat, source }) !== true) return 0;
   if (less.targets || less.of) {
-    // Only offered yet: as much as the best of the creatures it could target would take off (the payment knows which it is).
+    // Only offered yet: as much as the best of the permanents it could target would take off, for equip a creature of yours (the payment knows which it is).
     const at = (targets === null ? state.zones.battlefield : targets.flatMap((t) => ('obj' in t ? [t.obj] : []))).filter((id) => findObject(state, id)?.zone === 'battlefield').map((id) => chars(state, lib, id))
-      .filter((d) => (targets !== null || (d.controller === seat && d.types.includes('creature'))) && (!less.targets || matchesObjectFilter(state, less.targets, d, seat, source, { lib })));
+      .filter((d) => (targets !== null || !equip || (d.controller === seat && d.types.includes('creature'))) && (!less.targets || matchesObjectFilter(state, less.targets, d, seat, source, { lib })));
     const { of } = less;
     return less.n * Math.max(0, ...at.map((d) => (of === undefined ? 1 : of === 'power' ? d.power ?? 0 : of === 'colors' ? d.colors.length : d.counters[of.counter] ?? 0)));
   }
@@ -343,7 +343,8 @@ export const atAnyTime = (state: GameState, lib: CardLibrary, seat: Seat, ir: Ab
 
 /**
  * The cost of a keyword as its player pays it (CR 118.7a, 601.2f): "flashback costs you pay cost {2} less" takes generic
- * mana off that cost alone. With an {X} in it what is left over comes off as X is known: less, for the way it is cast.
+ * mana off it. What is more than that cost has (less, for the way it is cast) comes off the total: an X once it is known, the
+ * commander tax and other increases (CR 601.2f, 903.8; the owners' ruling 7b), never off coloured mana.
  */
 export function keywordCost(state: GameState, lib: CardLibrary, seat: Seat, kw: string, cost: CostIR): { cost: CostIR; less?: CostSymbol[] } {
   let off = 0;
@@ -356,7 +357,7 @@ export function keywordCost(state: GameState, lib: CardLibrary, seat: Seat, kw: 
   const had = cost.mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 0), 0);
   const left = Math.max(0, had - off);
   const out: CostIR = { ...cost, mana: [...(left > 0 ? [{ kind: 'generic', n: left } as CostSymbol] : []), ...cost.mana.filter((s) => s.kind !== 'generic')] };
-  return off > had && cost.mana.some((s) => s.kind === 'x') ? { cost: out, less: [{ kind: 'generic', n: off - had }] } : { cost: out };
+  return off > had ? { cost: out, less: [{ kind: 'generic', n: off - had }] } : { cost: out };
 }
 
 /**
