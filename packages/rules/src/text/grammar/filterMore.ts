@@ -41,6 +41,7 @@ export function moreAdjective(tk: Token): Part | null {
 export const thatIsMore: P<Part> = alt<P<Part>[]>(
   map(alt(lit('enchanted or equipped'), lit('equipped or enchanted')), (): Part => ({ anyOf: [{ attached: 'enchanted' }, { attached: 'equipped' }] })),
   map(word('equipped'), (): Part => ({ attached: 'equipped' })),
+  map(lit('goaded or suspected'), (): Part => ({ anyOf: [{ goaded: true }, { designation: 'suspected' }] })),
   map(alt(lit('enchanted by an aura you control'), lit('enchanted by auras you control')), (): Part => ({ attached: 'enchanted', attachedBy: 'you' })),
   map(word('enchanted'), (): Part => ({ attached: 'enchanted' })),
   map(word('damaged'), (): Part => ({ damaged: true })),

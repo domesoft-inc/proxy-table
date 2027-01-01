@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
-import { aimAt, countersOf, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { placed } from './testing/scenario.js';
 import { findObject, type GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
@@ -112,4 +113,141 @@ it("the bottom card of each opponent's library, face down, for its finder to cas
 it('not read where the words leave something open', () => {
   byHand(false, 'The next time a player would draw a card this turn, instead they exile the top card of their library. They may play it this turn.');
   byHand(true, 'The owner of up to two target creatures shuffles it into their library. Then that player discovers X, where X is its mana value.');
+});
+
+/** On to the next question who attacks. */
+const toAttack = (t: PlayTable): void => {
+  for (let i = 0; i < 400 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) {
+    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) t.settle(() => undefined);
+    else t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
+  }
+};
+
+it('a counter on each of up to one land and up to one creature (CR 601.2c)', () => {
+  const text = 'When ~ enters, put a charge counter on each of up to one target land and up to one target creature.';
+  for (const land of [true, false]) {
+    const t = playedWhole({ battlefield: [[], [thing('Field', '', 'Land'), being('Ape')]], hands: [[being('End', '2/2', text)], []] });
+    t.cast(0, 'End', aimAt(land ? ['Field'] : [], ['Ape']));
+    expect([countersOf(t, 'Field', 'charge'), countersOf(t, 'Ape', 'charge')]).toEqual([land ? 1 : 0, 1]);
+  }
+});
+
+it('when one creature attacks, all that player controls that can do (CR 508.1d)', () => {
+  const law = thing('Law', 'If a creature an opponent controls attacks, all creatures that opponent controls attack if able.', 'Enchantment');
+  const table = (seat: 0 | 1) => playedWhole({ battlefield: seat === 1 ? [[being('Ape'), being('Bat'), being('Wall', '0/4', 'Defender')], [law]] : [[law, being('Ape'), being('Bat')], []] });
+  expect(() => fight(table(1), [['Ape', 1]])).toThrow(/Bat attacks as well/);
+  const both2 = table(1);
+  fight(both2, [['Ape', 1], ['Bat', 1]]);
+  expect(both2.sc.state.players[1]?.life).toBe(36);
+  const none = table(1);
+  fight(none, []);
+  expect(none.sc.state.players[1]?.life).toBe(40);
+  expect(both2.asked.find((p) => p.body.k === 'attackers')?.body).toMatchObject({ must: [], together: true });
+  const own = table(0);
+  fight(own, [['Ape', 1]]);
+  expect(own.sc.state.players[1]?.life).toBe(38);
+});
+
+it('creatures that cannot attack one kind of planeswalker of yours, but can attack you and the others (CR 508.1c)', () => {
+  const text = "Creatures target player controls can't attack Elves you control this turn.";
+  const walker = (name: string, sort: string) => placed(written(name, 'Legendary Planeswalker — ' + sort, '{0}', '', { loyalty: '4' }), { counters: { loyalty: 4 } });
+  const t = playedWhole({ battlefield: [[being('Ape')], [walker('Ela', 'Elf'), walker('Oda', 'Ox')]], hands: [[], [spell(text, 'Hush', '{0}', 'Instant')]] });
+  t.d.act(0, { t: 'pass' });
+  t.cast(1, 'Hush', aimAt([0]));
+  toAttack(t);
+  const b = t.sc.state.pending?.prompts[0]?.body;
+  if (b?.k !== 'attackers') throw new Error('no attack');
+  expect(b.options[0]?.targets).toEqual(expect.arrayContaining([{ player: 1 }, { obj: t.sc.id('Oda') }]));
+  expect(JSON.stringify(b.options[0]?.targets)).not.toContain('"' + t.sc.id('Ela') + '"');
+});
+
+it('an Aura that leaves for another creature as its own is sacrificed: nothing more without one (CR 608.2c, 701.3)', () => {
+  const aura = written('Rage', 'Enchantment — Aura', '{0}', 'Enchant creature you control\nWhen enchanted creature deals combat damage to a player, sacrifice it and attach ~ to a creature you control. If you do, untap all creatures you control and after this phase, there is an additional combat phase.', {});
+  for (const more of [true, false]) {
+    const t = playedWhole({ battlefield: [[being('Ape'), ...(more ? [being('Bat')] : [])], []], hands: [[aura], []] });
+    t.cast(0, 'Rage', aimAt(['Ape']));
+    let n = 0;
+    for (let i = 0; i < 300 && t.sc.state.turn.step !== 'main2'; i++) {
+      const p = t.sc.state.pending?.prompts[0];
+      if (p?.body.k === 'attackers') { n++; t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: n === 1 ? p.body.options.map((o) => ({ id: o.id, target: { player: 1 } })) : [] } }); } else if (p || t.sc.state.zones.stack.length > 0) t.settle(() => undefined);
+      else t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
+    }
+    expect([n, t.sc.find('Ape').zone, t.sc.find('Rage').zone]).toEqual([more ? 2 : 1, 'graveyard', more ? 'battlefield' : 'graveyard']);
+    if (more) expect(t.sc.find('Bat').status.tapped).toBeFalsy();
+  }
+});
+
+it('one permanent of each opponent, and chance destroys one of them (CR 608.2d)', () => {
+  const t = playedWhole({ players: 3, hands: [[being('Gun', '2/2', 'When ~ enters, for each opponent, choose a nonland permanent that player controls. Destroy one of them chosen at random.')], [], []], battlefield: [[], [being('Ape'), being('Bat')], [being('Cat')]] });
+  t.cast(0, 'Gun', (p, x) => (p.body.k === 'chooseObjects' ? pick(x.names(p.body.from).includes('Ape') ? 'Ape' : 'Cat')(p, x) : undefined));
+  expect(t.sc.find('Bat').zone).toBe('battlefield');
+  expect(['Ape', 'Cat'].map((n) => t.sc.find(n).zone).sort()).toEqual(['battlefield', 'graveyard']);
+});
+
+it('given away, and a card for it only if they have it (CR 608.2c)', () => {
+  const t = playedWhole({ battlefield: [[thing('Shop', '{T}: Target opponent gains control of another target permanent you control. If they do, you draw a card.'), being('Ape')], []], libraries: [deck(3, 'A'), deck(3, 'B')] });
+  t.activate(0, 'Shop', 0, aimAt([1], ['Ape']));
+  expect([of(t, 'Ape').controller, t.sc.state.zones.hand[0]?.length]).toEqual([1, 1]);
+  byHand(true, 'Target opponent gains control of up to two target permanents you control. If they do, you draw a card.');
+});
+
+it('lands from the top of the library of whoever was hit, to play while they are in exile (CR 406.1, 611.2a)', () => {
+  const t = playedWhole({ battlefield: [[being('Ape', '2/2', 'Whenever ~ deals combat damage to a player, that player exiles that many cards from the top of their library. You may play lands from among those cards for as long as they remain exiled.')], []], libraries: [deck(9, 'A'), [thing('Field', '', 'Land'), being('B'), ...deck(5, 'C')]] });
+  fight(t, [['Ape', 1]]);
+  expect(t.names(t.sc.state.zones.exile).sort()).toEqual(['B', 'Field']);
+  const can = (name: string) => legalActions(t.sc.state, t.sc.lib, 0).some((h) => JSON.stringify(h.action).includes('"' + t.sc.id(name) + '"'));
+  expect([can('Field'), can('B')]).toEqual([true, false]);
+  until(t, (s) => s.turn.active === 0 && s.turn.number > 2 && s.turn.step === 'main1');
+  expect([can('Field'), can('B')]).toEqual([true, false]);
+});
+
+it('the top card to play this turn, for nothing if it is of one kind (CR 118.9)', () => {
+  const text = 'Exile the top card of your library. You may play that card this turn. You may cast Equipment spells this way without paying their mana costs.';
+  for (const kind of ['Artifact — Equipment', 'Artifact']) {
+    const t = playedWhole({ battlefield: [[], []], hands: [[spell(text)], []], libraries: [[thing('Top', '', kind, '{7}'), ...deck(3, 'A')], []] });
+    t.cast(0, 'Test Spell');
+    const said: string[] = [];
+    t.put(0, 'Top', (p) => { said.push(JSON.stringify(p.body)); return undefined; });
+    expect(said.join().includes('without paying')).toBe(kind !== 'Artifact');
+  }
+});
+
+it('each may put a land onto the battlefield, all together, and each opponent who did not draws (CR 101.4, 608.2e)', () => {
+  const field = (n: string) => thing(n, '', 'Land');
+  const t = playedWhole({ players: 4, battlefield: [[], [], [], []], hands: [[spell('Each player may put a land card from their hand onto the battlefield, then each opponent who didn\'t draws a card.'), field('L0')], [field('L1')], [field('L2')], [being('Ape')]], libraries: [deck(3, 'A'), deck(3, 'B'), deck(3, 'C'), deck(3, 'D')] });
+  t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat !== 2 } : undefined));
+  expect(['L0', 'L1', 'L2'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield', 'hand']);
+  expect([0, 1, 2, 3].map((s) => t.sc.state.zones.hand[s]?.length)).toEqual([0, 0, 2, 2]);
+  expect(of(t, 'L1').controller).toBe(1);
+});
+
+it('goaded for as long as the enchantment is there, whoever controls it, and no longer (CR 611.2b, 701.38)', () => {
+  const t = playedWhole({ players: 3, libraries: [deck(5, 'A'), deck(5, 'B'), deck(5, 'C')], battlefield: [[], [being('Ape')], []], hands: [[thing('Hunt', 'When ~ enters, suspect target creature an opponent controls. As long as ~ remains on the battlefield, that creature is also goaded.', 'Enchantment'), spell('Destroy target enchantment.', 'Axe')], [], []] });
+  t.cast(0, 'Hunt', aimAt(['Ape']));
+  toAttack(t);
+  expect([t.sc.state.turn.active, t.sc.state.pending?.prompts[0]?.body]).toMatchObject([1, { must: [t.sc.id('Ape')] }]);
+  const later = playedWhole({ players: 3, libraries: [deck(5, 'A'), deck(5, 'B'), deck(5, 'C')], battlefield: [[], [being('Ape')], []], hands: [[thing('Hunt', 'When ~ enters, suspect target creature an opponent controls. As long as ~ remains on the battlefield, that creature is also goaded.', 'Enchantment'), spell('Destroy target enchantment.', 'Axe')], [], []] });
+  later.cast(0, 'Hunt', aimAt(['Ape']));
+  later.cast(0, 'Axe', aimAt(['Hunt']));
+  toAttack(later);
+  expect([later.sc.state.turn.active, later.sc.state.pending?.prompts[0]?.body]).toMatchObject([1, { must: [] }]);
+});
+
+it('only once two players have lost the game, all goaded or suspected creatures are taken (CR 104.3)', () => {
+  const text = 'At the beginning of combat on your turn, if two or more players have lost the game, gain control of all goaded and/or suspected creatures until end of turn. Untap them. They gain haste until end of turn.';
+  for (const out of [1, 2]) {
+    const t = playedWhole({ players: 4, battlefield: [[thing('Hunt', text, 'Enchantment')], [being('Ape'), being('Bat')], [], []], hands: [[spell('Suspect target creature.', 'Hint')], [], [], []] });
+    t.cast(0, 'Hint', aimAt(['Ape']));
+    for (let s = 0; s < out; s++) t.d.act(2 + s, { t: 'concede' });
+    until(t, (s) => s.turn.step === 'beginCombat' && s.zones.stack.length === 0);
+    expect([of(t, 'Ape').controller, of(t, 'Bat').controller]).toEqual([out === 2 ? 0 : 1, 1]);
+  }
+});
+
+it('from the hand or the graveyard, no more than your lands (CR 202.3)', () => {
+  const text = 'You may put a creature card with mana value less than or equal to the number of lands you control onto the battlefield from your hand or graveyard with two +1/+1 counters on it.';
+  const field = (n: string) => thing(n, '', 'Land');
+  const t = playedWhole({ battlefield: [[field('L1'), field('L2')], []], hands: [[spell(text), being('Big', '5/5', '', 'Creature — Ox', '{3}')], []], graveyards: [[being('Low', '1/1', '', 'Creature — Ox', '{2}')], []] } as never);
+  t.cast(0, 'Test Spell', (p, x) => { if (p.body.k === 'chooseObjects') expect(x.names(p.body.from)).toEqual(['Low']); return both(yes, pick('Low'))(p, x); });
+  expect([t.sc.find('Low').zone, countersOf(t, 'Low'), t.sc.find('Big').zone]).toEqual(['battlefield', 2, 'hand']);
 });

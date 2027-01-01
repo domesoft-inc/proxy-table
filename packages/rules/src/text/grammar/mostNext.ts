@@ -1,8 +1,8 @@
 // Wordings of the most played cards that stand in no other file, each read in general, after mostPlayed.ts and playedNext.ts.
-import type { PileFate, StepIR } from '../../ir.js';
+import type { PileFate, Quantity, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { HELD } from './mostPlayed.js';
 import { target } from './target.js';
 
@@ -44,4 +44,44 @@ const theyPlay: P<Steps> = map(seq(they, word('exile', 'exiles'), theirTop, lit(
 const nextDrawn: P<Steps> = map(seq(lit('the next time'), they, lit('would draw a card this turn'), comma, opt(word('instead')), they, word('exile', 'exiles'), theirTop, lit('of their library'), opt(word('instead')), dot, theyMay), ([, , , , a, , , n, , b]): Steps | null =>
   ((a === undefined) === (b === undefined) ? null : [{ op: 'replace', rep: { event: 'draw', match: { drawer: 'thatPlayer' }, apply: { k: 'instead', effect: { steps: [impulseOfTheirs(n)] } } }, dur: 'untilEOT', once: true }]));
 
-export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn);
+/** "Destroy one of them chosen at random" (CR 608.2d): of those just chosen; the generator picks. */
+const oneAtRandom: P<Steps> = map(seq(word('destroy', 'exile', 'sacrifice'), alt(lit('one of them chosen at random'), lit('one of them at random'), lit('one of those permanents chosen at random'))), ([verb]): Steps =>
+  [{ op: 'chooses', who: 'you', filter: {}, n: 1, outOf: IT, random: true }, { op: verb as 'destroy', what: IT }]);
+
+/** "That player exiles that many cards from the top of their library. You may play lands from among those cards for as long as they remain exiled" (CR 406.1, 611.2a). */
+const theirsToPlay: P<Steps> = map(seq(lit('that player exiles'), alt<P<Quantity>[]>(map(lit('that many cards from the top'), (): Quantity => ({ bound: 'amount' })), map(seq(lit('the top'), number, word('cards')), ([, n]): Quantity => n)), lit('of their library'), dot,
+  lit('you may'), word('play', 'cast'), filterPhrase, lit('from among those cards for as long as they remain exiled')), ([, n, , , , verb, f]): Steps | null => {
+  const { zone, ...only } = f.f;
+  const lands = JSON.stringify(only) === '{"types":["land"]}';
+  if (!f.plural || (zone !== undefined && zone !== 'stack' && zone !== 'battlefield') || only.controller !== undefined || (verb === 'play') !== lands) return null;
+  return [{ op: 'impulse', who: 'you', of: { t: 'player', p: 'thatPlayer' }, n, dur: 'permanent', only, ...(lands ? {} : { castOnly: true as const }) }];
+});
+
+/** "Exile the top card of your library. You may play that card this turn. You may cast Equipment spells this way without paying their mana costs" (CR 118.9): a second leave, for spells of that kind only. */
+const freeOfKind: P<Steps> = map(seq(lit('exile the top card of your library'), alt(dot, punct(',')), lit('you may play'), alt(lit('that card'), word('it')), lit('this turn'), dot, lit('you may cast'), filterPhrase, lit('this way without paying their mana costs')), ([, , , , , , , f]): Steps | null => {
+  const { zone, ...only } = f.f;
+  return !f.plural || zone !== 'stack' || only.controller !== undefined ? null : [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }, { op: 'mayCast', what: IT, dur: 'untilEOT', free: true, only: sortFilter(only) }];
+});
+
+/** "Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card" (CR 101.4, 608.2e). */
+const putsOrElse: P<Steps> = map(seq(alt(map(lit('each player may'), () => 'eachPlayer' as const), map(lit('each opponent may'), () => 'eachOpponent' as const)), lit('put a'), filterPhrase, lit('from their hand onto the battlefield'), opt(word('tapped')), alt(dot, punct(',')), opt(word('then')),
+  alt(map(lit('each player who'), () => 'eachPlayer' as const), map(lit('each opponent who'), () => 'eachOpponent' as const)), word("didn't", "doesn't"), word('draws', 'loses'), alt(word('a'), number), word('card', 'cards', 'life')), ([who, , f, , tapped, , , whom, , verb, n, what]): Steps | null => {
+  const { zone: _z, ...filter } = f.f;
+  if (f.plural || filter.controller !== undefined || (who === 'eachOpponent' && whom === 'eachPlayer') || (verb === 'loses') !== (what === 'life')) return null;
+  const many = typeof n === 'number' ? n : 1;
+  return [
+    { op: 'eachDoes', who, body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: sortFilter({ ...filter, zone: 'hand' }), n: 1 }, { op: 'move', what: IT, to: 'battlefield', under: 'owner', ...(tapped ? { tapped: true as const } : {}) }] } }] } },
+    { op: 'eachDoes', who: whom, did: false, body: { steps: [{ op: verb === 'draws' ? 'draw' : 'loseLife', who: 'thatPlayer', n: many }] } },
+  ];
+});
+
+/** "Sacrifice it and attach ~ to a creature you control. If you do, untap all creatures you control and ..." (CR 608.2c): only when both were done. */
+export const sacrificesAndAttaches = (clause: P<Steps>): P<Steps> => {
+  const inner: P<Steps> = map(seq(clause, many(seq(word('and'), clause))), ([a, more]) => [...a, ...more.flatMap((m) => m[1])]);
+  return map(seq(lit('sacrifice it and attach ~ to a creature you control'), dot, lit('if you do'), comma, inner), ([, , , , then]): Steps | null => (then.some((s) => s.op === 'manual') ? null : [
+    { op: 'sacrifice', what: IT }, { op: 'attach', what: { t: 'self' }, to: { t: 'each', filter: { types: ['creature'], controller: 'you' } }, pick: 'to' },
+    { op: 'if', cond: { c: 'all', conds: [{ c: 'result', of: 'sacrificed' }, { c: 'is', what: { t: 'enchanted' }, filter: { types: ['creature'], controller: 'you' } }] }, then: { steps: then } },
+  ]));
+};
+
+export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse);

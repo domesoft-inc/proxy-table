@@ -1145,7 +1145,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   /** Any number of permanents and players with counters get one more of each kind they have. */
   | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity; /** What "proliferate twice instead" did to it is settled (CR 614.5). Never in a text. */ settled?: true }   // CR 701.34
-  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; 'permanent': "for the rest of the game"; until your next turn without it. */ dur?: 'whileYouControlSource' | 'permanent' }   // CR 701.15
+  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; 'permanent': "for the rest of the game"; until your next turn without it. */ dur?: 'whileYouControlSource' | 'whileSource' | 'permanent' }   // CR 701.15
   /** The top card of each player's library is exiled with this kind of counter on it. */
   | { op: 'collectTops'; counter: string }
   /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
@@ -2545,6 +2545,8 @@ export type ConditionIR =
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' | 'enduringStory' }
   /** "You've completed a dungeon", or the one of that name (CR 309.7). */
   | { c: 'completedDungeon'; name?: string }
+  /** "Two or more players have lost the game" (CR 104.3): also those who conceded. */
+  | { c: 'haveLost'; n: number }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. type: "~ and a creature named A". */
   | { c: 'ownAll'; names: string[]; type?: CardType }
   | { c: 'manual'; text: string };
@@ -3156,6 +3158,8 @@ export type RuleModIR =
   | { k: 'attackLimit'; affected: Ref; /** "... can attack you each combat": the controller of the source, not their planeswalkers. */ you?: true; n: number }
   /** "No more than one creature can attack each combat", "... can block each combat" (CR 508.1c, 509.1b): whomever they attack, whoever's they are. */
   | { k: 'combatLimit'; of: 'attack' | 'block'; n: number }
+  /** "If a creature an opponent controls attacks, all creatures that opponent controls attack if able" (CR 508.1d): of a declaration that is not empty. */
+  | { k: 'attackTogether' }
   /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
   | { k: 'untapLimit'; filter: ObjectFilter; n: number; /** "You can't untap more than one land during your untap step": the controller of the source alone; "your opponents can't ... during their untap steps": everybody against that player. */ who?: 'you' | 'opponents' }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
@@ -3431,6 +3435,7 @@ export type CombatRuleIR =
       /** "During target player's next turn": only in the next turn of that player, which is also when it ends. */
       inNextTurnOf?: PlayerRef }
   | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true;
+      /** "Can't attack Jaces you control": these permanents of yours, and not you. */ only?: ObjectFilter;
       /** "During their next turn": only in the next turn of that player, which is also when it ends. */
       inNextTurnOf?: PlayerRef };
 

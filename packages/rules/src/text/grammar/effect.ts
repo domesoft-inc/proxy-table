@@ -3,6 +3,7 @@
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
 import { allButOne, becomesNamed, chosenBecome, copiesAll, phasedCounters } from './laterPlayed.js';
 import { afterTheirCounters, blighted, copyGains, exchangeAnd, lifeForSpell, receivedIt, withTheirCounters } from './mostPlayed.js';
+import { sacrificesAndAttaches } from './mostNext.js';
 import { lifeBecomes } from './lifeBecomes.js';
 import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, ResultOf, StepIR, TriggerIR, TargetReq } from '../../ir.js';
@@ -1207,7 +1208,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(becomesNamed(lazy(() => granted)), lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => paidAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), lazy(() => loyalAcross), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, millsInstead, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), exchangeAnd(lazy(() => clause)), blighted(lazy(() => granted)), chosenBecome(lazy(() => granted)), copyGains(lazy(() => granted)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(becomesNamed(lazy(() => granted)), lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => paidAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), lazy(() => loyalAcross), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, millsInstead, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), exchangeAnd(lazy(() => clause)), sacrificesAndAttaches(lazy(() => clause)), blighted(lazy(() => granted)), chosenBecome(lazy(() => granted)), copyGains(lazy(() => granted)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -2537,6 +2538,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       return { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } };
     })) return;
+    const theyTookIt = at(t, s, seq(lit('if they do'), opt(punct(','))), c);
+    // "Target opponent gains control of another target permanent you control. If they do, ...": whether they have it now (CR 608.2c).
+    const given = out.steps[out.steps.length - 1];
+    if (theyTookIt !== null && given?.op === 'control' && given.who !== undefined && given.who !== 'you' && oneTarget(given.what) && given.what.t === 'target' && given.what.req.filter?.controller === 'you') {
+      out.steps.push({ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { controller: 'opponent' } }, then: body(theyTookIt) });
+      return;
+    }
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.

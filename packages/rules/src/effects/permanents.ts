@@ -216,12 +216,14 @@ export function goad(run: Run, step: StepOf<'goad'>): Out {
   // other than you if able (combat.ts reads who goaded them).
   const ids = objectsOf(run, step.what);
   began(run, 'goaded');
-  if (step.dur !== 'whileYouControlSource') addRule(state, 'mustAttack', ids, run.you, step.dur ?? 'untilYourNextTurn', true);
+  if (step.dur !== 'whileYouControlSource' && step.dur !== 'whileSource') addRule(state, 'mustAttack', ids, run.you, step.dur ?? 'untilYourNextTurn', true);
   else {
     // "For as long as you control ~" (CR 611.2b): over already when that is no longer so (control.ts ends it later).
+    // "As long as ~ remains on the battlefield": whoever controls it.
     const source = run.self === null ? undefined : findObject(state, run.self);
-    if (!source || source.zone !== 'battlefield' || controllerOf(state, run.lib, source) !== run.you) { memo.them = ids; return 'next'; }
-    addRule(state, 'mustAttack', ids, run.you, 'whileSource', true, { source: source.id, youControl: true });
+    const yours = step.dur === 'whileYouControlSource';
+    if (!source || source.zone !== 'battlefield' || (yours && controllerOf(state, run.lib, source) !== run.you)) { memo.them = ids; return 'next'; }
+    addRule(state, 'mustAttack', ids, run.you, 'whileSource', true, { source: source.id, ...(yours ? { youControl: true as const } : {}) });
   }
   for (const id of ids) noteHere(run, 'goaded', id);
   memo.them = ids;

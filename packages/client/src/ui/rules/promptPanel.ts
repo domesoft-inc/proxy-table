@@ -309,7 +309,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       const all = btn('Attack with everything', () => (draft.attackAll(), c.redraw()), 'small', 'Every creature that can attack does (B)');
       all.dataset.key = 'B';
       return [
-        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.must.length > 0 ? ' Some must attack if able.' : '')),
+        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.together ? ' When one attacks, all that can must.' : b.must.length > 0 ? ' Some must attack if able.' : '')),
         aiming
           ? h(
               'div.r-chips.r-aim',

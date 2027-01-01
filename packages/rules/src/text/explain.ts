@@ -1096,7 +1096,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       + (s.op === 'exile' && s.from ? ' from your graveyard' : '') + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.mayLook ? (s.what.t === 'top' && s.what.n !== 1 ? '. You may look at them for as long as they remain exiled' : '. You may look at it for as long as it remains exiled') : '') + (s.op === 'exile' && s.until === 'opponentMonarch' ? ' until an opponent becomes the monarch' : s.op === 'exile' && s.until ? ' until ' + (s.holder ? refText(s.holder) : '~') + ' leaves the battlefield' : '')
       // CR 118.12: the payment is asked for, so it is said.
       + (s.op === 'counter' && s.unless ? (s.unless.mana?.length || s.unlessMore || s.unless.parts.length !== 1 ? ' unless its controller pays ' : ' unless its controller ') + (!s.unless.mana?.length && !s.unlessMore && s.unless.parts.length === 1 ? s.unless.parts.map(costPartText).join('').replace(/^\w+/, (w) => w.toLowerCase() + 's').replace('your hand', 'their hand') : s.unlessMore ? (s.unless.mana?.length ? costText(s.unless) + ' plus an additional ' : '') + costText({ mana: s.unlessMore.mana, parts: [] }) + (typeof s.unlessMore.each === 'object' && 'x' in s.unlessMore.each ? ' for each {E} paid this way' : amountTail(s.unlessMore.each)) : costText(s.unless)) + (s.x !== undefined ? ', where X is ' + quantityText(s.x) : '') : '')
-      + (s.op === 'goad' && s.dur ? s.dur === 'permanent' ? ' for the rest of the game' : ' for as long as you control ~' : '')
+      + (s.op === 'goad' && s.dur ? s.dur === 'permanent' ? ' for the rest of the game' : s.dur === 'whileSource' ? ' for as long as ~ remains on the battlefield' : ' for as long as you control ~' : '')
       + (s.op === 'counter' && (s.exiles || s.to) ? '. If ' + (s.toOnly ? aFilter({ ...s.toOnly, zone: 'stack' }) : 'that spell') + ' is countered this way, ' + (s.exiles ? "exile it instead of putting it into its owner's graveyard" : 'put it ' + (
         { library: "on top of its owner's library", bottom: "on the bottom of its owner's library", either: "on your choice of the top or bottom of its owner's library", hand: "into its owner's hand", battlefield: 'onto the battlefield under your control' } as const)[s.to as 'hand'] + " instead of into its owner's graveyard") : ''));
     // What was just chosen is "the chosen creature" for the card's other abilities (CR 607.2d).
@@ -2269,6 +2269,7 @@ export function conditionText(c: ConditionIR): string {
     case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
     case 'castHow': return 'namesake' in c ? "you've cast another spell named ~ this game" : 'controlled' in c ? 'you controlled ' + aFilter(c.controlled) + ' as you cast ~' : 'paid' in c ? (c.paid === 'own' ? "~'s alternative cost was paid" : "~'s " + c.paid + ' cost was paid') : 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : c.from === 'command' ? 'the command zone' : 'your ' + c.from);
+    case 'haveLost': return c.n + ' or more players have lost the game';
     case 'completedDungeon': return "you've completed " + (c.name ?? 'a dungeon');
     case 'playerIs': return c.as === 'attackedYouLast' ? 'you attacked during your last turn' : c.as === 'initiative' ? 'you have the initiative' : c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';
     case 'attackingPlayer': return "it's attacking " + (c.as === 'initiative' ? 'the player who has the initiative' : c.as === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life');
@@ -2527,6 +2528,7 @@ function staticText(mods: readonly StaticIR[]): string {
       if (r.k === 'activatesHasty') { sentences.push(ruleText(r)); i++; continue; }
       if (r.k === 'cantBeBlockedBy' && r.by.nameIsSelf && r.byPower === '<' && 'filter' in r.affected) { sentences.push("~ can't block " + filterText(r.affected.filter, true) + " with power greater than ~'s power"); i++; continue; }
       if (r.k === 'attackLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can attack ' + (r.you ? 'you' : '~') + ' each combat'); i++; continue; }
+      if (r.k === 'attackTogether') { sentences.push('If a creature an opponent controls attacks, all creatures that opponent controls attack if able'); i++; continue; }
       if (r.k === 'combatLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can ' + r.of + ' each combat'); i++; continue; }
       if ('affected' in r) {
         const who = affectedText(r.affected);
@@ -2709,6 +2711,7 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
     case 'cantAttackYou':
       // A player's creatures, whichever they are by then: said of the player (CR 611.2c).
       if (s.what.t === 'each' && r.inNextTurnOf === 'thatPlayer' && JSON.stringify(s.what.filter) === '{"types":["creature"],"controller":"thatPlayer"}') return "that player can't attack you" + (r.walkers ? ' or permanents you control' : '') + ' during their next turn';
+      if (r.only) return who + " can't attack " + filterText(r.only, true) + ' you control' + when;
       return who + " can't attack you" + (r.walkers ? ' or planeswalkers you control' : '') + (s.whileCounter !== undefined ? ' for as long as it has a ' + s.whileCounter + ' counter on it' : r.inNextTurnOf ? ' during their next turn' : when);
     case 'maxBlockers': return who + " can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures') + when;
     case 'minBlockers': return who + " can't be blocked" + when + ' except by ' + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';

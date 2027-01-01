@@ -598,7 +598,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'pay': return b.plan === null || lifeIn(b.takes) * 4 > Math.max(16, v.players.find((x) => x.seat === t.me)?.life ?? 0) ? 'back' : { k: 'pay', plan: b.plan };
     case 'attackers': {
       const a = chooseAttacks(t, b, nerve);
-      return nerve.lapse > 0 ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
+      return nerve.lapse > 0 && !b.together ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
     }
     case 'blockers': return chooseBlocks(t, b);
     case 'yesNo': {

@@ -14,7 +14,7 @@ import { MANUAL, movedTo, objectsOf, players, quantity, whole } from './context.
 export interface Held { k: number; step: StepIR; bindings: StackData['bindings']; them: ObjId[]; /** What one and the same object or player of the loop has still to do. */ turn: string }
 
 /** The number an instruction of a loop is held under. */
-const heldAt = (s: object): number | undefined => (s as { held?: number }).held;
+export const heldAt = (s: object): number | undefined => (s as { held?: number }).held;
 
 const OF_ONE = /"t":"it"|OfIt"|"thatPlayer"|"name":"player"|"self"/;
 /** An instruction that is one for all the objects together, when "it" is all of them. */

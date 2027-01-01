@@ -167,8 +167,8 @@ export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' 
 }
 
 /** The players d may not attack, and those whose planeswalkers it may not attack either (CR 508.1c). */
-export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived): { players: Set<Seat>; planeswalkers: Set<Seat> } {
-  const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>() };
+export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived): { players: Set<Seat>; planeswalkers: Set<Seat>; objs: Set<ObjId> } {
+  const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>(), objs: new Set<ObjId>() };
   for (const m of rb.mods) {
     const r = m.rule;
     if (r.k === 'cantAttack' && r.defender === 'attackedThisTurn' && affects(state, r, m.src, d, rb.all)) for (const seat of readTurnLog(state)?.attackedWhom?.[d.id] ?? []) out.players.add(seat);
@@ -179,6 +179,8 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
   for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) {
+    const { only } = e.rule;
+    if (only) { for (const p of rb.all) if (p.controller === e.controller && matchBody(state, only, p, e.controller, null)) out.objs.add(p.id); continue; }
     out.players.add(e.controller);
     if (e.rule.walkers) out.planeswalkers.add(e.controller);
   }
