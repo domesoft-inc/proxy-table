@@ -55,10 +55,11 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
       // Shown once saved: another open copy of the app may have changed what the game pays, or have paid it.
       void payGameSaved(result).then((receipt) => {
+        // An ending that replaces one paid before may pay nothing, and still takes that one's place in Drive.
+        const player = receipt || result.supersedes !== undefined ? myPlayerId() : undefined;
+        if (player && isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.saveStats(player, result)).catch(() => {});
         if (!receipt) return;
         shareReceipt(result.gameId, receipt);
-        const player = myPlayerId();
-        if (player && isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.saveStats(player, result)).catch(() => {});
         void showScoreboardLater(receipt, done, result, index);
       });
     },
