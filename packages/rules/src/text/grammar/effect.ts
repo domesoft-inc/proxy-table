@@ -65,7 +65,7 @@ import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, life
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
-import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever, untilNextWhenever } from './laterTimes.js';
+import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever, untilNextTurnWhenever, untilNextWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
 import { digOf, digs, sinkOf } from './digs.js';
@@ -309,6 +309,8 @@ const create: P<Steps> = alt(
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
   map(seq(word('create', 'creates'), lit("a token that's a copy of"), objectRef), ([, , r]) =>
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
+  map(seq(who, word('creates'), lit("a token that's a copy of"), objectRef), ([p, , , r]) => (p === 'you' ? null :
+    one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1, under: p }))),
   // "That creature's controller creates a token that's a copy of that creature": theirs (CR 111.2).
   map(seq(alt(lit('its controller'), lit("that (creature's|permanent's) controller")), lit("creates a token that's a copy of"), itRef, ahead(alt(punct('.'), end))), ([, , r]) =>
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1, under: 'controllerOfIt' })),
@@ -2620,6 +2622,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     const forRound = seq(untilNextWhenever, opt(punct(',')))(t, s, c);
     if (forRound && forRound.i < e) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: body(forRound.i), dur: 'untilYourNextTurn' }); return; }
+    const nextTurnToo = seq(untilNextTurnWhenever, opt(punct(',')))(t, s, c);
+    if (nextTurnToo && nextTurnToo.i < e) { out.steps.push({ op: 'delayed', when: nextTurnToo.v[0], body: body(nextTurnToo.i), dur: 'untilEndOfYourNextTurn' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
     // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.

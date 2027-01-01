@@ -882,7 +882,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const min = modalMin(state, lib, obj, modal);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
-            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '') + (modal.entwine ? ' (with every other mode, additional cost: ' + costText(modal.entwine) + ')' : ''))) },
+            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), ...(modal.worth ? { worth: [...modal.worth] } : {}), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '') + (modal.entwine ? ' (with every other mode, additional cost: ' + costText(modal.entwine) + ')' : ''))) },
             // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
             default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
@@ -1525,6 +1525,11 @@ export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObjec
   const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
+  // CR 700.2i: the last mode written that can be carried out, and what still fits beside it.
+  if (modal.worth) {
+    let left = modal.max;
+    return [...able].reverse().filter((i) => { const fits = (modal.worth?.[i] ?? 0) <= left; if (fits) left -= modal.worth?.[i] ?? 0; return fits; }).sort((a, b) => a - b);
+  }
   if (able.length >= min) return able.slice(0, min);
   const open = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i));
   return (open.length >= min ? open : modal.modes.map((_, i) => i)).slice(0, min);

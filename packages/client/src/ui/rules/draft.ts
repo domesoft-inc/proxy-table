@@ -327,9 +327,17 @@ export class PromptDraft {
     else {
       this.modes.push(i);
       if (this.modes.length > max) this.modes.shift();
+      // Modes that are worth something (CR 700.2i): the first picked make room for the new one.
+      while (this.modes.length > 1 && this.worth() > max) this.modes.shift();
     }
     this.modes.sort((a, c) => a - c);
     this.bump();
+  }
+
+  /** What the picked modes are worth together; 0 when modes have no worth. */
+  worth(): number {
+    const b = this.prompt.body;
+    return b.k === 'modes' && b.worth ? this.modes.reduce((n, m) => n + (b.worth?.[m] ?? 0), 0) : 0;
   }
 
   /** The total power of the picked creatures, or null when it is not known here. */

@@ -401,6 +401,13 @@ describe('the question panel', () => {
     const modes = panel(prompt({ k: 'modes', min: 1, max: 1, texts: ['Draw a card.', 'Gain 3 life.'] }, { k: 'modes', modes: [0] }));
     expect(modes.root.button('Gain 3 life.').dataset.n).toBe('2');
   });
+  it('modes that are worth something: one that no longer fits puts out the first picked', () => {
+    const p = panel(prompt({ k: 'modes', min: 0, max: 5, texts: ['Draw a card.', 'Gain 3 life.', 'Gain 9 life.'], worth: [1, 2, 3] }, { k: 'modes', modes: [] }));
+    for (const name of ['1: Draw a card.', '2: Gain 3 life.', '3: Gain 9 life.']) p.root.button(name).click();
+    expect(p.root.textContent).toContain('worth up to 5 together (5 so far)');
+    p.primary();
+    expect(p.sent).toEqual([{ t: 'rules', action: { t: 'answer', prompt: 'p1', answer: { k: 'modes', modes: [1, 2] } }, v: 5 }]);
+  });
 
   it('assigns combat damage with − and +, and says what is left', () => {
     const p = panel(prompt({ k: 'assignDamage', source: 'a1', total: 3, recipients: [{ obj: 'b1' }, { player: 1 }], lethal: [1, 0], trample: true }, { k: 'assignDamage', amounts: [1, 2] }));

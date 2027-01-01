@@ -1655,6 +1655,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       const step = modalStep('choose three', each, c);
       return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: times, max: times, repeat: times } : step] } }] };
     }
+    // "Choose up to five {P} worth of modes" (CR 700.2i): each mode as many times over as its worth fits into the number.
+    const pawed = /^choose up to (three|four|five|six|seven) \{P\} worth of modes\. you may choose the same mode more than once\.?$/i.exec(text);
+    const costly = pawed ? modes.map((m) => /^((?:\{P\})+) — (.+)$/s.exec(m)) : [];
+    if (pawed && costly.length > 0 && costly.every((m) => m !== null)) {
+      const budget = ['three', 'four', 'five', 'six', 'seven'].indexOf((pawed[1] as string).toLowerCase()) + 3;
+      const offers = costly.flatMap((m) => { const n = (m[1] as string).length / 3; return Array.from({ length: Math.floor(budget / n) }, () => ({ n, text: m[2] as string })); });
+      const step = modalStep('choose three', offers.map((o) => o.text), c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: 0, max: budget, worth: offers.map((o) => o.n) } : step] } }] };
+    }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
     const m = MODAL.exec(text);

@@ -741,6 +741,10 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Each (?:player|opponent)) chooses (an? [a-z]+(?:, an? [a-z]+)*, and an? [a-z]+) from among the ([a-z ]*permanents) they control, then sacrifices the rest\b/g, '$1 chooses from among the $3 they control $2, then sacrifices the rest'],
   // Living metal (CR 702.161a).
   [/^Living metal(?: \([^)\n]*\))?$/gm, 'During your turn, ~ is a creature in addition to its other types.'],
+  // The modes of "choose up to five {P} worth of modes" (CR 107.18, 700.2i): each line of them is a mode.
+  [/^(?=(?:\{P\})+ — )/gm, '• '],
+  // One of two kinds is chosen as it is carried out, and goes.
+  [/\bChoose (artifact|creature|enchantment|land|planeswalker)s? or (artifact|creature|enchantment|land|planeswalker)s?\. Destroy all permanents of the chosen type\./g, 'Destroy all $1s or all $2s.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

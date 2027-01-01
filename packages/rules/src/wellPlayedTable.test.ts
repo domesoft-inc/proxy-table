@@ -5,6 +5,8 @@ import { goadedBy, ruleBoard } from './rules.js';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { inKnownWords } from './text/sameWords.js';
+import type { Target } from './state.js';
+import { validateAnswer } from './answers.js';
 import { basic, commander, type CardSpec } from './testing/scenario.js';
 import { aimAt, playedWhole, readCard, type PlayTable } from './testing/play.js';
 
@@ -170,5 +172,36 @@ describe('paradigm (CR 702.192)', () => {
       expect(t.life(0)).toBe(44 + 2 * turn);
     }
     expect(t.sc.state.zones.exile).toHaveLength(2);
+  });
+});
+
+describe('modes worth something (CR 107.18, 700.2i)', () => {
+  const season = spell('Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — You gain 1 life.\n{P}{P} — Choose artifact or enchantment. Destroy all permanents of the chosen type.\n{P}{P}{P} — Until the end of your next turn, whenever you cast a spell, draw a card.');
+  it('modes worth five together and no more, the same one twice', () => {
+    const t = playedWhole({ hands: [[season], []], battlefield: [[thing('Rock', '')], [thing('Shrine', '', 'Enchantment')]], libraries: [[being('Top'), being('Next')], []] });
+    let worth: number[] = [];
+    t.cast(0, 'Test Spell', (p) => {
+      if (p.body.k !== 'modes') return undefined;
+      if (p.body.texts.length === 2) return { k: 'modes', modes: [1] };
+      worth = p.body.worth ?? [];
+      const at = (n: number, k: number): number[] => worth.flatMap((w, i) => (w === n ? [i] : [])).slice(0, k);
+      expect(p.body.max).toBe(5);
+      return { k: 'modes', modes: [...at(1, 2), ...at(3, 1)] };
+    });
+    expect(worth).toEqual([1, 1, 1, 1, 1, 2, 2, 3]);
+    expect([t.life(0), t.sc.state.zones.battlefield.length, t.sc.state.delayed.length]).toEqual([42, 2, 1]);
+  });
+  it('more than five is refused', () => {
+    const body = { k: 'modes' as const, min: 0, max: 5, texts: ['a', 'b', 'c'], worth: [1, 2, 3] };
+    const t = playedWhole({});
+    const asked = (modes: number[]) => validateAnswer(t.sc.state, t.sc.lib, { id: 'p', seat: 0, for: null, title: '', owner: 'casting', body, default: { k: 'modes', modes: [] } } as never, { k: 'modes', modes });
+    expect(asked([1, 2])).toBeNull();
+    expect(asked([0, 1, 2])).toBe('Choose modes worth 5 at most.');
+  });
+  it('a player who is a target makes the copy of a creature that is another', () => {
+    const t = playedWhole({ hands: [[spell("Target player creates a token that's a copy of target creature you control.")], []], battlefield: [[being('Bear A')], []] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: p.body.reqs.map((r): Target[] => [r.what === 'player' ? { player: 1 } : { obj: t.sc.id('Bear A') }]) } : undefined));
+    const made = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id));
+    expect(made.map((d) => [d.name, d.controller])).toEqual([['Bear A', 0], ['Bear A', 1]]);
   });
 });
