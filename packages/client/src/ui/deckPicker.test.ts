@@ -38,6 +38,17 @@ it('says how evil each deck is, to the player choosing one', async () => {
   await vi.waitFor(() => expect(row(asFake(picker.element), 'Soldiers.cod').textContent).toMatch(/ · \d+\.\d\d Evil Score/));
 });
 
+it('says it also of the deck already in force when the picker is made again', async () => {
+  let chosen: DeckSelection | null = null;
+  const first = new DeckPicker(deckIndex(async () => SOLDIERS), (selection) => (chosen = selection));
+  await first.open();
+  row(asFake(first.element), 'Soldiers.cod').click();
+  await settle();
+  const again = new DeckPicker(deckIndex(async () => SOLDIERS), () => {});
+  await again.show(chosen!);
+  await vi.waitFor(() => expect(row(asFake(again.element), 'Soldiers.cod').textContent).toMatch(/Evil Score/));
+});
+
 describe('a deck that cannot be read', () => {
   it('tells a stale file (a folder chosen as a snapshot) to choose the folder again, without the raw error', async () => {
     const stale = new DOMException('The requested file could not be read, typically due to permission problems.', 'NotReadableError');

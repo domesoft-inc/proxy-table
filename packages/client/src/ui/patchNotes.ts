@@ -26,7 +26,9 @@ const SHOWN = 'seen-notes';
 
 /** After an update from `from`: opens on what is new, unless there is nothing the player has not been shown. */
 export function showNews(from: string | null, file: string = notesFile, current: string = APP_VERSION): boolean {
-  const newest = readNotes(file, current).find((n) => n.version === current);
+  const all = readNotes(file, current);
+  // A release without notes may have skipped one that has some.
+  const newest = all.find((n) => n.version === current) ?? newsSince(all, from, current)[0];
   const mark = newest ? markOf(newest) : '';
   // A release nobody wrote notes for: under "Next version" is still what the last one said.
   if (mark === '' || mark === getPref(SHOWN, '')) return false;

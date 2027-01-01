@@ -530,6 +530,7 @@ describe('the question whether to keep the opening hand', () => {
   it.each<[string, Prompt['body'], string]>([
     ['the first hand', { k: 'mulligan', handSize: 7, free: true }, 'Keep this hand of 7 cards? This mulligan is free.'],
     ['after the free one', { k: 'mulligan', handSize: 7, free: false }, 'Keep this hand of 7 cards? After another mulligan you would keep 6.'],
+    ['in a hand a fix made smaller', { k: 'mulligan', handSize: 3, free: false }, 'Keep this hand of 3 cards?'],
     ['after two more', { k: 'mulligan', handSize: 7, free: false, bottom: 2 }, 'Keep 5 of these 7 cards? You choose 2 to put on the bottom of your library. After another mulligan you would keep 4.'],
   ])('says how many cards would be kept: %s', (_name, body, text) => {
     expect(panel(prompt(body, { k: 'mulligan', keep: true })).root.textContent).toContain(text);

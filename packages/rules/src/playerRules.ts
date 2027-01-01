@@ -539,7 +539,8 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     let generic = 0;
     for (const s of rule.delta) {
       if (s.kind === 'generic') generic += s.n * times;
-      else for (let i = 0; i < Math.min(times, MAX_POOL); i++) into.push(clone(s));
+      else for (let i = 0; i < Math.min(times, MAX_POOL + 1); i++)   // (One more than any pool holds: too much is never cut to what can be paid.)
+        into.push(clone(s));
     }
     if (generic > 0) into.push({ kind: 'generic', n: generic });
     const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(Math.min(times, MAX_POOL))).join('');

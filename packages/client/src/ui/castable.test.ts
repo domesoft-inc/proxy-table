@@ -195,3 +195,12 @@ describe('manaBank and summoning sickness', () => {
     expect(manaBank(t.view, data, none, () => true)).toEqual({ total: 1, colors: { G: 1 }, unknown: 0 });
   });
 });
+
+describe('manaBank and stacks of tokens', () => {
+  it('counts each token a card stands for', () => {
+    const t = table([], ['Plains', 'Two Rock']);
+    const one = manaBank(t.view, index, none);
+    const many = manaBank(t.view, index, none, undefined, () => 50);
+    expect(many).toEqual({ total: one.total * 50, colors: Object.fromEntries(Object.entries(one.colors).map(([c, n]) => [c, n * 50])), unknown: 0 });
+  });
+});

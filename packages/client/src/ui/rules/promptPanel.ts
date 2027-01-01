@@ -229,7 +229,8 @@ function keepText(hand: number, bottom: number, free: boolean): string {
   const cards = (n: number): string => n + ' card' + (n === 1 ? '' : 's');
   const kept = hand - bottom;
   const keep = bottom === 0 ? 'Keep this hand of ' + cards(hand) + '?' : 'Keep ' + kept + ' of these ' + cards(hand) + '? You choose ' + bottom + ' to put on the bottom of your library.';
-  return keep + (free ? ' This mulligan is free.' : ' After another mulligan you would keep ' + Math.max(0, kept - 1) + '.');
+  // (A hand of another size was changed by a fix: the next one is not as big as that.)
+  return keep + (free ? ' This mulligan is free.' : hand === 7 ? ' After another mulligan you would keep ' + Math.max(0, kept - 1) + '.' : '');
 }
 
 function body(c: Ctx): (HTMLElement | null)[] {

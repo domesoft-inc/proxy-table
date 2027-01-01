@@ -30,6 +30,8 @@ interface Known {
   theirs?: boolean;
   /** The player gave the file its name: kept until the deck is renamed here. */
   named?: boolean;
+  /** The app's own file of a deck that has another one now: to be removed. */
+  stale?: boolean;
 }
 
 /** What is known of the files in Documents\Proxy Table Decks, where versions up to 0.1.23 kept copies unasked. */
@@ -64,6 +66,23 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     return files;
   };
 
+  /** Removes the files that renamed decks left behind, unless the player changed them since; what can't go yet waits for the next time. */
+  const tidy = async (files: Record<string, Known>): Promise<void> => {
+    for (const [file, about] of Object.entries(files)) {
+      if (!about.stale) continue;
+      try {
+        if (await folder.exists(file)) {
+          if ((await folder.read(file)) !== about.disk) { delete files[file]; continue; }
+          await folder.remove(file);
+        }
+        delete files[file];
+      } catch (error) {
+        console.warn('Old deck file not removed yet: ' + file, error);
+      }
+    }
+    await store.set(record, files);
+  };
+
   const save = async (deck: StoredDeck): Promise<void> => {
     const files = await known();
     let old = Object.keys(files).find((file) => files[file]!.id === deck.id && !files[file]!.theirs);
@@ -88,11 +107,13 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     // Windows keeps the old capitals, so the old name stays the one to know it by.
     if (old !== undefined && same(old, file)) file = old;
     await folder.write(file, made);
-    if (old !== undefined) {
-      if (!same(old, file)) await folder.remove(old);
-      delete files[old];
-    }
-    await store.set(record, { ...files, [file]: { id: deck.id, disk: made, made, ...(named ? { named } : {}) } });
+    const was = old === undefined ? undefined : files[old];
+    if (old !== undefined) delete files[old];
+    files[file] = { id: deck.id, disk: made, made, ...(named ? { named } : {}) };
+    // Noted before the old file goes: where it can't (something holds it open), neither file is taken for a new deck.
+    if (old !== undefined && !same(old, file)) files[old] = { id: '', disk: was!.disk, made: was!.made, stale: true };
+    await store.set(record, files);
+    if (Object.values(files).some((about) => about.stale)) await tidy(files);
   };
 
   const remove = async (id: string): Promise<void> => {
@@ -114,12 +135,16 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     const files = await known();
     // A file that is gone is forgotten, so that putting it back reads it again.
     for (const file of Object.keys(files)) if (!there.includes(file)) delete files[file];
+    if (Object.values(files).some((about) => about.stale)) await tidy(files);
     for (const file of cods(there)) {
       if (closed) break;
+      if (files[file]?.stale) continue;
       try {
         const text = await folder.read(file);
         const about = files[file];
         if (about?.disk === text) continue;
+        // Cut off in the middle, as a copy still under way is: it would read as a smaller deck.
+        if (!text.includes('</cockatrice_deck>')) throw new Error('The file is not complete.');
         const list = parseCod(text);
         if (list.entries.length === 0) continue;
         // An edit still waiting to be saved counts as a change made here.
@@ -243,8 +268,8 @@ let stop = (): void => {};
 let turn = 0;
 /** Reads the folder in use and writes what is missing there, now. */
 let again = async (): Promise<void> => {};
-/** The folder used last, and when the last write there is over. */
-let left: { root: string; done: Promise<void> } | null = null;
+/** The folders that were left, and when the last write in each is over. */
+const leaving = new Map<string, Promise<void>>();
 
 /** The app's own folder for decks; null where there is none to be had. Never the card folder, which the card sync looks after. */
 async function ownDeckFolder(): Promise<string | null> {
@@ -287,6 +312,10 @@ async function reveal(root: string, file: string | undefined): Promise<void> {
   await revealItemInDir(file === undefined ? root : pathIn(root, file));
 }
 
+let reading: Promise<void> = Promise.resolve();
+/** Once the folder in use has been read, so that the decks in it are among My decks. */
+export const folderRead = (): Promise<void> => reading;
+
 /** From now on decks and their files are kept together. */
 export async function keepDeckCopies(store: KeyValueStore): Promise<void> {
   stop();
@@ -296,13 +325,13 @@ export async function keepDeckCopies(store: KeyValueStore): Promise<void> {
   const root = await folderInUse();
   if (root === null || mine !== turn) return;
   // The same folder again: a write still under way would be taken for a file of the player's own.
-  if (left?.root === root) await left.done;
+  await leaving.get(root);
   const both = deckFolder(await folderAt(root), store, await recordOf(root));
   // Another folder was chosen meanwhile.
   if (mine !== turn) return;
   const problem = (error: unknown): void => showProblem(root, error);
   const off = onDeckSaved(both.save, problem, both.remove);
-  const look = (): void => void both.scan().catch((error: unknown) => console.warn('Deck folder not read', error));
+  const look = (): void => void (reading = both.scan().catch((error: unknown) => console.warn('Deck folder not read', error)));
   look();
   void both.fill().catch(problem);
   // A file is put there from another window, so coming back is when to look again.
@@ -313,7 +342,8 @@ export async function keepDeckCopies(store: KeyValueStore): Promise<void> {
   };
   stop = () => {
     off();
-    left = { root, done: both.close() };
+    // (Left before, too: what was being written then may not be done.)
+    leaving.set(root, Promise.all([leaving.get(root), both.close()]).then(() => undefined));
     globalThis.removeEventListener('focus', look);
   };
 }

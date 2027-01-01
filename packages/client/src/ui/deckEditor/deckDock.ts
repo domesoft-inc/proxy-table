@@ -147,10 +147,10 @@ export class DeckDock {
     this.evil.title = label + ' (how annoying the deck is to play against, 0 to 100). Click to see why.';
   }
 
-  /** Opens the analytics at their evil section, by the buttons a player would press. */
+  /** Opens the analytics at their evil section, by the button a player would press there. */
   private showEvil(): void {
     const press = (selector: string, words: string): void => [...(this.ctx.layer.querySelectorAll?.<HTMLElement>(selector) ?? [])].find((b) => b.textContent === words)?.click();
-    press('button.de-tab', 'Deck Analytics');
+    this.ctx.showAnalytics?.();
     press('.de-an-nav button', 'Evil score');
   }
 

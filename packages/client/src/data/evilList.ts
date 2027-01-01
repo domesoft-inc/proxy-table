@@ -8,6 +8,9 @@ type Scored = Pick<Card, 'text' | 'typeLine' | 'name'>;
 
 let known: ReadonlyMap<string, number> = new Map();
 let loading: Promise<void> | undefined;
+let learned = false;
+/** Whether the list is there, so that a score asked for now is the right one. */
+export const evilKnown = (): boolean => learned;
 /** Each card is read once: the same ones are asked about at every hover and every change to a deck. */
 let read = new WeakMap<Scored, CardEvil>();
 
@@ -21,6 +24,7 @@ export function parseEvilList(text: string): Map<string, number> {
 
 /** Takes the list in. Scores asked for earlier are to be asked for again. */
 export function learnEvil(text: string): void {
+  learned = true;
   known = parseEvilList(text);
   read = new WeakMap();
 }

@@ -80,3 +80,20 @@ describe('a player\'s own stops', () => {
     expect(t.view(seat).players[seat]!.stops!.passUntil).toMatchObject({ k: 'myTurn' });
   });
 });
+
+describe('stops changed while a loop is played', () => {
+  it('are kept when the loop is taken back', () => {
+    const t = looping();
+    t.does(t.me, { t: 'loop', id: t.view(t.me).loop!.id, times: 400 });
+    for (const seat of t.others) t.agree(seat);
+    const seat = t.others[0]!;
+    const before = t.view(seat).players[seat]!.stops!;
+    const stops = { ...before, whenAttacked: !before.whenAttacked };
+    t.does(seat, { t: 'setStops', stops });
+    const set = t.view(seat).players[seat]!.stops;
+    expect(set).not.toEqual(before);
+    act(t.room, t.people[t.me]!, { t: 'undo' });
+    expect(t.life()).toBe(43);
+    expect(t.view(seat).players[seat]!.stops).toEqual(set);
+  });
+});

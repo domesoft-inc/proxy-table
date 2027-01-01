@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../data/kvStore.js';
 import { createMyDecks, emptyDeck } from '../data/myDecks.js';
 import { chosenDeckFolder } from './deckCopies.js';
-import { chooseDeckFolder, keepDeckCopies, showDeckFile, showLibraryDecks, stopDeckCopies } from './deckFolder.js';
+import { chooseDeckFolder, folderRead, keepDeckCopies, showDeckFile, showLibraryDecks, stopDeckCopies } from './deckFolder.js';
 import { memoryDisk } from './disk.js';
 import { putAll } from './exportDecks.js';
 
@@ -167,6 +167,37 @@ describe('copies of decks', () => {
     shell.slow = false;
     expect([...shell.files.keys()]).toEqual(['D:\\Slow\\Harbor.cod']);
     expect(await decks.list()).toHaveLength(1);
+  });
+
+  it('are not made twice when another folder was chosen in between, during a write', async () => {
+    const mine = createMemoryStore();
+    const decks = createMyDecks(mine);
+    await decks.save(deck('Harbor'));
+    shell.pick = 'D:\\First';
+    shell.slow = true;
+    await chooseDeckFolder(mine);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    shell.slow = false;
+    shell.pick = 'D:\\Second';
+    await chooseDeckFolder(mine);
+    shell.pick = 'D:\\First';
+    await chooseDeckFolder(mine);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect([...shell.files.keys()].filter((f) => f.startsWith('D:\\First'))).toEqual(['D:\\First\\Harbor.cod']);
+    expect(await decks.list()).toHaveLength(1);
+  });
+
+  it('are among My decks once the chosen folder was read, for the list to be drawn again', async () => {
+    const other = createMemoryStore();
+    shell.pick = 'D:\\Full';
+    await createMyDecks(other).save(deck('Harbor'));
+    await chooseDeckFolder(other);
+    await settled();
+    await stopDeckCopies(other);
+    const mine = createMemoryStore();
+    await chooseDeckFolder(mine);
+    await folderRead();
+    expect((await createMyDecks(mine).list()).map((d) => d.name)).toEqual(['Harbor']);
   });
 
   it('are never kept in a Cockatrice folder', async () => {

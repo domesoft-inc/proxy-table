@@ -183,7 +183,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     return id === undefined ? [] : [{ src: from, to: { obj: id }, ...ofAll(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, ...(itself ? { n: amountOf(from) } : ofAll(from)), ...fixed })),
-    ...playersMeant(run, step.to).map((seat) => ({ src: from, to: { player: seat }, ...ofAll(from), ...fixed })),
+    // "Each creature deals damage to its controller": of several, each to its own.
+    ...(group !== null && step.to.t === 'player' && step.to.p === 'controllerOfIt' ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, ...ofAll(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.

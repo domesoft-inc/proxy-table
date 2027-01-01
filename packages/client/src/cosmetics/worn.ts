@@ -164,7 +164,12 @@ let sweeping: ReturnType<typeof setTimeout> | undefined;
  */
 function sweep(): void {
   sweeping = undefined;
-  for (const [el, entry] of worn) if (!el.isConnected && (entry.shown || performance.now() - entry.since >= FORGET_MS)) worn.delete(el);
+  for (const [el, entry] of worn) {
+    if (el.isConnected || (!entry.shown && performance.now() - entry.since < FORGET_MS)) continue;
+    // A tile that comes back is dressed anew.
+    unmake(entry);
+    worn.delete(el);
+  }
   if (worn.size > 0) sweepLater();
 }
 function sweepLater(): void {

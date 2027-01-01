@@ -55,8 +55,10 @@ function profileOf(card: CardView, index: CardLookup, overrides: OverrideLookup,
   return parseManaSource(data, identity);
 }
 
+/** many: how many tokens the card stands for (a stack in a rules game). */
+type Source = Exclude<SourceProfile, { kind: 'none' }> & { many: number };
 interface Sources {
-  profiles: SourceProfile[];
+  profiles: Source[];
   /** Sources that may make mana the solver does not count: unknown ones, and partly read ones. */
   unknown: number;
   /** Mana types some known source can make. */
@@ -66,13 +68,13 @@ interface Sources {
 }
 
 /** The viewer's untapped battlefield cards that may make mana (profile known or unknown). */
-function untappedProfiles(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick: (iid: string) => boolean = () => false): Exclude<SourceProfile, { kind: 'none' }>[] {
+function untappedProfiles(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick: (iid: string) => boolean = () => false, many: (iid: string) => number = () => 1): Source[] {
   const identity = commanderIdentity(view, index);
-  const profiles: Exclude<SourceProfile, { kind: 'none' }>[] = [];
+  const profiles: Source[] = [];
   for (const card of viewerOf(view)?.zones.battlefield ?? []) {
     if (card.tapped) continue;
     const profile = sick(card.iid) ? untappingMana(card, index, identity) : profileOf(card, index, overrides, identity);
-    if (profile !== null && profile.kind !== 'none') profiles.push(profile);
+    if (profile !== null && profile.kind !== 'none') profiles.push({ ...profile, many: many(card.iid) });
   }
   return profiles;
 }
@@ -86,8 +88,8 @@ function untappingMana(card: CardView, index: CardLookup, identity: readonly Col
   return parseManaSource({ ...data, typeLine: 'Creature', text }, identity);
 }
 
-function untappedSources(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick?: (iid: string) => boolean): Sources {
-  const profiles = untappedProfiles(view, index, overrides, sick);
+function untappedSources(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick?: (iid: string) => boolean, many?: (iid: string) => number): Sources {
+  const profiles = untappedProfiles(view, index, overrides, sick, many);
   const colors = new Set<string>();
   let unknown = 0;
   let supply = 0;
@@ -98,7 +100,7 @@ function untappedSources(view: PlayerView, index: CardLookup, overrides: Overrid
     }
     if (profile.partial) unknown++;
     for (const choice of profile.choices) for (const m of choice) colors.add(m);
-    supply += Math.max(0, ...profile.choices.map((c) => c.length));
+    supply += profile.many * Math.max(0, ...profile.choices.map((c) => c.length));
   }
   return { profiles, unknown, colors, supply };
 }
@@ -283,13 +285,14 @@ export function manaBank(
   index: CardLookup,
   overrides: OverrideLookup,
   sick?: (iid: string) => boolean,
+  many?: (iid: string) => number,
 ): { total: number; colors: Record<string, number>; unknown: number } {
-  const { profiles, supply, unknown } = untappedSources(view, index, overrides, sick);
+  const { profiles, supply, unknown } = untappedSources(view, index, overrides, sick, many);
   const colors: Record<string, number> = {};
   for (const profile of profiles) {
     if (profile.kind !== 'known') continue;
     for (const type of new Set(profile.choices.flat())) {
-      colors[type] = (colors[type] ?? 0) + Math.max(...profile.choices.map((c) => c.filter((m) => m === type).length));
+      colors[type] = (colors[type] ?? 0) + profile.many * Math.max(...profile.choices.map((c) => c.filter((m) => m === type).length));
     }
   }
   return { total: supply, colors, unknown };

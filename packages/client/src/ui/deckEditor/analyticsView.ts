@@ -448,7 +448,13 @@ export class AnalyticsView {
   /** How annoying the deck is to play against, and which cards make it so. */
   private evil(rows: readonly ReportRow[]): HTMLElement[] {
     const { score, title: name, worst } = evilOfDeck(rows);
-    const kinds: Slice[] = EVILS.map((kind, i) => ({ label: kind, color: series(i), group: new Map(worst.filter((w) => w.evil.reasons.some((r) => r.kind === kind)).map((w) => [w.name, w.count])) }));
+    // Two printings of one card are two rows.
+    const copies = (cards: typeof worst): Map<string, number> => {
+      const out = new Map<string, number>();
+      for (const w of cards) out.set(w.name, (out.get(w.name) ?? 0) + w.count);
+      return out;
+    };
+    const kinds: Slice[] = EVILS.map((kind, i) => ({ label: kind, color: series(i), group: copies(worst.filter((w) => w.evil.reasons.some((r) => r.kind === kind))) }));
     const list = h(
       'ol.de-costly.de-evil-worst',
       null,

@@ -178,9 +178,9 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     all.push(...lot);
     const from = options(seat).filter((id) => !lot.includes(id));
     const n = most - size(lot);
-    let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
-    if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
-    all.push(...chosen.slice(0, n));
+    const chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n) : [];
+    // What was chosen and is gone by a fix is made up for, out of a swarm with no more than is missing.
+    all.push(...refill(state, chosen, n, from, []));
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).

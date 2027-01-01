@@ -78,6 +78,8 @@ function declare(state: GameState, t: MulliganTask): void {
       pushTask(state, { ...task({ k: 'mulligan', round: t.round, phase: 'redraw' }), memo: { mull: [], kept: forced } });
       return;
     }
+    // (A fix may have left fewer cards in the hand.)
+    const bottom = (seat: Seat): number => Math.min(cardsToBottom(state, seat), handOf(state, seat).length);
     const prompts: Prompt[] = asked.map((seat) => makePrompt(state, {
       seat,
       title: 'deciding whether to keep their opening hand',
@@ -85,7 +87,7 @@ function declare(state: GameState, t: MulliganTask): void {
         k: 'mulligan',
         handSize: handOf(state, seat).length,
         free: playerOf(state, seat).mulligans < freeMulligans(state),
-        ...(cardsToBottom(state, seat) > 0 ? { bottom: cardsToBottom(state, seat) } : {}),
+        ...(bottom(seat) > 0 ? { bottom: bottom(seat) } : {}),
       },
       default: { k: 'mulligan', keep: true },
     }));

@@ -10,7 +10,7 @@ import { botLinesForGame, hasBotLines } from './botLines.js';
 import { h, setText } from './dom.js';
 import { heading } from './lobbyKit.js';
 import { deckChoice, type DeckSelection } from './lobbyModel.js';
-import { loadEvil } from '../data/evilList.js';
+import { evilKnown, loadEvil } from '../data/evilList.js';
 import { summaryEvil } from './evilShare.js';
 
 
@@ -186,6 +186,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     const opens = h('label.ptl-bot-open', { title: `Someone watching can look over ${they.his} shoulder. The players at the table cannot, but one of them could watch in a second window.` }, open, ` Watchers see ${they.his} hand`);
     const remove = h('button.ptl-btn.ghost.ptl-bot-remove', { type: 'button', onclick: () => send({ t: 'bot', op: 'remove', seat }) }, 'Remove');
 
+    let dealt = 0;
     /** Sends the deck it should have, when it does not have it. */
     function deal(connected: boolean): void {
       if (deck.k === 'kept') {
@@ -208,7 +209,14 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       another.disabled = !connected || looking;
       if (!connected || want === null || want === sent) return;
       sent = want;
-      for (const m of deckMessages(seat, want, index)) send(m);
+      // The scores first: without them the deck's own would come out too low.
+      const mine = ++dealt;
+      const give = (): void => {
+        if (closed || mine !== dealt || rows.get(name)?.element !== element) return;
+        for (const m of deckMessages(seat, want, index)) send(m);
+      };
+      if (evilKnown()) give();
+      else void loadEvil().then(give);
     }
 
     async function look(): Promise<void> {

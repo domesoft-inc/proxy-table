@@ -64,3 +64,12 @@ describe('sharing the evil score', () => {
     expect(summaryEvil(summary, [lead], index as never).score).toBeGreaterThan(summaryEvil(summary, [], index as never).score);
   });
 });
+
+describe('a card that is a commander and in the deck too', () => {
+  it('counts for more only as often as it leads', () => {
+    const { summary } = deckOf('Bare Earth', 'Bare Earth', 'Bare Earth', 'Bear');
+    const lead = summary.distinct.find((d) => d.ref.name === 'Bare Earth')!.ref;
+    const { worst } = summaryEvil(summary, [lead], index as never);
+    expect(worst.map((w) => [w.count, w.commander]).sort()).toEqual([[1, true], [2, false]]);
+  });
+});

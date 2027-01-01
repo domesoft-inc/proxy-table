@@ -140,3 +140,15 @@ describe('after an update', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('a release without notes after one that was skipped', () => {
+  it('tells of the one that was skipped', () => {
+    setPref('seen-notes', undefined);
+    expect(showNews('0.3.0', '## 0.4.0\n- One.\n\n## 0.3.0\n- Old.\n', '0.5.0')).toBe(true);
+    const shown = asFake(document.body).textContent;
+    closePatchNotes();
+    expect(shown).toContain('One.');
+    expect(shown).not.toContain('Old.');
+    setPref('seen-notes', undefined);
+  });
+});

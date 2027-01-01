@@ -9,7 +9,8 @@ import { dealDamage } from './damage.js';
 import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
-import { howMany, stamp, tally } from './state.js';
+import { howMany, MAX_POOL, stamp, tally } from './state.js';
+import { spellCostChanges } from './playerRules.js';
 import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
 import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
@@ -611,5 +612,58 @@ describe('a loop repeated by the shortcut comes to the same as by hand', () => {
       t.loop(50);
       expect(t.sum()).toEqual({ sizes: { 'Frog 10/10': 1, 'Frog 1/1': 3 }, life: [453, 4000] });
     }
+  });
+});
+
+describe('what playtesting found of any creatures', () => {
+  it('"one or more creatures become tapped" speaks of all of them', () => {
+    const bell = device('Whenever one or more creatures you control become tapped, put a +1/+1 counter on each of them.', 'Bell');
+    const gong = device('{0}: Tap all creatures you control.', 'Gong');
+    for (const swarm of [true, false]) {
+      const t = table([kiln, bell, gong]);
+      t.crowd(5, swarm);
+      t.use('Gong');
+      expect(t.sum().sizes).toEqual({ 'Frog 2/2 tapped': 5 });
+    }
+  });
+
+  it('"each creature deals 1 damage to its controller" is dealt by each to its own', () => {
+    for (const swarm of [true, false]) {
+      const t = table([kiln, device('{0}: Each creature deals 1 damage to its controller.', 'Thorns')], [creature('Bear', '{1}', 2, 2)]);
+      t.crowd(5, swarm);
+      t.use('Thorns');
+      expect(t.sum().life).toEqual([395, 3999]);
+    }
+  });
+});
+
+describe('a choice of what to sacrifice, and a fix meanwhile', () => {
+  const pit = device('{0}: Sacrifice three creatures.', 'Pit');
+  it('takes as many as it says, also when a stack was divided or a chosen one is gone', () => {
+    for (const change of ['separate', 'remove']) {
+      const t = table([kiln, pit, creature('Bear', '{1}', 2, 2)]);
+      t.crowd(1000, true);
+      let asked = false;
+      t.use('Pit', (p) => {
+        if (p.body.k !== 'chooseObjects' || asked) return undefined;
+        asked = true;
+        const big = t.frogs().sort((a, b) => howMany(b) - howMany(a))[0]!;
+        t.d.act(0, { t: 'fix', op: change === 'separate' ? { op: 'separate', obj: big.id, n: 400 } : { op: 'move', obj: t.sc.id('Bear'), to: 'exile', pos: 'top', controller: 0, tapped: false } } as never);
+        return undefined;
+      });
+      expect(asked).toBe(true);
+      const bear = t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === 'Bear').length;
+      expect(tally(t.frogs()) + bear).toBe(change === 'separate' ? 998 : 997);
+    }
+  });
+});
+
+describe('a cost in coloured mana for each of very many', () => {
+  it('is never cut down to what a pool can hold', () => {
+    const tax = device('Spells you cast cost {G} more to cast for each creature you control.', 'Tax');
+    const t = table([kiln, tax]);
+    t.crowd(MAX_POOL + 1, true);
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
+    expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0).add).toHaveLength(MAX_POOL + 1);
   });
 });

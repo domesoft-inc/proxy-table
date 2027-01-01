@@ -16,8 +16,14 @@ export const SHARE_EVIL = 'evil.share';
 export function summaryEvil(summary: DeckSummary, commanders: readonly CardRef[], index: Pick<CardIndex, 'findCard'>): DeckEvil {
   const copies = new Map<string, number>();
   for (const { name } of summary.cards) copies.set(name, (copies.get(name) ?? 0) + 1);
-  const leads = new Set(commanders.map((c) => c.name));
-  return evilOfDeck(summary.distinct.map(({ ref }) => ({ card: index.findCard(ref), count: copies.get(ref.name) ?? 0, commander: leads.has(ref.name) })));
+  const leads = new Map<string, number>();
+  for (const { name } of commanders) leads.set(name, (leads.get(name) ?? 0) + 1);
+  // Another copy in the deck is a card like any other.
+  return evilOfDeck(summary.distinct.flatMap(({ ref }) => {
+    const all = copies.get(ref.name) ?? 0;
+    const led = Math.min(all, leads.get(ref.name) ?? 0);
+    return [{ count: led, commander: true }, { count: all - led, commander: false }].filter((x) => x.count > 0).map((x) => ({ card: index.findCard(ref), ...x }));
+  }));
 }
 
 /** "Dread Sovereign · 63.42 Evil Score". */

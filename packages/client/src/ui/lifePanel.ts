@@ -148,7 +148,7 @@ export class LifePanel {
   private renderMana(me: PlayerSummary): void {
     const ui = this.ui();
     this.renderPool(me);
-    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, (iid) => ui.rules?.object(iid)?.rules?.sick === true);
+    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, (iid) => ui.rules?.object(iid)?.rules?.sick === true, (iid) => ui.rules?.object(iid)?.many ?? 1);
     const key = JSON.stringify([total, colors, unknown, ui.rules !== undefined]);
     if (key === this.drawnMana) return;
     this.drawnMana = key;

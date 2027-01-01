@@ -376,7 +376,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
     'div.de-dialog-body',
     null,
     h('p.de-where', null, WHERE_DECKS_LIVE),
-    ...(isDesktopApp() ? [copiesRow(ctx)] : []),
+    ...(isDesktopApp() ? [copiesRow(ctx, drawMine)] : []),
     search,
     h('div.de-dialog-head', null, h('h3', null, 'My decks'), h('button.btn.mini', { type: 'button', title: 'Save every one of My decks as its own .cod file', onclick: () => void exportAll(ctx) }, 'Export all')),
     mine,
@@ -407,7 +407,7 @@ const showFile = (ctx: DialogDeps, id?: string): void => showing(ctx, async (m) 
 });
 
 /** Where the decks' files are: the app's own folder until the player chooses another. */
-function copiesRow(ctx: DialogDeps): HTMLElement {
+function copiesRow(ctx: DialogDeps, changed: () => Promise<void>): HTMLElement {
   const { store } = ctx.state;
   const words = h('span');
   const choose = h('button.btn.mini', { type: 'button' });
@@ -420,7 +420,13 @@ function copiesRow(ctx: DialogDeps): HTMLElement {
     none.hidden = at === null;
   };
   const run = (job: (m: typeof import('../../desktop/deckFolder.js')) => Promise<unknown>) => (): void =>
-    void import('../../desktop/deckFolder.js').then(job).catch((error: unknown) => ctx.toast(reason(error))).finally(draw);
+    void import('../../desktop/deckFolder.js').then(async (m) => {
+      await job(m);
+      draw();
+      // The decks found there are among My decks now.
+      await m.folderRead();
+      await changed();
+    }).catch((error: unknown) => ctx.toast(reason(error))).finally(draw);
   choose.addEventListener('click', run((m) => m.chooseDeckFolder(store)));
   none.addEventListener('click', run((m) => m.stopDeckCopies(store)));
   draw();

@@ -148,9 +148,12 @@ describe('a deck', () => {
 
   it('is worse with cards that find the nasty ones', () => {
     const tutor = card('Search your library for a card, put that card into your hand, then shuffle.', 'Sorcery', 'Ask Around');
-    const both = score({ card: nasty, count: 5 }, { card: tutor, count: 5 });
-    const apart = 1 - (1 - score({ card: nasty, count: 5 }) / 100);
-    expect(both / 100).toBeGreaterThan(apart);
+    const alone = deckEvil([{ card: nasty, count: 5 }]);
+    const both = deckEvil([{ card: nasty, count: 5 }, { card: tutor, count: 5 }]);
+    // By more than the weight of the searches themselves (a score is 1 - e^-weight).
+    const weight = (d: typeof both): number => d.worst.reduce((n, w) => n + w.weight, 0);
+    const grown = Math.log(1 - both.score / 100) / Math.log(1 - alone.score / 100);
+    expect(grown).toBeGreaterThan((weight(both) / weight(alone)) * 1.01);
   });
 
   it('minds a pile of locks more than its cards one by one', () => {

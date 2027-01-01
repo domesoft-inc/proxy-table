@@ -23,6 +23,9 @@ type Preview =
   | { state: 'ok'; summary: DeckSummary; colors: Color[]; commanders: string[] }
   | { state: 'bad'; problem: string };
 
+/** Whose picture and colours stand for the deck: its commanders, else its banner card. */
+const leadersOf = (summary: DeckSummary): CardRef[] => (summary.commanderZone.length > 0 ? summary.commanderZone : summary.distinct.filter((d) => d.banner).map((d) => d.ref));
+
 interface Row {
   file: string;
   name: string;
@@ -166,7 +169,11 @@ export class DeckPicker {
     const item = h('li', null, button);
     this.rows.push({ file, name, mine, item, button, evil: h('span.ptl-tag.evil', { hidden: true }) });
     this.list.append(item);
-    this.drawRow(this.rows.at(-1)!);
+    const row = this.rows.at(-1)!;
+    this.drawRow(row);
+    // The deck in force was read before there were rows.
+    const read = this.previews.get(file);
+    if (read?.state === 'ok') this.dress(row, read.summary);
   }
 
   /** Reads every listed deck once, one at a time, for the list's details. Never for the server. */
@@ -188,7 +195,7 @@ export class DeckPicker {
   }
 
   private remember(file: string, summary: DeckSummary): void {
-    const commanders = summary.commanderZone.length > 0 ? summary.commanderZone : summary.distinct.filter((d) => d.banner).map((d) => d.ref);
+    const commanders = leadersOf(summary);
     this.previews.set(file, {
       state: 'ok',
       summary,
@@ -196,11 +203,17 @@ export class DeckPicker {
       commanders: commanders.map((c) => c.name),
     });
     const row = this.rows.find((r) => r.file === file);
-    if (row) this.drawRow(row);
-    const first = commanders[0];
-    if (row && first) void this.art(row, first);
+    if (!row) return;
+    this.drawRow(row);
+    this.dress(row, summary);
+  }
+
+  /** The picture and the evil score of a deck that was read. */
+  private dress(row: Row, summary: DeckSummary): void {
+    const first = leadersOf(summary)[0];
+    if (first) void this.art(row, first);
     // The rest of what a deck says does not wait for the list of scores.
-    if (row) void loadEvil().then(() => {
+    void loadEvil().then(() => {
       // A banner card alone is no commander: the same score as in the deck editor and beside the name.
       setEvil(row.evil, summaryEvil(summary, summary.commanderZone, this.index).score);
       row.evil.hidden = false;

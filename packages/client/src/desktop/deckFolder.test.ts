@@ -545,3 +545,62 @@ describe('the folder for deck copies', () => {
     expect(await decks.load(deck.id)).toBeDefined();
   });
 });
+
+describe('deck files that are in use', () => {
+  const big = (name: string, n: number) => ({ ...emptyDeck(name, 1), entries: Array.from({ length: n }, (_, i) => ({ zone: 'main' as const, count: 1, name: 'Invented Card ' + i, set: '', num: '' })) });
+  function kept() {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const copies = deckFolder(at, store);
+    return { at, decks, copies, off: onDeckSaved(copies.save, () => {}, copies.remove) };
+  }
+
+  it('makes no second deck of a renamed one whose old file could not be removed, and removes it later', async () => {
+    const { at, decks, copies, off } = kept();
+    const remove = at.remove;
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await copies.scan();
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.rename(deck.id, 'Hearth');
+    for (let i = 0; i < 3; i++) await copies.scan();
+    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    at.remove = remove;
+    await copies.scan();
+    expect([...at.files.keys()]).toEqual(['Hearth.cod']);
+    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+    off();
+  });
+
+  it('keeps such an old file once the player has changed it, as a deck of its own', async () => {
+    const { at, decks, copies, off } = kept();
+    const remove = at.remove;
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await copies.scan();
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.rename(deck.id, 'Hearth');
+    at.remove = remove;
+    at.files.set('Harbor.cod', writeCod(storedToDeckList(big('Harbor', 5))));
+    await copies.scan();
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    expect((await decks.list()).length).toBe(2);
+    off();
+  });
+
+  it('does not take a file still being copied for a smaller deck', async () => {
+    const { at, decks, copies, off } = kept();
+    await decks.save(big('Harbor', 100));
+    await copies.scan();
+    const whole = at.files.get('Harbor.cod')!;
+    at.files.set('Harbor.cod', whole.slice(0, whole.lastIndexOf('<card', whole.indexOf('Invented Card 40'))));
+    await copies.scan().catch(() => {});
+    expect((await decks.list()).map((d) => d.cards)).toEqual([100]);
+    at.files.set('Harbor.cod', whole);
+    await copies.scan();
+    expect((await decks.list()).map((d) => d.cards)).toEqual([100]);
+    off();
+  });
+});

@@ -298,6 +298,12 @@ export class RulesRoom implements RulesHost {
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     if (action.t === 'fix' || action.t === 'concede') delete game.loop;
+    // Settings somebody changes meanwhile are not part of the loop: taking it back keeps them.
+    if (action.t === 'setStops' && game.loop?.undo) {
+      const undo = game.loop.undo;
+      const stops = r.state.players[seat]!.stops;
+      game.loop.undo = { ...undo, state: { ...undo.state, players: undo.state.players.map((p, i) => (i === seat ? { ...p, stops: { ...stops, passUntil: p.stops.passUntil } } : p)) } };
+    }
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
     if (action.t === 'loop' && game.undo) game.loop = { undo: game.undo };
     this.automaticInARow = 0;

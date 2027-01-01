@@ -130,7 +130,10 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   /** Why the server did not take this player's deck: it stays until the deck is taken or chosen again. */
   const refused = h('p.form-error.ptl-alert.danger.deck-refused', { role: 'alert', hidden: true });
   let haveDeck = false;
+  /** Left: what the picker still reads is no news any more. */
+  let gone = false;
   const picker = new DeckPicker(index, (selection, byPlayer) => {
+    if (gone) return;
     if (!options.spectator) void ownDeck(selection, index);
     if (!selection || !byPlayer) return;
     held.hidden = true;
@@ -208,6 +211,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     element,
     wagers,
     destroy: () => {
+      gone = true;
       bots.destroy();
       chat.destroy();
     },

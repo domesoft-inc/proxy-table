@@ -197,3 +197,16 @@ describe('a room that gives free mulligans', () => {
     expect(mulligan.cardsToBottom(sc.state, 0)).toBe(expected);
   });
 });
+
+describe('a hand made smaller by a fix', () => {
+  it('is never said to lose more cards than it has', () => {
+    const sc = start(2);
+    for (const id of sc.state.zones.hand[1]!.splice(3)) {
+      sc.state.objects[id]!.zone = 'library';
+      sc.state.zones.library[1]!.push(id);
+    }
+    sc.state.players[1]!.mulligans = 5;
+    drive(sc);
+    expect(sc.state.pending!.prompts.find((p) => p.seat === 1)!.body).toStrictEqual({ k: 'mulligan', handSize: 3, free: false, bottom: 3 });
+  });
+});
