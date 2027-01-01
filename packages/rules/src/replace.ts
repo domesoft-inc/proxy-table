@@ -8,7 +8,8 @@
 //
 // The order (CR 616.1). When two or more replacement effects could apply to one event, the
 // affected player, or the controller of the affected object, says which applies first: the engine
-// never picks. A self-replacement effect goes before the others (CR 614.15, 616.1a), each effect
+// never picks, but where one order is plainly better for that player (the short list in plainlyBetter.ts, the owners'
+// ruling 9b). A self-replacement effect goes before the others (CR 614.15, 616.1a), each effect
 // applies to an event once (CR 614.5), and after each one the event is looked at again (CR
 // 616.1e). The answers are a list of picks that every planner here replays, so the same list
 // gives the same outcome when the event is carried out. Only "enters tapped" and "enters with
@@ -35,6 +36,7 @@ import { enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
+import { entersUntapped, largerFirst, moreIsBetter } from './plainlyBetter.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 import { chosenFor } from './chosen.js';
 import { PROTOTYPED, isPrototyped } from './prototype.js';
@@ -203,13 +205,16 @@ function anyOrder(pool: readonly Applicable[]): boolean {
  * Which of the effects that could apply is applied next (CR 616.1): the only one, a
  * self-replacement effect before the rest (616.1a), or the one the affected player picked. ask:
  * the picks do not say yet. null: none is left. A pick that names no option (the game was fixed
- * between the question and the answer) counts as the last option.
+ * between the question and the answer) counts as the last option. more: whether a larger amount is plainly better for that
+ * player, who is then not asked about effects that only raise it (the owners' ruling 9b, plainlyBetter.ts).
  */
-export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker): { one: T } | { ask: string[] } | null {
+export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker, more?: () => boolean): { one: T } | { ask: string[] } | null {
   if (cands.length === 0) return null;
   const selfs = cands.filter((c) => c.self);
   const pool = selfs.length > 0 ? selfs : cands;
   if (pool.length === 1 || pool.every((c) => sameOutcome(c, pool[0] as T)) || anyOrder(pool)) return { one: pool[0] as T };
+  const larger = more ? largerFirst(pool) : null;
+  if (larger && more?.()) return { one: larger };
   const pick = p.picks[p.used];
   if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: pool.map(describeEffect) };
   p.used += 1;
@@ -251,14 +256,14 @@ const changed = (n: number, rep: ReplacementIR): number => {
 
 /**
  * An amount after the effects that change it, each once (CR 614.5), in the order the affected
- * player chose (CR 616.1). ask: the picks do not settle it; n is then as far as they go.
+ * player chose (CR 616.1). ask: the picks do not settle it; n is then as far as they go. more: as for chooseNext.
  */
-export function amountPlan(cands: readonly Applicable[], n: number, p: Picker): { n: number; applied: Applicable[]; ask: string[] | null } {
+export function amountPlan(cands: readonly Applicable[], n: number, p: Picker, more?: () => boolean): { n: number; applied: Applicable[]; ask: string[] | null } {
   let left = [...cands];
   const applied: Applicable[] = [];
   // An event of nothing is no event: nothing applies to it (CR 614.7).
   while (n > 0 && left.length > 0) {
-    const next = chooseNext(left, p);
+    const next = chooseNext(left, p, more);
     if (!next) break;
     if ('ask' in next) return { n, applied, ask: next.ask };
     n = changed(n, next.one.rep);
@@ -303,7 +308,7 @@ export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: 
   let left = [...lifeGainEffects(state, lib, seat), ...turnedToLoss(state, lib, seat).slice(0, 1)];
   const applied: Applicable[] = [];
   while (n > 0 && left.length > 0) {
-    const next = chooseNext(left, p);
+    const next = chooseNext(left, p, () => moreIsBetter(state, lib, seat, { k: 'life' }));
     if (!next) break;
     if ('ask' in next) return { n, applied, ask: next.ask, lost: false };
     applied.push(next.one);
@@ -326,14 +331,21 @@ export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat, used
   return effectsOn(state, lib, 'draw').filter((c) => (c.rep.apply.k === 'change' || takesDraw(c)) && !used.includes(c.key) && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
 }
 
+/** Whether more cards are plainly better for this player: not where the most of them would take more than the library has (CR 704.5b). */
+export function moreCardsBetter(state: GameState, lib: CardLibrary, seat: Seat, cands: readonly Applicable[]): boolean {
+  const most = [...cands].sort((a, b) => timesOf(a) - timesOf(b)).reduce((n, c) => changed(n, c.rep), 1);
+  return zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' });
+}
+const timesOf = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
+
 /** What one draw becomes: n cards, drawn by the controller of by when an effect handed the draw to them; the effects on it that are left are then asked of that player's draws (CR 616.1f). */
 export interface DrawPlan { n: number; applied: Applicable[]; ask: string[] | null; by: Applicable | null }
-export function drawPlan(cands: readonly Applicable[], p: Picker): DrawPlan {
+export function drawPlan(cands: readonly Applicable[], p: Picker, more?: () => boolean): DrawPlan {
   let left = [...cands];
   let n = 1;
   const applied: Applicable[] = [];
   while (n > 0 && left.length > 0) {
-    const next = chooseNext(left, p);
+    const next = chooseNext(left, p, more);
     if (!next) break;
     if ('ask' in next) return { n, applied, ask: next.ask, by: null };
     applied.push(next.one);
@@ -485,7 +497,7 @@ export function tokenPlan(
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
-    const next = chooseNext(cands, p);
+    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token' }));
     if (!next) break;
     if ('ask' in next) return { groups, ask: next.ask, byHand, applied };
     const c = next.one;
@@ -832,7 +844,7 @@ export function enteringChanges(
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
   // with two or more their order is its controller's to say, and is asked once it is there.
   for (const [kind, n] of Object.entries(out.counters)) {
-    const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 });
+    const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 }, () => moreIsBetter(state, lib, controller, { k: 'counters', kind, on: 'permanent' }));
     if (plan.ask) out.later.push({ kind, n });
     else out.counters[kind] = plan.n;
   }
@@ -842,12 +854,13 @@ export function enteringChanges(
     for (const kind of Object.keys(out.counters)) if (never(kind)) delete out.counters[kind];
     out.later = out.later.filter((l) => out.counters[l.kind] !== undefined);
   }
-  // "Lands you control enter untapped" beside an effect that has it enter tapped: the one applied last says how it enters, and its controller which that is (CR 616.1; enterReveal.ts asks once it is there).
+  // "Lands you control enter untapped" beside an effect that has it enter tapped: the one applied last says how it enters (CR 616.1).
+  // That is untapped, and nobody is asked (ruling 9b, plainlyBetter.ts), unless something waits for it to enter tapped: its controller then says (enterReveal.ts, once it is there).
   if (untapped) {
     const about = (a: EnterAsk): boolean => !('counter' in a) && !('choice' in a) && !('shown' in a);
     const others = out.reveal.filter(about);
     out.reveal = out.reveal.filter((a) => !about(a));
-    if (out.tapped || others.length > 0) out.reveal.push({ untapped: true, others: out.tapped ? [] : others });
+    if ((out.tapped || others.length > 0) && !entersUntapped(board, own)) out.reveal.push({ untapped: true, others: out.tapped ? [] : others });
     out.tapped = false;
     out.untapped = true;
   }

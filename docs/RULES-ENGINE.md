@@ -67,6 +67,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `untapStep.ts` | The untap step's action (CR 502.3): what stays tapped, asked only where a permanent says "you may choose not to untap ~", then everything else untaps at once |
 | `restrictions.ts` | When and by whom an ability may be activated or a spell cast, from the card's own words: steps, a number of times a turn, "any player may activate", "cast only if / only during". Asked by `casting.ts` and `mana.ts` for the legal actions and again when the action is taken; the refusal says why and carries the usual "do it anyway" | 601.3, 602.2, 602.5 |
 | `replace.ts` | Replacement effects (pure planners that replay the affected player's picks): enters tapped / with counters (also "unless ..." and other permanents' "enter tapped"), "would die, exile it instead" and "return it to the battlefield instead" (also once each turn), "if you would lose the game, instead exile ~ and your life total becomes N" (not a concession, 104.3a), token and counter doubling and "plus an additional token", damage "plus N", doubled, tripled or halved, damage dealt to another permanent instead (614.9), any of them only while a condition holds (`ReplacementIR.unless`), life gained, cards drawn, scry replaced, "triggers an additional time" (also only for what an entering, attacking or dying permanent caused: `EventFilter.cause`, 603.2d). Two or more on one event: the affected player is asked which applies first, a self-replacement effect first, each once per event. The commander's 903.9b choice is in `zones.ts` | 614, 614.5, 614.15, 616.1 |
+| `plainlyBetter.ts` | The short list of cases in which nobody is asked for the order of two or more replacement effects, one order being plainly better for the affected player (a ruling of the owners): untapped over tapped for a permanent that enters, and effects that only raise the same amount of beneficial counters, tokens, cards drawn or life gained. Where a triggered ability in play would make something of the difference against that player, they are asked | 616.1 |
 | `replaceTasks.ts` | The same for places that cannot stop to ask (counters put by proliferate, riot, a loyalty cost or as a permanent enters, poison from damage, cards milled for a cost, lifelink's gain, a draw inside another action): the question goes on the agenda as a `zones` task and the event is finished when it is answered | 616.1, 122.6 |
 | `events.ts` | `GameEvent` union, a ring of the last 512 with per-event visibility. `seq` only ever goes up, also through a cancel. Events are never changed once emitted, so a draft shares them with the state it came from | 603.2, 603.10 |
 | `turn.ts` | Steps, turn-based actions, land drop count, skipping the first draw, cleanup discard, extra cleanup | 500-514, 703, 103.8 |
@@ -131,7 +132,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `prompts.ts` | `Prompt`, `PromptBody`, `PromptGroup`, `Answer` types (one answer shape per prompt kind) and `isAnswerShape`, the structural check. Legality is `answers.ts` | 101.4, 601.2 |
 | `actions.ts` | `Action` and `FixOp` unions, types only (the version check and dispatch are in `engine.ts`) | 117.1 |
 | `commander.ts` | Setup, tax, 903.9b replacement, 704.6d SBA, commander damage, legality warnings, partner | 903, 702.124 |
-| `multiplayer.ts` | Conceding, losing, leaving (800.4a-k), game end and draw | 104, 800, 806 |
+| `multiplayer.ts` | Conceding, losing, leaving (800.4a-k), game end and draw; which of several effects takes the place of losing the game is asked of that player | 104, 616.1, 800, 806 |
 | `mulligan.ts` | Declarations in turn order, simultaneous mulligans, free first mulligan in multiplayer, London bottom | 103.5, 103.5c |
 | `fix.ts` | Manual corrections, applied through `zones.ts` so triggers still see them | 734 spirit |
 | `view.ts` | Per-seat projection: the engine's only exit for information | — |
@@ -462,7 +463,7 @@ A `PromptGroup` is either sequential or parallel:
 Specific procedures:
 - **Mulligans** (103.5): declarations go in turn order from the starting player, then all mulligans happen at once, then the cycle repeats. Bottoming cards is a parallel `bottom` prompt.
 - **Blockers** in multiplayer (802.4): each defending player declares in APNAP order.
-- **Replacement choice** (616.1): the affected player chooses (or the owner, if there is no controller); several players choose in APNAP order.
+- **Replacement choice** (616.1): the affected player chooses (or the owner, if there is no controller), except where one order is plainly better for them (`plainlyBetter.ts`); several players choose in APNAP order.
 - **Damage assignment** (510.1c-d): one prompt per attacker with two or more blockers or with trample. The default is lethal damage to each blocker in listed order, then the rest to the last blocker or, with trample, to the player.
 
 ### 2.5 Mana and payment
@@ -1007,9 +1008,8 @@ engine and applied with fix, as before.
   engine does not keep when a counter was put on (613.7).
 - 616.1: the affected player is asked the order of replacement effects on a zone change, tokens,
   counters, damage, life gained, cards drawn; not when all of them would send the object to the
-  same place in the same way, nor when all of them only add to an amount or all only multiply it.
-  "Enters untapped" beside "enters tapped" is one question once it is there: which counts, being applied
-  last. Simplifications: "enters tapped" and "enters
+  same place in the same way, nor when all of them only add to an amount or all only multiply it,
+  nor where one order is plainly better for that player (`plainlyBetter.ts`). Simplifications: "enters tapped" and "enters
   with counters" are applied together without a question (they do not change one another); a
   permanent entering under two or more counter-changing effects is put onto the battlefield with
   its own counters and the question follows at once, before state-based actions; damage is asked
@@ -1207,7 +1207,7 @@ Rules knowingly simplified in this batch:
   spell "countered this way" may be exiled (`counter.exiles`) and is then "it", to be cast.
 - `takeCounters` (`effects/takeCounters.ts`) asks how many counters of each kind come off: one kind after
   the other where the text gives a number to keep to, all at once for "any number". "Lands you control
-  enter untapped" beside an effect that says tapped is a question (CR 616.1, `enterReveal.ts`). What an attack was is kept as
+  enter untapped" beside an effect that says tapped has it untapped; it is a question only while something waits for a permanent to enter tapped (CR 616.1, `plainlyBetter.ts`, `enterReveal.ts`). What an attack was is kept as
   it was declared (`attackedPower`, CR 608.2i).
 - Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared, which says what exerting
   gives each attacker (`combat.ts`, exertGains); the permanent then stays tapped through its controller's
