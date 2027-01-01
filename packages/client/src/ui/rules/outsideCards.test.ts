@@ -33,7 +33,7 @@ function myIndex(more: IndexCard[] = []): CardIndex {
   return { ...index, byName: cards, findCard: (ref) => cards.get(ref.name) };
 }
 type Body = Extract<Prompt['body'], { k: 'outside' }>;
-const ask = (over: Partial<Body> = {}): Body => ({ k: 'outside', filter: {}, max: 1, text: 'You may choose a card', taken: [], identity: ['W'], ...over });
+const ask = (over: Partial<Body> = {}): Body => ({ k: 'outside', filter: {}, max: 1, text: 'You may choose a card', identity: ['W'], ...over });
 
 let asked = 0;
 function panel(body: Body, index = myIndex()) {
@@ -58,9 +58,9 @@ function panel(body: Body, index = myIndex()) {
 }
 
 describe('the cards offered', () => {
-  it('are those the effect asks for, without tokens, back faces and the cards of the deck', () => {
-    expect(panel(ask({ filter: { types: ['creature'] }, taken: ['dawn recruit', 'old rootmother'] })).names())
-      .toEqual(['Beacon Keeper', 'Captain Ilsa Vane', 'Copper Warden', 'Grave Whisperer', 'Hollow Moon Stalker', 'Stormcrown Titan', 'Tidecaller Adept']);
+  it('are those the effect asks for; without tokens and back faces', () => {
+    expect(panel(ask({ filter: { types: ['creature'] } })).names())
+      .toEqual(['Beacon Keeper', 'Captain Ilsa Vane', 'Copper Warden', 'Dawn Recruit', 'Grave Whisperer', 'Hollow Moon Stalker', 'Old Rootmother', 'Stormcrown Titan', 'Tidecaller Adept']);
   });
 
   it('leaves out the colors the commander does not have until asked for', () => {

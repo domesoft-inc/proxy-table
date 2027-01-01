@@ -1,11 +1,12 @@
 // Cards from outside the game (CR 400.11, 400.11a-c): which ones a player may bring in, and how one
 // becomes a card of the game. "Wishes" and learn (CR 701.48) use it through effects/outside.ts.
 //
-// CR 903.11 lets an effect that says so bring such cards into a Commander game, and 903.11a says
-// which. Nobody in the group plays a sideboard, so the owners ruled (issue #213, question 5) that any card
-// of the player's own card files may be chosen. What is kept of 903.11a is the names: a card with the
-// name of one the player started with, or owns in this game, is refused. A card outside the color
-// identity of their commander is not: the question carries that identity and the client warns.
+// CR 903.11 lets an effect that says so bring such cards into a Commander game. The owners' house rule
+// (issue #213) is wider than CR 903.11a on purpose: any card of the player's own card files may be
+// chosen, also one outside the color identity of their commander, and one with the name of a card in
+// their deck or already brought in. What stays is CR 400.11b: a card from outside the game is a new card
+// of the game, never an object that is in it already. The question carries the commander's identity, so
+// that the client can say which cards are outside it; the deck editor tells of the house rule.
 //
 // The engine knows only the definitions in its library. Whoever runs it adds the chosen card's
 // (library.ts extendLibrary) before it applies the answer that names it.
@@ -50,28 +51,16 @@ export function outsideFits(f: ObjectFilter, def: Pick<CardDef, 'faces' | 'whole
   return !f.anyOf || f.anyOf.some((g) => outsideFits(g, def));
 }
 
-/** The names a player may not bring in (CR 903.11a): of every card they started with or own in this game, those that have left it too. */
-export function takenNames(state: GameState, lib: CardLibrary, seat: Seat): string[] {
-  const names = new Set<string>();
-  for (const card of Object.values(state.cards)) {
-    const def = card.owner === seat ? findDef(lib, card.def) : undefined;
-    if (def) names.add(plainName(def.name));
-  }
-  return [...names].sort();
-}
-
 /** The color identity of the player's commanders (CR 903.4). */
 export const identityOfSeat = (state: GameState, lib: CardLibrary, seat: Seat): ReturnType<typeof identity> =>
   identity(lib, Object.values(state.cards).filter((c) => c.commander && c.owner === seat).map((c) => c.def));
 
 /** Why these cards may not be brought in, or null. Any other question passes. */
-export function outsideProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+export function outsideProblem(lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
   if (prompt.body.k !== 'outside' || answer.k !== 'outside') return null;
-  const taken = takenNames(state, lib, prompt.seat);
   for (const key of answer.defs) {
     const def = findDef(lib, key);
     if (!def || def.owner !== prompt.seat || def.isToken) return 'That is not a card of yours from outside the game.';
-    if (taken.includes(plainName(def.name))) return def.name + ' is in your deck or already in this game: choose a card with another name.';
     if (!outsideFits(prompt.body.filter, def)) return def.name + ' is not a card this effect can bring in.';
   }
   return null;

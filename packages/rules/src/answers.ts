@@ -198,8 +198,8 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   if (lands !== null) return lands;
   const kinds = cardTypeProblem(state, lib, prompt, answer);
   if (kinds !== null) return kinds;
-  // CR 400.11b, 903.11a: which cards may come in from outside the game (outside.ts).
-  const outside = outsideProblem(state, lib, prompt, answer);
+  // CR 400.11b: which cards may come in from outside the game (outside.ts).
+  const outside = outsideProblem(lib, prompt, answer);
   if (outside !== null) return outside;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;

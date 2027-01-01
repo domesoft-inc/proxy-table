@@ -113,8 +113,6 @@ export type PromptBody =
    * outsideFits) and its server adds the chosen cards' definitions to the library before the answer is applied.
    */
   | { k: 'outside'; filter: ObjectFilter; max: number; text: string;
-      /** Names the player may not bring in: the cards they started with or own in this game (CR 903.11a). Lower case. */
-      taken: string[];
       /** The color identity of their commanders (CR 903.4): a client says which cards are outside it, nothing is refused for it. */
       identity: Color[];
       /** "... or choose a face-up card you own in exile": the ones that fit. */

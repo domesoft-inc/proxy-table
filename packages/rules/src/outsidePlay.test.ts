@@ -65,15 +65,19 @@ describe('a wish', () => {
     expect(refused(table(), bring(ritual), 1)).not.toBe('');
   });
 
-  it('refuses a card with the name of one the player started with or has brought in (CR 903.11a)', () => {
-    expect(refused(table(undefined, { libraries: [[ritual], []] }), bring(ritual))).toContain('in your deck or already in this game');
-    const again = table(undefined, { hands: [[wish(), readCard('Test Wish Too', 'Sorcery', '{1}', 'You may put a card you own from outside the game into your hand.')], []] });
-    again.cast(0, 'Test Wish Too', bring(ritual));
-    expect(refused(again, bring(ritual))).toContain('in your deck or already in this game');
-    // Another player's card of that name is no card of theirs.
-    const theirs = table(undefined, { libraries: [LIBS[0]!, [ritual]] });
-    theirs.cast(0, 'Test Wish', bring(ritual));
-    expect(hand(theirs)).toStrictEqual(['Test Ritual']);
+  it('takes a card with the name of one in the deck or brought in before, as a new card (CR 400.11b; the house rule of issue #213, wider than CR 903.11a)', () => {
+    const t = table(undefined, { hands: [[wish(), readCard('Test Wish Too', 'Sorcery', '{1}', 'You may put a card you own from outside the game into your hand.')], []], libraries: [[ritual, ...LIBS[0]!], []] });
+    const before = Object.keys(t.sc.state.cards).length;
+    t.cast(0, 'Test Wish', bring(ritual));
+    t.cast(0, 'Test Wish Too', bring(ritual));
+    expect(hand(t)).toStrictEqual(['Test Ritual', 'Test Ritual']);
+    // The one in the library stayed there: nothing that is in the game was moved.
+    expect([zone(t, 'library').includes('Test Ritual'), Object.keys(t.sc.state.cards).length]).toStrictEqual([true, before + 2]);
+  });
+  it('takes a basic land of which the deck has others', () => {
+    const t = table('You may reveal a land card you own from outside the game and put it into your hand.');
+    t.cast(0, 'Test Wish', bring(basic('Forest', 'Test Forest')));
+    expect([hand(t), zone(t, 'library').includes('Test Forest')]).toStrictEqual([['Test Forest'], true]);
   });
 });
 
@@ -96,7 +100,7 @@ describe('who learns of it (CR 400.2)', () => {
     expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 0).revealed)).toContain('Test Ritual');
   });
 
-  it('the question, its filter and the names in it are for the player alone', () => {
+  it('the question and its filter are for the player alone', () => {
     const t = table();
     t.put(0, 'Test Wish');
     while (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority!);
@@ -104,7 +108,7 @@ describe('who learns of it (CR 400.2)', () => {
     for (const seat of [1, null]) {
       const view = viewFor(t.sc.state, t.sc.lib, seat);
       expect([view.myPrompt, view.waiting.map((w) => w.what)]).toStrictEqual([null, ['choosing a card from outside the game']]);
-      expect(JSON.stringify(view)).not.toContain('test island');
+      expect(JSON.stringify(view)).not.toContain('"filter"');
     }
   });
 });
@@ -143,12 +147,14 @@ describe('the other wordings', () => {
     expect(hand(t).sort()).toStrictEqual(['Test Forest', 'Test Ritual']);
   });
 
-  it('a card of its own name can never come while the player has one (CR 903.11a): nothing is asked', () => {
+  it('a card of its own name: another copy comes, and a card of another name does not (issue #213)', () => {
     const angel = readCard('Test Angel', 'Creature — Angel', '{1}', 'When ~ enters, you may reveal a card you own named Test Angel from outside the game and put it into your hand.', '4/3');
     const t = playedWhole({ hands: [[angel], []], libraries: LIBS });
-    const ev = t.cast(0, 'Test Angel');
-    expect(question(t)).toBeUndefined();
-    expect(lines(t, ev)).toContain('Ann can bring in no card of that name');
+    t.cast(0, 'Test Angel', bring(angel));
+    expect([hand(t), t.names(t.sc.state.zones.battlefield)]).toStrictEqual([['Test Angel'], ['Test Angel']]);
+    expect(question(t)).toMatchObject({ body: { filter: { name: 'Test Angel' } } });
+    const other = playedWhole({ hands: [[angel], []], libraries: LIBS });
+    expect(() => other.cast(0, 'Test Angel', bring(bear))).toThrow('not a card this effect can bring in');
   });
 });
 

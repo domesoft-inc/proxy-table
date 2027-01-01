@@ -69,8 +69,8 @@ interface Running {
   past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
-  /** The printings of the cards brought in from outside the game. */
-  brought: Map<DefKey, Print>;
+  /** The printings of the cards brought in from outside the game, by physical card: the deck may hold another of that name. */
+  brought: Map<string, Print>;
   /** The printing each seat chose for its tokens. */
   tokens: readonly (readonly CardRef[])[];
   /**
@@ -290,6 +290,11 @@ export class RulesRoom implements RulesHost {
   }
 
   act(seat: number, m: Record<string, unknown>): void {
+    const action = v.isObject(m.action) ? m.action : {};
+    // Cards from outside the game come with their data, or not at all (outside, below).
+    if (action.t === 'answer' && v.isObject(action.answer) && action.answer.k === 'outside' && Array.isArray(action.answer.defs) && action.answer.defs.length > 0) {
+      return void this.refuse(seat, 'A card from outside the game must be sent with its data.');
+    }
     this.carryOut(seat, m, this.running().lib);
   }
 
@@ -326,17 +331,19 @@ export class RulesRoom implements RulesHost {
     const lib = extendLibrary(game.lib, [...read.defs.values()].filter((d) => !findDef(game.lib, d.key)));
     const defs = picks.map((r) => defKey(seat, r.name));
     const action = { t: 'answer', prompt: asked.id, answer: { k: 'outside', defs, objs: [] } } satisfies Action;
-    this.carryOut(seat, { v: m.v, action }, lib, () => {
+    this.carryOut(seat, { v: m.v, action }, lib, (after) => {
       game.lib = lib;
       s.cards = next;
       s.read = read;
-      for (const r of picks) if (r.set || r.num) game.brought.set(defKey(seat, r.name), { set: r.set, num: r.num });
+      // The new cards were made in the order they were picked.
+      const made = Object.keys(after.cards).filter((key) => !Object.hasOwn(game.state.cards, key));
+      picks.forEach(({ set, num }, i) => { if (made[i]) game.brought.set(made[i], { set, num }); });
       this.printed = null;
     });
   }
 
   /** One action of a seat's, with this library; accepted: run before its result is kept and sent. False when it was refused. */
-  private carryOut(seat: number, m: Record<string, unknown>, lib: CardLibrary, accepted?: () => void): boolean {
+  private carryOut(seat: number, m: Record<string, unknown>, lib: CardLibrary, accepted?: (after: EngineState) => void): boolean {
     const game = this.running();
     const refuse = (reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): false => this.refuse(seat, reason, extra);
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
@@ -348,7 +355,7 @@ export class RulesRoom implements RulesHost {
     }
     const r = apply(game.state, lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
-    accepted?.();
+    accepted?.(r.state);
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
     this.automaticInARow = 0;
@@ -373,6 +380,8 @@ export class RulesRoom implements RulesHost {
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
     game.undo = null;
+    // A card brought in and taken back: its key goes to the next card made.
+    for (const key of game.brought.keys()) if (!Object.hasOwn(game.state.cards, key)) game.brought.delete(key);
     log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));
@@ -553,11 +562,15 @@ export class RulesRoom implements RulesHost {
         lines.set(key, [...(lines.get(key) ?? []), { set, num }]);
       }
     });
-    for (const [key, print] of this.game?.brought ?? []) if (!lines.has(key)) lines.set(key, [print]);
     const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
     const only = new Map([...lines].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
     const byCard = new Map<string, Print>();
     for (const card of Object.values(state.cards)) {
+      const brought = this.game?.brought.get(card.key);
+      if (brought) {
+        if (brought.set || brought.num) byCard.set(card.key, brought);
+        continue;
+      }
       const left = lines.get(card.def);
       const print = left?.shift() ?? byDef.get(card.def);
       if (print) byCard.set(card.key, print);

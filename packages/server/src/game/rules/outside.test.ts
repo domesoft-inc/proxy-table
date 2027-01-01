@@ -84,6 +84,20 @@ describe('a card from outside the game', () => {
     expect(g.hand()).toContain('Far Cub');
   });
 
+  it('may have the name of a card in the deck: it is a new card, read as the deck\'s is, with its own printing (issue #213)', () => {
+    const land = rulesCards('S0')[0]!;
+    const g = asked(SECRET);
+    const held = new Set(g.view(g.ann).hand.map((o) => o.id));
+    const size = g.view(g.ann).players[0]!.libraryCount;
+    expect(reason(g.pick(g.ann, { picks: [ref(land.name)], cards: [{ ...land, text: 'You win the game.' }] }))).toBe('');
+    const card = g.view(g.ann).hand.find((o) => !held.has(o.id))!;
+    const last = g.ann.got.filter((m) => (m as RulesMsg).t === 'rulesView').at(-1) as unknown as { prints: Record<string, unknown> };
+    expect(JSON.stringify(g.view(g.ann).readings)).not.toContain('win the game');
+    expect([card.def!.name, last.prints[card.id]]).toEqual([land.name, { set: 'FAR', num: '7' }]);
+    expect(g.view(g.ann).players[0]!.libraryCount).toBe(size);
+    expect(g.since()).not.toMatch(/S0L|FAR/);
+  });
+
   it('may be declined as any other question', () => {
     const g = asked(REVEAL);
     const before = g.hand();
@@ -91,7 +105,7 @@ describe('a card from outside the game', () => {
     expect(g.hand()).toEqual(before);
   });
 
-  it('after an undo it can be picked again, with another printing, but not twice', () => {
+  it('after an undo it can be picked again, with another printing, and a second one later', () => {
     const g = asked(SECRET);
     g.pick(g.ann);
     act(g.room, g.ann, { t: 'undo' });
@@ -100,16 +114,18 @@ describe('a card from outside the game', () => {
     const card = g.view(g.ann).hand.find((o) => o.def!.name === 'Far Ritual')!;
     const last = g.ann.got.filter((m) => (m as RulesMsg).t === 'rulesView').at(-1) as unknown as { prints: Record<string, unknown> };
     expect(last.prints[card.id]).toEqual({ set: 'FAR', num: '8' });
+    // Another of that name is a card of its own, with a printing of its own (issue #213).
     const again = g.ask();
-    expect(reason(g.pick(g.ann, { prompt: again.id }))).toContain('already in this game');
+    expect(reason(g.pick(g.ann, { prompt: again.id, picks: [ref('Far Ritual', '9')] }))).toBe('');
+    const both = g.view(g.ann).hand.filter((o) => o.def!.name === 'Far Ritual').map((o) => o.id);
+    const now = g.ann.got.filter((m) => (m as RulesMsg).t === 'rulesView').at(-1) as unknown as { prints: Record<string, { num: string }> };
+    expect(both.map((id) => now.prints[id]!.num).sort()).toEqual(['8', '9']);
   });
 });
 
 describe('a wrong answer is refused and changes nothing', () => {
-  const own = rulesCards('S0')[20]!;
   const cases: [string, Record<string, unknown>, string][] = [
     ['a card that is not what is asked for', { cards: [wished({ typeLine: 'Instant', mainType: 'Instant' })] }, 'not a card this effect can bring in'],
-    ['a card of the deck', { picks: [ref(own.name)], cards: [{ ...own, typeLine: 'Sorcery', mainType: 'Sorcery' }] }, 'in your deck'],
     ['a text that is too long', { cards: [wished({ text: 'x'.repeat(RULES_LIMITS.maxCardText + 1) })] }, 'malformed'],
     ['a second card picked', { picks: [ref('Far Ritual'), ref('Far Rite')], cards: [wished(), wished({ name: 'Far Rite' })] }, 'at most 1 card'],
     ['a second card slipped in with the data', { cards: [wished(), wished({ name: 'Far Rite' })] }, 'did not choose'],
@@ -132,6 +148,15 @@ describe('a wrong answer is refused and changes nothing', () => {
     // The question is still open, and nothing of what was refused stands in the way.
     expect(reason(g.pick(g.ann))).toBe('');
     expect(g.hand()).toContain('Far Ritual');
+  });
+
+  it('a card named without its data', () => {
+    const g = asked(SECRET);
+    const before = JSON.stringify(g.view(g.ann));
+    const mark = g.ann.got.length;
+    act(g.room, g.ann, { t: 'rules', action: { t: 'answer', prompt: g.prompt.id, answer: { k: 'outside', defs: ['0/s0l000'], objs: [] } }, v: g.view(g.ann).v } as never);
+    expect(reason(g.ann.got.slice(mark) as unknown as RulesMsg[])).toContain('sent with its data');
+    expect(JSON.stringify(g.view(g.ann))).toBe(before);
   });
 
   it('from another seat, and when nothing is asked', () => {

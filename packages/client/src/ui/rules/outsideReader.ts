@@ -19,8 +19,6 @@ export interface OutsideFound {
   error: string | null;
 }
 
-const plain = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
-
 export class OutsideCards {
   private readonly db: CardDb;
   /** For the question last asked: the cards it allows, whatever is searched for. */
@@ -31,11 +29,10 @@ export class OutsideCards {
   }
 
   private allowedBy(q: OutsideQuestion): Set<DbCard> {
-    const of = JSON.stringify([q.filter, q.taken]);
+    const of = JSON.stringify(q.filter);
     if (this.allowed?.of === of) return this.allowed.cards;
-    const taken = new Set(q.taken);
     const fits = ({ card }: DbCard): boolean => {
-      if (card.isToken || card.side === 'back' || taken.has(plain(card.name))) return false;
+      if (card.isToken || card.side === 'back') return false;
       try {
         return outsideFits(q.filter, makeDef({ owner: 0, card: toRulesCard(card) }));
       } catch {
