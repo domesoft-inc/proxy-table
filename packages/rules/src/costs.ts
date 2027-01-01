@@ -38,7 +38,7 @@ import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, opponentsOf,
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid, lifeSymbols } from './anyMana.js';
+import { asPaid, phyrexianByLife } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -848,7 +848,7 @@ function checkParts(
 // Checking a payment plan
 // ---------------------------------------------------------------------------------------------
 
-interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; tapEnergy: number; hurt: number }
+interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; tapEnergy: number; hurt: number; /** Phyrexian symbols among what the life pays for. */ phyrexian: number }
 
 /**
  * Whether the plan really pays the mana of the cost, and what it would do (CR 601.2g-h, 605.3a):
@@ -906,7 +906,7 @@ function checkPlan(
   if (!exactlyPays(asPaid(state, lib, seat, target, symbols), x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
-  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, tapEnergy, hurt };
+  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, tapEnergy, hurt, phyrexian: plan.life > 0 ? phyrexianByLife(state, lib, seat, target, symbols, x ?? 0, spent, plan.life / PHYREXIAN_LIFE) : 0 };
 }
 
 /** The ability's source for a stack object, or null for a spell. */
@@ -980,7 +980,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   paid.life = pay(state, seat, lifeTotal);
   for (const p of cost.parts) if (p.k === 'givesLife') for (const s of givenLife(state, lib, seat, p) ?? []) gainLife(state, lib, s, quantity(p.n, x, { state, lib, seat }) ?? 0);
   payEnergy(state, seat, parts.energy);
-  if (checked.life > 0) { const n = checked.life / PHYREXIAN_LIFE - lifeSymbols(state, lib, seat, symbols); if (n > 0) paid.phyrexian = n; }
+  if (checked.phyrexian > 0) paid.phyrexian = checked.phyrexian;
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
