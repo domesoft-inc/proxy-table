@@ -702,7 +702,7 @@ export type StepIR =
    */
   | { op: 'digTheirs'; who: PlayerRef; whoRef?: Ref; n: Quantity; take: number | 'any'; to: 'exile' | 'graveyard' | 'bottom'; faceDown?: true; rest: 'bottomRandom' | 'bottom' | 'top' | 'graveyard' | 'stay' }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
-  | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
+  | { op: 'dealOut'; n: number; to: ('hand' | /** It stays on top. */ 'top' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */

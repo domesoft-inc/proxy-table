@@ -135,7 +135,8 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.notFromHand) out.push("that wasn't cast from its owner's hand");
   if (f.controller === 'opponent') out.push(f.zone === 'exile' && !f.linkedTo ? (many ? 'your opponents own in exile' : 'an opponent owns in exile') : many ? 'your opponents control' : 'an opponent controls');
   if (f.controller === 'defendingPlayer') out.push('defending player controls');
-  if (f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') out.push('that player controls');
+  const theirs = f.controller === 'thatPlayer' || f.controller === 'controllerOfIt';
+  if (theirs && f.zone !== 'graveyard') out.push('that player controls');
   if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
   if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
   if (f.mvWithinIt) out.push('with mana value no more than the entering permanent');
@@ -150,7 +151,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.not?.owner === 'you') out.push("you don't own");
   for (const x of f.not?.anyOf ?? []) if (x.counters && Object.keys(x).length === 1) out.push('without ' + article(x.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
   if (f.not?.counters) out.push('without ' + article(f.not.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
-  if (f.zone === 'graveyard') out.push(f.controller === 'you' ? 'in your graveyard' : 'in a graveyard');
+  if (f.zone === 'graveyard') out.push(f.controller === 'you' ? 'in your graveyard' : theirs ? "in that player's graveyard" : 'in a graveyard');
   if (f.zone === 'hand' && f.controller === 'you') out.push('in your hand');
   if (f.name !== undefined) out.push('named ' + f.name);
   out.push(...moreSuffixes(f, many, refText));
@@ -791,6 +792,7 @@ function delayedMoment(w: TriggerIR): string {
     return whose !== null && (w.step === 'end' || w.step === 'upkeep') ? ' at the beginning of ' + whose + ' next ' + (w.step === 'end' ? 'end step' : 'upkeep') : '';
   }
   if (w.step === 'end') return w.whose === 'your' ? ' at the beginning of your next end step' : w.whose === 'each' ? ' at the beginning of the next end step' : '';
+  if (w.step === 'cleanup') return w.whose === 'each' ? ' at the beginning of the next cleanup step' : '';
   if (w.step === 'upkeep') return w.whose === 'your' ? ' at the beginning of your next upkeep' : w.whose === 'each' ? ' at the beginning of the next upkeep' : '';
   if (w.step === 'main1' && w.whose === 'your') return ' at the beginning of your next main phase';
   return w.step === 'endCombat' && w.whose === 'each' ? ' at end of combat' : '';
@@ -1208,9 +1210,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'eachDoes': {
       // "Defending player loses 1 life for each creature they control": one player, told of as the card tells it.
       if (!s.who.startsWith('each') && s.who !== 'attackingOpponent') {
-        if (s.whoRef?.t === 'target' && s.whoRef.req.max > 1) return one('for each of ' + s.whoRef.req.text + ', ' + chainText(s.body.steps).replaceAll('that player controls in a graveyard', 'in their graveyard').replaceAll('that player controls', 'they control').replaceAll("in that player's", 'in their'));
+        if (s.whoRef?.t === 'target' && s.whoRef.req.max > 1) return one('for each of ' + s.whoRef.req.text + ', ' + chainText(s.body.steps).replaceAll('that player controls', 'they control').replaceAll("in that player's", 'in their'));
         const whom = PLAYER_WORDS[s.who];
-        return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls in a graveyard', 'in their graveyard').replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
+        return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
       }
       const whom = s.who.startsWith('eachBut') ? PLAYER_WORDS[s.who] : 'each ' + (s.who === 'attackingOpponent' ? 'opponent attacking that player' : s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.act ? ' who ' + s.act + ' something this way' : s.did ? ' who does' : " who doesn't");
       return one('for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
@@ -1553,7 +1555,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one((s.dur === 'untilEOT' ? 'until end of turn, ' : '') + 'you may ' + (mine ? 'play cards you own exiled with ~' : narrowText(s, s.play ? 'play' : 'cast', 'cards exiled with ~')) + (s.free ? ' without paying ' + (s.uses === 1 ? 'its mana cost' : 'their mana costs') : ''));
       }
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? (s.what.t === 'result' ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
-    case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
+    case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'top' ? 'leave one of them on top of your library' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'digTheirs': {
       const it = s.take === 1 ? 'one of them' : s.take === 'any' ? 'any number of them' : timesText(s.take) + ' of them';
       const own = s.who === 'thatPlayer' ? "that player's" : PLAYER_WORDS[s.who] + "'s";

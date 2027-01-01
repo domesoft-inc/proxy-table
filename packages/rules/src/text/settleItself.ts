@@ -143,6 +143,22 @@ function declined(e: EffectIR): EffectIR {
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
 
+/**
+ * "Create a ... token, then mill two cards. If a black card was milled this way, put a counter on that token":
+ * the cards milled would be what was done last, so the cards are milled first; nobody can act in between (CR 608.2c, 117.2e).
+ * So for a discard. null: something else came between that the engine would take for the token.
+ */
+export function tokenPastMill(e: EffectIR): EffectIR | null {
+  const at = e.steps.findIndex((s) => s.op === 'token');
+  const user = e.steps.findIndex((s, i) => i > at && JSON.stringify(s).includes('"noun":"token"'));
+  if (at < 0 || user < 0) return e;
+  const between = e.steps.slice(at + 1, user);
+  if (between.some((s) => s.op === 'proliferate' || s.op === 'sacrifice' || s.op === 'playerSacrifices')) return null;
+  const given = (s: StepIR): boolean => (s.op === 'mill' || s.op === 'discard') && typeof s.n === 'number';
+  if (!between.some(given)) return e;
+  return between.every(given) ? { ...e, steps: [...e.steps.slice(0, at), ...between, ...e.steps.slice(at, at + 1), ...e.steps.slice(user)] } : null;
+}
+
 /** Whether a condition is said of this permanent and of nothing the event was about. */
 function ofSelfAlone(cond: ConditionIR | undefined): boolean {
   const said = cond === undefined ? '' : JSON.stringify(cond);

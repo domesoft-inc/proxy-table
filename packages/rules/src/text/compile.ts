@@ -47,7 +47,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { settleDealer, settleItself, settleLoneTarget } from './settleItself.js';
+import { settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -667,7 +667,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
-          else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
+          // (What was put onto the battlefield under your control has you for its controller: whose it was is then left open.)
+          else if (st.prev && aboutTheirs(st.prev) && !(st.prev.op === 'move' && st.prev.under === 'you') && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
@@ -921,7 +922,10 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const that = settleThat(numberTargets(settleOwnWords(body)));
+  const own = settleOwnWords(body);
+  const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
+  if (past === null) return unread(span.text, span, 'which token "that token" means');
+  const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
   const dealt = settleDealer(that.body as AbilityBody, span.text);
   if (dealt === null) return unread(span.text, span, 'which of them deals the damage');
   const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(dealt))), { conditionText, effectText }));

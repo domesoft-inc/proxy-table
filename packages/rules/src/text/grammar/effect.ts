@@ -726,7 +726,9 @@ const choices: P<Steps> = alt(
     const pick: StepIR = { op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, zone: 'graveyard', controller: 'you' }), n, any: true, random: true };
     return [pick, to === undefined ? { op: 'exile', what: { t: 'it' } } : to === 'hand' ? { op: 'returnToHand', what: { t: 'it' } } : { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' }];
   }),
-  map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(lit('they control'))), ([p, , n, f]) => {
+  map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(alt(map(lit('they control'), () => 'battlefield' as const), map(lit('in their graveyard'), () => 'graveyard' as const)))), ([p, , n, f, where]) => {
+    // "Target opponent chooses a creature card in their graveyard" (CR 608.2d): no target.
+    if (where === 'graveyard') return !CHOOSERS.includes(p) || p === 'you' || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : one({ op: 'chooses', who: p, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n });
     // Their own permanents only: "a creature you control" chosen by somebody else is not read.
     const theirs = f.f.controller === undefined || f.f.controller === 'thatPlayer' || (p === 'you' && f.f.controller === 'you');
     if (!CHOOSERS.includes(p) || !theirs || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
@@ -1067,8 +1069,8 @@ const aimAtTwo: P<Steps> = map(seq(opt(word('you')), word('choose'), severalTarg
 const aimAtTarget: P<Steps> = map(seq(opt(word('you')), word('choose'), target, ahead(alt(punct('.'), end))), ([, , what]) => one({ op: 'aim', what }));
 
 /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn." */
-const dealPlace: P<'hand' | 'bottom' | 'graveyard' | 'exile'> = alt(
-  map(seq(opt(word('put')), word('one'), opt(lit('of them')), alt<P<'hand' | 'bottom' | 'graveyard'>[]>(map(lit('into your hand'), () => 'hand' as const), map(lit('on the bottom of your library'), () => 'bottom' as const), map(lit('into your graveyard'), () => 'graveyard' as const))), ([, , , z]) => z),
+const dealPlace: P<'hand' | 'top' | 'bottom' | 'graveyard' | 'exile'> = alt(
+  map(seq(opt(word('put')), word('one'), opt(alt(lit('of them'), lit('of those cards'))), alt<P<'hand' | 'top' | 'bottom' | 'graveyard'>[]>(map(lit('into your hand'), () => 'hand' as const), map(lit('on top of your library'), () => 'top' as const), map(lit('on the bottom of your library'), () => 'bottom' as const), map(lit('into your graveyard'), () => 'graveyard' as const))), ([, , , z]) => z),
   map(seq(lit('exile one'), opt(lit('of them'))), () => 'exile' as const),
 );
 const dealsOut: P<Steps> = map(
@@ -1552,6 +1554,8 @@ const otherwise = seq(word('otherwise'), opt(punct(',')));
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */
 const delayedWhen: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('at the beginning of the next end step'), () => ({ ev: 'step' as const, step: 'end' as const, whose: 'each' as const })),
+  // Players act in that step because this triggers, and another one follows (CR 514.3a).
+  map(lit('at the beginning of the next cleanup step'), () => ({ ev: 'step' as const, step: 'cleanup' as const, whose: 'each' as const })),
   map(lit('at the beginning of your next end step'), () => ({ ev: 'step' as const, step: 'end' as const, whose: 'your' as const })),
   map(lit('at the beginning of your next upkeep'), () => ({ ev: 'step' as const, step: 'upkeep' as const, whose: 'your' as const })),
   map(alt(lit('at the beginning of the next upkeep'), lit("at the beginning of the next turn's upkeep")), () => ({ ev: 'step' as const, step: 'upkeep' as const, whose: 'each' as const })),
