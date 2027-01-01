@@ -133,6 +133,7 @@ function devotionIn(all: readonly Printed[], you: Seat, color: Color, also?: Col
   let n = 0;
   for (const p of all) {
     if (p.controller !== you) continue;
+    for (const a of p.v.abilities) if (a.kind === 'static' && !a.cond) for (const m of a.mods) if ('rule' in m && m.rule.k === 'moreDevotion') n += m.rule.n;
     for (const s of p.v.manaCost) if ([color, ...(also ? [also] : [])].some((c) => ('c' in s && s.c === c) || ('options' in s && s.options?.includes(c)))) n += 1;   // CR 700.5a: a symbol of both counts once.
   }
   return n;

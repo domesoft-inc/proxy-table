@@ -188,6 +188,8 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   lazy(() => cantEnter),
   map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
+  // "Stun counters can't be removed from permanents your opponents control" (CR 122.1d).
+  map(seq(word('stun'), word('counters'), CANT, lit('be removed from'), lazy(() => affected)), ([, , , , a]) => [rule({ k: 'objectCant', affected: a, what: 'loseCounters', counterKind: 'stun' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, word('have'), counterKind, lit('counters put on (it|them)')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),

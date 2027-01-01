@@ -385,6 +385,9 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(seq(lit('if you would roll one or more dice'), punct(','), lit('instead roll that many dice plus one and ignore the lowest roll')), () => ({ mods: [rule({ k: 'extraDie' })] })),
+  map(seq(lit('your devotion to each color and each combination of colors is increased by'), number), ([, n]) => ({ mods: [rule({ k: 'moreDevotion', n })] })),
+  map(seq(lit('if you would flip a coin'), punct(','), lit('instead flip two coins and ignore one')), () => ({ mods: [rule({ k: 'twoCoins' })] })),
+  map(seq(lit('the first time you flip one or more coins each turn'), punct(','), lit('those coins come up heads and you win those flips')), () => ({ mods: [rule({ k: 'firstCoinsWon' })] })),
   map(anyMana, (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
   map(seq(lit('each spell that would cost less than'), number, lit('mana to cast costs'), number, lit('mana to cast')), ([, n, , same]) => (n === same ? { mods: [rule({ k: 'leastCost', n })] } : null)),
   map(seq(lit('for each'), manaRun, lit('in a cost'), punct(','), lit('you may pay 2 life rather than pay that mana')), ([, m]) => (m.length === 1 && m[0]?.kind === 'color' ? { mods: [rule({ k: 'lifeForColor', color: m[0].c })] } : null)),

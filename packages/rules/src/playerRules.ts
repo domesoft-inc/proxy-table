@@ -372,7 +372,17 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 
 /** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
 export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles', but?: ObjId): boolean {
+  // A stun counter that can't be removed keeps it tapped (CR 122.1d, 101.2).
+  if (what === 'becomeUntapped' && (findObject(state, id)?.counters.stun ?? 0) > 0 && counterStays(state, lib, id, 'stun')) return true;
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
+}
+
+/** Whether counters of that kind can't be removed from the permanent now (CR 122.1, 101.2). */
+export function counterStays(state: GameState, lib: CardLibrary, id: ObjId, kind: string): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'loseCounters' && (f.rule.counterKind ?? kind) === kind);
   if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
   return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));

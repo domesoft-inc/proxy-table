@@ -468,7 +468,7 @@ function whoText(c: ConditionIR, many: boolean): string {
 }
 
 /** " spent to cast it", " spent to activate this ability" (Quantity spent, ConditionIR spentFrom). */
-const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type', creatureType: 'creature type', cardType: 'card type', colorPair: 'different color pair' } as const;
+const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type', creatureType: 'creature type', planeswalkerType: 'planeswalker type', cardType: 'card type', colorPair: 'different color pair' } as const;
 const spentOn = (of: 'this' | 'source' | 'spell'): string => (of === 'this' ? ' spent to activate this ability' : ' spent to cast it');
 
 /** "two", "X"; for a count of things. */
@@ -2729,6 +2729,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'anyMana': return (r.who === 'you' ? 'You may' : 'Players may') + ' spend mana ' + (r.color ? 'as though it were mana of any color' : 'of any type') + (r.only ? ' to ' + spendText(r.only) : '');
     case 'leastCost': return 'Each spell that would cost less than ' + String(r.n) + ' mana to cast costs ' + String(r.n) + ' mana to cast';
     case 'lifeForColor': return 'For each {' + r.color + '} in a cost, you may pay 2 life rather than pay that mana';
+    case 'moreDevotion': return 'Your devotion to each color and each combination of colors is increased by ' + r.n;
+    case 'twoCoins': return 'If you would flip a coin, instead flip two coins and ignore one';
+    case 'firstCoinsWon': return 'The first time you flip one or more coins each turn, those coins come up heads and you win those flips';
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
@@ -2803,6 +2806,7 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
     case 'beEquipped': return "can't be equipped";
     case 'becomeUntapped': return "can't become untapped";
     case 'beEnchanted': return "can't be enchanted by other Auras";
+    case 'loseCounters': return "can't have " + (r.counterKind ?? 'any') + ' counters removed from them';
     case 'crewVehicles': return "can't crew Vehicles";
     case 'beCountered': return "can't be countered" + (r.bySpells ? ' by ' + filterText({ ...r.bySpells, zone: 'stack' }, true) : '');
     case 'beTargeted': {

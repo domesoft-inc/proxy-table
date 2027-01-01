@@ -363,6 +363,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control an artifact and an enchantment", "a Human creature and a non-Human creature": one of each, likewise.
   map(seq(lit('you control'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural || a.f.controller !== undefined ? null : { c: 'all' as const, conds: [controls(a.f, undefined), controls(b.f, undefined)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
+  map(seq(lit('you control'), aOrN, punct(','), aOrN, punct(','), word('or'), aOrN), ([, a, , b, , , d]) => ({ c: 'any' as const, conds: [a, b, d].map((x) => controls(x.f, x.n)) })),
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // Coven (an ability word, CR 207.2c).
   map(seq(lit('you control a prime number of'), filterPhrase), ([, f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'prime' as const, of: { count: sortFilter({ ...f.f, controller: 'you' as const }) } })),

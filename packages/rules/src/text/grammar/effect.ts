@@ -2426,6 +2426,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const spurned = last?.op === 'dig' && last.who === 'you' && !last.of && last.n === 1 && last.to === 'hand' && last.rest === 'top' && whole(notTaken) ? notTaken(t, s, c)?.v : undefined;
     if (spurned) { out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'returned' } }, then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: { t: 'top', n: 1, who: 'you' }, ...spurned }] } }] } }); return; }
     // What follows a coin flip (CR 705).
+    const wasted = at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect')), c);
+    if (wasted !== null && at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect'), end), c) !== null && continues((l) => (l.op === 'flip' && l.stop && !l.wasted ? { ...l, wasted: true } : null))) return;
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);

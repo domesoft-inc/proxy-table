@@ -1031,6 +1031,8 @@ export interface TurnLog {
   plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number; /** What they were put on. */ at: ObjId }[];
   /** Dice rolled, as they count after what changed the roll (CR 706.2). */
   rolls?: { seat: Seat; result: number }[];
+  /** Who flipped a coin, flip by flip (CR 705). */
+  flips?: Seat[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */

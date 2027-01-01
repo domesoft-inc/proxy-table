@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.plusByYou || x.attackingHost || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.plusByYou || x.notYours || x.attackingHost || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'kinOf' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -454,7 +454,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
         // ("An Equipment attached to ~": only the source itself is known there.)
         if (/"attachedTo":"(?!self")/.test(JSON.stringify(rep.match))) return null;
         const { unless: off, ...others } = rep as { unless?: unknown };
-        return moreFields({ rep: { ...others, match: rest } }).size === 0 && only({ unless: off }, ...ASKED) && only({ source }, 'anyOf', 'trait', 'attachedTo') && only({ sourceSpell }) && only({ cause }, 'anyOf') ? body : null;
+        return moreFields({ rep: { ...others, match: rest } }).size === 0 && only({ unless: off }, ...ASKED) && only({ source }, 'anyOf', 'trait', 'traitSeen', 'attachedTo') && only({ sourceSpell }) && only({ cause }, 'anyOf') ? body : null;
       }
       // What counters are put on, what would die, what would enter: judged with the whole matcher (replace.ts matchBody).
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {

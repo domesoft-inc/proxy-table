@@ -181,6 +181,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   }
   if (ir.asInstant) bad('it can be activated only as an instant');
   if (ir.who !== undefined) bad('other players may activate it');
+  // CR 106.4: the player who adds it says which.
+  if (ir.effect.steps.some((s) => s.op === 'addMana' && s.who === 'thatPlayer' && !Array.isArray(s.choices))) bad('another player says which mana it adds');
   for (const part of ir.cost.parts) {
     if (part.k === 'removeCounters' && (part.all || part.some)) bad('how many counters it takes is found out as it is paid');
     else if (part.k === 'mill' && part.exile) bad('it exiles cards from a library');

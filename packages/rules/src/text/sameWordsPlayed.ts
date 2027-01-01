@@ -174,4 +174,18 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\b(becomes an? [A-Z][A-Za-z ]+ with base power and toughness \d+\/\d+ and) (?=(?:flying|lifelink|trample|haste|menace|vigilance|deathtouch|reach)\.)/g, '$1 has '],
   // What a token just created has, said after it.
   [/\b(Create an? [^."\n]* token named [^."\n]+)\. It has ((?:[a-z ]+, )*"[^"\n]+"[^."\n]*)\./g, '$1 with $2.'],
+  // The other side of a coin flip (CR 705.2).
+  [/\b(If you win the flip, [^."]*\. )Otherwise, /g, '$1If you lose the flip, '],
+  [/\b([Tt]arget creature) that's (blocking|attacking) /g, '$1 $2 '],
+  // Said after "onto the battlefield under your control": what it is from then on.
+  [/(onto the battlefield under your control\. )It's (an? [^."]* with base power and toughness )/g, '$1It becomes $2'],
+  // Of the one target: what was chosen.
+  [/\b(Choose target [^."]*\. )For each (?:creature|permanent|artifact) chosen this way, create a token that's a copy of it\b/g, "$1Create a token that's a copy of it"],
+  // The cost taps it: it is untapped (CR 602.1b).
+  [/\b(Activate only if enchanted creature is [a-z]+) and untapped and (only once each turn)\b/g, '$1 and $2'],
+  [/\b([Tt]arget player|[Tt]hat player) adds (one mana of any (?:one )?color) they choose\b/g, '$1 adds $2'],
+  // As it last was on the battlefield (CR 608.2h).
+  [/(\bfor each (\S+) counter on (?:~|this \w+)\. )If it had (\w+ or more) \2 counters on it, /g, '$1If ~ has $3 $2 counters on it, '],
+  [/\b(All damage that would be dealt) this turn (to you and permanents you control) (is dealt to )the chosen permanent instead\b/g, '$1 $2 this turn $3that permanent instead'],
+  [/(\bSacrifice )one or more ((?:artifact|creature|land|permanent)s: [^"]*\.)(?= \(|$|\n)/gm, "$1X $2 X can't be 0."],
 ];

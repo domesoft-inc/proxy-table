@@ -58,7 +58,7 @@ export const preventChosen: P<Steps> = alt<P<Steps>[]>(
   // "Prevent all combat damage target creature would deal this turn": all it deals, to anything.
   map(seq(lit('prevent all'), kindOfDamage, target, lit('would deal'), THIS_TURN), ([, kind, what]): Steps => [{ op: 'prevent', side: 'by', ...kind, what }]),
 );
-const DEALT_INSTEAD: P<Ref> = alt<P<Ref>[]>(map(seq(lit('is dealt to'), alt(lit('its controller'), lit("that spell's controller"), lit("that source's controller")), word('instead')), (): Ref => ({ t: 'player', p: 'controllerOfIt' })), map(seq(lit('is dealt to'), damageRecipient, word('instead')), ([, to]) =>
+const DEALT_INSTEAD: P<Ref> = alt<P<Ref>[]>(map(lit('is dealt to that (creature|permanent) instead'), (): Ref => ({ t: 'it' })), map(seq(lit('is dealt to'), alt(lit('its controller'), lit("that spell's controller"), lit("that source's controller")), word('instead')), (): Ref => ({ t: 'player', p: 'controllerOfIt' })), map(seq(lit('is dealt to'), damageRecipient, word('instead')), ([, to]) =>
   (to.t === 'self' || (to.t === 'target' && to.req.max === 1 && to.req.min === 1) || (to.t === 'player' && to.p === 'you') ? to : null)));
 /** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead", "The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead" (CR 614.9). */
 export const redirectNext: P<Steps> = alt<P<Steps>[]>(
