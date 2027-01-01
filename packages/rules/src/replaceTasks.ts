@@ -14,7 +14,7 @@ import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
 import { counterRoom, countersForbidden, lifeLocked } from './playerRules.js';
 import type { Applicable, OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, arrivedWith, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import { moreIsBetter } from './plainlyBetter.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
@@ -37,18 +37,26 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
- * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them.
+ * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them. entering: it enters with them,
+ * and was asked something first: what entered with it does not change how many.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false, entering = false): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
-  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
+  const plan = amountPlan(inForce(state, counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), on, entering), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind)), by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), ...(entering ? { entering } : {}), picks: [] } }, () => undefined);
+}
+
+/** Of the effects on counters put on a permanent, for those it enters with: the ones in force before it entered, without what entered at the same moment, and its own where it speaks of itself alone (CR 614.12). */
+function inForce(state: GameState, effects: Applicable[], on: ObjId, entering: boolean): Applicable[] {
+  if (!entering || effects.length === 0) return effects;
+  const beside = arrivedWith(state, on);
+  return effects.filter((c) => c.source === null || (c.source === on ? c.rep.match.what === 'self' : !beside.includes(c.source)));
 }
 
 const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): number => counterRoom(chars(state, lib, on), kind, findObject(state, on)?.counters[kind] ?? 0);
@@ -236,7 +244,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // Gone meanwhile: the counters are put on nothing (CR 400.7).
     if (!obj || obj.zone !== 'battlefield') return;
     const d = chars(state, lib, id);
-    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), n, p, () => countersWanted(state, lib, id, kind));
+    const plan = amountPlan(inForce(state, counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), id, t.memo.entering === true), n, p, () => countersWanted(state, lib, id, kind));
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);

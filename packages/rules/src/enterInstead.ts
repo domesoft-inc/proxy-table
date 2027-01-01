@@ -7,26 +7,27 @@ import { allChars, chars } from './characteristics.js';
 import type { AbilityIR, ReplacementOutcome } from './ir.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { asEntering, effectsOn } from './replace.js';
+import { cantBeSacrificed } from './playerRules.js';
+import { asEntering, effectsOn, excused } from './replace.js';
 import type { GameObject, GameState, ObjId, Seat } from './state.js';
 import type { Prompt } from './prompts.js';
 import { makePrompt } from './agenda.js';
 
 type Price = Extract<ReplacementOutcome, { k: 'payToEnter' }>;
 
-/** What this object's own text asks for before it may enter, or null. */
-export function enterPrice(state: GameState, lib: CardLibrary, obj: GameObject): Price | null {
+/** What this object's own text asks for before it may enter under that player's control, or null: nothing too while the condition it is said under does not hold. */
+export function enterPrice(state: GameState, lib: CardLibrary, obj: GameObject, seat: Seat): Price | null {
   if (obj.status.faceDown) return null;
   for (const { ir } of chars(state, lib, obj.id).abilities as readonly { ir: AbilityIR }[]) {
-    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.apply.k === 'payToEnter') return ir.rep.apply;
+    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.apply.k === 'payToEnter' && !excused(state, lib, ir.rep, seat, obj.id)) return ir.rep.apply;
   }
   return null;
 }
 
-/** What the seat could give for it now: its permanents, or cards of its hand. */
+/** What the seat could give for it now: its permanents, but for those that can't be sacrificed (CR 101.2, 701.21), or cards of its hand. */
 export function enterPayers(state: GameState, lib: CardLibrary, seat: Seat, price: Price, self: ObjId): ObjId[] {
   if (price.act === 'discard') return (state.zones.hand[seat] ?? []).filter((id) => id !== self && matchBody(state, price.filter, chars(state, lib, id), seat, null));
-  return allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchBody(state, price.filter, d, seat, null)).map((d) => d.id);
+  return allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchBody(state, price.filter, d, seat, null) && !cantBeSacrificed(state, lib, d.id)).map((d) => d.id);
 }
 
 /** Part of the title of the question, by which the computer player knows it (bot/mind.ts): the engine proposes what to give. */

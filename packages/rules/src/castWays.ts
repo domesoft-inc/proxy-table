@@ -180,11 +180,13 @@ function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj:
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
   if (!way?.anyMana) return [...mana];
   let generic = 0;
+  // How many of them are not generic: mana that pays for nothing generic still pays those.
+  let typed = 0;
   const rest: CostSymbol[] = [];
   for (const s of mana) {
-    if (s.kind === 'generic') generic += s.n;
-    else if (s.kind === 'color' || (s.kind === 'colorless' && !way.anyColor)) generic += 1;
-    else if (s.kind === 'hybrid') generic += Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1)));
+    if (s.kind === 'generic') { generic += s.n; typed += s.typed ?? 0; }
+    else if (s.kind === 'color' || (s.kind === 'colorless' && !way.anyColor)) { generic += 1; typed += 1; }
+    else if (s.kind === 'hybrid') { generic += Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1))); if (s.options.some((o) => typeof o !== 'number')) typed += 1; }
     // One mana of any type, or still 2 life (CR 107.4f).
     else if (s.kind === 'phyrexian') {
       const amounts = (s.options ?? []).filter((o) => typeof o === 'number');
@@ -193,7 +195,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
     }
     else rest.push(s);
   }
-  return [...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest];
+  return [...(generic > 0 ? [{ kind: 'generic', n: generic, ...(typed > 0 ? { typed } : {}) } as CostSymbol] : []), ...rest];
 }
 
 /** The key of one use a turn that is the same from either of two zones ("from your hand or the top of your library"). */
