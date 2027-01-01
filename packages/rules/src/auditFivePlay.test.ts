@@ -1,6 +1,7 @@
 // Faults found by a fifth round of reading what the reader calls automatic against the card's words, and of
 // playing it. One play for each, with invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, fight, pick, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
@@ -118,4 +119,12 @@ it('"put a stun counter on either of them" after targets: one choice of targets,
   let n = 0;
   t.cast(0, 'Test Nap', both(aimAt(['Test Cub', 'Test Sow']), (p, x) => (p.body.k === 'chooseObjects' ? pick(n++ === 0 ? 'Test Cub' : 'Test Sow')(p, x) : undefined)));
   expect(['Test Cub', 'Test Sow'].map((name) => [t.sc.find(name).status.tapped, t.sc.find(name).counters.stun])).toStrictEqual([[true, 1], [true, 1]]);
+});
+it('"you may have it become a 0/0 Elemental creature until end of turn. It\'s still a land": it is both (CR 205.1b)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[readCard('Test Mire', 'Land', '', '{0}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It\'s still a land.')], []],
+  });
+  t.activate(0, 'Test Mire', 0, say(true));
+  const now = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mire'));
+  expect([[...now.types].sort(), now.power]).toStrictEqual([['creature', 'land'], 2]);
 });
