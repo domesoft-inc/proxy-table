@@ -182,6 +182,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       quality?: KeywordQuality;
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
+      /** Protection only: "This effect doesn't remove Auras", "... Auras and Equipment you control" (CR 702.16c, 702.16d); once given, whose. */
+      sparesAll?: 'auras' | 'yours' | { of: number };
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[]; }
   /** The body of an instant or sorcery (CR 113.3a). */
@@ -1704,6 +1706,10 @@ export interface Trait {
   colorWith?: ObjectFilter;
   /** "Creatures the monarch controls" (CR 726.1). */
   monarchs?: true;
+  /** "Creatures attacking enchanted player" (CR 303.4m, 508.1b): the player the source is attached to. */
+  attackingHost?: true;
+  /** The very permanent the source is attached to: "enchanted planeswalker" as what is dealt damage, and with not "other than enchanted creature" (CR 303.4, 301.5). */
+  isHost?: true;
   /** "That don't have a name" (CR 201.2). */
   nameless?: true;
   /** "That attacked during its controller's last turn" (CR 508.1): the last of their turns that is over, or the one before the one being played. */
@@ -1780,7 +1786,7 @@ export interface ObjectFilter {
   /** "with an odd mana value". Zero is even. */
   manaValueIs?: 'odd' | 'even';
   /** "dealt damage by ~ this turn" (CR 120.3): by the source, as the turn's log and what happened since have it. */
-  damagedBySource?: true;
+  damagedBySource?: true | /** By what the source is attached to ("enchanted creature"). */ 'host';
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
@@ -2602,7 +2608,7 @@ export interface TriggerIR {
    * opponents or a planeswalker an opponent controls"; enchanted: the player the source is attached
    * to ("attacks enchanted player", CR 303.4m).
    */
-  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted' | /** "A planeswalker you control": once for each of them attacked. */ 'yours';
   /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
   defenderIs?: 'mostLife' | 'monarch' | 'initiative' | 'moreLife';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
@@ -2755,7 +2761,7 @@ export type RuleModIR =
   /** "Spells and abilities your opponents control can't cause their controller to search their library" (CR 701.23, 101.2). */
   | { k: 'cantCauseSearch' }
   /** "~ attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d): any one of those tied will do. */
-  | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref }
+  | { k: 'mustAttackMost'; affected: { filter: ObjectFilter } | Ref; /** "All creatures attack enchanted creature's controller each combat if able": that player, and not those with the most life. */ who?: 'hostController' }
   /** "While voting, you may vote an additional time", "... you get an additional vote" (CR 701.38d; effects/vote.ts). may: the player may leave it. */
   | { k: 'extraVote'; may?: true }
   /** "If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy" (CR 614.1a, 707.10c). */
@@ -2844,7 +2850,7 @@ export type RuleModIR =
    */
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached'
       /** becomeUntapped: by no step, effect or cost (CR 701.26b, 101.2). beEnchanted: no Aura but the one that says so goes on it or stays on it (CR 303.4, 704.5m). crewVehicles: it is not tapped for a crew cost (CR 702.122a). */ | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles'
-      /** transform: CR 701.27. beTurnedUp: by nobody and nothing (CR 708.7). beEquipped: no Equipment goes on it or stays on it (CR 301.5c, 704.5n). */ | 'transform' | 'beTurnedUp' | 'beEquipped';
+      /** transform: CR 701.27. beTurnedUp: by nobody and nothing (CR 708.7). beEquipped: no Equipment goes on it or stays on it (CR 301.5c, 704.5n). */ | 'transform' | 'beTurnedUp' | 'beEquipped' | /** CR 701.60: nothing makes it so. */ 'becomeSuspected';
       /** With beCountered: only by spells of these colors ("can't be countered by blue or black spells", CR 101.2). */ bySpells?: ObjectFilter;
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone';
         /** "Hexproof from that color" (CR 702.11e): only a spell or ability whose source has one of these. */
@@ -3210,7 +3216,7 @@ export interface EventFilter {
   discardedBy?: 'opponent';
   /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
   anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any'
-    | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll';
+    | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll' | /** "a card would be put into enchanted player's graveyard" (CR 303.4m) */ 'enchanted';
   /** The object moved, damaged, entering or getting counters; 'self' is the source. */
   what?: ObjectFilter | 'self';
   /** Counters: who would put them ("if you would put", "if an opponent would put"), on a permanent or a player alike. */
@@ -3320,7 +3326,7 @@ export type ReplacementOutcome =
   /** "that much plus 1", "twice that many". then, of damage with times 0: "each opponent mills that many cards instead" of being dealt it (CR 614.6; atOnce.ts). */
   | { k: 'change'; by: Quantity; times?: number; then?: EffectIR }
   /** "All damage that would be dealt to you is dealt to enchanted creature instead" (CR 614.9); to: "... is dealt to ~ instead". */
-  | { k: 'redirect'; to?: 'self' }
+  | { k: 'redirect'; to?: 'self' | /** With toAttached: "all damage that would be dealt to enchanted creature is dealt to its controller instead". */ 'itsController' }
   | { k: 'skip' }                                      // CR 614.10
   /**
    * "As ~ enters, choose a color" (a creature type, a card name, a player, an opponent, one of the

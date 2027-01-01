@@ -229,7 +229,7 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     });
     for (const c of auras) {
       const to = seen.includes(c.key) || !redirectsFrom(state, c, hit, combat) ? null : redirectAim(state, byId, c, hit.to);
-      if (to !== null) list.push({ key: c.key, to: { obj: to }, like: c.key, words: c.name + ': it is dealt to ' + nameOf({ obj: to }) + ' instead' });
+      if (to !== null) list.push({ key: c.key, to, like: c.key, words: c.name + ': it is dealt to ' + nameOf(to) + ' instead' });
     }
     return list;
   };

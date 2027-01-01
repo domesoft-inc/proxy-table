@@ -253,8 +253,8 @@ export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' 
 const OF_SPELLS: readonly string[] = ['cascade', 'storm', 'gravestorm', 'demonstrate', 'convoke', 'improvise', 'delve', 'replicate', 'squad'];
 /** "As long as two or more Equipment are attached to it", "... it's blocking or blocked by a Goblin or Orc" (CR 301.5, 509.1g): of ~ or of what it is attached to. */
 const asLongAsNearIt = (on: 'self' | 'host'): P<ConditionIR> => alt<P<ConditionIR>[]>(
-  map(seq(lit('as long as'), number, lit('or more'), lazy(() => filterPhrase), lit('are attached to it')), ([, n, , f]) =>
-    ((!f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, attachedTo: on } }, cmp: '>=', b: n })),
+  map(seq(lit('as long as'), alt(map(seq(number, lit('or more')), ([n]) => ['>=', n] as const), map(seq(word('exactly'), number), ([, n]) => ['=', n] as const)), lazy(() => filterPhrase), lit('(is|are) attached to it')), ([, [cmp, n], f]) =>
+    ((n > 1 && !f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, attachedTo: on } }, cmp, b: n })),
   map(seq(lit("as long as it's blocking or blocked by"), word('a', 'an'), lazy(() => filterPhrase)), ([, , f]) =>
     (f.plural || f.f.inCombatWith || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, types: ['creature'], inCombatWith: { t: on === 'self' ? 'self' : 'equipped' } } }, cmp: '>=', b: 1 })),
 );

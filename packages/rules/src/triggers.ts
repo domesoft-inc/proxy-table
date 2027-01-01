@@ -1133,6 +1133,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
   if (when.defender === 'youOrYours') {
     return combat.attackers.filter((a) => fits(a.id) && a.target !== null && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you))).length;
   }
+  if (when.defender === 'yours') return combat.attackers.filter((a) => fits(a.id) && a.target !== null && 'obj' in a.target && theirWalker(state, lib, a.target.obj, you)).length;
   return combat.attackers.filter((a) => (!when.defender || (a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) && fits(a.id)).length;
 }
 
@@ -1357,6 +1358,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
       : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
+      : when.defender === 'yours' ? walker === you
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
@@ -1566,7 +1568,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     let n = 0;
     for (const x of events) {
       if (x.e.k !== 'attack') continue;
-      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
+      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf && (when.defender !== 'yours' || JSON.stringify(f.struck) === JSON.stringify(fact.struck)))) && triggerMatches(state, when, f, ctx, lib)) n += 1;
     }
     return n;
   };
@@ -1722,7 +1724,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const blockOnce = (fact.ev === 'becomesBlocked' || fact.ev === 'blocks') && !when.opposing && !when.oneOrMore;
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
-            const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
+            const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(when.defender === 'yours' && fact.struck && 'obj' in fact.struck ? fact.struck.obj : fact.attackedOf)) 
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
             const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
@@ -1812,7 +1814,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
             const with_ = new Set<ObjId>();
             for (const x of events) if (x.e.k === (fact.ev === 'attacks' ? 'attack' : 'unblocked')) for (const f of factsOf(x, find, around)) {
-              if (f.ev === fact.ev && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
+              if (f.ev === fact.ev && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf && (when.defender !== 'yours' || JSON.stringify(f.struck) === JSON.stringify(fact.struck)))) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
             }
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
@@ -1857,7 +1859,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
+                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}), /* "Whenever a creature deals damage to enchanted planeswalker, destroy that creature": the one that dealt it. */ ...(when.victim?.trait?.isHost && when.victim.types?.includes('planeswalker') && fact.subject ? { bindings: { ...fact.bindings, it: { obj: fact.subject.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),

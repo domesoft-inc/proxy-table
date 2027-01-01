@@ -633,8 +633,12 @@ function abilityEffects(
       if (color === undefined) continue;
       modify = { k: modify.k, colors: [color] };
     }
-    if (modify.k === 'control') modify = { k: 'control', to: you };
-    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
+    if (modify.k === 'control') {
+      const to = modify.who === 'monarch' ? monarchOf(state) : you;
+      if (to === null) continue;
+      modify = { k: 'control', to };
+    }
+    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj, you), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
     if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
@@ -802,14 +806,14 @@ export function byGiver<M extends object>(m: M, id: string): M {
  * "Protection from the chosen color" (CR 614.12, 607.2d): the quality is the choice of the
  * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
  */
-function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
-  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true))) return m;
+function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject, you: Seat): ContinuousEffect['modify'] {
+  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true || a.sparesAll === 'yours'))) return m;
   const color = chosenOf(obj).color;
   return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
     if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
-    const { spares, filter, ...rest } = a;
+    const { spares, sparesAll, filter, ...rest } = a;
     if (filter?.chosenColor && color === undefined) return [];
-    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}) }];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(sparesAll ? { sparesAll: sparesAll === 'yours' ? { of: you } : sparesAll } : {}) }];
   }) };
 }
 

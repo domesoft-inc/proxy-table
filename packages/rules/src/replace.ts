@@ -25,6 +25,7 @@ import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity,
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
 import type { FilterEnv } from './filterMore.js';
+import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, partOf, zoneList } from './state.js';
@@ -599,16 +600,21 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
  * the first choice so that it always has an answer.
  */
 /** Where such an effect sends damage that would be dealt there: to the enchanted creature or to its own permanent, while that can be dealt damage (CR 614.9, 120.1). */
-export function redirectAim(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applicable, to: Target): ObjId | null {
+export function redirectAim(state: GameState, byId: ReadonlyMap<ObjId, Derived>, c: Applicable, to: Target): Target | null {
   const target = 'obj' in to ? byId.get(to.obj) : undefined;
+  // "Dealt to enchanted creature": to who controls it.
+  if (c.rep.apply.k === 'redirect' && c.rep.apply.to === 'itsController') {
+    const at = c.source === null ? null : findObject(state, c.source)?.attachedTo;
+    return target && at && 'obj' in at && at.obj === target.id ? { player: target.controller } : null;
+  }
   const mine = 'player' in to ? to.player === c.controller : c.rep.match.orYou === true && target?.controller === c.controller;
   if (!mine || c.source === null) return null;
   if (c.rep.apply.k === 'redirect' && c.rep.apply.to === 'self') {
     const d = byId.get(c.source);
-    return d && target?.id !== c.source && ['creature', 'planeswalker', 'battle'].some((t) => d.types.includes(t as 'creature')) ? c.source : null;
+    return d && target?.id !== c.source && ['creature', 'planeswalker', 'battle'].some((t) => d.types.includes(t as 'creature')) ? { obj: c.source } : null;
   }
   const on = findObject(state, c.source)?.attachedTo;
-  return on && 'obj' in on && on.obj !== target?.id && byId.get(on.obj)?.types.includes('creature') ? on.obj : null;
+  return on && 'obj' in on && on.obj !== target?.id && byId.get(on.obj)?.types.includes('creature') ? { obj: on.obj } : null;
 }
 
 /** Whether such an effect speaks of this damage: "all combat damage that would be dealt to you by unblocked creatures". */
@@ -1002,6 +1008,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || req.by === obj.owner)) return false;
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
+    if (m.anywhere === 'enchanted') return obj.kind === 'card' && obj.owner === enchantedPlayer(state, c.source);
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)

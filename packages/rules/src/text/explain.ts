@@ -425,7 +425,7 @@ function countedText(f: ObjectFilter, many: boolean): string {
 /** Whose graveyard it is comes after the cards (controlledText), so the cards are named without a zone. */
 const theirsOnly = (f: ObjectFilter): ObjectFilter => { const { zone, ...rest } = f; return zone === 'graveyard' && Object.keys(rest).length > 0 ? rest : f; };
 const controlledText = (of: Ref, f?: ObjectFilter): string => {
-  const whose = of.t === 'it' || (of.t === 'target' && of.req.what === 'object') ? 'its controller' : of.t === 'target' ? of.req.text : of.t === 'player' ? PLAYER_WORDS[of.p] : 'target player';
+  const whose = of.t === 'enchanted' ? "enchanted creature's controller" : of.t === 'it' || (of.t === 'target' && of.req.what === 'object') ? 'its controller' : of.t === 'target' ? of.req.text : of.t === 'player' ? PLAYER_WORDS[of.p] : 'target player';
   return f?.zone === 'hand' || f?.zone === 'graveyard' ? ' in ' + whose + "'s " + f.zone : ' ' + whose + ' controls';
 };
 
@@ -2009,7 +2009,7 @@ function triggerText(w: TriggerIR): string {
 
 /** Who is attacked (TriggerIR.defender), in words. */
 const ATTACKED: Record<NonNullable<TriggerIR['defender']>, string> = {
-  you: 'you', notYou: 'one of your opponents', player: 'a player', youOrYours: 'you or a planeswalker you control',
+  you: 'you', notYou: 'one of your opponents', player: 'a player', youOrYours: 'you or a planeswalker you control', yours: 'a planeswalker you control',
   notYouOrTheirs: 'one of your opponents or a planeswalker an opponent controls', enchanted: 'enchanted player',
 };
 
@@ -2464,7 +2464,7 @@ function changeText(m: StaticIR, many: boolean): string {
         if (r.byPower || r.unlessBy) return "can't be blocked " + blockedByText(r);
         if (r.by.not && Object.keys(r.by).length === 1) return "can't be blocked except by " + filterText(r.by.not, true);
         return "can't be blocked by " + filterText(r.by, true);
-      case 'mustAttackMost': return (many ? 'attack' : 'attacks') + ' an opponent with the most life among your opponents each combat if able';
+      case 'mustAttackMost': if (r.who) return (many ? 'attack' : 'attacks') + " the enchanted permanent's controller each combat if able"; return (many ? 'attack' : 'attacks') + ' an opponent with the most life among your opponents each combat if able';
       case 'mustAttack': return r.goad ? (many ? 'are goaded' : 'is goaded') : many ? 'attack each combat if able' : 'attacks each combat if able';
       case 'attacksAsHasty': return 'can attack ' + (r.foes ? 'your opponents and planeswalkers your opponents control ' : '') + 'as though ' + (many ? 'they' : 'it') + ' had haste';
       case 'ignoresDefender': return r.defender === 'attackedYou' ? 'can attack players who attacked you during their last turn as though ' + (many ? 'they' : 'it') + " didn't have defender" : 'can attack as though ' + (many ? 'they' : 'it') + " didn't have defender";
@@ -2512,7 +2512,7 @@ function changeText(m: StaticIR, many: boolean): string {
   }
   if (m.modify.k === 'addPT') {
     const { power, toughness } = m.modify;
-    if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + countedText(power.count, false);
+    if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + countedText(power.count, false) + (power.of ? controlledText(power.of, power.count) : '');
     // "-4/-4 for each card in your hand" (perEach); one alone keeps "-X/-X, where X is ...".
     const each = perEach(power, toughness);
     if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + sizesText(each.p, each.t) + each.each;
@@ -2542,6 +2542,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if ((m.modify.k === 'setColors' || m.modify.k === 'addColors') && m.modify.elsewhere) { const { elsewhere: _e, ...modify } = m.modify; return changeText({ ...m, modify }, many) + sameElsewhere(m.modify); }
   if (m.modify.k === 'addColors') return (many ? 'are ' : 'is ') + (m.modify.chosenColor ? 'the chosen color' : list(m.modify.colors.map((c) => COLOR_NAMES[c]), 'and')) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
   // CR 613.1b: "You control enchanted creature".
+  if (m.modify.k === 'control' && m.modify.who) return (many ? 'are' : 'is') + " under the monarch's control";
   if (m.modify.k === 'control') return (many ? 'are' : 'is') + ' under your control';
   if (m.modify.k === 'asLastExiled') return m.modify.what === 'size' ? 'has the power and toughness of the last creature card exiled with it' : 'has the creature types of the last creature card exiled with it' + (m.modify.keep ? " and is still a " + m.modify.keep.join(' ') : '');
   if (m.modify.k === 'everyCreatureType') return (many ? 'are' : 'is') + ' every creature type' + (m.modify.elsewhere ? ', and so are your creature spells and cards in other zones' : '');
@@ -2809,6 +2810,7 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
     case 'beEquipped': return "can't be equipped";
     case 'becomeUntapped': return "can't become untapped";
     case 'beEnchanted': return "can't be enchanted by other Auras";
+    case 'becomeSuspected': return "can't become suspected";
     case 'crewVehicles': return "can't crew Vehicles";
     case 'beCountered': return "can't be countered" + (r.bySpells ? ' by ' + filterText({ ...r.bySpells, zone: 'stack' }, true) : '');
     case 'beTargeted': {
@@ -2869,6 +2871,7 @@ function replacementText(rep: ReplacementIR): string {
 }
 
 function plainReplacementText(r: ReplacementIR): string {
+  if (r.apply.k === 'redirect' && r.apply.to === 'itsController') return 'All damage that would be dealt to the creature ~ is attached to is dealt to its controller instead';
   if (r.apply.k === 'redirect') return 'All ' + (r.match.combat ? 'combat ' : r.match.combat === false ? 'noncombat ' : '') + 'damage that would be dealt to you ' + (r.match.orYou ? 'and other permanents you control ' : '') + (r.match.source !== undefined && r.match.source !== 'self' ? 'by ' + filterText(r.match.source, true) + ' ' : '') + 'is dealt to ' + (r.apply.to === 'self' ? '~' : 'the creature ~ is attached to') + ' instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
@@ -2970,7 +2973,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     return name + ' from ' + (q.k === 'itsColors' ? 'each of its colors' : q.k === 'exiledTypes' ? "each of the exiled card's card types" : q.k === 'chosenPlayer' ? 'the chosen player' : 'each ' + (q.k === 'colorsAmong' ? 'color' : 'mana value') + ' among ' + filterText(q.of, true));
   }
   if (a.filter) {
-    if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : '');
+    if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : a.sparesAll ? " (this effect doesn't remove Auras and Equipment you control)" : '');
     if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }

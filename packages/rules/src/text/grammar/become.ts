@@ -465,6 +465,6 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
 
 /** One change of a static ability: "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature". */
 export const becomeChange = (who: Affected): P<StaticIR[]> => map(
-  longest(losesAll, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
+  longest(losesAll, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, everyKind, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
   (mods): StaticIR[] => mods.map((m) => ({ layer: m.layer, affected: who, modify: m.modify })),
 );

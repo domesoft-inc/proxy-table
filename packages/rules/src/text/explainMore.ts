@@ -63,6 +63,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
   if (trait?.attackedLastTurn) out.push("that attacked during " + (many ? "their controller's" : "its controller's") + ' last turn');
   if (trait?.attackingChosen) out.push('attacking the last chosen player');
+  if (trait?.isHost) out.push('~ is attached to');
+  if (f.not?.trait?.isHost) out.push('other than the one ~ is attached to');
+  if (trait?.attackingHost) out.push('attacking enchanted player');
   if (trait?.colorOfHost) out.push((many ? 'that share' : 'that shares') + ' a color with what ~ is attached to');
   if (trait?.monarchs) out.push('the monarch controls');
   if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
@@ -96,7 +99,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   else if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
-  if (f.damagedBySource) out.push('dealt damage by ~ this turn');
+  if (f.damagedBySource) out.push('dealt damage by ' + (f.damagedBySource === 'host' ? 'the creature ~ is attached to' : '~') + ' this turn');
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
   if (f.powerIs) out.push('with ' + (f.powerIs.of === 'total' ? 'total power and toughness' : f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);

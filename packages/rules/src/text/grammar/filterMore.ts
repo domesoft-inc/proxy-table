@@ -120,6 +120,7 @@ const orLess: P<Comparison> = alt(map(lit('or (less|lower|fewer)'), (): Comparis
 const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'), word('or')), seq(punct(','), word('or')), seq(word('and'), punct('/'), word('or')), word('or'), punct(',')), 2);
 /** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
+  map(lit('other than (enchanted|equipped) creature'), (): Part => ({ not: { trait: { isHost: true } } })),
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
   map(alt(lit('created with ~'), lit('created with it')), (): Part => ({ trait: { madeBySource: true } })),
   map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
@@ -252,7 +253,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('blocked by ~'), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
   map(seq(opt(word('that')), alt(word("it's"), lit('~ is')), word('blocking')), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
   // "for each creature blocking it" (CR 509.1g): blocking, and that one.
-  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
+  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(lit('enchanted creature'), (): Ref => ({ t: 'enchanted' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)

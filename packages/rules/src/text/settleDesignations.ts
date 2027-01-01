@@ -17,6 +17,9 @@ function withoutNested(steps: readonly StepIR[]): string {
   return JSON.stringify(steps, (key, value: unknown) => (key === 'abilities' ? [] : value));
 }
 
+/** The rules that say whom they are about in these words, and ask it each time. */
+const KNOWN_WHO: readonly (readonly [string, string])[] = [['playerCant', 'enchantedPlayer'], ['playerCant', 'hostController'], ['mustAttackMost', 'hostController'], ['costChange', 'enchantedPlayer']];
+
 /**
  * - "Enchanted player" and "the monarch" are somebody only while an effect resolves (effects/
  *   context.ts players): in a static ability, a replacement effect, a condition or a cost the
@@ -31,7 +34,8 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (body === null) return null;
   const all = JSON.stringify(body);
   // ("Enchanted player can't gain life": playerRules.ts knows who that is for as long as it is attached, CR 303.4m.)
-  if (body.kind === 'static' && !NAMED.test(JSON.stringify({ ...body, mods: body.mods.map((m) => ('rule' in m && m.rule.k === 'playerCant' && m.rule.who === 'enchantedPlayer' ? { ...m.rule, who: 'you' } : m)) }))) return body;
+  // (So with who controls what an Aura is on, whom creatures must attack, whose spells cost more and the monarch's control: each is asked as it applies.)
+  if (body.kind === 'static' && !NAMED.test(JSON.stringify({ ...body, mods: body.mods.map((m) => ('rule' in m ? (KNOWN_WHO.some(([k, who]) => m.rule.k === k && 'who' in m.rule && m.rule.who === who) ? { ...m.rule, who: 'you' } : m) : m.layer === '2' ? { ...m, modify: null } : m)) }))) return body;
   if (body.kind === 'static' || body.kind === 'replacement' || body.kind === 'keyword') return NAMED.test(all) ? null : body;
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (body.kind === 'spell' && ENCHANTED.test(all)) return null;

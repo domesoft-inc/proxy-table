@@ -5,6 +5,7 @@
 import type { EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { auraReplacements } from './replacementAuras.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
 import { counterKind } from './counterWords.js';
@@ -151,7 +152,7 @@ const place: P<Move> = alt<P<Move>[]>(
 );
 const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p), ([, v]) => v), map(seq(p, word('instead')), ([v]) => v));
 /** "a creature dealt damage by ~ this turn" (CR 120.3): by the turn's log. */
-const hurtByIt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, lit('dealt damage by ~ this turn')), ([, f]) => (f.plural || !onBoard(f.f) ? null : sortFilter({ ...f.f, damagedBySource: true })));
+const hurtByIt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, alt(map(lit('dealt damage by ~ this turn'), () => true as const), map(lit('dealt damage by enchanted creature this turn'), () => 'host' as const))), ([, f, damagedBySource]) => (f.plural || !onBoard(f.f) ? null : sortFilter({ ...f.f, damagedBySource })));
 const wouldDie: P<Rep> = alt<P<Rep>[]>(
   map(seq(lit('if ~ would die'), comma, insteadOf(place)), ([, , apply]): Rep => ({ event: 'zoneChange', match: { what: 'self', to: ['graveyard'] }, apply })),
   map(seq(word('if'), alt(hurtByIt, oneOrKinds), lit('would die'), comma, insteadOf(place)), ([, what, , , apply]): Rep => ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply })),
@@ -232,4 +233,4 @@ const wouldEnter: P<Rep> = alt<P<Rep>[]>(
 
 /** Those that begin like an older form and go on: tried before it. */
 export const moreFirst: P<Rep> = alt<P<Rep>[]>(diesThen, preventMore);
-export const moreReplacements: P<Rep> = alt<P<Rep>[]>(drawsTogether, anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, hostAgain, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);
+export const moreReplacements: P<Rep> = alt<P<Rep>[]>(...auraReplacements, drawsTogether, anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, hostAgain, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);

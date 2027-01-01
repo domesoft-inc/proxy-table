@@ -10,6 +10,7 @@ import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { attackedLastTurn, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
+import { enchantedPlayer } from './enchantPlayer.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
@@ -30,6 +31,15 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const on = source ? chosenFor(state, source).player : undefined;
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
     if (on === undefined || !at || !('player' in at) || at.player !== on) return false;
+  }
+  if (t.isHost) {
+    const on = source ? state.objects[source]?.attachedTo : undefined;
+    if (!on || !('obj' in on) || on.obj !== d.id) return false;
+  }
+  if (t.attackingHost) {
+    const on = enchantedPlayer(state, source ?? null);
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (on === null || !at || !('player' in at) || at.player !== on) return false;
   }
   if (t.colorOfHost) {
     const to = source ? state.objects[source]?.attachedTo : undefined;

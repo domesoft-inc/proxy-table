@@ -27,6 +27,7 @@ import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { auraEvents } from './eventsAuras.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
@@ -268,7 +269,7 @@ const noncombatEvent: P<TriggerIR> = map(
   ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, noncombat: true as const, ...(w ? { whose: w } : {}) }),
 );
 
-const allMore: P<TriggerIR> = alt(createEvent, sacrificeEvent, discardEvent, counterEvent, exileEvent, attachedExile, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
+const allMore: P<TriggerIR> = alt(auraEvents, createEvent, sacrificeEvent, discardEvent, counterEvent, exileEvent, attachedExile, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
 
 const CARDS_MOVED: readonly string[] = ['discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Words that speak of the things of a group event ("sacrifice one or more Foods ... exile them"). */

@@ -106,6 +106,9 @@ export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'c
 export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false): number =>
   Math.max(0, ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
 
+/** What a source is attached to. */
+const hostId = (state: GameState, source: ObjId | null): ObjId | null => { const on = source === null ? null : state.objects[source]?.attachedTo; return on && 'obj' in on ? on.obj : null; };
+
 /** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
 function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined, you: Seat | undefined): boolean {
   if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
@@ -222,7 +225,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (chosen === null || n === null || (n % 2 === 0 ? 1 : 0) !== chosen) return false;
   }
   if (f.manaValueIs && (d.manaValue % 2 === 0) !== (f.manaValueIs === 'even')) return false;
-  if (f.damagedBySource && (source === null || !damagedSoFar(state, d.id).includes(source))) return false;
+  if (f.damagedBySource) {
+    const on = source === null ? null : f.damagedBySource === 'host' ? state.objects[source]?.attachedTo : { obj: source };
+    if (!on || !('obj' in on) || !damagedSoFar(state, d.id).includes(on.obj)) return false;
+  }
   if (f.powerIs) {
     // An X announced is known before the targets are chosen (CR 601.2b-c).
     const said = f.powerIs.n;
@@ -325,7 +331,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (other === null || !(f.foughtIt ? foughtThisTurn(state, d.id, other, f.foughtIt) : inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
   }
   if (f.powerVs) {
-    const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);
+    const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'enchanted' && !env?.look ? env?.all?.find((x) => x.id === hostId(state, source)) : undefined) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);
     const stat = f.powerVs.stat ?? 'power';
     const mine = d[stat];
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;

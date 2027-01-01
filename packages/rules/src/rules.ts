@@ -249,6 +249,7 @@ export function protectedFrom(state: GameState, d: Derived, from: Derived, attac
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
     if (attached && a.ir.spares === from.id) continue;
+    if (attached && a.ir.sparesAll !== undefined && (a.ir.sparesAll === 'auras' ? from.subtypes.includes('Aura') : typeof a.ir.sparesAll === 'object' && a.ir.sparesAll.of === from.controller)) continue;
     const f: ObjectFilter | undefined = a.ir.filter;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }
@@ -426,6 +427,12 @@ export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): 
     if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
   }
   for (const m of staticRulesOn(state, rb, 'mustAttackMost', d)) {
+    if (m.rule.who) {
+      const on = m.src.attachedTo;
+      const s = on && 'obj' in on ? rb.all.find((x) => x.id === on.obj)?.controller : undefined;
+      if (s !== undefined && s !== d.controller) out.set(s, (out.get(s) ?? 0) + 1);
+      continue;
+    }
     const foes = opponentsOf(state, m.src.controller);
     const most = Math.max(...foes.map((s) => state.players[s]?.life ?? 0));
     for (const s of foes) if (state.players[s]?.life === most && s !== d.controller) out.set(s, (out.get(s) ?? 0) + 1);
