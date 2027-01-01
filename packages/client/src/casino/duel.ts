@@ -1,6 +1,7 @@
 // What Battleship and air hockey share: the page, the choice of who to play, the friend's table with
 // its wager, and keeping the profile in step with it.
 import './casino.css';
+import { knownName, type Machine } from './machine.js';
 import { DUEL_PAYS, versionProtocol, type DuelGame, type DuelServerMsg, type Level, type Rink } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, onProfile, profile } from '../progress/profile.js';
@@ -27,12 +28,12 @@ export interface Friend {
 
 export interface DuelGameScreen {
   /** A game against the computer. `won` is called once if the player beats it. `stop` ends it. */
-  computer(level: Level, stage: HTMLElement, said: HTMLElement, won: () => void, again: () => void): () => void;
+  computer(level: Level, stage: HTMLElement, said: HTMLElement, won: () => void, again: () => void, machine?: Machine): () => void;
   /** The screen at a friend's table: `show` for every change, `rink` for the puck. */
-  friend(friend: Friend, stage: HTMLElement, said: HTMLElement): { show(table: DuelTable): void; rink?(rink: Rink): void; ready(): object; stop(): void };
+  friend(friend: Friend, stage: HTMLElement, said: HTMLElement, machine?: Machine): { show(table: DuelTable): void; rink?(rink: Rink): void; ready(): object; stop(): void };
 }
 
-export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame, title: string, blurb: string, screen: DuelGameScreen): void {
+export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame, title: string, blurb: string, screen: DuelGameScreen, machine?: Machine): () => void {
   const page = make('div', `pg-page cs-scene cs-duel cs-${game}-room`);
   const body = make('div', 'cs-pool');
   const purse = make('b');
@@ -47,14 +48,15 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     stop = () => {};
   }
 
+  const close = (): void => {
+    leave();
+    off();
+    page.remove();
+    onClose();
+  };
   const head = make('div', 'pg-head');
   head.append(
-    button('st-btn', '← Back', () => {
-      leave();
-      off();
-      page.remove();
-      onClose();
-    }),
+    button('st-btn', '← Back', close),
     make('h1', 'cs-neon', title),
     make('span'),
   );
@@ -92,7 +94,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     draw();
     card.append(
       make('p', 'cs-said', blurb),
-      button('cs-spin cs-online', 'Play a friend', friends),
+      button('cs-spin cs-online', 'Play a friend', () => friends()),
       ...levels,
       forFun,
       make('p', 'pg-dim', 'Against a friend you agree on a wager, or none, and the winner takes both. You both need the same game server.'),
@@ -111,12 +113,12 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
         jingle(true);
         said.textContent = `You win! ${n(DUEL_PAYS[level])} Pizza Rolls.`;
       });
-    }, () => computer(level));
+    }, () => computer(level), machine);
   }
 
   // ---- with a friend ---------------------------------------------------------------------------
 
-  function friends(): void {
+  function friends(join?: string): void {
     leave();
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -213,7 +215,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
         view?.stop();
         play.replaceChildren();
         stage.replaceChildren(names, terms, play);
-        view = screen.friend(friend, play, said);
+        view = screen.friend(friend, play, said, machine);
       }
       names.textContent = them ? `${me.name} (you) against ${them.name}${them.here ? '' : ' (gone)'}` : 'Waiting for a friend to sit down…';
       terms.hidden = t.phase === 'playing';
@@ -242,6 +244,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     // it ended. The server's "that table is gone" gives it back.
     const unfinished = profile().duelStake;
     if (unfinished && !unfinished.over && unfinished.round.startsWith(game[0]!)) sitting = { id: unfinished.round.split(':')[0]!, name: nameBox.value.trim() || 'Player' };
+    else if (join) sitting = { id: join, name: knownName() };
 
     function connect(url: string): void {
       const ws = new WebSocket(url, versionProtocol());
@@ -328,5 +331,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     });
   }
 
-  menu();
+  if (machine?.join) friends(machine.join);
+  else menu();
+  return close;
 }

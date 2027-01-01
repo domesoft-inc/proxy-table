@@ -23,7 +23,7 @@ describe('the casino', () => {
     openCasino(root, () => {});
     const el = asFake(root);
     const press = (name: string) => el.find(name, (x) => x.classList.contains(name)).click();
-    expect(el.textContent).toContain('Slot machine');
+    expect(el.textContent).toContain('Pizza Roll Slots');
     el.find('blackjack', (x) => x.classList.contains('cs-game-blackjack')).click();
     el.find('refill', (x) => x.tagName.toLowerCase() === 'button' && x.textContent.startsWith('Test: add')).click();
     expect(el.textContent).toContain('1,000,100 Pizza Rolls');
@@ -38,7 +38,34 @@ describe('the casino', () => {
     // The dealer draws 5 and 6 to 17; your A and 3 make 14.
     expect(el.textContent).toContain('The dealer wins. You lose 25.');
     el.find('back', (x) => x.textContent === '← Back').click();
-    expect(el.textContent).toContain('Slot machine');
+    expect(el.textContent).toContain('Pizza Roll Slots');
+    vi.restoreAllMocks();
+  });
+});
+
+describe('the slot machines', () => {
+  it('are both on the board; opens Ogre Stomp, pays a spin and comes back', async () => {
+    resetLocal();
+    changeLocal((p) => void (p.rolls = 100));
+    const root = document.createElement('div');
+    openCasino(root, () => {});
+    const el = asFake(root);
+    const press = (name: string) => el.find(name, (x) => x.classList.contains(name)).click();
+    expect(el.textContent).toContain('Pizza Roll Slots');
+    press('cs-game-ogre');
+    expect(el.textContent).toContain('Six golden anvils spin the wheel.');
+    // Ten on every cell of the last reels: nothing rare.
+    vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+    press('og-spin');
+    await settle();
+    expect(profile().casinoStats?.slots?.plays).toBe(1);
+    el.find('back', (x) => x.textContent === '← Back').click();
+    // Back in the lobby, with the game you left still on the stage and your spin on its record.
+    expect(el.find('name', (x) => x.classList.contains('cs-lobby-name')).textContent).toBe('Ogre Stomp');
+    expect(el.find('record', (x) => x.classList.contains('cs-lobby-record')).textContent).toContain('Times spun: 1');
+    press('cs-lobby-play');
+    expect(el.textContent).toContain('Six golden anvils spin the wheel.');
+    el.find('back', (x) => x.textContent === '← Back').click();
     vi.restoreAllMocks();
   });
 });

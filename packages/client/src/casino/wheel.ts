@@ -3,16 +3,17 @@ import { FEATURED_ODDS, WHEEL_BETS, WHEEL_PRIZES, canWin, featuredEnds, featured
 import { act, changeLocal, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
+import type { Machine } from './machine.js';
 import { picture } from './pictures.js';
 import { showPrize, prizeCard } from './prize.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { blip, chips, crowd, flick, jingle, whirl, womp } from './sound.js';
 
-const SPIN_MS = 4500;
+export const SPIN_MS = 4500;
 const EACH = 360 / WHEEL_PRIZES.length;
 const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '' : prize === 'featured' ? '★' : prize === 0.5 ? '½×' : `${prize}×`);
 
-export function openWheel(root: HTMLElement, onClose: () => void): void {
+export function openWheel(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
   let spinning = false;
   let turned = 0;
   const wheel = make('div', 'cs-wheel');
@@ -59,6 +60,8 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   room.said.textContent = 'Pick a bet and spin the wheel.';
   room.play.append(stand, bets.element);
   room.draw();
+  let spins = 0;
+  machine?.show({ turned, spin: 0, times: 0 });
 
   /** `rigged`: the testing screen's button, which stops on the star and hands the item over for nothing. */
   async function spin(rigged = false): Promise<void> {
@@ -88,6 +91,8 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     room.said.textContent = 'Round and round…';
     room.draw();
     const land = (): void => {
+      // A chest or the item counts as much as the best of the numbers.
+      machine?.show({ turned, spin: spins, times: typeof prize === 'number' ? prize : 5 });
       spinning = false;
       room.hidden = 0;
       if (came.featured) {
@@ -105,6 +110,7 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     };
     // Five turns and then on to where the place won comes under the pointer.
     turned = turned - (turned % 360) + 360 * 6 - (at + 0.5) * EACH;
+    machine?.show({ turned, spin: ++spins, times: 0 });
     const still = motionLevel() !== 'full';
     wheel.setAttribute('style', `${face}; transform: rotate(${turned}deg); transition: ${still ? 'none' : `transform ${SPIN_MS}ms cubic-bezier(0.15, 0.8, 0.2, 1)`}`);
     if (still) return land();
@@ -114,4 +120,5 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
     for (let t = 0, gap = 70; t < SPIN_MS - 300; t += gap, gap *= 1.09) room.after(t, flick);
     room.after(SPIN_MS, land);
   }
+  return room.leave;
 }

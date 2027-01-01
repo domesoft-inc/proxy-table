@@ -1,6 +1,7 @@
 // The slot machine, played with Pizza Rolls. The spin is
 // made and saved by the profile before the reels stop; the screen only shows it.
 import './casino.css';
+import type { Machine } from './machine.js';
 import { picture } from './pictures.js';
 import { testRefill } from './refill.js';
 import { statsPanel } from './stats.js';
@@ -12,8 +13,8 @@ import { blip, jingle, lever as leverSound, thunk, tick } from './sound.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
 /** How long the first reel rolls and how much longer each next one does; how many symbols go past it. */
-const FIRST_STOP_MS = 1400;
-const NEXT_STOP_MS = 500;
+export const FIRST_STOP_MS = 1400;
+export const NEXT_STOP_MS = 500;
 const FIRST_PASSING = 18;
 const NEXT_PASSING = 6;
 const TICK_MS = 90;
@@ -39,7 +40,7 @@ function wonWords({ reels, win, stake }: Spin): string {
   return win === stake ? `Two alike: your ${n(stake)} back.` : `${jackpot}You won ${n(win)} Pizza Rolls.`;
 }
 
-export function openSlots(root: HTMLElement, onClose: () => void): void {
+export function openSlots(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
   const page = make('div', 'pg-page cs-scene cs-slots-room');
   const head = make('div', 'pg-head');
   const timers: ReturnType<typeof setTimeout>[] = [];
@@ -107,8 +108,11 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
     timers.push(swept);
   }
 
+  /** How many spins the machine in the hall has been shown. */
+  let rolled = 0;
   /** Rolls the reels and stops them one by one on the spin. */
   function roll(result: Spin, done: () => void): void {
+    machine?.show({ reels: result.reels, spin: ++rolled, times: 0 });
     const still = motionLevel() !== 'full';
     let turning = reels.length;
     const ticking = still ? undefined : setInterval(tick, TICK_MS);
@@ -160,6 +164,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
     cabinet.classList.remove('spinning');
     cabinet.classList.toggle('won', result.win > result.stake);
     said.textContent = words;
+    machine?.show({ reels: result.reels, spin: rolled, times: result.win / result.stake });
     const [a, b, c] = result.reels;
     if (a === b && b === c) {
       jingle(a === 0);
@@ -196,14 +201,15 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   }
 
   const off = onProfile(() => draw());
+  const leave = (): void => {
+    off();
+    for (const t of timers) clearTimeout(t);
+    page.remove();
+    onClose();
+  };
   head.append(
-    button('st-btn', '← Back', () => {
-      off();
-      for (const t of timers) clearTimeout(t);
-      page.remove();
-      onClose();
-    }),
-    make('h1', 'cs-neon', 'Slot machine'),
+    button('st-btn', '← Back', leave),
+    make('h1', 'cs-neon', 'Pizza Roll Slots'),
     make('span'),
   );
 
@@ -229,8 +235,8 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   const lever = button('cs-lever', '', () => void spin());
   lever.setAttribute('aria-label', 'Pull the lever');
   lever.append(make('span', 'cs-arm'), make('span', 'cs-knob'), make('span', 'cs-base'));
-  const machine = make('div', 'cs-machine');
-  machine.append(cabinet, lever, spray);
+  const standing = make('div', 'cs-machine');
+  standing.append(cabinet, lever, spray);
 
   const pays = make('section', 'pg-card cs-pays');
   for (const s of SYMBOLS) {
@@ -245,7 +251,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   draw();
   // The machine in the middle of the room, its pay table to one side and your stats to the other.
   const stage = make('div', 'cs-stage');
-  stage.append(machine, note);
+  stage.append(standing, note);
   const floor = make('div', 'cs-floor');
   page.append(head, floor);
   // Never true of a player's own profile, so never in the app.
@@ -253,4 +259,6 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   stage.append(...testRefill());
   floor.append(pays, stage, stats.element);
   root.append(page);
+  machine?.show({ reels: reels.map((reel) => reel.at), spin: 0, times: 0 });
+  return leave;
 }
