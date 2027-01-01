@@ -159,4 +159,19 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\bChoose ((?:target|each) [a-z ]+ you control)\. For each [a-z]+ chosen this way, create a token that's a copy of it\./g, "Create a token that's a copy of $1."],
   [/\b(sacrifices an? [a-z]+ or [a-z]+) they control (with the (?:greatest|least) (?:power|toughness|mana value) among )/g, '$1 $2'],
   [/\bAdd ((?:\{[WUBRGC]\})+), ((?:(?:\{[WUBRGC]\})+, )+)and ((?:\{[WUBRGC]\})+)\./g, (_all: string, a: string, mid: string, z: string) => 'Add ' + a + mid.replace(/, /g, '') + z + '.'],
+  // How long said before the "may" and not after what is done.
+  [/\b(Until (end of turn)|Until (your next turn)), you may have (~|this [a-z]+) become (an? [^.\n]*?), where X is the result\./g, (_all: string, _u: string, eot: string | undefined, next: string | undefined, me: string, what: string) => 'You may have ' + me + ' become ' + what + ' until ' + (eot ?? next ?? '') + ', where X is the result.'],
+  [/\b(Exile target [^.\n]*\.) If it wasn't (an? [A-Z][a-z]+), (create a token that's a copy of it)\b/g, "$1 If it isn't $2, $3"],
+  // Both cards to one end or both to the other: one of two instructions (CR 700.2 has no part in it, but the choice is the same).
+  [/, then put (two|three) cards from your hand both on top of your library or both on the bottom of your library\./g, ', then choose one —\n• Put $1 cards from your hand on top of your library in any order.\n• Put $1 cards from your hand on the bottom of your library in any order.'],
+  [/\bYou may choose a creature\. (~ deals \d+ damage to each) creature not chosen this way\./g, 'Choose up to one creature. $1 other creature.'],
+  // For as long as it says: a planeswalker that is a creature as well (CR 205.1b).
+  [/(~ is a \d+\/\d+ [A-Z][A-Za-z ]* creature) with ([a-z ]+) that's still a planeswalker\./g, '$1 in addition to its other types and has $2.'],
+  // Each result on its own, or so many at once: the same.
+  [/\bFor each (even|odd) result, put (an?|two|three) ([^ ]+) counters? on that creature\./g, 'Put $2 $3 counters on that creature for each $1 result.'],
+  [/\bEach opponent sacrifices a ([a-z]+) of their choice for each ([a-z]+) vote and discards a card for each ([a-z]+) vote\./g, 'Each opponent sacrifices X $1s of their choice, where X is the number of $2 votes. Each opponent discards X cards, where X is the number of $3 votes.'],
+  [/\b([Ee])nchanted (creature|permanent)'s owner shuffles it into their library\./g, (_all: string, e: string, what: string) => (e === 'E' ? 'S' : 's') + "huffle enchanted " + what + " into its owner's library."],
+  [/\b(becomes an? [A-Z][A-Za-z ]+ with base power and toughness \d+\/\d+ and) (?=(?:flying|lifelink|trample|haste|menace|vigilance|deathtouch|reach)\.)/g, '$1 has '],
+  // What a token just created has, said after it.
+  [/\b(Create an? [^."\n]* token named [^."\n]+)\. It has ((?:[a-z ]+, )*"[^"\n]+"[^."\n]*)\./g, '$1 with $2.'],
 ];

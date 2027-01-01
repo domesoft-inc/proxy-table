@@ -950,6 +950,8 @@ export interface TurnLog {
   attackedAgain?: Record<ObjId, number>;
   /** The players each creature attacked this turn; absent until one attacks a player. */
   attackedWhom?: Record<ObjId, Seat[]>;
+  /** By attacking player: whom they attacked this turn, in person or by a planeswalker of theirs (CR 508.1b). */
+  attackedSeats?: Record<Seat, Seat[]>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** The creatures that crewed each Vehicle this turn, by the Vehicle's id (CR 702.122c). */

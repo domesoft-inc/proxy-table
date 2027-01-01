@@ -53,6 +53,7 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
   if ('half' in q) return partOf(q, anyAmount(state, lib, q.half, obj, you, self));
   if ('minus' in q) { const [a, b] = [anyAmount(state, lib, q.minus[0], obj, you, self), anyAmount(state, lib, q.minus[1], obj, you, self)]; return q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b; }
+  if ('convokers' in q) return obj?.stack?.convoked?.length ?? 0;
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   // "For each mana from a Treasure spent to cast it" (CR 106.4).

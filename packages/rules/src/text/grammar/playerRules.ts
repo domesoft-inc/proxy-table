@@ -141,7 +141,7 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   lifeFloor,
   // CR 106.4, 500.5; "a player", "players" are everybody.
   keptUnspent,
-  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes'), alt(map(word('colorless'), () => null), colorWord), word('instead')), ([, , , color]) => ({ k: 'keepsMana' as const, who: 'you' as const, ...(color === null ? { colorless: true as const } : { into: color }) })),
+  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes'), alt(map(word('colorless'), () => 'C' as const), colorWord), word('instead')), ([, , , color]) => ({ k: 'keepsMana' as const, who: 'you' as const, ...(color === 'C' ? { colorless: true as const } : { into: color }) })),
   map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
@@ -215,6 +215,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(seq(lit('each opponent who attacked you or a planeswalker you control this turn'), CANT, lit('cast spells')), () => ({ mods: [rule({ k: 'playerCant', who: 'eachOpponent', what: 'cast', did: 'attackedYours' })] })),
   map(seq(lit('each opponent who'), alt(map(lit('cast a spell'), () => 'spell' as const), map(alt(lit('attacked with a creature'), lit('attacked')), () => 'attack' as const)), lit('this turn'), CANT,
     alt(map(alt(lit('attack with creatures'), lit('attack')), () => true), map(lit('cast spells'), () => false))), ([, did, , , attack]) => ({ mods: [attack
     ? rule({ k: 'cantAttack', affected: { filter: { types: ['creature'], controller: 'opponent', trait: { controllerDid: did } } } }) : rule({ k: 'playerCant', who: 'eachOpponent', what: 'cast', did })] })),

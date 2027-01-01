@@ -128,6 +128,9 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("that's attacking alone"), (): Part => ({ attacking: true, trait: { alone: true } })),
   map(seq(opt(alt(word("that's"), lit('that is'))), lit('blocking a creature you control')), (): Part => ({ blocking: true, trait: { blocksYours: true } })),
   map(lit('that attacked you this turn'), (): Part => ({ trait: { attackedYou: true } })),
+  map(lit("that you've put one or more +1/+1 counters on this turn"), (): Part => ({ trait: { plusByYou: true } })),
+  map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
+  map(alt(lit("that wasn't cast"), lit("that weren't cast")), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>

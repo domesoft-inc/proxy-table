@@ -37,6 +37,13 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!host || !host.colors.some((c) => d.colors.includes(c))) return false;
   }
   if (t.nameless && d.name !== '') return false;
+  if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
+  if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
+  if (t.attackingHost) {
+    const on = source ? state.objects[source]?.attachedTo : undefined;
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (!on || !('player' in on) || !at || !('player' in at) || at.player !== on.player) return false;
+  }
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {
     const { stat, least } = t.most;

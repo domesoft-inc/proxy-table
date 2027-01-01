@@ -1678,6 +1678,12 @@ export interface Trait {
   taps?: true;
   /** "With mana cost {0} or {1}" (CR 202.1): exactly one of these; what has no mana cost has none of them (CR 202.1b). */
   manaCosts?: CostSymbol[][];
+  /** "That you've put one or more +1/+1 counters on this turn" (CR 122.6): by the turn's log. */
+  plusByYou?: true;
+  /** "Attacking enchanted player" (CR 303.4m, 508.1b): the player the source is attached to, never a planeswalker of theirs. */
+  attackingHost?: true;
+  /** "That wasn't cast" (CR 707.10): a copy put on the stack. */
+  uncast?: true;
   /** "Target loyalty ability" (CR 606.1): said of an ability on the stack. */
   loyalty?: true;
   /** Said of a creature: its controller did this at least once this turn ("each opponent who cast a spell this turn can't attack with creatures"). */
@@ -1906,6 +1912,8 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** "For each creature that convoked it" (CR 702.51c): of the spell that is entering. */
+  | { convokers: true }
   /** What the source devoured as it entered (CR 702.82b-c), of a kind: "for each creature it devoured". */
   | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
@@ -2813,7 +2821,7 @@ export type RuleModIR =
         | 'protected';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number;
       /** "Each opponent who attacked with a creature this turn": only a player who did. */
-      did?: 'attack' | 'spell';
+      did?: 'attack' | 'spell' | /** "Attacked you or a planeswalker you control": the controller of the source. */ 'attackedYours';
       /** In an instruction, with limitPerTurn: "you can cast only one more spell this turn": that many beyond those cast before it. */
       more?: true; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */

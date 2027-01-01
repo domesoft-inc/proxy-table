@@ -74,6 +74,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.manaCosts) out.push('with mana cost ' + trait.manaCosts.map((c) => costText({ mana: c, parts: [] })).join(' or '));
   if (trait?.makesMana) out.push('with a mana ability');
   if (trait?.loyalty) out.push('that is a loyalty ability');
+  if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");
+  if (trait?.uncast) out.push("that wasn't cast");
+  if (trait?.attackingHost) out.push('attacking enchanted player');
   if (trait?.controllerDid) out.push('whose controller ' + (trait.controllerDid === 'spell' ? 'cast a spell' : 'attacked') + ' this turn');
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');

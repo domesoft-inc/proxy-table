@@ -881,6 +881,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.from) return units === null ? null : countFrom(run.state, run.lib, units, q.from, run.you);
     return units === null ? null : units.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length;
   }
+  if ('convokers' in q) return run.st.convoked?.length ?? 0;
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q || 'ofEach' in q || 'ofSpell' in q) return null;

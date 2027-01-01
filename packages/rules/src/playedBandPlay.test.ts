@@ -43,6 +43,7 @@ describe('energy, mana and owners', () => {
   });
   it('mana that would be lost turns black (CR 106.4, 614.1a)', () => {
     expect(explained('If you would lose unspent mana, that mana becomes black instead.', false)).toBe('If you would lose unspent mana, that mana becomes black instead.');
+    expect(understood('If you would lose unspent mana, that mana becomes colorless instead.', false)).toBe(true);
     const t = playedWhole({ pools: ['GG', ''], battlefield: [[thing('Root', 'If you would lose unspent mana, that mana becomes black instead.')], []] });
     fight(t, []);
     expect(t.sc.state.players[0]!.pool.map((u) => u.type)).toEqual(['B', 'B']);
@@ -160,4 +161,60 @@ it('single wordings: no loyalty, an exile counter, two piles, size of a spell, w
   expect(mana - t.sc.state.players[0]!.pool.length).toBe(1);
   for (const text of ['Create X 2/2 black Zombie creature tokens, where X is the total number of rad counters among players.', 'Choose target artifact creature you control. For each creature chosen this way, create a token that\'s a copy of it.',
     'Target opponent sacrifices a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.', 'Add {W}{W}, {U}{U}, and {G}{G}.', 'Destroy target creature. You gain 1 life.']) expect([text, understood(text)]).toEqual([text, true]);
+});
+
+describe('said of what happened this turn', () => {
+  it('creatures you put counters on, a copy that was not cast, those who attacked you', () => {
+    const t = playedWhole({ players: 2, hands: [[spell('You gain 3 life.', '{W}', 'Balm', 'Instant'), spell('Copy target instant spell.', '{U}', 'Echo', 'Instant')], []], battlefield: [[being('Kid', '1/1', "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof."), being('Ox'), being('Elk'), thing('Rod', '{0}: Put a +1/+1 counter on target creature.'),
+      being('Twin', '1/1', "{0}: Copy target spell you control that wasn't cast. You may choose new targets for the copy.")], []] });
+    t.activate(0, 'Rod', 0, aimAt(['Ox']));
+    expect([of(t, 'Ox').keywords, of(t, 'Elk').keywords]).toEqual([['hexproof'], []]);
+    const first = t.put(0, 'Balm');
+    expect(t.d.refuse(0, { t: 'activate', obj: t.sc.id('Twin'), ability: 0 })).not.toBe('');
+    t.put(0, 'Echo', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: first }]] } : undefined));
+    t.d.act(0, { t: 'pass' }); t.d.act(1, { t: 'pass' });
+    const copy = t.sc.state.zones.stack.find((id) => id !== first)!;
+    t.activate(0, 'Twin', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: copy }]] } : undefined));
+    expect(t.life(0)).toBe(49);
+  });
+  it('an attack on you or a planeswalker of yours stops the casting, one on another player does not', () => {
+    const glyph = being('Glyph', '5/3', "Each opponent who attacked you or a planeswalker you control this turn can't cast spells.");
+    const after = (at: Seat | 'Sage') => {
+      const t = playedWhole({ players: 3, hands: [[spell('You gain 1 life.', '{W}', 'Balm', 'Instant')], [], []], battlefield: [[being('Ox')], [glyph, sage('[+1]: Draw a card.')], []] });
+      t.d.run((s) => s.pending?.prompts[0]?.body.k === 'attackers');
+      const p = t.sc.state.pending!.prompts[0]!;
+      t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Ox'), target: at === 'Sage' ? { obj: t.sc.id('Sage') } : { player: at } }] } });
+      t.sc.state.players[0]!.pool = playedWhole().sc.state.players[0]!.pool;
+      try { t.put(0, 'Balm'); return true; } catch { return false; }
+    };
+    expect([after(1), after('Sage'), after(2)]).toEqual([false, false, true]);
+  });
+  it('creatures attacking the enchanted player (CR 303.4m)', () => {
+    const t = playedWhole({ players: 3, hands: [[thing('Curse', 'Enchant player\nCreatures attacking enchanted player have trample.', 'Enchantment — Aura Curse', '{R}')], [], []], battlefield: [[being('Ox', '4/4'), being('Elk', '4/4')], [being('A', '1/1')], [being('B', '1/1')]] });
+    t.cast(0, 'Curse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
+    fight(t, [['Ox', 1], ['Elk', 2]], [['A', 'Ox'], ['B', 'Elk']]);
+    expect([t.life(1), t.life(2)]).toEqual([37, 40]);
+  });
+});
+
+it('a convoked creature enters with counters for those that helped (CR 702.51c)', () => {
+  const t = playedWhole({ pools: ['G', ''], hands: [[being('Elder', '6/6', 'Convoke\nThis creature enters with two +1/+1 counters on it for each creature that convoked it.', 'Creature — Dinosaur', '{2}{G}')], []], battlefield: [[being('A'), being('B')], []] });
+  t.cast(0, 'Elder');
+  expect(countersOf(t, 'Elder')).toBe(4);
+});
+
+it('a token with a list of abilities, its name and more said after it (CR 111.4)', () => {
+  const t = playedWhole({ hands: [[spell('Create a colorless Equipment artifact token named Star Blade. It has indestructible, "Equipped creature gets +5/+5 and has double strike," and equip {0}.')], []], battlefield: [[being('Ox')], []] });
+  t.cast(0, 'Test Spell');
+  t.activate(0, 'Star Blade', of(t, 'Star Blade').abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Ox']));
+  expect([size(t, 'Ox'), of(t, 'Ox').keywords, of(t, 'Star Blade').keywords]).toEqual([[7, 7], ['doubleStrike'], ['indestructible', 'equip']]);
+});
+
+it('votes for each of which something is given up, and single wordings of the band', () => {
+  const t = playedWhole({ hands: [[spell("Council's dilemma — Starting with you, each player votes for death or taxes. Each opponent sacrifices a creature of their choice for each death vote and discards a card for each taxes vote.")], [being('P'), being('Q')]], battlefield: [[], [being('A'), being('B'), being('C')]] });
+  t.cast(0, 'Test Spell', (p, x) => (p.body.k === 'modes' ? { k: 'modes', modes: [0] } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.min) } : x ? undefined : undefined));
+  expect([zone(t, 'graveyard', 1).length]).toEqual([2]);
+  for (const text of ['Draw X cards, then you get half X rad counters, rounded up.', "Exile target creature or enchantment. If it wasn't an Aura, create a token that's a copy of it.", 'Draw three cards, then put two cards from your hand both on top of your library or both on the bottom of your library.',
+    'You may choose a creature. Test Spell deals 3 damage to each creature not chosen this way.', 'Choose target creature. Roll two six-sided dice. For each even result, put two -1/-1 counters on that creature. For each odd result, draw a card.',
+    "Test Spell deals X damage to each opponent, where X is 1 plus the number of spells you've cast from anywhere other than your hand this turn."]) expect([text, compileText(text.replaceAll('Test Spell', '~'), { isSpell: true, hasX: true } as never).every((a) => a.conf === 'understood')]).toEqual([text, true]);
 });
