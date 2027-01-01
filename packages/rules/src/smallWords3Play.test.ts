@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { asCommander, basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
@@ -93,6 +93,37 @@ it('"exile your hand", and "remove all of them"', () => {
   u.sc.find('Test Host').counters['+1/+1'] = 2;
   advance(u, (s) => s.turn.active === 1, say(true));
   expect([countersOf(u, 'Test Host'), u.sc.find('Test Elk').zone, u.sc.find('Test Large').zone]).toEqual([0, 'exile', 'battlefield']);
+});
+
+it('a creature card with an even mana value among the milled cards', () => {
+  const t = table([], [host('When ~ enters, each player mills two cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.', '2/2', '{0}')], [],
+    { libraries: [[creature('Test Odd', '{3}', 3, 3), creature('Test Even', '{2}', 2, 2), ...wood('A')], [creature('Their Zero', '{0}', 1, 1), basic('Forest', 'Their Land'), ...wood('B')]] });
+  t.cast(0, 'Test Host', pick('Their Zero')); t.settle(pick('Their Zero'));
+  const offered = t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? p.body.from.length : []));
+  expect([offered, t.sc.find('Their Zero').zone, t.sc.find('Their Zero').controller, t.sc.find('Test Even').zone]).toEqual([[2], 'battlefield', 0, 'graveyard']);
+});
+
+it('"shares a permanent type with it" leaves kindred out', () => {
+  const t = table([host("Whenever a nonartifact permanent you control enters, you may return another permanent you control that shares a permanent type with it to its owner's hand."), written('Test Banner', 'Kindred Artifact \u{2014} Elk', '{1}', ''), elk('My Elk')], [written('Test Feast', 'Kindred Enchantment \u{2014} Elk', '{0}', '')], [written('Their Charm', 'Enchantment', '{1}', '')]);
+  const yes = both(say(true), pick('Test Host'));
+  t.cast(0, 'Test Feast', yes); t.settle(yes);
+  // Only the enchantment that is yours: the kindred artifact shares no permanent type.
+  expect([t.sc.find('Test Host').zone, t.sc.find('Test Banner').zone, t.sc.find('Their Charm').zone]).toEqual(['hand', 'battlefield', 'battlefield']);
+});
+
+it('"~ and Elks you control each": ~ once, also when it is an Elk', () => {
+  const t = table([written('Test Host', 'Creature \u{2014} Elk', '{1}', 'Whenever ~ attacks, ~ and Elks you control each get +X/+X until end of turn, where X is the number of cards in your hand.', { pt: '1/1' }), elk()], [basic('Forest', 'H1'), basic('Forest', 'H2')], [elk('Their Elk')]);
+  fight(t, [['Test Host', 1]]);
+  expect(['Test Host', 'Test Elk', 'Their Elk'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toEqual([3, 4, 2]);
+});
+
+it('a commander cast from the command zone for nothing but its tax (CR 903.8, 118.9d)', () => {
+  const t = table([host('Whenever ~ deals combat damage to a player, you may cast your commander from the command zone without paying its mana cost.', '2/2'), basic('Forest', 'L1'), basic('Forest', 'L2')], [], [], { command: [[asCommander(creature('Test Chief', '{7}{G}', 7, 7))], []] });
+  t.sc.card('Test Chief').castsFromCommand = 1;
+  fight(t, [['Test Host', 1]], [], pick('Test Chief'));
+  // Cast once before: {2} is paid, and nothing of its own cost.
+  expect(['L1', 'L2'].map((n) => t.sc.find(n).status?.tapped)).toEqual([true, true]);
+  expect(t.sc.find('Test Chief').zone).toBe('battlefield');
 });
 
 it('near misses stay by hand', () => {

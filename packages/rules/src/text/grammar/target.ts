@@ -331,6 +331,10 @@ export const aimedThere: P<Ref> = (t, i, c) => {
 const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(word('each'))), ([, other]): Ref | null =>
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
+/** "~ and Drakes you control each get +1/+1": it and every one of those, ~ itself once (CR 608.2c). */
+const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(lit('other')), filterPhrase, opt(word('each'))), ([, , f]): Ref | null =>
+  (!f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
+
 /** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
 const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {
   // "That player controls" may be read as part of the description.
@@ -369,7 +373,7 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 });
 
 /** What an instruction acts on. */
-export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
+export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,

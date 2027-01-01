@@ -1731,7 +1731,7 @@ export interface ObjectFilter {
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
   sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
-  cardTypes?: true;
+  cardTypes?: true | 'permanent';
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
   notRef?: Ref;
   /** "with a +1/+1 counter on it or haste": besides every other field, at least one of these must hold. */

@@ -224,6 +224,10 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
+  // "... a permanent type": not kindred (CR 110.4).
+  map(seq(lit('that (share|shares) a permanent type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: 'permanent' })),
+  // "a creature card with an even mana value", "creatures with even mana values" (CR 202.3; zero is even).
+  map(alt(seq(lit('with an'), word('even', 'odd'), lit('mana value')), seq(word('with'), word('even', 'odd'), lit('mana values'))), ([, is]): Part => ({ manaValueIs: is as 'odd' | 'even' })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );

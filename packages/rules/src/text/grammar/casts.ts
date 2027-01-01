@@ -30,7 +30,7 @@ import { amount, equalTo, quantityPhrase } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
-import { castEachMilled, castMilled } from './aside.js';
+import { castCommander, castEachMilled, castMilled } from './aside.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
@@ -382,6 +382,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   lazy(() => castFromZone),
   lazy(() => castMilled),
   lazy(() => castEachMilled),
+  lazy(() => castCommander),
   lazy(() => ownersLeave),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast an instant or sorcery card exiled with ~, and mana of any type can be spent to cast that spell" (CR 607.2a, 608.2g, 609.4b).
