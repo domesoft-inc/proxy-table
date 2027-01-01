@@ -123,6 +123,8 @@ export interface Memo {
   /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
   nobody?: true;
   hits?: ObjId[];
+  /** The library was searched and the next instruction searches it again before it is shuffled: one search (CR 701.23h; effects/cards.ts). */
+  searching?: boolean;
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
   process?: { body: EffectIR; times: number; /** What "it" was as it began. */ them?: ObjId[]; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
   /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
