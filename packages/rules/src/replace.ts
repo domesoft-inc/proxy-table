@@ -521,7 +521,7 @@ export function tokenPlan(
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
-    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token' }));
+    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token', lands: groups.some((g) => g.def.values.types.includes('land')) || cands.some((c) => JSON.stringify(c.rep.apply).includes('"land"')) }));
     if (!next) break;
     if ('ask' in next) return { groups, ask: next.ask, byHand, applied };
     const c = next.one;
