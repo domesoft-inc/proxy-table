@@ -304,6 +304,7 @@ function leaves(s: StepIR): Kind[] {
     case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
+    case 'cloak': return s.dread ? [] : ['entered'];
     case 'exileEach': return s.reveals ? [] : ['exiled'];
     case 'impulse': return !s.faceDown ? ['exiled'] : [];
     case 'digTheirs': case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];

@@ -55,7 +55,6 @@ describe('from among the cards milled', () => {
 
 it('near misses stay by hand', () => {
   for (const text of [
-    "Look at the top two cards of target player's library. Put one of them into their graveyard.",
     'Mill four cards. You may put an Elf card and/or a land card from among them onto the battlefield.',
     'You may look at the top three cards of your library. Reveal up to one land card from among them, then put that card on top of your library and the rest on the bottom.',
     'Look at the top three cards of your library. You may exile one of those cards. Put the rest into your graveyard.',

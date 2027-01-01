@@ -1,7 +1,7 @@
 // What a condition says of another player, or of one of several ("more creatures than you", "that
 // player has more cards in hand than you"): shared by condition.ts and quantity.ts, and in a file of
 // its own so that neither has to be loaded before the other.
-import type { Comparison, ConditionIR, ObjectFilter } from '../../ir.js';
+import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -27,11 +27,19 @@ export const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionI
   cond: { c: 'compare', a: { count: sortFilter({ ...f, controller: 'you' }) }, cmp, b: { count: sortFilter({ ...f, controller: 'thatPlayer' }) } },
 });
 
+/** What players are compared by, written of 'thatPlayer': "more life", "more cards in hand", "more creatures". */
+const compared: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('(has|have) more'), alt(map(word('life'), () => ({ lifeOf: 'thatPlayer' as const })), map(lit('cards in hand'), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })))), ([, q]) => q),
+  map(seq(lit('(controls|control) more'), counted), ([, f]) => ({ count: sortFilter({ ...f, controller: 'thatPlayer' }) })),
+);
+
 /**
  * What is said of one player of several, as a condition about 'thatPlayer': "(an opponent who) controls
  * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
  */
 export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "has more life than each other player": more than any of them, so a tie is not enough (CR 107.1).
+  map(seq(compared, lit('than each other player')), ([a]) => ({ c: 'compare' as const, a, cmp: '>' as const, b: { othersMost: a } })),
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
   // "controls two or more basic lands".

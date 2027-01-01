@@ -119,6 +119,13 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
   if (JSON.stringify(f.anyOf) === JSON.stringify(NO_BASIC_LAND)) { out.push(many ? 'other than basic land cards' : 'other than a basic land card'); return out; }
   if (eitherWord(f) !== null) return out;   // said by its adjective (moreAdjectives)
+  // "That's a token or a Rabbit".
+  const [first, second] = f.anyOf ?? [];
+  if (f.anyOf?.length === 2 && first?.token === true && Object.keys(first).length === 1 && second?.subtypes?.length === 1 && Object.keys(second).length === 1) {
+    const kind = second.subtypes[0] as string;
+    out.push(many ? 'that are tokens or ' + kind + ' creatures' : "that's a token or " + (/^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind);
+    return out;
+  }
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));
   } else if (f.anyOf) {

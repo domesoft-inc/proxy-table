@@ -448,7 +448,7 @@ export type StepIR =
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
       /** opponentMonarch: "until an opponent becomes the monarch", whatever becomes of the source (CR 610.3, 726.3). */
-      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true;
+      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
       /** On exile only, airbend: while a card stays exiled its owner may cast it for this cost rather than its mana cost (CR 118.9, 701.65a). */
       castFor?: CostSymbol[];   // CR 701
       /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
@@ -568,6 +568,10 @@ export type StepIR =
   | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
+      /** Whose library, when who looks at it is another player: "that player's", "target opponent's". The cards go back to it, or to that player's graveyard. */
+      of?: Ref;
+      /** With to 'exile': face down, and only who looked at it may look at it there (CR 406.3). */
+      faceDown?: true;
       /** The cards taken enter tapped. */
       tapped?: true;
       /** ... and attacking (CR 508.4). */
@@ -742,7 +746,13 @@ export type StepIR =
       /** "Has starting loyalty X" (casualty X, CR 702.153a): the X chosen as it was cast. */
       loyaltyX?: true;
       /** "Copy target instant or sorcery spell, then return it to its owner's hand": the spell itself, not the copy. */
-      thenReturn?: true }
+      thenReturn?: true;
+      /**
+       * What the copies target instead of what the spell does. each: "for each other creature you control that the
+       * spell could target. Each copy targets a different one" (CR 707.10d), in place of n; its controller, said of
+       * 'you' or 'thatPlayer', is who makes the copies; players: players too. at: "the copy targets ~" (CR 707.10e).
+       */
+      aim?: { each: ObjectFilter; players?: true } | { at: Ref } }
   /**
    * Cascade as it resolves (CR 702.85a): the controller exiles cards from the top of their library
    * until a nonland card with lesser mana value than the spell's, may cast it without paying its
@@ -800,10 +810,16 @@ export type StepIR =
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
       manifest?: true;
+      /** So many cards, one at a time (CR 701.40e). */
+      n?: Quantity;
+      /** Cards that player chooses from their hand, not the top of the library. */
+      hand?: true;
+      /** "Manifest the top card of that player's library": whose library it is and who gets the creature are two players. */
+      mine?: true;
       /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
       dread?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
-  | { op: 'meld'; names: string[] }
+  | { op: 'meld'; names: string[]; type?: CardType }
   /**
    * A combat rule made by a resolving effect for a while (CR 611.2): "can't be blocked by creatures
    * with power 3 or greater this turn", "blocks this turn if able", "can't attack or block this turn
@@ -1183,6 +1199,7 @@ export type StepIR =
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
+      /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
       /** Only those ~ did not attack during your last combat (state.ts PlayerState.lastCombat); nobody, when it attacked them all. */
@@ -1776,6 +1793,8 @@ export type Quantity =
   | { cardTypesIn: 'you' | 'opponents' | 'all' }
   /** "Lands with different names": how many names there are among the permanents that match. */
   | { distinctNames: ObjectFilter }
+  /** "The greatest number of creatures you control that have a creature type in common" (CR 205.3m): how many there are of the commonest type. */
+  | { mostOfOneType: ObjectFilter }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of counters among creatures target player controls": the counters on them, not the things (CR 122.1). */ counters?: true; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
@@ -1815,13 +1834,16 @@ export type Quantity =
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
   /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
   | { playersWho: ConditionIR; among: 'opponents' | 'all' }
+  /** "... than each other player": the most of it that any other player has than the one looked at; the amount is written of 'thatPlayer' (only inside a 'forPlayer' condition). */
+  | { othersMost: Quantity }
   /**
    * "the number of nontoken creatures that died this turn", "... you had enter the battlefield under
    * your control this turn": the objects of a kind that did so this turn, as they were then
    * (turnFacts.ts keeps them); who: whose they were then.
    */
   | { turned: 'died' | 'entered' | 'cast'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
-      /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue' }
+      /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue';
+      /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it. */ butIt?: true | 'before' }
   /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
   | { timesAttacked: 'each'; now?: Record<string, number> }
   /**
@@ -2131,8 +2153,8 @@ export type ConditionIR =
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' | 'enduringStory' }
   /** "You've completed a dungeon", or the one of that name (CR 309.7). */
   | { c: 'completedDungeon'; name?: string }
-  /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
-  | { c: 'ownAll'; names: string[] }
+  /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. type: "~ and a creature named A". */
+  | { c: 'ownAll'; names: string[]; type?: CardType }
   | { c: 'manual'; text: string };
 
 /** What a trigger event asks beyond the plain fields (triggerMore.ts). */

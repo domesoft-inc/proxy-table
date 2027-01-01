@@ -106,6 +106,20 @@ export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameOb
   return { reqs, legal, now };
 }
 
+/**
+ * The targets of a copy that is to target this and nothing else (CR 707.10d-e): the same for each target the spell has.
+ * null when it could not be the target of one of them, or a single "target" of the spell has several: then no such
+ * copy is made. The spell is looked at as the one who will control the copy would have it.
+ */
+export function targetsAt(state: GameState, lib: CardLibrary, spell: GameObject, controller: Seat, at: Target): Target[][] | null {
+  const st = spell.stack;
+  if (!st || st.targets.every((list) => list.length === 0)) return null;
+  const theirs = { ...spell, controller };
+  const reqs = announcedReqs(state, lib, theirs);
+  return st.targets.every((list, i) => list.length === 0 || (list.length === 1 && reqs[i] !== undefined && isLegalTarget(state, lib, theirs, reqs[i] as TargetReq, at)))
+    ? st.targets.map((list) => list.map(() => ({ ...at }))) : null;
+}
+
 /** The question "which targets does the copy have?" for its controller; the default keeps every one as it is. */
 export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject, asks?: { seat: Seat; title: string }): Prompt | null {
   const offer = newTargetsOffer(state, lib, copy);

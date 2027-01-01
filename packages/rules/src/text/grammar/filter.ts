@@ -241,6 +241,8 @@ const eitherJoin = alt(seq(punct(','), word('or')), word('or'), punct(','));
  */
 const thatIs: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), eitherJoin, 1), not(word('and'))), ([subs]): Suffix => ({ subtypes: subs })),
+  // "Each other creature you control that's a token or a Rabbit".
+  map(seq(lit('a token or'), word('a', 'an'), subtype), ([, , s]): Suffix => ({ anyOf: [{ token: true }, { subtypes: [s.subtype] }] })),
   map(seq(opt(word('a')), word('token', 'tokens')), (): Suffix => ({ token: true })),
   map(seq(many(colorWord, eitherJoin, 1), not(word('and'))), ([colors]): Suffix => ({ colors })),
   map(lit('attacking one of your opponents'), (): Suffix => ({ attackingFoe: true })),

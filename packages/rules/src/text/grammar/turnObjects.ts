@@ -4,8 +4,10 @@
 // this turn", "if two or more creatures entered under your control this turn" (CR 608.2h, 700.4).
 // The plain "a creature died this turn" stays with condition.ts and quantity.ts.
 import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
+import { lex } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { PLAIN_CTX, alt, lit, map, number, opt, seq, whole, word } from './kit.js';
+import { whereX } from './quantity.js';
 import { filterPhrase, sortFilter } from './filter.js';
 
 type Turned = Extract<Quantity, { turned: unknown }>;
@@ -69,7 +71,28 @@ export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondi
 }));
 
 /** "If X is 5 or more": the announced X (CR 107.3; settleInTurn.ts keeps it to a spell or cost with an X). */
-export const xCondition: P<ConditionIR> = map(seq(lit('x is'), number, alt(map(alt(lit('or more'), lit('or greater')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, n, cmp]) => ({ c: 'compare' as const, a: { x: true as const }, cmp, b: n }));
+export const xCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(lit('x is'), number, alt(map(alt(lit('or more'), lit('or greater')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, n, cmp]) => ({ c: 'compare' as const, a: { x: true as const }, cmp, b: n })),
+  // "If X is greater than or equal to the number of cards in your library".
+  map(lit('x is greater than or equal to the number of cards in your library'), () => ({ c: 'compare' as const, a: { x: true as const }, cmp: '>=' as const, b: { cards: 'library' as const, of: 'you' as const } })),
+);
+/** Amounts that stay what they are while the instructions between are carried out: of the turn so far, of devotion, of permanents of a kind. */
+const steady = (q: Quantity): boolean => typeof q === 'object' && ('happened' in q || 'turned' in q || 'devotion' in q || ('count' in q && (q.count.zone === undefined || q.count.zone === 'battlefield')) || 'spent' in q);
+/**
+ * "Put X +1/+1 counters on ..., where X is the number of permanents you've sacrificed this turn. If X is three or more, ...":
+ * the X of the later sentence is the one said before it. null when another amount could be meant.
+ */
+export function laterX<T>(body: T, text: string): T | null {
+  const said = [...text.matchAll(/\bwhere X is ([^.]+)\./gi)];
+  const asked = /\bif X is\b/i.exec(text);
+  const [only] = said;
+  if (said.length !== 1 || !only || !asked || asked.index < only.index) return null;
+  const q = whole(whereX)(lex('where X is ' + String(only[1])), 0, PLAIN_CTX)?.v;
+  if (q === undefined || !steady(q)) return null;
+  const put = (v: unknown): unknown => (typeof v !== 'object' || v === null ? v : Array.isArray(v) ? v.map(put)
+    : (v as { c?: string }).c === 'compare' && JSON.stringify((v as { a: unknown }).a) === '{"x":true}' ? { ...v, a: q } : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x)])));
+  return put(body) as T;
+}
 
 /** "three or more lands with the same name", after "you control" (CR 201.2). */
 export const sameNameCondition: P<ConditionIR> = map(seq(lit('you control'), number, lit('or more'), filterPhrase, lit('with the same name'), opt(lit('as one another'))), ([, n, , f]) =>

@@ -324,7 +324,8 @@ export function settleThat(said: Body): Settled {
   // What the spell targets, where the words speak of that (TriggerMore.aboutTarget).
   const { more, targets } = (b.when ?? {}) as Partial<TriggerIR>;
   const aimed = more?.aboutTarget ? targets ?? more.targetsOnly ?? {} : undefined;
-  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? b.when?.filter;
+  // ("Whenever you cast a spell that targets ..." says nothing more of the spell: it is a spell all the same.)
+  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? b.when?.filter ?? (b.when?.ev === 'cast' && !b.when.or ? {} : undefined);
   if (b.when && about && about.nameIsSelf !== true) {
     const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' && !aimed ? 'stack' : 'battlefield') };
     start.cur = event;

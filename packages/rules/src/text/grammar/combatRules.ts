@@ -237,6 +237,7 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d1, d2);
       return dur === null || what.t !== 'each' || !paid.each ? null : [step(what, { k: 'attackCost', cost: paid.cost, defender }, dur)];
     }),
+    map(seq(cantAttackYours, lit('this combat')), ([whose]) => (lead !== undefined || what.t !== 'each' ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, 'untilEOT', true)])),
     map(seq(cantAttackYours, opt(duration), not(lit('for as long as'))), ([whose, d]) => {
       const dur = one(d);
       return dur === null || dur.startsWith('whileCounter:') ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];

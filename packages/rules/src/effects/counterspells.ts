@@ -22,7 +22,7 @@ import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole } from './context.js';
+import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -357,7 +357,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   let done = typeof memo.scr === 'number' ? memo.scr : 0;
   for (;;) {
     const seat = seats[done];
-    if (seat === undefined) return step.otherwise?.steps ?? 'next';
+    if (seat === undefined) return step.otherwise ? (seats.length === 1 && seats[0] !== undefined ? ofThem(run, step.who, seats[0], step.otherwise.steps) : step.otherwise.steps) : 'next';
     if (answers) {
       const a = answers[0];
       answers = null;

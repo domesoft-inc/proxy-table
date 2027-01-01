@@ -306,6 +306,11 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
+  // "There are twenty or more counters on ~ or you have twenty or more cards in hand": counters of every kind (CR 122.1).
+  map(seq(lit('there are'), atLeast, lit('counters on ~'), opt(map(seq(word('or'), lazy(() => condition)), ([, other]) => other))), ([, n, , other]) => {
+    const c = { c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] };
+    return other ? { c: 'any' as const, conds: [c, other] } : c;
+  }),
   aboutOthers,
   lifeVersus,
   aboutAttached,

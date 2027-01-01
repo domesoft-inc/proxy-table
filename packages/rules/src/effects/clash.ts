@@ -61,7 +61,8 @@ export function again(run: Run, step: StepOf<'again'>): Out {
   }
   // "It" is again what it was as the process began.
   if (p.them) run.memo.them = [...p.them];
-  // "... once": what comes before the instruction this one stands in.
-  if (step.once) return p.body.steps.slice(0, p.body.steps.findIndex((s) => JSON.stringify(s).includes('"op":"again"')));
-  return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : p.body.steps;
+  // The process is what comes before the instruction this one stands in, and that one too unless it is done "once"; what is said after it is done when the rounds are over.
+  const at = p.body.steps.findIndex((s) => JSON.stringify(s).includes('"op":"again"'));
+  const round = at < 0 ? p.body.steps : p.body.steps.slice(0, step.once ? at : at + 1);
+  return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : round;
 }
