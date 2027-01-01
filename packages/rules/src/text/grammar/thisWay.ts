@@ -24,7 +24,7 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('revealed'), () => 'revealed' as const),
   // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
   map(alt(lit('put into a graveyard'), lit('that died')), () => 'died' as const),
-  map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
+  map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const), map(word('goaded'), () => 'goaded' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );
 
@@ -179,6 +179,8 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature you controlled was destroyed this way": yours as it last was (CR 608.2h).
   map(seq(word('a', 'an'), noun, lit('you controlled'), isWas, done, THIS_WAY), ([, n, , , of]) => (n.plural || n.f?.controller !== undefined ? null : withFilter({ c: 'result' as const, of }, { ...(n.f ?? {}), controller: 'you' }))),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  // "If a creature you controlled was destroyed this way": as it was (CR 608.2h).
+  map(seq(word('a', 'an'), noun, lit('you controlled was'), done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), controller: 'you' }) })),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
@@ -335,6 +337,7 @@ function leaves(s: StepIR): Kind[] {
     case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : s.to === 'graveyard' ? ['buried'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
+    case 'goad': return ['goaded'];
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];

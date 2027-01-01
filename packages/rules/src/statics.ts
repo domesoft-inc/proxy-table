@@ -467,7 +467,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state, state.objects[source], c);
-    case 'playerIs': return playerIs(state, that ?? you, c.as);
+    case 'playerIs': return playerIs(state, that ?? you, c.as, you);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
     case 'playerChosen': return null;
     case 'extraPaid': return paidExtra(state.objects[source]);

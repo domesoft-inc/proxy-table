@@ -219,7 +219,7 @@ const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abiliti
 const losesLand: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all land types and abilities')), (): BecomeMod[] =>
   [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], landTypes: true } }, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
-const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'protection' || k === 'ward') ? ks : null));
+const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'flanking' || k === 'protection' || k === 'ward') ? ks : null));
 /** "loses all landwalk abilities" (CR 702.14a). */
 const losesLandwalk: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all landwalk abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: [...LANDWALKS] } }]);
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);

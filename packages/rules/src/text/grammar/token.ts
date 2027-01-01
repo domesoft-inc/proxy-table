@@ -276,7 +276,7 @@ export const predefinedList: P<TokenSpec[]> = map(
 const smallWord: P<string> = tok((tk) => (tk.k === 'word' && /^(?:of|to|the|and|in)$/.test(tk.raw) ? tk.raw : null));
 const bigWord: P<string> = alt(nameWord, tok((tk) => (tk.k === 'word' && /^(?:The|First|Second|Last)$/.test(tk.raw) ? tk.raw : null)));
 /** "Ember", "Ember, the Undying", "Ember, Friend to Elves": the words of a name up to ", a legendary" (a name with a comma of its own has it too). */
-const saidName: P<string> = map(
+export const saidName: P<string> = map(
   seq(many(alt(bigWord, smallWord), undefined, 1), opt(map(seq(punct(','), many(alt(bigWord, smallWord), undefined, 1)), ([, ws]) => ws)), punct(','), ahead(lit('a legendary'))),
   ([ws, title]) => (/^[A-Z]/.test(ws[0] as string) ? ws.join(' ') + (title ? ', ' + title.join(' ') : '') : null),
 );

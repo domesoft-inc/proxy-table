@@ -18,7 +18,7 @@ import * as zones from '../zones.js';
 import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
-import type { Derived, GameState, ObjId, Target } from '../state.js';
+import type { Derived, GameState, ObjId, Seat, Target } from '../state.js';
 import { ANNOUNCED_X, findObject, isPlaying, readTurnLog } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -91,18 +91,20 @@ export const asksAbout = (run: Run, step: StepOf<'if'>): boolean => lookingAt(ru
 interface Flips { done: number; won: number; /** The coins of the first time this turn come up heads. */ sure: boolean; open?: 'coin' | 'more' }
 
 /** Whether the player who flips has flipped a coin this turn (the turn's log has each flip). */
-const flippedBefore = (run: Run): boolean => (readTurnLog(run.state)?.flips ?? []).includes(run.you);
+const flippedBefore = (run: Run, seat: Seat): boolean => (readTurnLog(run.state)?.flips ?? []).includes(seat);
 
 export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = null): Out {
   const { state } = run;
+  const seat = step.who === undefined ? run.you : players(run, step.who)[0];
+  if (seat === undefined) return 'next';
   // "Flip a coin three times": each flip is its own, and the flips won are counted ("for each flip you won").
   const n = step.n === undefined ? step.untilLost ? MAX_FLIPS : 1 : whole(quantity(run, step.n));
   if (n === null || n > MAX_FLIPS) return MANUAL('Flip the coins (the engine could not work out how many).');
-  const mine = ruleBoard(state, run.lib).mods.filter((m) => m.src.controller === run.you);
+  const mine = ruleBoard(state, run.lib).mods.filter((m) => m.src.controller === seat);
   const had = run.memo.scr as Flips | null;
-  const at: Flips = had && typeof had === 'object' && 'won' in had ? { ...had } : { done: 0, won: 0, sure: mine.some((m) => m.rule.k === 'firstCoinsWon') && !flippedBefore(run) };
+  const at: Flips = had && typeof had === 'object' && 'won' in had ? { ...had } : { done: 0, won: 0, sure: mine.some((m) => m.rule.k === 'firstCoinsWon') && !flippedBefore(run, seat) };
   const pick = answers?.[0]?.k === 'modes' ? answers[0].modes[0] ?? 0 : 0;
-  const settle = (won: boolean): void => { emit(state, 'public', { k: 'coin', seat: run.you, won }); at.done += 1; if (won) at.won += 1; };
+  const settle = (won: boolean): void => { emit(state, 'public', { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
   const finish = (won: number): void => {
     run.memo.scr = null;
     run.st.bindings.flipsWon = { n: won };
@@ -110,7 +112,7 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
   };
   const ask = (open: 'coin' | 'more', title: string, texts: string[], first: number): Out => {
     run.memo.scr = { ...at, open } as unknown as Run['memo']['scr'];
-    return askFor(run, makePrompt(state, { seat: run.you, for: run.obj.id, title, body: { k: 'modes', min: 1, max: 1, texts }, default: { k: 'modes', modes: [first] } }));
+    return askFor(run, makePrompt(state, { seat, for: run.obj.id, title, body: { k: 'modes', min: 1, max: 1, texts }, default: { k: 'modes', modes: [first] } }));
   };
   const was = at.open;
   delete at.open;
@@ -378,7 +380,9 @@ function inGeneral(run: Run, cond: ConditionIR): boolean | null {
   // The player the event was about, or the one an earlier instruction named. Asked only when the condition
   // speaks of them: with nobody to be found the engine notes that it is blind.
   const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
-  const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
-  const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
-  return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
+  const it = (cond.c === 'forPlayer' && cond.who === 'thatPlayer') || cond.c === 'sameNamed' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+  // "Target opponent ... . If that player lost life this turn": whoever was targeted, before whoever controls what the event was about.
+  const aimed = speaks && run.st.bindings.player === undefined && run.st.targets.some((ts) => ts.some((x) => 'player' in x));
+  const about = (aimed ? undefined : playerOfEvent(run.st.bindings, it)) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
+  return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(cond.c === 'sameNamed' && it ? { it } : {}) });
 }

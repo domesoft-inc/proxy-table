@@ -6,10 +6,11 @@
 //    the instructions the rules give them, which the engine already carries out;
 //  - "... unless ~ attacked this turn": an instruction with its exception after it (CR 608.2c).
 import { learnSteps } from './outside.js';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { amount } from './quantity.js';
 
@@ -27,7 +28,9 @@ export const deed: P<CostIR> = (t, i, c) => {
   const base = PLAIN_VERB[tk.w];
   if (base === undefined && !VERBS.includes(tk.w)) return null;
   const said: readonly Token[] = base === undefined ? t : [...t.slice(0, i), { ...tk, w: base }, ...t.slice(i + 1)];
-  const r = cost(said, i, c) ?? (tk.w === 'pay' || base === 'pay' ? manaPaid(said, i + 1, c) : null);
+  // "Exiles a card from their graveyard": whoever pays, out of their own.
+  const own = base === 'exile' || tk.w === 'exile' ? said.map((w, k) => (k > i && k < i + 9 && w.k === 'word' && w.w === 'their' && (said[k + 1] as { w?: string } | undefined)?.w === 'graveyard' ? { ...w, w: 'your' } : w)) : said;
+  const r = cost(own, i, c) ?? (tk.w === 'pay' || base === 'pay' ? manaPaid(said, i + 1, c) : null);
   if (!r) return null;
   const choice = lit('of (your|their) choice')(t, r.i, c);
   return { v: r.v, i: choice ? choice.i : r.i };
@@ -67,7 +70,14 @@ export function afterEither(l: StepIR, part: { then?: EffectIR; otherwise?: Effe
 /** "You may sacrifice an artifact or discard a card", "you may forage": a sentence of its own. */
 export const mayEither: P<Pay> = alt(map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two)),
   // "That player may pay {R}{R} or 2 life": of the player the event is about.
-  map(seq(lit('that player may'), eitherDeed), ([, two]) => eitherPay('thatPlayer', two)));
+  map(seq(lit('that player may'), eitherDeed), ([, two]) => eitherPay('thatPlayer', two)),
+  // "You may pay {G} or {U}", "{G}, {W}, or {U}": the first two of three single symbols are one hybrid symbol (CR 107.4e).
+  map(seq(lit('you may pay'), manaRun, opt(map(seq(punct(','), manaRun), ([, m]) => m)), opt(punct(',')), word('or'), manaRun), ([, a, b, comma, , z]): Pay | null => {
+    const color = (run: CostSymbol[]): Color | null => { const [s] = run; return run.length === 1 && s?.kind === 'color' ? s.c : null; };
+    const [x, y] = [color(a), b ? color(b) : null];
+    if ((b === undefined) !== (comma === undefined) || (b && (!x || !y))) return null;
+    return eitherPay('you', [{ mana: x && y ? [{ kind: 'hybrid', options: [x, y] }] : a, parts: [] }, { mana: z, parts: [] }]);
+  }));
 
 /** "unless they sacrifice a nonland permanent of their choice or discard a card"; who they are, the caller says. */
 export const unlessEither: P<{ you: boolean; named?: PlayerRef; its?: true; that?: true; two: readonly [CostIR, CostIR] }> = map(

@@ -37,7 +37,7 @@ describe('played', () => {
     for (const n of ['Test Fish', 'Test Crab', 'Test Newt']) t.sc.find(n).status.tapped = true;
     const asked: string[] = [];
     const n = t.sc.state.turn.number;
-    advance(t, (s) => s.turn.number > n && s.turn.active === 1 && s.turn.step === 'draw', (p, table) => { asked.push(p.body.k); return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? pick('Test Fish', 'Test Crab')(p, table) : undefined; });
+    advance(t, (s) => s.turn.number > n && s.turn.active === 1 && s.turn.step === 'draw', (p, table) => { asked.push(p.body.k); return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : p.body.k === 'chooseObjects' ? pick('Test Fish', 'Test Crab')(p, table) : undefined; });
     expect(asked).toContain('chooseObjects');
     expect(['Test Fish', 'Test Crab', 'Test Newt'].map((c) => t.sc.find(c).status.tapped)).toStrictEqual([false, false, true]);
   });
