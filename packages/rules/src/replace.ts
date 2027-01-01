@@ -27,6 +27,7 @@ import { applyFaceDown, matchBody } from './layers.js';
 import type { FilterEnv } from './filterMore.js';
 import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
+import { libraryFacts } from './library.js';
 import type { Derived, GameObject, GameState, Modification, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, partOf, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
@@ -850,11 +851,13 @@ export function enteringChanges(
     if (a.rep.match.what !== undefined && a.rep.match.what !== 'self') continue;
     applyOne(a.rep, null, controller);
   }
-  const as = entering && board.some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
-  for (const src of board) {
+  // "As long as ~ is in your graveyard, each Human creature you control enters with ..." (CR 113.6b).
+  const yard = libraryFacts(lib).inYard ? allChars(state, lib, 'graveyard').filter((src) => src.abilities.some((a) => a.ir.kind === 'replacement' && a.ir.inYard)) : [];
+  const as = entering && [...board, ...yard].some((src) => src.abilities.some((a) => saysHowOthersEnter(a.ir))) ? asEntering(state, lib, entering, controller) : { ...(d as Derived), controller, zone: 'battlefield' as const };
+  for (const src of [...board, ...yard]) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
-      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter') continue;
+      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || (ir.inYard === true) !== (src.zone === 'graveyard')) continue;
       const what = ir.rep.match.what;
       if (what === undefined || what === 'self') continue;
       if (!matchBody(state, what, as, src.controller, src.id)) continue;
@@ -911,7 +914,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
   for (const src of allChars(state, lib, 'battlefield')) {
     if (src.id === now.id || beside.includes(src.id)) continue;
     for (const { ir } of src.abilities) {
-      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
+      if (ir.kind !== 'replacement' || ir.inYard || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
       const { match: { what }, apply } = ir.rep;
       if (what === undefined || what === 'self') continue;
       if (!matchBody(state, what, now, src.controller, src.id) || excused(state, lib, ir.rep, src.controller, src.id)) continue;

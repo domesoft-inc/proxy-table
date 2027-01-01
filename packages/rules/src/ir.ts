@@ -201,12 +201,14 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
-      less?: { n: number; per?: Quantity; cond?: ConditionIR;
+      less?: { n: number; per?: Quantity; cond?: ConditionIR; /** "... costs {1} more to activate for each card in your hand": so much dearer, not cheaper. */ more?: true;
         /** "... if it targets a colorless creature": only with such a target. */
         targets?: ObjectFilter;
         /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
         of?: 'power' | 'colors' | { counter: string } };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
+      /** "Activate only if ~ is on the battlefield or in your graveyard" (CR 113.6b): from the graveyard too, where its owner may. */
+      yardToo?: true;
       /** "X can't be 0". */
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
@@ -269,7 +271,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   | { kind: 'static'; mods: StaticIR[]; cond?: ConditionIR; zone?: ZoneName; alsoIn?: ZoneName[] }
   /** A static ability that makes a replacement effect: enters tapped, with counters, "instead" (CR 614). */
-  | { kind: 'replacement'; rep: ReplacementIR }
+  | { kind: 'replacement'; rep: ReplacementIR; /** "As long as ~ is in your graveyard, each Human creature you control enters with ...": it works from there and nowhere else (CR 113.6b). */ inYard?: true }
   /** A deck-building rule the card carries (CR 903.3, 702.124, 100.2a). */
   // (chooseBackground: CR 702.124k, about which cards may be commanders together; nothing during play.)
   | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground' | 'doctorsCompanion' | /** "A deck with this commander can have any land cards": arg says which cards, whatever their color identity (CR 903.5c). */ 'otherColors'; arg?: string }
@@ -1754,6 +1756,12 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "With enchant creature": an Aura whose enchant ability names this type and nothing else (CR 702.5a). */
+  enchants?: CardType;
+  /** "Whose controller has eight or more cards in their graveyard". */
+  controllerYard?: number;
+  /** "That shares a color with the spell most recently cast this turn": by the turn's log, as it was cast (CR 105.2). */
+  colorOfLastSpell?: true;
   /** "The active player has controlled continuously since the beginning of the turn" (CR 102.1, 302.6). */
   activeHeld?: true;
   /** "Whose controller controls an Island": that player controls something of this description. */
@@ -2146,6 +2154,8 @@ export type Quantity =
   | { ofEach: 'colors' }
   /** "For each point of bushido it has" (CR 702.45b): the numbers of its bushido abilities together. */
   | { ofEach: 'bushido' }
+  /** "For each white mana symbol in its mana cost": hybrid symbols that are white count too (CR 107.4e). */
+  | { ofEach: 'symbols'; color: Color }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
@@ -2158,7 +2168,7 @@ export type Quantity =
    * caster's graveyard, the card types it shares with the cards exiled with the source (CR 205.2a), or the
    * permanents of a description its caster controls.
    */
-  | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter }
+  | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter } | /** "For each creature it targets" (CR 601.2c, 601.2f). */ { ofSpell: 'targets'; filter: ObjectFilter }
   /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
   | { opponentsLife: 'highest' | 'lowest'; all?: true; /** "The number of cards in the hand of the opponent with the most cards in hand": of their hands instead. */ hand?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
@@ -2221,7 +2231,8 @@ export type Quantity =
   /** "The number of colors in your commanders' color identity" (CR 903.4). */
   | { commanderColors: 'you' }
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
-  | { targets: 'beyondFirst' }
+  /** 'all': "for each target". */
+  | { targets: 'beyondFirst' | 'all' }
   /**
    * Mana spent (CR 106.4, 601.2h): of that type, or of any; 'colors': how many colors were among it. of 'this': to cast this spell or to
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
@@ -2826,7 +2837,7 @@ export type StaticIR =
   | { rule: RuleModIR };
 
 /** The sorts of activated ability, and of special action written as one, that a cost change can name. */
-export type AbilitySort = 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp' | 'unlock' | 'plot' | 'foretell' | 'morph';
+export type AbilitySort = 'boast' | 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp' | 'unlock' | 'plot' | 'foretell' | 'morph';
 /** The keywords with a cost paid as a spell is cast that a cost change can name (RuleModIR keywordLess). */
 export type PricedKeyword = 'flashback' | 'buyback' | 'dash' | 'blitz';
 
@@ -2988,7 +2999,9 @@ export type RuleModIR =
       /** "~ costs {X} less to cast this way", of flashback: only when it is cast by that keyword. */
       by?: 'flashback';
       /** "Except during its controller's turn": only for who casts it in another player's turn. */
-      notOwnTurn?: true }
+      notOwnTurn?: true;
+      /** With per: "this effect can't reduce the amount of mana ~ costs by more than {5}": the change is made no more often than this. */
+      most?: number }
   /**
    * Something a player can't do (CR 101.2: "can't" beats "can"). filter: for cast, the spells; for
    * activate, the sources of the abilities. limitPerTurn: "can't cast more than one spell each
@@ -3056,7 +3069,8 @@ export type RuleModIR =
       /** "Once during each of your turns", "during each of their turns": only in the caster's own turns. */ ownTurn?: true;
       /** "From your hand or the top of your library": the one use a turn is the same as that of the castFrom beside it, which is so marked too. */ shared?: true;
       /** "For a spell you cast from exile": only spells cast from one of these zones (CR 601.2a). */ from?: ZoneName[];
-      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true }
+      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true;
+      /** "You may pay {X} ..., where X is that spell's mana value": that much generic mana in place of cost (CR 107.3i, 202.3). */ value?: true }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
@@ -3092,7 +3106,7 @@ export type RuleModIR =
   /** "No more than one creature can attack each combat", "... can block each combat" (CR 508.1c, 509.1b): whomever they attack, whoever's they are. */
   | { k: 'combatLimit'; of: 'attack' | 'block'; n: number }
   /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
-  | { k: 'untapLimit'; filter: ObjectFilter; n: number }
+  | { k: 'untapLimit'; filter: ObjectFilter; n: number; /** "You can't untap more than one land during your untap step": the controller of the source alone; "your opponents can't ... during their untap steps": everybody against that player. */ who?: 'you' | 'opponents' }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
   | { k: 'maxHandSize'; who: PlayerRef; n: Quantity | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
@@ -3216,7 +3230,7 @@ export type RuleModIR =
    * "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn" (CR 118.9): for its controller.
    * first: only the first of the turn, or of each of their own turns. must: it costs {0}, and nothing else can be paid.
    */
-  | { k: 'payNothing'; sort: 'equip' | 'cycling' | 'foretell'; first?: 'turn' | 'yourTurn'; must?: true }
+  | { k: 'payNothing'; sort: 'equip' | 'cycling' | 'foretell' | 'powerUp'; first?: 'turn' | 'yourTurn'; must?: true }
   /** "You may activate equip abilities any time you could cast an instant" (CR 602.5d), "foretelling cards can be done on any player's turn" (CR 702.143a): for its controller. */
   | { k: 'anyTime'; sort: 'equip' | 'foretell' }
   /**
@@ -3239,7 +3253,10 @@ export type RuleModIR =
    * On the card itself: "You may cast ~ for {W}{U} if ..." (CR 118.9): a cost that may be paid
    * rather than the mana cost while cond holds, from the zone from when said.
    */
-  | { k: 'altCost'; cost: CostIR; cond?: ConditionIR; from?: ZoneName }
+  /** quick: "and as though it had flash", of the spell cast this way alone (CR 601.3b). */
+  | { k: 'altCost'; cost: CostIR; cond?: ConditionIR; from?: ZoneName; quick?: true }
+  /** "Fox offering" (CR 702.48a): cast at instant speed with one of these sacrificed, whose mana cost comes off the total. */
+  | { k: 'offering'; what: ObjectFilter }
   /** On the spell itself (the static ability's zone is 'stack'): CR 101.2, "can't be countered". */
   | { k: 'cantBeCountered' }
   /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
@@ -3271,7 +3288,7 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "You may cast this spell as though it had flash if you control a Human" (CR 601.3b): asked as it is cast. */
   /** ifLate: "if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step". cond absent: always. */
-  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice' }
+  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice'; /** "If X is 3 or less": then no more than that may be announced (CR 601.2b, 601.3b). */ xMost?: number }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
   /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
@@ -3310,6 +3327,8 @@ export type RuleModIR =
   | { k: 'moreDevotion'; n: number }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
   | { k: 'lifeForColor'; color: Color }
+  /** "You may spend white mana as though it were red mana" (CR 609.4b, anyMana.ts). */
+  | { k: 'colorAs'; mana: Color; as: Color }
   /** "Each spell that would cost less than three mana to cast costs three mana to cast": after every other change of its cost (CR 601.2f). */
   | { k: 'leastCost'; n: number }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
@@ -3317,6 +3336,8 @@ export type RuleModIR =
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
   /** "X can't be greater than the number of players in the game": the most the spell's own X may be (CR 107.3a, 601.2b). */
   | { k: 'mostX'; n: Quantity }
+  /** "You can't choose an untapped creature as ~'s target as you cast it" (CR 601.2c): asked as the spell is cast and never again, nor of a copy. */
+  | { k: 'neverAimed'; filter: ObjectFilter }
   | { k: 'manual'; text: string };
 
 /** What a player can be made to skip (CR 500.11): a turn, a step of the beginning phase, or the combat phase. */

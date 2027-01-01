@@ -35,10 +35,16 @@ const anybodys = (f: ObjectFilter): ObjectFilter | null => {
   return (zone === undefined || zone === 'battlefield') && what.controller === undefined ? sortFilter(what) : null;
 };
 
+/** "You can't untap more than one land during your untap step" (CR 502.3): of what its controller controls. */
+const yourUntapLimit: P<StaticRead> = map(seq(lit("you can't untap more than"), number, filterPhrase, lit('during your untap step')), ([, n, f]) =>
+  (f.f.controller === undefined || f.f.controller === 'you' ? { mods: [rule({ k: 'untapLimit', filter: f.f, n, who: 'you' })] } : null));
+/** "You can't choose an untapped creature as ~'s target as you cast it" (CR 601.2c): said by the spell, of its own casting. */
+const neverAimed: P<StaticRead> = map(seq(lit("you can't choose"), word('a', 'an'), filterPhrase, lit('as'), alt(lit('~'), lit('this spell')), lit("'s target as you cast it")), ([, , { f, plural }]) =>
+  (plural || f.controller !== undefined || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'neverAimed', filter: f })], zone: 'stack' as const }));
 /** "Players can't untap more than one land during their untap steps" (CR 502.3). */
-const untapLimit: P<StaticRead> = map(seq(opt(whileFirst), lit("players can't untap more than"), number, filterPhrase, lit('during their untap (step|steps)')), ([cond, , n, f]) => {
+const untapLimit: P<StaticRead> = map(seq(opt(whileFirst), alt(map(lit("players can't untap more than"), () => undefined), map(lit("your opponents can't untap more than"), () => 'opponents' as const)), number, filterPhrase, lit('during their untap (step|steps)')), ([cond, who, n, f]) => {
   const filter = anybodys(f.f);
-  return filter === null ? null : { mods: [rule({ k: 'untapLimit', filter, n })], ...(cond ? { cond } : {}) };
+  return filter === null ? null : { mods: [rule({ k: 'untapLimit', filter, n, ...(who ? { who } : {}) })], ...(cond ? { cond } : {}) };
 });
 
 /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6, 602.5a). */
@@ -115,4 +121,4 @@ const flashEverywhere: P<StaticRead> = map(
   seq(lit("creature cards you own that aren't on the battlefield have flash")),
   (): StaticRead => ({ mods: [{ rule: { k: 'flashFor', spells: { types: ['creature'], owner: 'you' }, who: 'eachPlayer' } }] }));
 
-export const wideStatics: P<StaticRead>[] = [...auraStatics, ...tailStatics, ...rareStatics, colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];
+export const wideStatics: P<StaticRead>[] = [...auraStatics, ...tailStatics, ...rareStatics, colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, yourUntapLimit, neverAimed, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];

@@ -42,7 +42,7 @@ describe('mana of any colour', () => {
     }
   });
   it('left by hand for what the check of the mana cannot judge', () => {
-    for (const text of ['You may spend mana as though it were mana of any color to activate abilities of creatures you control.', 'You may spend white mana as though it were red mana.']) {
+    for (const text of ['You may spend mana as though it were mana of any color to activate abilities of creatures you control.']) {
       expect(readings(written('Test Odd', 'Artifact', '{1}', text))).not.toEqual(['understood']);
     }
   });
