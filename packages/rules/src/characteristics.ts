@@ -21,7 +21,7 @@ import { applyChosen, chosenFor } from './chosen.js';
 import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { colorsOfCost, frontValue, halfCosts, manaValueOf, NO_VALUES, printedValues } from './library.js';
+import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
@@ -125,7 +125,7 @@ function elsewhere(state: GameState, lib: CardLibrary): Elsewhere {
   let said: SaidWide[] | null = null;
   let size: ReturnType<typeof quantitiesAsEntering> | null = null;
   return {
-    said: () => (said ??= saidWide(state, lib)),
+    said: () => (said ??= libraryFacts(lib).elsewhere ? saidWide(state, lib) : []),
     size: (q, you, self) => (size ??= quantitiesAsEntering(state, lib))(q, you, self),
   };
 }
