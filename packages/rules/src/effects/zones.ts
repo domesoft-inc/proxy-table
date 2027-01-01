@@ -19,7 +19,7 @@ import { grantCast } from '../castWays.js';
 import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
-import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, playersMeant, quantity, whole, withoutObject } from './context.js';
+import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, orderPrompt } from '../replace.js';
 import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
@@ -28,7 +28,7 @@ import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
-import { movedTo } from './context.js';
+import { movedTo, playersOfRef } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -285,7 +285,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     // CR 303.4i: an Aura that can't enchant what it would be attached to stays where it is; with nothing there, so does any Aura.
     const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
     // "... attached to target opponent" (CR 303.4, 702.5d).
-    const player = step.attachTo.t === 'target' && step.attachTo.req.what === 'player' ? playersMeant(run, step.attachTo)[0] : undefined;
+    const player = host === undefined ? playersOfRef(run, step.attachTo)[0] : undefined;
     const as = (id: ObjId): Run => (step.transformed ? asTurned(run, id, over.controller ?? getObject(state, id).owner) : run);
     const goesOn = (id: ObjId): Target | null => {
       const seat = over.controller ?? getObject(state, id).owner;

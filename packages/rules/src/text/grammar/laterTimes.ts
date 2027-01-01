@@ -50,6 +50,9 @@ export const comesBackLater: P<Steps> = alt<P<Steps>[]>(
   map(seq(alt(lit('its controller'), lit('that player'), lit('that opponent'), lit("that creature's controller"), word('they')), word('may'), word('return'), itRef,
     lit('to the battlefield'), opt(word('tapped')), underTheirs, opt(word('tapped')), whenTheirs), ([, , , , , t1, , t2, step]) =>
     (t1 && t2 ? null : comeBack(step, t1 !== undefined || t2 !== undefined, true))),
+  // "... under its owner's control at the beginning of that player's next end step": the owner's step.
+  map(seq(word('return'), itRef, lit('to the battlefield'), opt(word('tapped')), lit("under its owner's control"), lit("at the beginning of that player's next"), stepWord), ([, , , tapped, , , step]): Steps =>
+    [{ op: 'delayed', when: { ev: 'step', step, of: 'ownerOfIt' }, body: { steps: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}), under: 'owner' }] } }]),
 );
 
 /** The same with the moment first: "At the beginning of its controller's next end step, that player may return it to the battlefield under their control." */
