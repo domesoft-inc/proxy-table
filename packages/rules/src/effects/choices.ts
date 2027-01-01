@@ -28,7 +28,7 @@ import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, ofThem } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, byWhoWasOffered, ofThem } from './context.js';
 import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
@@ -446,7 +446,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}) });
-  return [...step.body.steps, ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
+  return [...byWhoWasOffered(run, step.who, seat, step.body.steps), ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
 /**

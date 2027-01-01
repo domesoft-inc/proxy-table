@@ -25,7 +25,7 @@ const addSymbol: P<Mana[]> = tok((tk) => {
 
 const group: P<ManaChoice> = map(many(addSymbol, undefined, 1), (gs) => gs.flat());
 /** "six {G}": the symbol so many times over. */
-const soMany: P<ManaChoice> = map(seq(number, addSymbol), ([n, s]) => (n >= 2 && s.length === 1 ? Array.from({ length: n }, () => s).flat() : null));
+const soMany: P<ManaChoice> = map(seq(number, addSymbol), ([n, s]) => (n >= 2 && n <= 20 && s.length === 1 ? Array.from({ length: n }, () => s).flat() : null));
 const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), word('or'), punct(','), punct('/'));
 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
