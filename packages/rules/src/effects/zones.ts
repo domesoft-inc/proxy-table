@@ -29,7 +29,7 @@ import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
-import { movedTo, playersOfRef } from './context.js';
+import { movedTo, playersOfRef, sourceDerived } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -69,10 +69,13 @@ export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
   // "When it regenerates this way" (CR 603.7c): the shield has a name the trigger after it waits for.
   const told = step.told && ids.length === 1 ? newId(state, 'rg', () => false) : null;
   if (step.told) memo.shield = told;
+  // Two of the same words of the same player come to the same: nobody is asked which is used (destruction.ts).
+  const next = JSON.stringify(memo.q[1] ?? null);
+  const mark = told === null ? [] : [{ id: told, how: JSON.stringify([run.you, next, next.includes('"self"') ? run.self : null]), by: sourceDerived(run)?.name ?? '' }];
   for (const id of ids) {
     const o = getObject(state, id);
     const now = o.regeneration?.turn === state.turn.number ? o.regeneration : undefined;
-    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}), ...(told || now?.told ? { told: [...(now?.told ?? []), ...(told ? [told] : [])] } : {}) };
+    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}), ...(told || now?.told ? { told: [...(now?.told ?? []), ...mark] } : {}) };
   }
   memo.them = ids;
   return 'next';

@@ -65,6 +65,17 @@ describe('one regeneration shield (CR 701.19a, 603.7c)', () => {
     t.cast(0, 'Test Spell 2');
     expect(countersOf(t, 'Test Golem')).toBe(2);
   });
+  it('which of two that differ is used is asked; of two that come to the same it is not (CR 616.1)', () => {
+    const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{3}', '{0}: Regenerate this creature. When it regenerates this way, put a +1/+1 counter on it.\n{0}: Regenerate this creature.', '3/3');
+    const wrath = readCard('Test Spell', 'Sorcery', '{B}', 'Destroy all creatures.');
+    for (const [uses, pick, asked, counters] of [[[0, 1], 0, 1, 1], [[0, 1], 1, 1, 0], [[0, 0], 0, 0, 1], [[1, 1], 0, 0, 0]] as const) {
+      const t = playedWhole({ battlefield: [[golem], []], hands: [[wrath], []], libraries: [deck, deck] });
+      for (const a of uses) t.activate(0, 'Test Golem', a);
+      let n = 0;
+      t.cast(0, 'Test Spell', (p, x) => (p.body.k === 'replacement' ? (n++, { k: 'replacement', choice: pick }) : say(true)(p, x)));
+      expect([n, t.sc.find('Test Golem').zone, countersOf(t, 'Test Golem')]).toStrictEqual([asked, 'battlefield', counters]);
+    }
+  });
 });
 
 describe('what each player did this way (CR 608.2h)', () => {

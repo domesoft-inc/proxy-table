@@ -18,7 +18,7 @@ import { cantLose, cantWin, castThisTurn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { EffectDuration, GameState, Seat } from '../state.js';
-import { isPlaying } from '../state.js';
+import { isPlaying, stamp } from '../state.js';
 import { refuseState } from '../stateTriggers.js';
 import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -112,7 +112,7 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (n <= 0) return 'next';
     rule = { k: 'extraLandDrops', who: rule.who, n };
   }
-  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
+  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number, ...(rule.k === 'maxHandSize' ? { at: stamp(state) } : {}) };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
     list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });
   };

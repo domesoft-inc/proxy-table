@@ -58,7 +58,7 @@ import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCou
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { gather, life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
+import { gather, life, lives, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { searchTheirs } from './effects/searchTheirs.js';
@@ -386,7 +386,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _pick: pick,
   _whichToken: whichToken,
   _player: bindPlayer,
-  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _carry: carry, _gather: gather,
+  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _carry: carry, _gather: gather, _lives: lives,
   delayed,
   grantRebound, uncounterable, searchTheirs,
   attach: attachStep,

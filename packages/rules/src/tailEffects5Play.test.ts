@@ -67,6 +67,16 @@ describe('the rest', () => {
     t.cast(0, 'Test Spell');
     expect([maxHandSize(t.sc.state, t.sc.lib, 0), maxHandSize(t.sc.state, t.sc.lib, 1)]).toStrictEqual([4, 7]);
   });
+  it('in the order in which the effects came to be (CR 613.11)', () => {
+    const less = spell('Draw three cards. Your maximum hand size is reduced by three for the rest of the game.');
+    const [two, none] = [readCard('Test Ledger', 'Enchantment', '{1}', 'Your maximum hand size is two.'), readCard('Test Tower', 'Enchantment', '{1}', 'You have no maximum hand size.')];
+    const size = (cards: string[]) => {
+      const t = playedWhole({ hands: [[less, two, none], []], libraries: [deck, deck] });
+      for (const c of cards) t.cast(0, c);
+      return maxHandSize(t.sc.state, t.sc.lib, 0);
+    };
+    expect([['Test Spell', 'Test Ledger'], ['Test Ledger', 'Test Spell'], ['Test Ledger', 'Test Tower'], ['Test Tower', 'Test Ledger'], ['Test Tower', 'Test Spell']].map(size)).toStrictEqual([2, 0, null, 2, null]);
+  });
 
   it('a token that the card itself calls by its name', () => {
     const text = '{T}: If you don\'t control a creature named Dosk, create Dosk, a legendary 3/3 green Dog creature token.';

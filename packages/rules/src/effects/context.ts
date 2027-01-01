@@ -68,6 +68,8 @@ export type QStep = StepIR
   /** What the words of the next instruction speak of (effects/loop.ts). */
   | { op: '_carry'; turn: string }
   | { op: '_as'; bindings: StackData['bindings']; them: ObjId[] }
+  /** What a loop changes the life totals by, one amount for each player (effects/loop.ts). */
+  | { op: '_lives'; up: boolean; of: { seat: Seat; n: number }[] }
   /** The damage of the instructions after it is dealt at once, when it is off again (effects/damage.ts). */
   | { op: '_gather'; on: boolean }
   /** Inside StepIR eachOne: what "it" is from here on. */

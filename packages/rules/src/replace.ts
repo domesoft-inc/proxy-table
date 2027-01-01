@@ -1063,12 +1063,14 @@ export function useShieldCounter(state: GameState, id: ObjId): boolean {
   return true;
 }
 
-/** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). */
-export function useRegeneration(state: GameState, id: ObjId): boolean {
+/** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). named: the one a delayed trigger waits on; else one of the others. */
+export function useRegeneration(state: GameState, id: ObjId, named?: string): boolean {
   const obj = findObject(state, id);
   const shield = obj?.regeneration;
   if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
-  const told = shield.told?.shift();
+  if (named === undefined && shield.n <= (shield.told?.length ?? 0)) return false;
+  const told = named === undefined ? undefined : shield.told?.find((x) => x.id === named)?.id;
+  if (told !== undefined) shield.told = shield.told?.filter((x) => x.id !== told);
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
   const did = regenerateNow(state, id);
