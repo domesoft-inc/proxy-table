@@ -502,7 +502,8 @@ next game does it. A level that adds a challenge to your board says so there too
 - **Match statistics:** damage, spells, creatures, cards, turns and mana. A gold **+XP** tag marks the
   numbers that add to your match score. The other numbers are just for bragging.
 - **Advanced Statistics:** the button under the match statistics opens more than 200 further numbers, in
-  sections: card awards, firsts, combat, mana, luck, and you against each opponent. They pay no XP. The
+  sections: card awards, firsts, combat, mana, luck, and you against each opponent. The ones
+  that stood out pay bonus XP, listed under **Bonus XP** beside your other XP. The
   desktop app saves them to the group's Google Drive after each game and keeps no copy on your computer
   once they are there. Without internet they wait and go up later.
 
@@ -1086,26 +1087,42 @@ allowance for playmat pictures one room may use (about 1.4 MB).
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
 
-## Wagers on your games
+## The Bookie Zone: betting on your games
 
-Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
-**Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
-before the game starts; nobody else's are touched. People watching the game can bet too, if they join
-to watch before it starts and have the Sportsbook themselves. A winning bet also earns XP, a tenth of
-the Pizza Rolls it pays, so watching can level you up too.
+Your first finished game from level 1 unlocks the **Sportsbook**. From then on you can bet Pizza Rolls in the
+**Bookie Zone**, a den run by a goblin with too many teeth. In an online game it opens by itself once
+everyone has a deck and is ready. You have **one minute**; the game starts sooner when everyone has
+locked in. The host can switch the zone off in the room's **Game settings**.
 
-1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
-2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
-3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
-4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+1. Click any outcome to put it on your **bet slip**. You can bet on anyone at the table, also against
+   yourself. The box at the top searches every bet.
+2. Choose **Parlay** or **Singles**. Singles are separate bets. A parlay puts 2 to 10 picks on one stake:
+   all of them must come in, and the pay multiplies, up to 500×. Picks that go together pay less, and
+   picks that cannot both happen are refused.
+3. Type a stake, or use **+25**, **+100** or **All in**, and place it. You can have 20 bets on a game.
+   **✕** takes one back until you lock in or the time runs out.
+4. Press **Lock in my bets**. **Change my mind** undoes that while there is still time.
 
-- **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
-- **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
-- **Battle stats** (rules tables only): spells, lands, damage, biggest hit, attacks, creatures lost,
-  tokens and life gained.
+**Play without betting** skips it all, and a knight has something to say about that. Bets you had already
+placed come back, and the others see that you refused to gamble. **Back to room** takes everyone back to
+the waiting room and gives back every bet. Once the game has started bets are locked, and leaving a game
+before it is decided loses them. People watching can bet too, if they join before the game starts.
+
+- **The match:** who wins, how many rounds, how long it takes, and what the whole table adds up to.
+- **Players:** life at the end, how they go out, who draws first blood, yes-or-no moments and more.
+- **Battle stats:** damage, attacks, spells, tokens, mana, draws and most other numbers of the results screen.
+- **Grudges:** what one player does to another.
+- **Unhinged:** the longest shots on the board.
+- **Parlays:** ready-made ones from the bookie.
+- **Decks:** each deck's mana curve and what it holds, in numbers. It never names the cards.
+
+Most bets need a rules table. A free table has fewer, because nothing there counts the plays.
+
+A winning bet also earns XP, a tenth of the Pizza Rolls it pays, up to 250 XP a game.
 
 Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
-from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
+from everyone's earlier games and from what is in the decks, so early on they are mostly a plain guess.
+In the desktop app your earlier games are read from the group's Google Drive. A bet nobody can
 judge (for example the figures of a computer player) gives your stake back.
 
 A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:

@@ -9,6 +9,7 @@ import type { AdvancedStats } from './progress/advanced.js';
 // Wire protocol between the Proxy Table client and server. Types and constants only, so it is
 // safe to import in the browser as well as in Node.
 
+import type { Scout } from './progress/scout.js';
 import type { Playmat } from './playmat.js';
 import type { BotInfo, BotOptions } from './rulesProtocol.js';
 
@@ -155,6 +156,8 @@ export type ClientMsg =
   | { t: 'back'; id: string | null }
   /** Ready to start, or not after all. The game starts when everyone seated is. Only where the room says `ready`. */
   | { t: 'ready'; on: boolean }
+  /** About the Bookie Zone (BookieMsg). Only where the room says `betting`. */
+  | BookieMsg
   /** The player's level, so that a computer player can be made near the table's. Only where the room says `ready`. */
   | { t: 'myLevel'; level: number }
   /** This player's XP receipt for a finished game, for the others to see. */
@@ -170,6 +173,13 @@ export type ClientMsg =
   | { t: 'mirror'; panels: MirrorPanel[] }
   /** A watcher follows a seat; null: none. */
   | { t: 'pov'; seat: number | null };
+
+/**
+ * The Bookie Zone, before the game starts. on, off: the host switches it. lock: this player's bets
+ * are in; unlock: not after all; skip: no bets from them. scout: what the odds may know of the
+ * player's deck and earlier games, or with `seat` of the deck the host gave a computer player.
+ */
+export type BookieMsg = { t: 'bookie'; op: 'on' | 'off' | 'lock' | 'unlock' | 'skip' } | { t: 'bookie'; op: 'scout'; scout: Scout; seat?: number };
 
 export interface GameSettings {
   startingLife: number;
@@ -450,7 +460,11 @@ export type ServerMsg =
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; betting?: { on: boolean } }
+  /** The Bookie Zone opened, changed or closed (null). ms: how long until bets close. locked, skipped: the seats that are done. */
+  | { t: 'bookie'; open: { ms: number; locked: number[]; skipped: number[] } | null }
+  /** While the zone is open: each seat's deck in numbers and earlier games, for the odds; null where nothing was told. */
+  | { t: 'scouts'; scouts: (Scout | null)[] }
   /** A momentary event for sounds and effects, such as an attack declaration. */
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */

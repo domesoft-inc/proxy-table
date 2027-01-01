@@ -390,13 +390,18 @@ export function specials(table: TableAsk, matches: readonly MatchRecord[], rules
     const had = names.map((_, seat) => table.scouts?.[seat]?.deck?.traits[trait] ?? 0);
     return had.indexOf(Math.max(...had));
   };
+  /** Whether anyone could do it at all: a deck nobody has looked at may hold anything. */
+  const holds = (trait: Trait): boolean => names.some((_, seat) => {
+    const deck = table.scouts?.[seat]?.deck;
+    return !deck || !!deck.traits[trait];
+  });
   const who = (seat: number): string => names[seat] ?? '';
   const pick = (kind: string, seat: number, at = 0): Pick => ({ kind, seat, pick: at });
   const all: Special[] = [
     { name: 'Quick knockout', about: `${who(worst)} wins, and it is over in under 6 rounds`, picks: [pick('winner', worst), pick('rounds', 0, 0)] },
     { name: 'The long haul', about: `${who(best)} wins after 13 rounds or more`, picks: [pick('winner', best), pick('rounds', 0, 3)] },
     { name: 'Bloodbath', about: 'Huge damage, a pile of bodies and two or more board wipes', picks: [pick('tableDamage', 0, lastOf('tableDamage') - 1), pick('tableDeaths', 0, lastOf('tableDeaths') - 1), pick('boardWipes', 0, 2)] },
-    { name: 'Token factory', about: `${who(lead('tokens'))} floods the table with tokens`, picks: [pick('tokens', lead('tokens'), 3), pick('tenCreatures', lead('tokens'), 0)] },
+    ...(holds('tokens') ? [{ name: 'Token factory', about: `${who(lead('tokens'))} floods the table with tokens`, picks: [pick('tokens', lead('tokens'), 3), pick('tenCreatures', lead('tokens'), 0)] }] : []),
     { name: 'Library card', about: `${who(lead('draw'))} draws the most and never stops`, picks: [pick('top:draws', lead('draw')), pick('draws', lead('draw'), 3)] },
     { name: 'Untouchable', about: `${who(best)} wins without taking any combat damage`, picks: [pick('winner', best), pick('noCombatDamage', best, 0)] },
     { name: 'Glass cannon', about: `${who(lead('burn'))} draws first blood, then is first out`, picks: [pick('firstBlood', lead('burn')), pick('firstOut', lead('burn'))] },
@@ -411,7 +416,8 @@ export function unhinged(table: TableAsk, matches: readonly MatchRecord[], rules
   for (const [kind, market] of MARKETS) {
     if ((market.rulesOnly && !rules) || kind === 'exact' || market.subject === 'pair') continue;
     let found: { pick: Pick; p: number } | null = null;
-    for (const seat of market.subject === 'table' ? [0] : table.names.keys()) {
+    // Starting with another player each time: where they are all alike, it should not always be the first.
+    for (const seat of market.subject === 'table' ? [0] : table.names.map((_, i) => (i + out.length) % table.names.length)) {
       const picks = market.subject === 'who' ? [0] : rangesFor(kind, table.startingLife, table.names.length).keys();
       for (const pick of picks) {
         const p = chance({ kind, seat, pick, ...table }, matches);

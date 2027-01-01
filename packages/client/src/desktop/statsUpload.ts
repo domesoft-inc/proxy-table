@@ -112,6 +112,13 @@ export function statsUpload(deps: UploadDeps): { add(player: string, result: Gam
   };
 }
 
+/** Every game of this player that is kept in Drive, oldest first. Rejects when Drive cannot be read. */
+export async function readStats(player: string, post: UploadDeps['post'] = browserDeps.post): Promise<unknown[]> {
+  const answer = JSON.parse(await post(JSON.stringify({ player, read: true }))) as { ok?: unknown; games?: unknown };
+  if (answer.ok !== true || !Array.isArray(answer.games)) throw new Error('Drive did not answer with the statistics.');
+  return answer.games;
+}
+
 const upload = statsUpload(browserDeps);
 /** Keeps a finished game's statistics and sends them. */
 export const saveStats = upload.add;

@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 export async function boot(opts: Partial<ServerOptions> = {}): Promise<RunningServer> {
-  const server = await startServer({ port: 0, host: '127.0.0.1', ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', bookieZoneMs: 0, ...opts });
   servers.push(server);
   return server;
 }

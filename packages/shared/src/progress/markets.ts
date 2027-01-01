@@ -132,7 +132,7 @@ function ranges(edges: readonly number[], chances: readonly number[], unit = '')
   return chances.map((guess, i) => {
     const from = edges[i - 1] ?? -Infinity;
     const to = edges[i] ?? Infinity;
-    const label = i === 0 ? `under ${to}${unit}` : to === Infinity ? `${from}${unit} or more` : `${from} to ${to - 1}${unit}`;
+    const label = i === 0 ? (to === 1 ? 'none' : `under ${to}${unit}`) : to === Infinity ? `${from}${unit} or more` : `${from} to ${to - 1}${unit}`;
     return { label, holds: (x: number) => x >= from && x < to, guess };
   });
 }
@@ -313,7 +313,7 @@ for (const key of WAGER_STATS) {
   put(key, { title, about, group: 'player', section: 'The box score', subject: 'player', theme, ...(trait ? { trait } : {}), kind, rulesOnly: key !== 'draws', ranges: spread ? countRanges(spread, kind) : ranges(...(given as Given)), ...(spread ? { spread } : {}) });
 }
 /** The results screen speaks to its reader; here the words are about whoever is bet on. */
-const theirs = (label: string): string => label.replace(/Turns you led/, 'Turns leading').replace(/^Your /, 'Their ').replace(/\byours\b/g, 'theirs').replace(/\byour\b/g, 'their').replace(/\byou or yours\b/g, 'they or theirs').replace(/\byou\b/g, 'they').replace(/^(.)/, (c) => c.toUpperCase());
+const theirs = (label: string): string => label.replace(/Turns you led/, 'Turns leading').replace(/^Your /, 'Their ').replace(/\byou and yours\b/g, 'them and theirs').replace(/\byours\b/g, 'theirs').replace(/\byour\b/g, 'their').replace(/\b(from|attacked) you\b/g, '$1 them').replace(/\byou or yours\b/g, 'they or theirs').replace(/\byou\b/g, 'they').replace(/^(.)/, (c) => c.toUpperCase());
 for (const { title: section, rows } of ADVANCED_GROUPS) {
   for (const [key, label, kind = 'count'] of rows as readonly (readonly [AdvancedKey, string, AdvancedKind?])[]) {
     if (all.has(key) || (kind === 'yesno' && !(key in YES)) || (kind !== 'yesno' && !(key in COUNTS))) continue;

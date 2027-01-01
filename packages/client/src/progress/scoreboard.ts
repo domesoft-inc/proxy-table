@@ -330,7 +330,7 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   // What the level opens: handed over here, and only then shown on the main screen.
   for (const id of Array.isArray(r.unlocks) ? r.unlocks : []) {
     root.append(id === 'casino' ? chipDrop(delay())
-      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Place wagers from the waiting room before a game', delay()));
+      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Bet Pizza Rolls in the Bookie Zone before a game', delay()));
     row += 1;
   }
   if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));

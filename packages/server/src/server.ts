@@ -48,6 +48,8 @@ export interface ServerOptions {
   soloRoomTtlMs?: number;
   /** How long a disconnected seat is held before the game starts. Default 60 s. */
   seatGraceMs?: number;
+  /** How long the Bookie Zone stays open before a game. Default a minute; 0: there is none. */
+  bookieZoneMs?: number;
   /**
    * Most rooms open at once. Default 500. At the limit a new room evicts a room nobody is connected
    * to: the oldest empty lobby, else the one-seat game, else the game, that has been empty longest.
@@ -159,6 +161,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   playmat: true,
   back: true,
   ready: true,
+  bookie: true,
   myLevel: true,
   matchReceipt: true,
   rulesCards: true,
@@ -262,6 +265,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     now,
     maxRooms: opts.maxRooms ?? 500,
     seatGraceMs: opts.seatGraceMs ?? 60_000,
+    bookieZoneMs: opts.bookieZoneMs ?? 60_000,
     makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g, now) }),
     playmatBudget: new PlaymatBudget(opts.maxPlaymatBytes, opts.maxPlaymatBytesPerRoom),
     rng,

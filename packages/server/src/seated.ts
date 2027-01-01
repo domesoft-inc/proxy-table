@@ -71,6 +71,9 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     case 'ready':
       room.voteReady(seat, msg.on !== false);
       return room.broadcast();
+    case 'bookie':
+      say(room.tellBookie(seat, peer, msg));
+      return room.broadcast();
     case 'bot':
       say(room.commandBot(seat, msg));
       return room.broadcast();

@@ -1,16 +1,9 @@
-// Wagers on an online game of Magic. The betting board sits at the left of the waiting room; the bets
-// lock when the game starts. A rules game settles them from what the server reports; at the free
-// table, where the server does not judge, someone says who won. Nothing is sent to the others.
+// The bets once they are placed (bookie/zone.ts is where that happens): they lock when the game
+// starts. A rules game settles them from what the server reports; at the free table, where the
+// server does not judge, someone says who won. Nothing is sent to the others.
 import './wagers.css';
-import { testRefill } from '../casino/refill.js';
-import {
-  MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
-  wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
-} from '@proxytable/shared';
-import { hasCasino, hasSportsbook, wagerPays, wagerXp } from '@proxytable/shared';
+import { describeWager, hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
-import { getPref, setPref } from '../prefs.js';
-import { picture } from '../casino/pictures.js';
 import { act, profile, profileState } from './profile.js';
 import { button, make } from './ui.js';
 
@@ -18,15 +11,6 @@ import { button, make } from './ui.js';
 const EARLIEST_TURNS = 2;
 /** How long a rules game's bets wait for the other players' figures. */
 const WAIT_MS = 8000;
-
-export interface LobbyBets {
-  room: string;
-  /** Seats by name, and the bettor's own; -1 for someone watching. */
-  names: string[];
-  mine: number;
-  startingLife: number;
-  rules: boolean;
-}
 
 export interface GameBets {
   room: string;
@@ -45,272 +29,42 @@ const n = (value: number): string => value.toLocaleString('en-US');
 const betsIn = (room: string): Wager[] => (profile().wagers ?? []).filter((w) => w.room === room);
 const pays = wagerPays;
 
-let amount = 25;
-/** Brings the outcomes up to date with the stake, without redrawing the box being typed in. */
-let restake: (() => void)[] = [];
-let tab: Market['group'] = 'match';
-let subject = 0;
-let exactLife = 10;
-let note = '';
+/* ------------------------------------------------------------------ before the game */
 
-/** Whether the Sportsbook is folded open; kept, so it stays as the player left it. */
-const OPEN = 'wagersOpen';
-const isOpen = (): boolean => getPref<boolean>(OPEN, false) === true;
-
-/* ------------------------------------------------------------------ the board in the waiting room */
-
-let lobby: LobbyBets | null = null;
-let board: HTMLElement | null = null;
-let drawn = '';
-/** The icon at the left that opens the board and puts it away. */
-let icon: HTMLButtonElement | null = null;
-
-function drawIcon(at: LobbyBets): void {
-  if (!icon) return;
-  const open = isOpen();
-  const riding = betsIn(at.room).length;
-  icon.setAttribute('aria-expanded', String(open));
-  icon.setAttribute('aria-label', `${open ? 'Hide' : 'Open'} the Sportsbook${riding ? `, ${riding} wagers placed` : ''}`);
-  icon.title = open ? 'Hide the Sportsbook' : 'Open the Sportsbook';
-  icon.replaceChildren(picture('🏆', 'wg-icon-art', ''), make('span', '', open ? 'Hide' : 'Wagers'), ...(riding ? [make('b', 'wg-badge', String(riding))] : []));
+/** The table as it stands while bets are taken. */
+export interface ZoneBets {
+  names: readonly string[];
+  startingLife: number;
+  rules: boolean;
 }
 
-/** Open bets that no longer make sense come back: the player left the seat, or the settings changed. */
-function prune(at: LobbyBets): void {
-  for (const w of betsIn(at.room)) {
-    if (w.locked) continue;
-    const gone = (w.name !== '' && at.names[w.seat] !== w.name)
-      || ((w.kind === 'life' || w.kind === 'exact') && w.startingLife !== at.startingLife)
-      || (MARKETS[w.kind].rulesOnly && !at.rules);
-    if (gone) void act({ k: 'wagerCancel', id: w.id }).then(draw);
-  }
-}
+/** A bet that still makes sense: everyone it is about sits where they did, and the settings are the same. */
+const stands = (w: Leg, at: ZoneBets): boolean =>
+  (w.name === '' || at.names[w.seat] === w.name) && (w.foe === undefined || at.names[w.foe] === w.foeName)
+  && w.startingLife === at.startingLife && w.players === at.names.length && (at.rules || !marketOf(w.kind)?.rulesOnly);
 
-function place(kind: WagerKind, seat: number, pick: number): void {
-  const at = lobby;
-  if (!at) return;
-  void act({ k: 'wagerPlace', room: at.room, amount, kind, seat, pick, names: at.names, mine: at.mine, startingLife: at.startingLife }).then((came) => {
-    note = came.ok ? '' : (came.reason ?? 'That did not go through.');
-    draw();
-  });
-}
-
-const oddsOf = (kind: WagerKind, seat: number, pick: number): number =>
-  lobby ? chance({ kind, seat, pick, names: lobby.names, mine: lobby.mine, startingLife: lobby.startingLife }, profile().matches) : 0;
-
-/** One outcome: how likely, what it pays, and the button that bets on it. */
-function option(label: string, kind: WagerKind, seat: number, pick: number, full: boolean): HTMLElement {
-  const p = oddsOf(kind, seat, pick);
-  const bet = button('wg-option', '', () => place(kind, seat, pick));
-  const bar = make('span', 'wg-bar');
-  bar.setAttribute('style', `--at: ${Math.round(p * 100)}%`);
-  const back = make('span', 'wg-back');
-  bet.append(make('span', 'wg-label', label), bar,
-    make('span', 'wg-chance', `${p < 0.01 ? '<1' : Math.round(p * 100)}%`),
-    make('span', 'wg-times', `${timesFor(p)}×`), back);
-  const show = (): void => {
-    const win = Math.floor(amount * timesFor(p));
-    back.textContent = `win ${n(win)}`;
-    bet.disabled = !p || full || amount < 1 || profile().rolls < amount;
-    bet.setAttribute('aria-label', `Bet ${amount} on ${label}: pays ${win}`);
-  };
-  show();
-  restake.push(show);
-  return bet;
-}
-
-/** What the profile remembers about the thing bet on. */
-function history(kind: WagerKind, seat: number): string {
-  const at = lobby!;
-  const seen = seenFor({ kind, seat, names: at.names, mine: at.mine }, profile().matches);
-  if (!seen.length) return 'Nothing remembered yet: these odds are a plain guess.';
-  const average = seen.reduce((a, b) => a + b, 0) / seen.length;
-  const unit = kind === 'clock' ? ' minutes' : '';
-  return `${seen.length} game${seen.length === 1 ? '' : 's'} remembered: average ${Math.round(average * 10) / 10}${unit}, from ${Math.min(...seen)} to ${Math.max(...seen)}.`;
-}
-
-/** Everyone at the table, as your match history knows them. */
-function form(): HTMLElement {
-  const at = lobby!;
-  const table = make('table', 'wg-form');
-  const row = (cells: readonly string[], cell: 'th' | 'td'): HTMLTableRowElement => {
-    const tr = make('tr');
-    tr.append(...cells.map((text) => make(cell, '', text)));
-    return tr;
-  };
-  table.append(row(['Player', 'Games', 'Wins', 'Win %', 'Avg life'], 'th'));
-  at.names.forEach((name, seat) => {
-    const theirs = profile().matches.flatMap((m) => m.table.filter((p) => (seat === at.mine ? p.you : p.name === name)));
-    const wins = theirs.filter((p) => p.won).length;
-    table.append(row([
-      name, String(theirs.length), String(wins),
-      theirs.length ? `${Math.round((wins / theirs.length) * 100)}%` : '–',
-      theirs.length ? String(Math.round(theirs.reduce((a, p) => a + p.life, 0) / theirs.length)) : '–',
-    ], 'td'));
-  });
-  return table;
-}
-
-function card(kind: WagerKind, full: boolean): HTMLElement {
-  const at = lobby!;
-  const about = MARKETS[kind];
-  const seat = about.seat ? subject : 0;
-  const box = make('article', 'wg-card');
-  box.append(make('h4', '', about.title), make('p', 'wg-about', about.about));
-  if (kind === 'winner' || kind === 'mostlife') {
-    box.append(...at.names.map((name, i) => option(i === at.mine ? `${name} (you)` : name, kind, i, 0, full)));
-    return box;
+let sweeping = false;
+let swept = '';
+/**
+ * Called each time the room is drawn before its game starts. `at`: the Bookie Zone is open; null: it
+ * is closed, so what was staked and not locked comes back; undefined: the server has not said yet.
+ */
+export function beforeGame(room: string, at: ZoneBets | null | undefined): void {
+  endGame();
+  if (sweeping || !room) return;
+  // Bets on a room that was left before its game come back.
+  if (swept !== room) {
+    swept = room;
+    if (profile().wagers?.length) return void act({ k: 'wagerSweep', room });
   }
-  box.append(make('p', 'wg-history', history(kind, seat)));
-  if (kind === 'exact') {
-    const input = make('input', 'wg-exact');
-    input.type = 'number';
-    input.min = '1';
-    input.max = String(at.startingLife * 2);
-    input.value = String(exactLife);
-    input.setAttribute('aria-label', 'Exact life');
-    const slot = make('div');
-    const show = (): void => slot.replaceChildren(option(`Exactly ${exactLife}`, kind, seat, exactLife, full));
-    input.addEventListener('input', () => {
-      exactLife = Math.floor(Number(input.value) || 0);
-      show();
-    });
-    show();
-    box.append(input, slot);
-    return box;
-  }
-  box.append(...rangesFor(kind, at.startingLife, at.names.length).map((range, pick) => option(range.label, kind, seat, pick, full)));
-  return box;
-}
-
-function slip(bets: readonly Wager[]): HTMLElement {
-  const box = make('section', 'wg-slip');
-  box.append(make('h4', '', `Your bet slip (${bets.length})`));
-  if (!bets.length) box.append(make('p', 'wg-about', 'Nothing yet. Type a stake, then click any outcome below.'));
-  for (const w of bets) {
-    const line = make('div', 'wg-line');
-    const words = make('span', 'wg-what');
-    words.append(make('strong', '', describeWager(w)), make('span', '', `${n(w.amount)} at ${w.times}× · pays ${n(pays(w))}`));
-    const drop = button('wg-drop', w.locked ? '🔒' : '✕', () => void act({ k: 'wagerCancel', id: w.id }).then(draw));
-    drop.disabled = !!w.locked;
-    drop.setAttribute('aria-label', `Take back: ${describeWager(w)}`);
-    line.append(words, drop);
-    box.append(line);
-  }
-  if (bets.length) {
-    const totals = make('div', 'wg-totals');
-    totals.append(make('span', '', `Staked ${n(bets.reduce((a, w) => a + w.amount, 0))}`), make('span', '', `If every bet wins ${n(bets.reduce((a, w) => a + pays(w), 0))}`));
-    box.append(totals, make('p', 'wg-about', 'Take any of these back until the game starts. Then they are locked, and leaving a game before it is decided loses them.'));
-  }
-  return box;
-}
-
-function draw(): void {
-  const at = lobby;
-  if (!at) return;
-  drawIcon(at);
-  if (!board) return;
-  const p: Profile = profile();
-  const bets = betsIn(at.room);
-  // Redrawn only when something it shows has changed: the waiting room updates on every word of chat.
-  const now = JSON.stringify([at, bets, p.rolls, p.matches.length, tab, subject, note]);
-  if (now === drawn && board.firstChild) return;
-  drawn = now;
-  restake = [];
-  const typing = board.querySelector('.wg-amount') === document.activeElement;
-  const head = make('header', 'wg-head');
-  head.append(make('span', 'wg-kicker', 'PROXY TABLE'), make('h3', '', 'Sportsbook'), make('p', 'wg-purse', `${n(p.rolls)} Pizza Rolls`));
-  if (at.names.length < 2) {
-    board.replaceChildren(head, make('p', 'wg-about wg-wait', 'Wagers open once another player sits down.'), ...testRefill());
-    return;
-  }
-  subject = Math.min(subject, at.names.length - 1);
-  const stakes = make('div', 'wg-stakes');
-  const input = make('input', 'wg-amount');
-  input.type = 'number';
-  input.min = '1';
-  input.step = '1';
-  input.value = amount ? String(amount) : '';
-  input.setAttribute('aria-label', 'Pizza Rolls to stake');
-  const set = (value: number): void => {
-    amount = Math.max(0, Math.floor(value) || 0);
-    for (const show of restake) show();
-  };
-  input.addEventListener('input', () => set(Number(input.value)));
-  stakes.append(make('span', '', 'Stake'), input, button('wg-chip', 'All in', () => {
-    set(profile().rolls);
-    input.value = String(amount);
-  }));
-  const tabs = make('div', 'wg-tabs');
-  for (const [group, label] of [['match', 'The match'], ['player', 'Players'], ['battle', 'Battle stats']] as const) {
-    const choice = button('wg-tab', label, () => {
-      tab = group;
-      draw();
-    });
-    choice.setAttribute('aria-pressed', String(group === tab));
-    tabs.append(choice);
-  }
-  const parts: HTMLElement[] = [head, slip(bets), stakes, tabs];
-  const kinds = WAGER_KINDS.filter((k) => MARKETS[k].group === tab);
-  if (tab === 'battle' && !at.rules) parts.push(make('p', 'wg-about wg-wait', 'Battle stats are counted at rules tables only. Make a rules room to bet on them.'));
-  else {
-    if (tab !== 'match') {
-      const who = make('div', 'wg-players');
-      who.append(...at.names.map((name, i) => {
-        const chip = button('wg-chip', i === at.mine ? `${name} (you)` : name, () => {
-          subject = i;
-          draw();
-        });
-        chip.setAttribute('aria-pressed', String(i === subject));
-        return chip;
-      }));
-      parts.push(who);
-    } else parts.push(form());
-    parts.push(...kinds.map((kind) => card(kind, bets.length >= 20)));
-  }
-  const said = make('p', 'wg-said', note);
-  said.setAttribute('aria-live', 'polite');
-  board.replaceChildren(...parts.slice(0, 2), said, ...parts.slice(2), ...testRefill());
-  if (typing) input.focus();
-}
-
-/** Puts the board under the icon, or takes it away, as the player last chose. */
-function fold(): void {
-  if (!icon) return;
-  if (!isOpen()) {
-    board?.remove();
-    board = null;
-  } else if (!board) {
-    board = make('section', 'wg-board');
-    board.setAttribute('aria-label', 'Wagers');
-    icon.after(board);
-    drawn = '';
-  }
-  draw();
-}
-
-/** Called each time the waiting room is drawn, before the game starts. `slot` is its left side. */
-export function showLobbyWagers(slot: HTMLElement, next: LobbyBets | null): void {
-  // No Sportsbook before it has dropped.
-  if (!next || !hasSportsbook(profile())) {
-    slot.replaceChildren();
-    board = icon = lobby = null;
-    return;
-  }
-  const arrived = icon?.parentElement !== slot || lobby?.room !== next.room;
-  lobby = next;
-  if (arrived) {
-    endGame();
-    board = null;
-    icon = button('wg-icon', '', () => {
-      setPref(OPEN, !isOpen());
-      fold();
-    });
-    slot.replaceChildren(icon);
-    void act({ k: 'wagerSweep', room: next.room }).then(draw);
-  }
-  prune(next);
-  fold();
+  const stale = betsIn(room).filter((w) => w.locked || at === null || (at && !(w.legs ?? [w]).every((leg) => stands(leg, at))));
+  if (!stale.length) return;
+  sweeping = true;
+  void (async () => {
+    // A locked bet whose game is gone is lost.
+    if (stale.some((w) => w.locked)) await act({ k: 'wagerSweep', room });
+    for (const w of stale) if (!w.locked) await act({ k: 'wagerCancel', id: w.id });
+  })().finally(() => void (sweeping = false));
 }
 
 /* ------------------------------------------------------------------ while the game runs */
@@ -353,7 +107,8 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
   settling = settling.then(async () => {
     const before = betsIn(room);
     if (!before.length) return;
-    const { level } = profile();
+    const { level, wagerXp: given } = profile();
+    const had = given?.room === room ? given.xp : 0;
     const casino = hasCasino(profile());
     const came = await act({ k: 'wagerSettle', room, facts, final });
     const left = betsIn(room);
@@ -370,10 +125,10 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
       outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
       for (const fn of [...watchers]) fn();
     }
-    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0));
+    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0), had);
     const now = profile();
     const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
-    note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
+    const note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
     const toast = make('div', 'wg-toast', note);
     toast.setAttribute('role', 'status');
     document.body.append(toast);
@@ -396,8 +151,10 @@ function judgeWatched(at: GameBets): void {
     seconds: receipts.rows.find((r) => r.seconds !== undefined)?.seconds ?? null,
     stats: at.names.map((_, seat) => {
       const stats = rows.get(seat)?.stats;
-      return stats ? Object.fromEntries(WAGER_STATS.map((key) => [key, stats[key]])) : null;
+      return stats ? wagerStats(stats) : null;
     }),
+    advanced: at.names.map((_, seat) => rows.get(seat)?.advanced ?? null),
+    names: at.names.map((name, seat) => rows.get(seat)?.name ?? name),
   }, true, receipts.gameId);
 }
 
@@ -413,8 +170,10 @@ function judge(): void {
     seconds: result.seconds,
     stats: result.table.map((_, seat) => {
       const stats = rows.find((r) => r.seat === seat)?.stats;
-      return stats ? Object.fromEntries(WAGER_STATS.map((key) => [key, stats[key]])) : null;
+      return stats ? wagerStats(stats) : null;
     }),
+    advanced: result.table.map((_, seat) => rows.find((r) => r.seat === seat)?.advanced ?? null),
+    names: result.table.map((p) => p.name),
   };
   const all = facts.stats.every(Boolean);
   clearTimeout(waiting);
@@ -433,11 +192,11 @@ onServerMessage((message: ServerMsg) => {
   judge();
 });
 
-/** At the free table only: a small mark that bets are riding, which opens to say how the game went. */
+/** A small mark that bets are riding, which opens to list them; at the free table also to say how the game went. */
 function drawChip(): void {
   const at = game;
   const bets = at ? betsIn(at.room) : [];
-  if (!at || at.rules || !bets.length) {
+  if (!at || !bets.length || at.over) {
     chip?.remove();
     chip = null;
     return;
@@ -445,7 +204,7 @@ function drawChip(): void {
   chip ??= make('aside', 'wg-ledger');
   // On the page itself: the table is redrawn from scratch and would take it along.
   if (!chip.isConnected) document.body.append(chip);
-  const ready = at.turn > at.names.length * EARLIEST_TURNS;
+  const ready = !at.rules && at.turn > at.names.length * EARLIEST_TURNS;
   const now = JSON.stringify([bets, ready, ledger, at.names]);
   if (now === chipDrawn && chip.firstChild) return;
   chipDrawn = now;
@@ -456,7 +215,8 @@ function drawChip(): void {
   if (!ledger) return void chip.replaceChildren(toggle);
   const box = make('div', 'wg-ledger-body');
   for (const w of bets) box.append(make('p', '', `${describeWager(w)}: pays ${n(pays(w))}`));
-  if (!ready) box.append(make('p', 'wg-about', 'You can say how it went after everyone’s second turn.'));
+  if (at.rules) box.append(make('p', 'wg-about', 'The game settles these by itself when it ends.'));
+  else if (!ready) box.append(make('p', 'wg-about', 'You can say how it went after everyone’s second turn.'));
   else {
     const winner = make('select');
     winner.setAttribute('aria-label', 'Winner');
@@ -467,7 +227,7 @@ function drawChip(): void {
     }));
     const inputs = new Map<number, HTMLInputElement>();
     const rows: HTMLElement[] = [];
-    for (const seat of new Set(bets.filter((w) => w.kind === 'draws').map((w) => w.seat))) {
+    for (const seat of new Set(bets.flatMap((w) => w.legs ?? [w]).filter((leg) => leg.kind === 'draws').map((leg) => leg.seat))) {
       const input = make('input');
       input.type = 'number';
       input.min = '0';
@@ -509,10 +269,8 @@ function endGame(): void {
 /** Called each time the game is drawn, for a seated player or a watcher: the bets lock. */
 export function showGameWagers(next: GameBets | null): void {
   if (!next || !hasSportsbook(profile())) return endGame();
-  board = icon = lobby = null;
   if (game?.room !== next.room) {
     result = receipts = null;
-    note = '';
     game = { ...next, opened: next.libraryCounts };
     chipDrawn = '';
   } else game = { ...next, opened: game.opened };
@@ -522,8 +280,5 @@ export function showGameWagers(next: GameBets | null): void {
 }
 
 export function hideWagers(): void {
-  board?.remove();
-  icon?.remove();
-  board = icon = lobby = null;
   endGame();
 }

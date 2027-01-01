@@ -2,8 +2,8 @@
 // the seat has the chosen deck. The deck travels as card names, set codes and collector numbers
 // only, and only while the game has not started, so rejoining can never disturb a game.
 import { profile, type GameResultMsg } from '../progress/profile.js';
-import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg, type Print } from '@proxytable/shared';
-import type { BotInfo, BotOptions, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
+import { lookOf, normalizeScout, type CursorsMsg, type MirrorMsg, type Look, type PovMsg, type Print } from '@proxytable/shared';
+import type { Scout, BotInfo, BotOptions, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import type { SeatView } from '@proxytable/rules';
 import { tokenArtRefs } from '../data/tokenArt.js';
 import { chunkCards } from './rulesCards.js';
@@ -71,6 +71,16 @@ export interface RoomInfo {
   ready?: number[] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;
+  /** Whether bets are taken before the game; undefined from a server with no Bookie Zone. */
+  betting?: { on: boolean } | undefined;
+}
+
+/** The Bookie Zone while it is open. */
+export interface OpenZone {
+  /** When bets close, by this computer's own clock. */
+  until: number;
+  locked: number[];
+  skipped: number[];
 }
 
 export interface RoomClient {
@@ -78,6 +88,10 @@ export interface RoomClient {
   readonly room: string;
   /** The room's name and how many are watching; null until the server has said. */
   readonly info: RoomInfo | null;
+  /** The Bookie Zone; null while it is closed, undefined until this connection has been told. */
+  readonly zone: OpenZone | null | undefined;
+  /** What is known of each seat there, for the odds. */
+  readonly scouts: (Scout | null)[];
   /** The last state from the server; null until the first one. */
   readonly view: PlayerView | null;
   /** Watching the room without a seat. */
@@ -124,6 +138,8 @@ export function createRoomClient(
   const errorListeners = new Set<(text: string) => void>();
   let view: PlayerView | null = null;
   let info: RoomInfo | null = null;
+  let zone: OpenZone | null | undefined;
+  let scouts: (Scout | null)[] = [];
   let pov: PovMsg | null = null;
   let cursors: CursorsMsg['cursors'] = [];
   let mirror: MirrorMsg | null = null;
@@ -197,6 +213,7 @@ export function createRoomClient(
         offered = false;
         following = null;
         pov = null;
+        zone = undefined;
         cursors = [];
         mirror = null;
         // Add-ons (playmats) start from this where a player would get a seat.
@@ -211,6 +228,8 @@ export function createRoomClient(
       pov = null;
       cursors = [];
       mirror = null;
+      // Said again at once if it is still open.
+      zone = undefined;
       if (conn.replacedSeat) {
         // The server did not know our seat key: it restarted (or dropped the room). What we last saw is gone.
         view = null;
@@ -234,7 +253,13 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions, betting: message.betting };
+      changed();
+    } else if (message.t === 'bookie') {
+      zone = message.open && { until: Date.now() + message.open.ms, locked: message.open.locked, skipped: message.open.skipped };
+      changed();
+    } else if (message.t === 'scouts') {
+      scouts = message.scouts.map((s) => s && normalizeScout(s));
       changed();
     } else if (message.t === 'roomList') return;
     else if (message.t === 'state') {
@@ -268,6 +293,12 @@ export function createRoomClient(
       following = seat;
       pov = null;
       mirror = null;
+    },
+    get zone() {
+      return zone;
+    },
+    get scouts() {
+      return scouts;
     },
     get info() {
       return info;
