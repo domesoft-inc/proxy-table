@@ -116,6 +116,13 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
   // "Spells you cast this turn that are white and/or blue": the colors said first.
   [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
+  // "Its base power and toughness become 4/2": it has them from then on, or for as long as is said (CR 613.4b).
+  [/\b(you may have )([^.,\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/g, '$1$2 have base power and toughness $3'],
+  [/(^|[.,:] )([^.,:\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/gm, '$1$2 has base power and toughness $3'],
+  // "It's still a land" of a land a sentence with "may" turned into a creature (CR 205.1b).
+  [/\b(you may have target land you control become an? \d+\/\d+ [^.,\n"]*?creature(?: with [a-z ]+?)?)( until end of turn)\. It's still a land\./g, '$1 in addition to its other types$2.'],
+  // "A token that's all colors" (CR 105.2).
+  [/\b([Cc]reate (?:an?|X|[a-z]+) (?:tapped )?\d+\/\d+ )([^.,\n"]*?\bcreature tokens?\b[^.,\n"]*?) that(?:'s| are) all colors\b/g, '$1white, blue, black, red, and green $2'],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.

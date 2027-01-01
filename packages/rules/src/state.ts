@@ -2037,6 +2037,11 @@ export function livingSeats(state: GameState): Seat[] {
 export function opponentsOf(state: GameState, seat: Seat): Seat[] {
   return apnapOrder(state, seat).filter((s) => s !== seat);
 }
+/** The highest or lowest life total among the players still in the game, or among this one's opponents (CR 119.1). */
+export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true }): number {
+  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => state.players[s]?.life ?? 0);
+  return lives.length === 0 ? 0 : q.opponentsLife === 'highest' ? Math.max(...lives) : Math.min(...lives);
+}
 /** The next seat in turn order that is still in the game (CR 101.4, 800.4k); from itself if alone. */
 export function nextSeat(state: GameState, from: Seat): Seat {
   for (let i = 1; i <= state.seats; i++) {

@@ -1828,8 +1828,8 @@ export type Quantity =
    * permanents of a description its caster controls.
    */
   | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter }
-  /** "The highest life total among your opponents" (CR 119.1). */
-  | { opponentsLife: 'highest' }
+  /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
+  | { opponentsLife: 'highest' | 'lowest'; all?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**

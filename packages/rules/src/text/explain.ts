@@ -360,7 +360,7 @@ export function quantityText(q: Quantity): string {
   if ('ofSpell' in q) return 'what that spell counts';
   if ('ofEach' in q && q.ofEach === 'manaValue') return 'its mana value';
   if ('ofEach' in q) return 'the number of ' + eachOwnText(q, true);
-  if ('opponentsLife' in q) return 'the highest life total among your opponents';
+  if ('opponentsLife' in q) return 'the ' + q.opponentsLife + ' life total among ' + (q.all ? 'all players' : 'your opponents');
   if ('turned' in q && q.greatest) return 'the greatest mana value among ' + turnedText(q, true);
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
   if ('happened' in q) {

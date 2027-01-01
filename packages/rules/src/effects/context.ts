@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured } from '../creatureTypes.js';
@@ -815,7 +815,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q || 'ofEach' in q || 'ofSpell' in q) return null;
-  if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(run.state, run.you).map((s) => run.state.players[s]?.life ?? 0));
+  if ('opponentsLife' in q) return lifeAmong(run.state, run.you, q);
   if ('devoured' in q) return howManyDevoured((run.self !== null ? findObject(run.state, run.self)?.devoured : undefined) ?? run.st.sourceLki?.devoured, q.devoured);
   const b = run.st.bindings[q.bound];
   // How often its source has mutated, or had when it left (CR 608.2h).
