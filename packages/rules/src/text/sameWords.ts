@@ -390,8 +390,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Whenever you cast a spell from exile) and whenever (a permanent you control enters from exile,)/g, '$1 or $2'],
   [/(target creatures\. )They gain\b/g, '$1Those creatures gain'],
   [/\b([Uu]ntap all (?:[a-z]+ )?creatures(?: you control)?\. )They gain\b/g, '$1Those creatures gain'],
-  // What may become a creature stays a land (CR 205.1b): said after the offer, it adds nothing.
-  [/(you may have it become a [^.]*? until end of turn\.) It's still a land\./gi, '$1'],
+  // What may become a creature stays a land (CR 205.1b).
+  [/(you may have it become an? [^.]*?)( until end of turn)\. It's still a land\./gi, '$1 in addition to its other types$2.'],
   [/\bRemove an (\w+) counter from (~|this land) and return it to its owner's hand:/g, "Remove an $1 counter from $2, Return $2 to its owner's hand:"],
   [/\b(Whenever an opponent casts a spell), if it's not their turn,( you)? /g, "$1 during a turn that isn't theirs, "],
   [/\band you create\b/g, 'and create'],
