@@ -802,7 +802,7 @@ export type StepIR =
       /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
       dread?: true }
   /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
-  | { op: 'meld'; names: string[] }
+  | { op: 'meld'; names: string[]; type?: CardType }
   /**
    * A combat rule made by a resolving effect for a while (CR 611.2): "can't be blocked by creatures
    * with power 3 or greater this turn", "blocks this turn if able", "can't attack or block this turn
@@ -2105,8 +2105,8 @@ export type ConditionIR =
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' | 'noMonarch' | 'initiative' | 'enduringStory' }
   /** "You've completed a dungeon", or the one of that name (CR 309.7). */
   | { c: 'completedDungeon'; name?: string }
-  /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
-  | { c: 'ownAll'; names: string[] }
+  /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. type: "~ and a creature named A". */
+  | { c: 'ownAll'; names: string[]; type?: CardType }
   | { c: 'manual'; text: string };
 
 /** What a trigger event asks beyond the plain fields (triggerMore.ts). */

@@ -520,7 +520,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return from === null ? (c.ofIt ? false : null) : from === c.zone && (!c.yours || ownerOf(state, of) === ctx.controller);
     }
     // CR 726.1, 702.131c: designations of the controller.
-    case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
+    case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source, c.type) !== null;   // CR 712.4a
     case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;

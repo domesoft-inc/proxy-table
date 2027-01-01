@@ -964,19 +964,23 @@ const MODE_COST = /^(?:[^{}—:]{1,40}?\s*—\s*)?((?:\{[^}]+\})+)\s*—\s*(\S.*
 const WHEN_CAST = /^when you cast (?:~|this spell), ([^.]+\.)\s+(\S.*)$/i;
 const MODE_LABEL = /^[A-Z][\w' -]{1,40}?:\s+(?=[A-Z~])/;
 
+type OwnAll = Extract<ConditionIR, { c: 'ownAll' }>;
+/** The "you both own and control ..." of a condition, by itself or beside others ("if there are four or more land cards in your graveyard and ..."). */
+const ownAllOf = (c: ConditionIR | null | undefined): OwnAll | null => (c?.c === 'ownAll' ? c : c?.c === 'all' ? c.conds.find((x): x is OwnAll => x.c === 'ownAll') ?? null : null);
+
 /** The names of the "if you both own and control ..." a meld stands under, however deep, written on it; null when one stands under none. */
-function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
+function bindMeld<T>(x: T, owned: OwnAll | null): T | null {
   if (typeof x !== 'object' || x === null) return x;
   if (Array.isArray(x)) {
-    const list = x.map((y) => bindMeld(y as unknown, names));
+    const list = x.map((y) => bindMeld(y as unknown, owned));
     return list.some((y, i) => y === null && x[i] !== null) ? null : list as T;
   }
   const o = x as Record<string, unknown>;
-  if (o.op === 'meld') return names ? { ...o, names: [...names] } as T : null;
-  const cond = o.op === 'if' ? o.cond as ConditionIR : null;
+  if (o.op === 'meld') return owned ? { ...o, names: [...owned.names], ...(owned.type ? { type: owned.type } : {}) } as T : null;
+  const cond = o.op === 'if' ? ownAllOf(o.cond as ConditionIR) : null;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) {
-    out[k] = bindMeld(v, k === 'then' && cond?.c === 'ownAll' ? cond.names : names);
+    out[k] = bindMeld(v, k === 'then' && cond ? cond : owned);
     if (out[k] === null && v !== null) return null;
   }
   return out as T;
@@ -991,7 +995,7 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
   const inOne = body.kind === 'static' && body.cond?.c === 'forPlayer' && body.cond.who !== 'thatPlayer' && body.cond.cond.c === 'happened';
   if (body.kind === 'static' && body.cond && !inOne && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
+  const owned = body.kind === 'triggered' ? ownAllOf(body.ifCond) : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
   const steps = body.effect.steps.map((s): StepIR => {
     const bound = bindMeld(s, owned);

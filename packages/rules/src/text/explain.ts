@@ -1561,7 +1561,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (s.manifest && !s.mine && s.who !== 'you') return one((s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top ' + many + ' of their library');
         return one((s.manifest ? 'manifest' : 'cloak') + ' the top ' + many + ' of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : s.who === 'thatPlayer' ? 'that player' : 'target player') + "'s") + ' library');
       }
-    case 'meld': return one('exile them, then meld them into ~');
+    case 'meld': return one('exile them, then meld them into ' + (s.type ? 'the other side of ~' : '~'));
     case 'emblem': return one(who(s.who ?? 'you', 'get', 'gets') + ' an emblem with "' + (s.abilities.length === 2 ? s.abilities.map((a) => a.span.text).join('" and "') : s.abilities.map((a) => a.span.text).join(' ')) + '"');
     case 'loseGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' lose' : ' loses') + ' the game');
     case 'winGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' win' : ' wins') + ' the game');
@@ -2012,7 +2012,7 @@ export function conditionText(c: ConditionIR): string {
     case 'playerIs': return c.as === 'initiative' ? 'you have the initiative' : c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';
     case 'attackingPlayer': return "it's attacking " + (c.as === 'initiative' ? 'the player who has the initiative' : c.as === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life');
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";
-    case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
+    case 'ownAll': return c.type ? 'you both own and control ~ and ' + article(c.type) + ' named ' + c.names.join(', ') : 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'theirTurn': return "it's that player's turn";
     case 'opponentOfYou': return 'that player is your opponent';
     case 'spellTargets': return 'it targets ' + (Object.keys(c.filter).length === 0 ? 'a permanent' : article(filterText(c.filter))) + (c.player ? ' or player' : '');

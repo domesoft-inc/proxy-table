@@ -818,8 +818,21 @@ const manifestHands: P<Steps> = map(seq(lit('up to'), number, lit('target player
 ]);
 const notTaken: P<{ to: 'graveyard' | 'library'; pos?: 'bottom' }> = map(seq(lit("if you don't put"), alt(word('it'), lit('(the|that) card')), lit('into your hand'), opt(punct(',')), lit('you may put'), alt(word('it'), lit('that card')), alt(
   map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })), map(lit('on the bottom of your library'), () => ({ to: 'library' as const, pos: 'bottom' as const })))), ([, , , , , , to]) => to);
+/** The words up to the end of the sentence, a name: capitals, small joining words and commas, nothing else. */
+const restOfSentence: P<true> = (t, i) => {
+  let at = i;
+  while (t[at] && !(t[at]!.k === 'punct' && (t[at] as { p: string }).p === '.')) {
+    const tk = t[at] as Token;
+    if (tk.k === 'word' ? !(/^[A-Z]/.test(tk.raw) || ['the', 'of', 'and', 'in', 'to'].includes(tk.w)) : !(tk.k === 'self' || (tk.k === 'punct' && tk.p === ','))) return null;
+    at++;
+  }
+  return at > i && t[i]!.k !== 'punct' ? { v: true, i: at } : null;
+};
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
-const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
+const meld: P<Steps> = alt<P<Steps>[]>(
+  // "... into Mara, the Whole": what the other side of the source is called, to the end of the sentence.
+  map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into'), restOfSentence), () => one({ op: 'meld', names: [] })),
+  map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] })));
 /** "Flip this creature", "flip it" (CR 710.4). */
 const flipOver: P<Steps> = map(seq(word('flip'), objectRef), ([, what]) => (what.t === 'self' || what.t === 'it' ? one({ op: 'flipOver', what }) : null));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
