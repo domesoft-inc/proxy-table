@@ -42,6 +42,15 @@ describe('as it enters', () => {
   });
 });
 
+it('X is the number it was when the cards were exiled (CR 608.2h)', () => {
+  const t = playedWhole({
+    hands: [[spell('Exile the top X cards of your library, where X is the number of cards in your library. You may cast a spell with mana value X or less from among them without paying its mana cost.')], []],
+    libraries: [[readCard('Boon', 'Instant', '{3}', 'You gain 5 life.'), ...deck(2)], deck()], life: [20, 20],
+  });
+  t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  expect(t.life(0)).toBe(25);
+});
+
 it.each(['Equipment', 'Bobblehead', 'Attraction', 'Lander', 'Food'])('what is no artifact any more is no %s (CR 205.1a, 205.3g)', (kind) => {
   const t = playedWhole({ hands: [[spell("Target artifact creature isn't an artifact until end of turn.")], []], battlefield: [[being('Golem', '', '2/2', '{2}', 'Artifact Creature — Test ' + kind)], []] });
   t.cast(0, 'Test Spell', aimAt(['Golem']));
