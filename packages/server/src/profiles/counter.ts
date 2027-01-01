@@ -21,8 +21,8 @@ interface Tracked extends CardFeats {
 /** Everything counted so far: plain data, so that an undo can put it back. */
 export interface Count {
   stats: MatchStats;
-  /** Damage by a thing nobody had seen; whose it was is settled at the end: source, amount, combat, and the most one of a stack of tokens dealt of it. */
-  hits: [string, number, boolean, number][];
+  /** Damage by a thing nobody had seen; whose it was is settled at the end: source, amount, combat, the most one of a stack of tokens dealt of it, and how many hits it was. */
+  hits: [string, number, boolean, number, number][];
   things: Record<string, Thing>;
   cards: Record<string, Tracked>;
   /** This seat's abilities that have not yet been seen on the stack, where their card is named. */
@@ -63,9 +63,9 @@ function leaves(card: Tracked, turn: number, died: boolean): void {
   card.taken = 0;
 }
 
-/** most: what one token dealt, where the source stands for many of them: each hits for itself. */
-function damaged(stats: MatchStats, n: number, combat: boolean, most: number): void {
-  stats.hits += 1;
+/** most, hits: what one token dealt and how many dealt some, where the source stands for many of them: each hits for itself. */
+function damaged(stats: MatchStats, n: number, combat: boolean, most: number, hits: number): void {
+  stats.hits += hits;
   stats.damage += n;
   if (combat) stats.combatDamage += n;
   stats.biggestHit = Math.max(stats.biggestHit, most);
@@ -107,6 +107,9 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
         if (count.started && mine(e.seat)) stats.draws += e.n;
         break;
       case 'damage': {
+        // A stack of tokens is dealt it each.
+        const many = e.many ?? 1;
+        const n = e.n * many;
         if ('player' in e.to) {
           if (mine(e.to.player)) {
             stats.damageTaken += e.n;
@@ -114,18 +117,19 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
           }
         } else {
           const hit = things[e.to.obj];
-          if (hit && mine(hit.controller)) stats.soaked += e.n;
+          if (hit && mine(hit.controller)) stats.soaked += n;
           const card = trackedAt(count, seat, e.to.obj);
-          if (card) card.taken += e.n;
+          if (card) card.taken += n;
         }
         const source = things[e.src];
         const most = e.shares ? e.shares.reduce((a, [each]) => Math.max(a, each), 0) : e.n;
+        const hits = many * (e.shares ? e.shares.reduce((a, [each, tokens]) => a + (each > 0 ? tokens : 0), 0) : 1);
         // Whose it was is who controlled it when it dealt it; a source not seen yet is settled at the end.
-        if (!source) count.hits.push([e.src, e.n, e.combat, most]);
+        if (!source) count.hits.push([e.src, n, e.combat, most, hits]);
         else {
-          if (mine(source.controller)) damaged(stats, e.n, e.combat, most);
+          if (mine(source.controller)) damaged(stats, n, e.combat, most, hits);
           const card = trackedAt(count, seat, e.src);
-          if (card) card.dealt += e.n;
+          if (card) card.dealt += n;
         }
         break;
       }
@@ -235,7 +239,7 @@ export function finalStats(count: Count, seat: number, turn: number, now = 0): M
   const end = structuredClone(count);
   end.stats.turns = Math.max(end.stats.turns, turn);
   endTurn(end, seat, now);
-  for (const [src, n, combat, most] of end.hits) if (end.things[src]?.controller === seat) damaged(end.stats, n, combat, most);
+  for (const [src, n, combat, most, hits] of end.hits) if (end.things[src]?.controller === seat) damaged(end.stats, n, combat, most, hits);
   // No further than can be counted exactly.
   for (const [key, n] of Object.entries(end.stats)) if (typeof n === 'number') Object.assign(end.stats, { [key]: Math.min(n, Number.MAX_SAFE_INTEGER) });
   return end.stats;

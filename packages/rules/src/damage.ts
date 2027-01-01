@@ -424,7 +424,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     const obj = findObject(state, hit.to.obj);
     if (!obj || !target) continue;
     noteExcess(state, obj, target, src, n, sofar);
-    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id), ...each });
+    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id), ...each, ...(howMany(obj) > 1 ? { many: howMany(obj) } : {}) });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
       if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) putCounters(state, lib, obj.id, '-1/-1', n, src.controller, 0, src.id); }   // CR 120.3d: that player puts them there.

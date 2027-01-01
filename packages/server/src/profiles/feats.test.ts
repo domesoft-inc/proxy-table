@@ -33,6 +33,27 @@ describe('what a seat did', () => {
     expect(finalStats(late, 0, 1)).toMatchObject({ damage: 2_000_000_001, biggestHit: 2 });
   });
 
+  it('counts a hit for each token that dealt damage, and the damage of each token that was hit', () => {
+    const counts = (events: never[], late = false): object => {
+      const count = newCount();
+      if (!late) count.things.t1 = { card: 't1', owner: 0, controller: 0 };
+      count.things.t2 = { card: 't2', owner: late ? 1 : 0, controller: late ? 1 : 0 };
+      countEvents(count, 0, [step(1), ...events]);
+      count.things.t1 = { card: 't1', owner: 0, controller: 0 };
+      const { hits, damage, soaked, biggestHit } = finalStats(count, 0, 1);
+      return { hits, damage, soaked, biggestHit };
+    };
+    // Three deal two each, and one had its damage prevented.
+    const swing = ev({ k: 'damage', src: 't1', to: { player: 1 }, n: 6, combat: true, shares: [[2, 3], [0, 1]] });
+    for (const late of [false, true]) expect(counts([swing], late)).toEqual({ hits: 3, damage: 6, soaked: 0, biggestHit: 2 });
+    // Two to each of three.
+    const sweep = (many?: number) => ev({ k: 'damage', src: 't1', to: { obj: 't2' }, n: 2, combat: false, ...(many ? { many } : {}) });
+    for (const late of [false, true]) {
+      const want = { hits: 3, damage: 6, soaked: late ? 0 : 6, biggestHit: 2 };
+      expect([counts([sweep(3)], late), counts([sweep(), sweep(), sweep()], late)]).toEqual([want, want]);
+    }
+  });
+
   it('counts a stack of tokens for as many as it is: made, attacking, blocking and dying', () => {
     const MANY = 2_000_000_000;
     const gone = (id: string, seat: number, to: string) => ev({ k: 'zone', from: 'battlefield', to, old: id, new: null, card: null, seat, cause: 'destroy', lki: { name: 'Frog', types: ['creature'], owner: seat, controller: seat, many: MANY } });

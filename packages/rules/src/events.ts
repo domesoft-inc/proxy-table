@@ -121,7 +121,7 @@ export type EventBody =
    * with: on all but the first of what one source deals at the same time (CR 510.2, 608.2f), the seq of that first event.
    * shares: of a source that stands for many (swarm.ts), what each of them dealt of n, in order.
    */
-  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number; shares?: [n: number, tokens: number][] }
+  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number; shares?: [n: number, tokens: number][]; /** to is a swarm of so many, and each was dealt n. */ many?: number }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
       /** Paid as this permanent entered: it was not there yet (CR 614.12). */
       asEnters?: ObjId;

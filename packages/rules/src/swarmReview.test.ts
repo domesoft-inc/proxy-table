@@ -160,6 +160,16 @@ describe('what was made or taken is counted as it was', () => {
   });
 });
 
+describe('damage dealt to a swarm', () => {
+  it('is told with how many were dealt it', () => {
+    const t = table([device('{0}: This artifact deals 1 damage to each creature.')], 5);
+    t.start('Device');
+    const said: unknown[] = [];
+    for (let i = 0; i < 4 && t.sc.state.zones.stack.length > 0; i++) said.push(...t.d.pass(t.sc.state.turn.priority!).events.flatMap((e) => (e.e.k === 'damage' ? [[e.e.n, e.e.many]] : [])));
+    expect(said).toEqual([[1, 5]]);
+  });
+});
+
 describe('a swarm divided while a trigger speaks of all of it', () => {
   it('the trigger still speaks of every part', () => {
     for (const many of [true, false]) {
