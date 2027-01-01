@@ -1468,8 +1468,8 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   is not read) and one with the name of a card the player started with or owns in the game (CR 903.11a). A card
   outside the commander's colors is not refused: the client leaves those out until asked. Only the player asked
   sees the question; the others are told that a card came, and which one only if it is revealed. None may always be
-  chosen, also where the text does not say "may", as nobody else can check what a player owns; that is the default,
-  and what the computer player answers.
+  chosen, also where the text does not say "may", as nobody else can check what a player owns; that is the default.
+  The computer player brings none in; it does take a card of its own from exile.
 - An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
   as it begins (`untapEach`), worked out then (CR 500.8).
 - "Target player" said in two modes is two targets; "each mode must target a different player" marks
