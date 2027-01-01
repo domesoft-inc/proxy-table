@@ -1,6 +1,6 @@
 // Words for what is done with cards an effect set aside (ir.ts Ref aside, StepIR putRest, chooses
 // aside, castNow of them), as grammar/aside.ts reads them.
-import type { ObjectFilter, PileFate, Quantity, Ref, StepIR } from '../ir.js';
+import type { Comparison, ObjectFilter, PileFate, Quantity, Ref, StepIR } from '../ir.js';
 
 type FilterText = (f: ObjectFilter, many?: boolean) => string;
 type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: Quantity };
@@ -16,12 +16,13 @@ export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
 
 /** "With mana value X or less", "with mana value less than X": X being how many cards were taken. */
 export const keptX = (s: Extract<StepIR, { op: 'castNow' }>): boolean => typeof s.mv?.n === 'object' && 'bound' in s.mv.n && s.mv.n.bound === 'takenX';
+const X_IS: Readonly<Record<Comparison, string>> = { '<': 'less than X', '<=': 'X or less', '=': 'X', '>=': 'X or greater', '>': 'greater than X', '!=': 'other than X' };
 /** "an instant or sorcery card from among them", "any number of cards from among them". */
 export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText: FilterText): string {
   // "Vehicle or artifact creature spell": each kind is said of a spell.
   const kinds = s.only?.anyOf && Object.keys(s.only).length === 1 ? s.only.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, s.any === true)).join(' or ') : null;
   const kind = kinds !== null ? kinds : s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
-  return (s.maxOf !== undefined ? 'up to X ' : s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + (keptX(s) ? (s.mv?.cmp === '<' ? ' with mana value less than X' : ' with mana value X or less') : '') + ' from among them';
+  return (s.maxOf !== undefined ? 'up to X ' : s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + (keptX(s) && s.mv ? ' with mana value ' + X_IS[s.mv.cmp] : '') + ' from among them';
 }
 
 /** "you may put a permanent card from among them onto the battlefield"; null for a choice with anything else after it. */
