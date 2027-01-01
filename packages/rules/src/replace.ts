@@ -34,7 +34,8 @@ import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
-import { forEach } from './swarm.js';
+import type { Share } from './swarm.js';
+import { evenly, forEach, sumOf } from './swarm.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
@@ -223,11 +224,10 @@ function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat)
 // Amounts: counters, life, cards drawn (CR 614.1a "that much plus 1", "twice that many")
 // ---------------------------------------------------------------------------------------------
 
-/** sources: so many deal n between them, and each is changed (damage.ts Hit). */
-const changed = (n: number, rep: ReplacementIR, sources = 1): number => {
+const changed = (n: number, rep: ReplacementIR): number => {
   if (rep.apply.k !== 'change') return n;
   const by = typeof rep.apply.by === 'number' ? rep.apply.by : 0;
-  return Math.max(0, Math.floor(n * (rep.apply.times ?? 1)) + by * sources);
+  return Math.max(0, Math.floor(n * (rep.apply.times ?? 1)) + by);
 };
 
 /**
@@ -470,13 +470,15 @@ export function tokenPlan(
 // ---------------------------------------------------------------------------------------------
 
 /** One hit as the planner needs it (damage.ts Hit). */
-export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit). */ sources?: number }
+export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit), and each of them where not the same. */ sources?: number; shares?: Share[] }
 /** A change to what is left of a hit after prevention. */
 export interface DamageChange { times: number; by: number }
 
 export interface DamagePlan {
   /** Each hit's amount after the changes its affected player put before prevention. */
   n: number[];
+  /** Of several alike sources, what each deals of that. */
+  shares: (Share[] | undefined)[];
   /** The changes that player put after prevention: applied to what prevention leaves, if anything. */
   after: DamageChange[][];
   /** How many picks the plan used; the shields have the rest (shields.ts). */
@@ -533,7 +535,7 @@ export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,
   picks: readonly number[], partial: (i: number) => boolean,
 ): DamagePlan {
-  const plan: DamagePlan = { n: hits.map((h) => h.n), after: hits.map(() => []), used: 0, ask: null };
+  const plan: DamagePlan = { n: hits.map((h) => h.n), shares: hits.map((h) => h.shares), after: hits.map(() => []), used: 0, ask: null };
   const all = effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'change');
   if (all.length === 0) return plan;
   const p: Picker = { picks, used: 0 };
@@ -564,7 +566,12 @@ export function damagePlan(
       if (c === null) { prevention = false; late = true; continue; }
       left = left.filter((x) => x !== c);
       if (late) (plan.after[i] as DamageChange[]).push({ times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0 });
-      else plan.n[i] = changed(plan.n[i] as number, c.rep, hit.sources);
+      else if ((hit.sources ?? 1) > 1) {
+        // Each of them is changed by itself.
+        const now = (plan.shares[i] ?? evenly(hit.n, hit.sources as number)).map(([n, k]): Share => [n > 0 ? changed(n, c.rep) : 0, k]);
+        plan.shares[i] = now;
+        plan.n[i] = sumOf(now);
+      } else plan.n[i] = changed(plan.n[i] as number, c.rep);
     }
   });
   plan.used = p.used;

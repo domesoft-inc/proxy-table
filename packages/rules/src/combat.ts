@@ -822,10 +822,13 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
   const rb = ruleBoard(state, lib, Object.values(b));
   many[0] = (many[0] ?? 0) * Math.max(1, ...(groups[0] ?? []).map((id) => fewestBlockers(state, rb, at(b, id) as Derived)));
   groups.forEach((ids, side) => {
+    // What it can block, or be blocked by: one that can do less is no stand-in for one of them.
+    const meets = (id: ObjId): ObjId[] => (side === 1 ? options.find((o) => o.id === id)?.canBlock ?? [] : options.flatMap((o) => (o.canBlock.includes(id) ? [o.id] : [])));
     const like = (id: ObjId): string => { const d = at(b, id); return [d?.name, d?.controller, d?.power, d?.toughness].join('|'); };
     for (const id of ids) {
       if (howMany(at(b, id)) < 2) continue;
-      const alone = ids.filter((x) => howMany(at(b, x)) < 2 && like(x) === like(id)).length;
+      const met = meets(id);
+      const alone = ids.filter((x) => { if (howMany(at(b, x)) > 1 || like(x) !== like(id)) return false; const its = new Set(meets(x)); return met.every((y) => its.has(y)); }).length;
       loosen(state, [id], Math.min(many[1 - side] ?? 0, MAX_SWARM_TRIGGERS) - alone);
     }
   });

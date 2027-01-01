@@ -22,7 +22,7 @@ import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionS
 import { tokensAtOnce } from './zones.js';
 import { countersOn, findObject, hasType, howMany, isCommander, isPlaying, turnLog } from './state.js';
 import type { Share } from './swarm.js';
-import { addShares, forEach, MAX_SWARM_TRIGGERS } from './swarm.js';
+import { addShares, evenly, forEach, MAX_SWARM_TRIGGERS, sumOf } from './swarm.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -34,8 +34,6 @@ export interface Hit { src: Derived; to: Target; n: number;
   unpreventable?: true;
   /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
   reflected?: true }
-
-const sumOf = (shares: readonly Share[]): number => shares.reduce((sum, [x, k]) => sum + x * k, 0);
 
 /** Less so much, off what the first of them deal. */
 function offTheFirst(shares: readonly Share[], less: number): Share[] {
@@ -51,19 +49,13 @@ function offTheFirst(shares: readonly Share[], less: number): Share[] {
 }
 
 /**
- * What each of the alike sources of a hit still deals of it. whole: what they would deal; stopped: what was prevented of it
- * of each alike; byShields: what shields that are used up stopped, which is what the first of them deal (CR 615.7); n: what is left.
+ * What each of the alike sources of a hit still deals of it. less: what was prevented of each; byShields: what shields that are used up stopped, which is what the first of them deal (CR 615.7); n: what is left.
  */
-function sharesOf(hit: Hit, whole: number, stopped: number, byShields: number, n: number): Share[] {
+function sharesOf(hit: Hit, less: number, byShields: number, n: number): Share[] {
   const all = hit.sources ?? 1;
   if (all === 1) return [[n, 1]];
-  const less = Math.ceil(stopped / all);
-  const was = hit.shares ?? [[whole / all, all] as Share];
-  const sum = sumOf(was);
-  // An effect doubled it, or added to what each deals (replace.ts changed).
-  const now = (x: number): number => (whole % sum === 0 ? x * (whole / sum) : (whole - sum) % all === 0 ? x + (whole - sum) / all : Math.floor((x * whole) / sum));
-  const out = offTheFirst(was.map(([x, k]): Share => [Math.max(0, Math.floor(now(x)) - less), k]), byShields);
-  // What rounding left over.
+  const out = offTheFirst((hit.shares ?? evenly(hit.n, all)).map(([x, k]): Share => [Math.max(0, x - less), k]), byShields);
+  // Where a shield and another effect could have stopped the same.
   const over = n - sumOf(out);
   return over < 0 ? offTheFirst(out, -over) : over > 0 ? addShares(out, 0, [[Math.floor(over / all), all - (over % all)], [Math.floor(over / all) + 1, over % all]]) : out;
 }
@@ -82,7 +74,7 @@ function toxicOf(d: Derived): number {
  */
 function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): number {
   const p = prevention(state, lib, board, hit, target, combat);
-  return p.all ? hit.n : Math.min(hit.n, p.stop * (hit.sources ?? 1));
+  return p.all ? hit.n : hit.shares ? sumOf(hit.shares.map(([x, k]): Share => [Math.min(x, p.stop), k])) : Math.min(hit.n, p.stop * (hit.sources ?? 1));
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
@@ -241,7 +233,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || amountShields(state).some((s) => covers(s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: p };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number, ...(p.shares[i] ? { shares: p.shares[i] } : {}) })), plan: p };
 }
 
 /**
@@ -361,7 +353,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && byShields < whole && (findObject(state, target.id)?.counters.shield ?? 0) > 0 && (hit.unpreventable || prevention(state, lib, board, hit, target, combat).counter)) guarded.add(target.id);
     let rest = whole - Math.max(0, n) - byShields;
     // Of several alike sources (Hit) those a shield stopped altogether deal nothing; anything else took the same from each.
-    const shares = sharesOf(hit, whole, rest, byShields, Math.max(0, n));
+    const less = rest <= 0 || (hit.sources ?? 1) === 1 ? 0 : prevention(state, lib, board, hit, target, combat);
+    const shares = sharesOf(hit, less === 0 ? 0 : less.all ? hit.n : less.stop, byShields, Math.max(0, n));
     const dealing = shares.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0);
     for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, rest) : []) {
       rest -= rider.n;

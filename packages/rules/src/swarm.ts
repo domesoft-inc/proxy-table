@@ -290,6 +290,33 @@ export function gather(state: GameState): void {
 /** So many of a swarm's tokens, one after the other, that each dealt n. */
 export type Share = [n: number, tokens: number];
 
+export const sumOf = (shares: readonly Share[]): number => shares.reduce((sum, [n, k]) => sum + n * k, 0);
+
+/** n dealt by so many between them, each the same. */
+export const evenly = (n: number, tokens: number): Share[] => divided(0, n, Math.ceil(n / tokens)).shares;
+
+/** Only what those of them dealt that are allowed for: runs of so many tokens each, from the first. */
+export function onlyThose(shares: readonly Share[], allowed: readonly (readonly [boolean, number])[]): Share[] {
+  let at = 0;
+  const off = allowed.flatMap(([yes, k]): Share[] => { const start = at; at += k; return yes ? [] : [[start, k]]; });
+  let from = 0;
+  return shares.flatMap(([n, k]): Share[] => {
+    const out: Share[] = [];
+    const end = from + k;
+    for (const [start, many] of off) {
+      const a = Math.max(from, start);
+      const b = Math.min(end, start + many);
+      if (a >= b) continue;
+      if (a > from) out.push([n, a - from]);
+      out.push([0, b - a]);
+      from = b;
+    }
+    if (end > from) out.push([n, end - from]);
+    from = end;
+    return out;
+  });
+}
+
 /** What some of a swarm's tokens dealt (the first of them at place at), added to what each dealt before. */
 export function addShares(had: readonly Share[], at: number, more: readonly Share[]): Share[] {
   const out: Share[] = [];

@@ -310,6 +310,69 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     expect(t.sc.state.events.flatMap((e) => (e.seq >= from && e.e.k === 'damage' ? [e.e.shares] : []))).toEqual([[[2, 1], [1, 1]], [[0, 1], [1, 1], [2, 1]]]);
   });
 
+  it('changes what each of them deals by itself when they divide it', () => {
+    const MORE = 'If a source you control would deal damage, it deals that much damage plus 3 instead.';
+    const LESS = 'If a source would deal damage to a creature, prevent 1 of that damage.';
+    for (const [rule, gains] of [[MORE, [5, 8, 5]], [LESS, [1, 1]]] as const) {
+      for (const ability of ['Lifelink', 'Whenever this creature deals damage, you gain that much life.']) {
+        for (const many of [true, false]) {
+          const t = table([kiln, device(rule, 'Rule'), device('{0}: Untap all creatures you control.')], [creature('Ox', '{1}', 0, 30), creature('Elk', '{1}', 0, 30)]);
+          t.crowd(3, many, 1);
+          for (const o of t.frogs()) o.tokenDef!.values.abilities = device(ability).extra;
+          stamp(t.sc.state);
+          const srcs = t.frogs().map((o) => chars(t.sc.state, t.sc.lib, o.id));
+          const [ox, elk] = ['Ox', 'Elk'].map((name) => ({ obj: t.sc.id(name) }));
+          const from = t.sc.state.eventSeq;
+          dealDamage(t.sc.state, t.sc.lib, many
+            ? [{ src: srcs[0]!, to: ox!, n: 3, ...divided(0, 3, 2) }, { src: srcs[0]!, to: elk!, n: 3, ...divided(3, 3, 2) }]
+            : [{ src: srcs[0]!, to: ox!, n: 2 }, { src: srcs[1]!, to: ox!, n: 1 }, { src: srcs[1]!, to: elk!, n: 1 }, { src: srcs[2]!, to: elk!, n: 2 }], true);
+          t.use('Device');
+          expect([ability, many, gained(t, from).sort()]).toEqual([ability, many, [...gains].sort()]);
+        }
+      }
+    }
+  });
+
+  it('holds each of them to its own limit, whichever dealt damage first', () => {
+    for (const [limit, gains] of [['once', [2, 2, 2]], ['twice', [2, 2, 2, 2, 2, 2]]] as const) {
+      for (const many of [true, false]) {
+        const t = table([kiln, device(C + '"Whenever this creature deals damage to an opponent, you gain that much life. This ability triggers only ' + limit + ' each turn."', 'Helper'), device('{0}: Untap all creatures you control.')]);
+        t.crowd(3, many);
+        const srcs = t.frogs().map((o) => chars(t.sc.state, t.sc.lib, o.id));
+        const from = t.sc.state.eventSeq;
+        // The middle one deals none at first, then all do, three times over: read together.
+        const hits = (who: number[]) => (many
+          ? [{ src: srcs[0]!, to: { player: 1 }, n: 2 * who.length, sources: 3, shares: [0, 1, 2].map((i): [number, number] => [who.includes(i) ? 2 : 0, 1]) }]
+          : who.map((i) => ({ src: srcs[i]!, to: { player: 1 }, n: 2 })));
+        for (const who of [[0, 2], [0, 1, 2], [0, 1, 2]]) dealDamage(t.sc.state, t.sc.lib, hits(who), false);
+        t.use('Device');
+        expect([limit, many, gained(t, from)]).toEqual([limit, many, gains]);
+        dealDamage(t.sc.state, t.sc.lib, t.frogs().map((o) => ({ src: chars(t.sc.state, t.sc.lib, o.id), to: { player: 1 }, n: 2 * howMany(o), ...(howMany(o) > 1 ? { sources: howMany(o) } : {}) })), false);
+        t.use('Device');
+        expect(gained(t, from)).toEqual(gains);
+      }
+    }
+  });
+
+  it('has enough of them stand alone to block, whatever others like them cannot', () => {
+    const drake = { ...creature('Drake', '{1}', 2, 2), extra: [...device('Flying').extra, ...device('Menace').extra] };
+    const t = table([kiln, drake, creature('Ox', '{1}', 2, 2)]);
+    t.crowd(7, false);
+    const [first, ...others] = t.frogs();
+    for (const o of t.frogs()) { o.owner = 1; o.controller = 1; }
+    for (const o of others.slice(0, 2)) { delete t.sc.state.objects[o.id]; t.sc.state.zones.battlefield.splice(t.sc.state.zones.battlefield.indexOf(o.id), 1); }
+    setMany(first!, 3);
+    first!.tokenDef!.values.abilities = device('Flying').extra;
+    stamp(t.sc.state);
+    const until = (k: string): Prompt => {
+      for (let i = 0; i < 40 && t.sc.state.pending?.prompts[0]?.body.k !== k; i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+      return t.sc.state.pending!.prompts[0]!;
+    };
+    t.d.act(0, { t: 'answer', prompt: until('attackers').id, answer: { k: 'attackers', attacks: ['Drake', 'Ox'].map((name) => ({ id: t.sc.id(name), target: { player: 1 } })) } });
+    const ask = until('blockers');
+    expect(ask.body.k === 'blockers' && ask.body.options.filter((o) => o.canBlock.includes(t.sc.id('Drake'))).length).toBe(3);
+  });
+
   it('gives each lifelink source what it dealt past a shield', () => {
     const gains = [true, false].map((many) => {
       const t = table([kiln, device('Creatures you control have lifelink.', 'Helper'), device('{0}: Each creature you control deals 2 damage to each opponent.')], [device('{0}: Prevent the next 1 damage that would be dealt to you this turn.', 'Ward')]);

@@ -43,7 +43,7 @@ import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, howMany, MAX_BATTLEFIELD, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
 import type { Share } from './swarm.js';
-import { addShares, forEach, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
+import { addShares, forEach, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -1515,11 +1515,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // A trigger that is stopped spends no "once each turn" (CR 603.2g).
           if (triggerStopped(state, lib, c.d, lent(), causedBy(when, fact, e, ctx))) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
-          if (limited && limited.usedAbilities.includes(index)) return;
+          // Of a swarm told apart each has its own limit: what follows is for those that still may.
+          const isUsed = (id: ObjId): boolean => findObject(state, id)?.usedAbilities.includes(index) === true;
+          if (limited && allOf(c.d.id).every(isUsed)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).
           const several = typeof ir.limit === 'object' ? ir.limit : null;
-          const left = several ? limitLeft(state, c.d.id, index, several, fact.player) : Infinity;
-          if (left <= 0) return;
+          const leftOf = (id: ObjId): number => (several ? limitLeft(state, id, index, several, fact.player) : limited && isUsed(id) ? 0 : Infinity);
+          const lefts = allOf(c.d.id).map(leftOf);
+          const left = Math.min(...lefts.filter((n) => n > 0));
+          if (lefts.every((n) => n <= 0)) return;
           // "Do this only once each turn": done already this turn, it does not trigger (CR 603.2h; effects/choices.ts and counterspells.ts note it).
           const offer = ir.effect.steps.length === 1 ? ir.effect.steps[0] : undefined;
           if ((offer?.op === 'may' || offer?.op === 'pay') && offer.once && readTurnLog(state)?.counts?.[c.d.id + ':' + index + ':done']) return;
@@ -1536,7 +1540,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
-              if (limited && ir.spentByEvent) limited.usedAbilities.push(index);
+              if (limited && ir.spentByEvent) for (const id of allOf(c.d.id)) if (!isUsed(id)) findObject(state, id)?.usedAbilities.push(index);
               return;
             }
             if (holds === null) confidence = minConfidence(confidence, 'partial');
@@ -1596,17 +1600,21 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const own = subject?.id === source && (!when.filter || when.filter.nameIsSelf === true);
           // Of a swarm that dealt damage only those that dealt some are events, each with what it dealt itself.
           const dealt = e.e.k === 'damage' && fact.ev === 'dealsDamage' && !whole && subject && sizeOf(subject) > 1 ? sharesDealt(e, atOnce !== null) : null;
-          const dealers = dealt?.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) ?? null;
+          // Those that have used up their limit are out.
+          const some = lefts.some((n) => n <= 0);
+          const acting = own && some ? onlyThose(dealt ?? [[1, sizeOf(c.d)]], lefts.map((n, i) => [n > 0, i < (parts.get(source)?.ids.length ?? 1) ? 1 : Infinity] as const)) : dealt;
+          const dealers = acting?.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) ?? null;
           const has = own ? dealers ?? sizeOf(c.d) : sizeOf(c.d);
           const about = own || whole || limited || !subject ? 1 : dealers ?? sizeOf(subject);
           const perEvent = whole || limited ? 1 : fact.times;
           const each = Math.min(perEvent * about, left);
+          if (dealers === 0) return;
           const does = doing(effect);
           const toSubject = OF_SUBJECT.test(does);
           const toSource = OF_ITSELF.test(does) || (own && toSubject);
           const swarms = sizeOf(c.d) > 1 || (subject !== null && sizeOf(subject) > 1);
           // Few enough: one trigger for each, and where something is done to one of them, one token for each to do it to.
-          const tokens = dealt && (dealers ?? 0) <= MAX_SWARM_TRIGGERS ? dealt.flatMap(([x, k], i) => (x > 0 ? Array.from({ length: k }, (_, j) => ({ at: dealt.slice(0, i).reduce((sum, [, n]) => sum + n, 0) + j, n: x })) : [])) : null;
+          const tokens = acting && (dealers ?? 0) <= MAX_SWARM_TRIGGERS ? acting.flatMap(([x, k], i) => (x > 0 ? Array.from({ length: k }, (_, j) => ({ at: acting.slice(0, i).reduce((sum, [, n]) => sum + n, 0) + j, n: x })) : [])) : null;
           const farthest = tokens?.at(-1)?.at ?? 0;
           const few = swarms && has * each <= MAX_SWARM_TRIGGERS && farthest < MAX_SWARM_TRIGGERS && state.zones.battlefield.length + has + each + farthest < MAX_BATTLEFIELD;
           const reads = JSON.stringify([effect, ir.ifCond ?? null]);
@@ -1624,6 +1632,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
           // What each of them has used up, also of those told apart before.
           for (const id of own && tokens && sources ? tokens.map((x) => sources[x.at] ?? source) : allOf(source)) {
+            if (own && leftOf(id) <= 0) continue;
             if (several) noteTriggered(state, id, index, several, fact.player, each);
             const used = limited && findObject(state, id)?.usedAbilities;
             if (used && !used.includes(index)) used.push(index);
@@ -1640,7 +1649,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect: part }),
               delayed: null, builtin: null, event: e.seq, confidence: wholeByHand ? 'none' : confidence, text: ir.span.text,
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
-              bindings: meaning(subject?.id, it, token?.n, {
+              bindings: meaning(subject?.id, it, dealt ? token?.n : undefined, {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
