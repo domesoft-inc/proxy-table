@@ -15,7 +15,7 @@
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
-import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, tapForMana } from './ir.js';
+import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, subtypeStays, tapForMana } from './ir.js';
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
@@ -247,7 +247,8 @@ function writesOf(m: Modification): number {
   switch (m.k) {
     case 'copy': return TYPES | SUBTYPES | SUPERTYPES | COLORS | ABILITIES | POWER | TOUGHNESS | NAME | VALUE;
     case 'control': return CONTROLLER;
-    case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
+    case 'setName': return NAME;
+    case 'setTypes': return (m.types ? TYPES | SUBTYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
     case 'asLastExiled': return m.what === 'size' ? POWER | TOUGHNESS : SUBTYPES;
     case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
@@ -430,9 +431,12 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     }
     case 'control': d.controller = m.to; break;
+    case 'setName': d.name = m.name; break;
     case 'setTypes':
       if (m.supertypes) d.supertypes = unique(m.supertypes);
       if (m.types) d.types = unique(m.types);
+      // CR 205.1a: of a card type it no longer has the subtypes go too, where the effect names none of its own.
+      if (m.types && !m.subtypes) d.subtypes = d.subtypes.filter((s) => subtypeStays(s.toLowerCase(), d.types));
       if (m.subtypes) {
         // CR 205.1a: "becomes a Frog" replaces the creature types; the subtypes of its other card types stay.
         d.subtypes = unique(m.landTypes ? [...d.subtypes.filter((s) => !LAND_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.creatureTypes ? [...d.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.subtypes);

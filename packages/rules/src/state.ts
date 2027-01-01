@@ -1186,6 +1186,8 @@ export const LAYERS: readonly Layer[] = ['1', '2', '3', '4', '5', '6', '7a', '7b
 export type Modification =
   | { k: 'copy'; values: CopiableValues }                                            // 1
   | { k: 'control'; to: Seat }                                                       // 2
+  /** "... named Plain Citizen": it loses every name it had and has this one (CR 612.8). */
+  | { k: 'setName'; name: string }                                                   // 3
   | { k: 'setTypes'; supertypes: Supertype[] | null; types: CardType[] | null; subtypes: string[] | null;   // 4 (CR 205.1a)
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true;

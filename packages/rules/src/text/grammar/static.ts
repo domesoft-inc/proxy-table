@@ -4,7 +4,7 @@
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
-import { keywordAbility } from '../../ir.js';
+import { keywordAbility, NONBASIC_LAND_TYPES } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
@@ -163,6 +163,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
       (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
   ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
+  map(lit('is every nonbasic land type'), () =>
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...NONBASIC_LAND_TYPES] } }]),
   // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
   map(lit('(is|are) the chosen color'), () => [{ layer: '5' as const, affected: who, modify: { k: 'setColors' as const, colors: [], chosenColor: true as const } }]),
   // "~ is also a Cleric, Rogue, Warrior, and Wizard" (CR 205.1b).
