@@ -3198,7 +3198,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const defined = defineX(out.steps.slice(start), x);
       const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
       // An X nobody used is not understood: keep the words.
-      const owned = theirX && had && out.steps.length > before ? xOfTheirOwn(defined) : null;
+      const owned = theirX && had && out.steps.length > before ? xOfTheirOwn(defined, out.steps.slice(start)) : null;
       out.steps = had && (owned || !theirX) ? [...out.steps.slice(0, start), ...(owned ?? defined)] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
     }
   }

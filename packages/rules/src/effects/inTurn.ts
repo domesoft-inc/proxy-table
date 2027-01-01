@@ -48,9 +48,9 @@ const inOrder = (run: Run, step: StepOf<'eachDoes'>, seats: Seat[]): Seat[] => {
   return [...seats].sort((a, b) => place(a) - place(b));
 };
 /** The instructions with their amounts as they are for this player now (StepIR eachDoes fixed). One the engine cannot tell is left to the instruction, which says so. */
-function withAmounts(run: Run, seat: Seat, steps: readonly QStep[]): QStep[] {
-  return steps.map((s) => {
-    if (!('n' in s) || typeof s.n !== 'object' || s.n === null) return s;
+function withAmounts(run: Run, seat: Seat, steps: readonly QStep[], only?: readonly number[]): QStep[] {
+  return steps.map((s, i) => {
+    if (only?.includes(i) === false || !('n' in s) || typeof s.n !== 'object' || s.n === null) return s;
     const blind = run.blind;
     const n = speakingOf(run, seat, () => quantity(run, s.n as Quantity));
     run.blind = blind;
@@ -88,7 +88,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     }
     memo.scr = null;
   }
-  const amounts = (seat: Seat, steps: readonly QStep[]): QStep[] => (step.fixed ? withAmounts(run, seat, steps) : [...steps]);
+  const amounts = (seat: Seat, steps: readonly QStep[]): QStep[] => (step.fixed ? withAmounts(run, seat, steps, step.fixed === true ? undefined : step.fixed.map((i) => i - (step.body.steps.length - steps.length))) : [...steps]);
   // "Each player who doesn't ... Each player who does ...": both speak of the same offer, so the first leaves word of it as it was.
   const start: QStep = { op: '_inTurn', at: 'start', ...(did !== undefined && !first ? { retold: true as const } : {}) };
   const act = actOf(step);
@@ -168,7 +168,8 @@ export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
     const one: QStep = { op: '_it', binding: { obj: id } };
     // CR 701.50a: the one who controls the creature, or last did, draws and discards; another player may have taken it since it convoked the spell.
     const seat = (findObject(run.state, id) ? chars(run.state, run.lib, id) : leftAs(run.state, id))?.controller ?? run.you;
-    if (seat === run.you) return [one, ...body];
+    // (Only there: "choose a player. For each creature, that player gains life" still means the player chosen, CR 608.2c.)
+    if (seat === run.you || !body.some((s) => (s.op === 'draw' || s.op === 'discard') && s.who === 'you')) return [one, ...body];
     const theirs = body.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
     return [one, { op: '_player', binding: { player: seat } }, ...theirs, { op: '_player', binding: player }];
   }), ...(held ? [{ op: '_atOnce' as const, bindings: clone(run.st.bindings) }] : []), ...(together ? [{ op: '_loop' as const, at: 'end' as const }] : []), { op: '_it', binding: before, ...(step.what.t === 'target' ? { them: each } : {}) }];

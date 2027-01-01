@@ -1415,7 +1415,8 @@ export type StepIR =
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach;
       /** The amounts of the instructions are one X of each player's, worked out for all of them before any of them does anything (CR 608.2h): "draws X cards and loses X life, where X is the number of cards in their hand". */
-      fixed?: true; body: EffectIR }
+      /** (A list: of these instructions of the body alone; the others have amounts of their own, told as they are carried out.) */
+      fixed?: true | readonly number[]; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
