@@ -258,6 +258,8 @@ export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(rolledOrG
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 /** "the amount of damage dealt to it this turn", "+1/+1 counters you've put on creatures under your control this turn". */
 const moreAmounts: P<Quantity> = alt<P<Quantity>[]>(
+  // (CR 404.1, 111.7: no tokens.)
+  map(seq(lit('the number of cards put into'), alt(map(lit('your'), () => 'you' as const), map(lit("that player's"), () => 'thatPlayer' as const), map(lit("enchanted player's"), () => 'enchantedPlayer' as const)), lit('graveyard from anywhere'), thisTurn), ([, who]) => ({ happened: 'cardBuried' as const, who })),
   map(seq(lit('the amount of damage dealt to'), alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), thisTurn), ([, damageOn]) => ({ damageOn })),
   map(seq(lit('the number of'), counterKind, lit("counters you've put on creatures under your control"), thisTurn), ([, kind]) => (kind === '+1/+1' ? { happened: 'plusYouPut' as const, who: 'you' as const } : null)),
 );

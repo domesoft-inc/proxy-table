@@ -53,6 +53,8 @@ function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackD
   if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }
   // What a permanent that died was as it died: "distribute a number of counters equal to its power" (CR 603.10a; settleChance.ts lets no other through).
+  // "If you gained life this turn, distribute up to that many": as the ability goes on the stack.
+  if ('happened' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('countersOn' in n || 'stat' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) }); return v === null ? null : Math.max(0, Math.floor(v)); }
   return null;
 }
@@ -166,11 +168,12 @@ export function divisionPrompt(state: GameState, lib: CardLibrary, obj: GameObje
   if (!l || l.total === null) return null;
   const n = l.among.length;
   if (n === 0) { setDivision(state, obj, l, []); return null; }
-  if (n === 1) { setDivision(state, obj, l, [l.total]); return null; }
+  const upTo = l.step.op === 'counters' && l.step.upTo === true;
+  if (n === 1 && !(upTo && l.total > 1)) { setDivision(state, obj, l, [l.total]); return null; }
   if (l.total <= n) { setDivision(state, obj, l, l.among.map((_t, k) => (k < l.total! ? 1 : 0))); return null; }
   return makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'dividing an amount among targets',
-    body: { k: 'divide', total: l.total, among: clone(l.among), min: 1 },
+    body: { k: 'divide', total: l.total, among: clone(l.among), min: 1, ...(upTo ? { upTo: true as const } : {}) },
     default: { k: 'divide', amounts: l.among.map((_t, k) => (k === 0 ? l.total! - (n - 1) : 1)) },
   });
 }

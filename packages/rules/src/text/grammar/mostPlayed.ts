@@ -99,6 +99,15 @@ export const blighted = (granted: P<unknown>): P<Steps> => map(seq(lit('for as l
     { layer: '6', modify: { k: 'addAbilities', abilities: abilities as AbilityIR[] } },
   ] }]);
 
+/**
+ * "Copy it. You may choose new targets for the copy. If it's a permanent spell, the copy gains haste and "..."" (CR 707.2, 707.10f): a
+ * copy of a permanent spell is made with what it gains, so that the token has it; any other copy is made as it is.
+ */
+export const copyGains = (granted: P<unknown>): P<Steps> => map(seq(word('copy'), alt(word('it'), lit('that spell')), punct('.'), opt(seq(lit('you may choose new targets for the copy'), punct('.'))), lit("if it's a permanent spell"), punct(','), lit('the copy gains'), granted), ([, , , fresh, , , , abilities]) => {
+  const copy = { op: 'copySpell' as const, what: IT, ...(fresh ? { newTargets: true as const } : {}) };
+  return [{ op: 'if', cond: { c: 'is', what: IT, filter: { not: { types: ['instant', 'sorcery'] } } }, then: { steps: [{ ...copy, except: [{ k: 'addAbilities', abilities: abilities as AbilityIR[] }] }] }, otherwise: { steps: [copy] } }];
+});
+
 /** "Each opponent can't block with more than one creature this combat" (CR 509.1b). */
 const fewBlockers: P<Steps> = map(seq(alt(map(lit('each opponent'), () => 'eachOpponent' as const), map(lit('each player'), () => 'eachPlayer' as const)), lit("can't block with more than"), number, word('creature', 'creatures'), alt(map(lit('this combat'), () => 'untilEndOfCombat' as const), map(lit('this turn'), () => 'untilEOT' as const))), ([who, , n, , dur]) =>
   [{ op: 'playerRule', who, rule: { k: 'playerCant', who, what: 'blockMany', limitPerTurn: n }, dur }]);

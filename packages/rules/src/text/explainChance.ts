@@ -110,7 +110,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       return w.ref(s.what) + ' gains your choice of ' + orList(names) + w.dur(s.dur);
     }
     case 'counters':
-      if (s.divide) return 'distribute ' + w.amount(s.n) + ' ' + s.kind + ' counters among ' + w.ref(s.on);
+      if (s.divide) return 'distribute ' + (s.upTo ? 'up to ' : '') + w.amount(s.n) + ' ' + s.kind + ' counters among ' + w.ref(s.on);
       if (s.kinds && s.amounts) return 'put your choice of ' + counterChoices(s.kinds, s.amounts, w.amount) + ' on ' + w.ref(s.on);
       if (s.kinds) return 'put your choice of ' + (/^[aeiou]/.test(s.kinds[0] ?? '') ? 'an ' : 'a ') + orList(s.kinds) + ' counter on ' + w.ref(s.on);
       return null;

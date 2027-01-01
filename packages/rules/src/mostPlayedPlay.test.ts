@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Action } from './actions.js';
-import { apply } from './engine.js';
+import { apply, legalActions } from './engine.js';
 import { aimAt, both, countersOf, countNamed, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { castWays } from './castWays.js';
 import type { GameObject, GameState } from './state.js';
@@ -408,4 +408,106 @@ it('creatures that nobody paid for (CR 601.2h)', () => {
   expect(left()).toBe(1);
   t.cast(0, 'Lure', pick('Lured'));
   expect(left()).toBe(0);
+});
+
+it('of the creatures that dealt the damage, and no other (CR 701.21a)', () => {
+  const text = 'Whenever one or more creatures deal combat damage to you, each opponent sacrifices a creature of their choice that dealt combat damage to you this turn.';
+  const t = playedWhole({ turn: { step: 'main1', active: 1, number: 4 }, battlefield: [[being('King', '5/3', text)], [being('Small', '1/1'), being('Home', '1/1')]] } as never);
+  fight(t, [['Small', 0]], [], () => undefined, 1);
+  expect([t.life(0), names(t, 'graveyard', 1)]).toEqual([39, ['Small']]);
+});
+
+it('all that came into the graveyard of an enchanted player this turn (CR 404.1)', () => {
+  const text = 'Enchant player\nAt the beginning of each end step, enchanted player mills X cards, where X is the number of cards put into their graveyard from anywhere this turn.';
+  const deck = ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => being(n));
+  const t = playedWhole({ hands: [[readCard('Frayed', 'Enchantment — Aura', '{2}{U}', text), spell('Target player mills two cards.', '{U}', 'Glimpse'), spell('You mill a card.', '{U}', 'Own')], []], libraries: [[being('Mine'), being('Mine 2')], deck] });
+  t.cast(0, 'Frayed', aimAt([1]));
+  t.cast(0, 'Glimpse', aimAt([1]));
+  t.cast(0, 'Own');
+  until(t, (s) => s.turn.step === 'end' && s.zones.stack.length === 0);
+  expect([names(t, 'graveyard', 1).sort(), names(t, 'library', 0)]).toEqual([['A', 'B', 'C', 'D'], ['Mine 2']]);
+});
+
+it('each player the creature attacked this turn loses (CR 104.3e)', () => {
+  const text = 'At the beginning of your end step, if you have at least 15 life more than your starting life total, each player this creature attacked this turn loses the game.';
+  const play = (life: number): boolean[] => {
+    const deck = (): ReturnType<typeof being>[] => [being('A'), being('B')];
+    const t = playedWhole({ players: 3, life: [life, 40, 40], battlefield: [[being('Fate', '2/6', text), being('Other')], [], []], libraries: [deck(), deck(), deck()] } as never);
+    t.sc.state.settings.startingLife = 40;
+    fight(t, [['Fate', 1], ['Other', 2]], []);
+    until(t, (s) => s.turn.active !== 0, say(true));
+    return t.sc.state.players.map((p) => p.status === 'lost');
+  };
+  expect(play(60)).toEqual([false, true, false]);
+  expect(play(54)).toEqual([false, false, false]);
+});
+
+it('counters for what each creature has over its base power (CR 208.4b)', () => {
+  const text = "Whenever Ahau attacks, for each creature you control with power greater than that creature's base power, put a number of +1/+1 counters on that creature equal to the difference.";
+  const t = playedWhole({ battlefield: [[readCard('Ahau', 'Legendary Creature — Cat', '{2}{G}{W}', text, '3/4'), placed(being('Grown', '2/2'), { counters: { '+1/+1': 3 } } as never), being('Plain', '2/2')], []] });
+  fight(t, [['Ahau', 1]], []);
+  expect(['Ahau', 'Grown', 'Plain'].map((n) => countersOf(t, n, '+1/+1'))).toEqual([0, 6, 0]);
+});
+
+it('up to so many counters, some of them left out (CR 601.2d)', () => {
+  const text = 'At the beginning of each end step, if you gained life this turn, distribute up to that many +1/+1 counters among any number of other target creatures.';
+  const t = playedWhole({ hands: [[gain('Song', 5)], []], battlefield: [[being('Horn', '2/2', text), being('Ox'), being('Elk')], []], libraries: [[being('A')], [being('B')]] });
+  t.cast(0, 'Song');
+  until(t, (s) => s.turn.step === 'end', both(aimAt(['Ox', 'Elk']), (p) => (p.body.k === 'divide' ? { k: 'divide', amounts: [1, 2] } : undefined)));
+  expect(t.asked.find((p) => p.body.k === 'divide')?.body).toMatchObject({ total: 5, upTo: true });
+  expect(['Horn', 'Ox', 'Elk'].map((n) => countersOf(t, n, '+1/+1'))).toEqual([0, 1, 2]);
+});
+
+it('ten cards instead of two for the same players (CR 608.2c)', () => {
+  const text = "At the beginning of your upkeep, any number of target players each mill two cards. If you're the monarch, each of those players mills four cards instead.";
+  const play = (crowned: boolean): number[] => {
+    const deck = (): ReturnType<typeof being>[] => Array.from({ length: 7 }, (_x, k) => being('Card ' + k));
+    const t = playedWhole({ turn: { step: 'untap', active: 0, number: 3 }, battlefield: [[thing('Court', text, 'Enchantment')], []], libraries: [deck(), deck()], } as never);
+    if (crowned) t.sc.state.monarch = 0;
+    until(t, (s) => s.turn.step === 'draw', aimAt([0, 1]));
+    return [0, 1].map((seat) => names(t, 'graveyard', seat).length);
+  };
+  expect(play(false)).toEqual([2, 2]);
+  expect(play(true)).toEqual([4, 4]);
+});
+
+it('a truce ends when either one attacks the other (CR 508.3a)', () => {
+  const text = "Enchant opponent\nAt the beginning of enchanted opponent's end step, you and that player each draw a card.\nWhen you attack enchanted opponent or a planeswalker they control or when they attack you or a planeswalker you control, sacrifice this Aura.";
+  const play = (active: number, to: number): string[] => {
+    const t = playedWhole({ players: 3, turn: { step: 'main1', active, number: 4 }, hands: [[], [], []], battlefield: [[being('Mine'), readCard('Truce', 'Enchantment — Aura', '{1}{W}', text)], [being('Theirs')], [being('Third')]] } as never);
+    const truce = t.sc.state.objects[t.sc.id('Truce')] as GameObject;
+    truce.attachedTo = { player: 1 };
+    fight(t, [[active === 0 ? 'Mine' : active === 1 ? 'Theirs' : 'Third', to]], [], () => undefined, active);
+    return names(t, 'graveyard', 0);
+  };
+  expect(play(0, 1)).toEqual(['Truce']);
+  expect(play(0, 2)).toEqual([]);
+  expect(play(1, 0)).toEqual(['Truce']);
+  expect(play(1, 2)).toEqual([]);
+  expect(play(2, 0)).toEqual([]);
+});
+
+it('an equip ability for what the card itself calls worthy (CR 702.6e)', () => {
+  const text = "Equip worthy {1} (A creature is worthy if it's a legendary non-Villain that's red and/or white.)";
+  const god = (name: string, type: string, cost: string) => readCard(name, type, cost, '', '2/2');
+  const t = playedWhole({ battlefield: [[thing('Hammer', text, 'Legendary Artifact — Equipment'), god('Good', 'Legendary Creature — God', '{R}'), god('Bad', 'Legendary Creature — God Villain', '{R}'), god('Plain', 'Creature — God', '{W}'), god('Blue', 'Legendary Creature — God', '{U}')], []] });
+  let legal: unknown = null;
+  const act = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === t.sc.id('Hammer'))?.action;
+  t.activate(0, 'Hammer', act?.t === 'activate' ? act.ability : 0, (p) => { if (p.body.k === 'targets') legal = p.body.legal; return undefined; });
+  expect(legal === null || JSON.stringify(legal) === JSON.stringify([[{ obj: t.sc.id('Good') }]])).toBe(true);
+  expect(of(t, 'Good').id).toBe((t.sc.state.objects[t.sc.id('Hammer')]?.attachedTo as { obj: string }).obj);
+});
+
+it('a copy of a permanent spell with more than it says (CR 707.10f)', () => {
+  const text = 'Whenever you cast a spell from exile, copy it. You may choose new targets for the copy. If it\'s a permanent spell, the copy gains haste and "At the beginning of the end step, sacrifice this permanent."';
+  const t = playedWhole({ hands: [[spell('Exile the top card of your library. You may play that card this turn.', '{R}', 'Look'), spell('Exile the top card of your library. You may play that card this turn.', '{R}', 'Look 2')], []], battlefield: [[being('Boar', '4/6', text)], []], libraries: [[being('Ox'), gain('Song', 3), being('Z')], []] });
+  t.cast(0, 'Look');
+  t.cast(0, 'Ox');
+  const two = () => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.name === 'Ox');
+  expect(two().map((d) => d.keywords.includes('haste')).sort()).toEqual([false, true]);
+  t.cast(0, 'Look 2');
+  t.cast(0, 'Song');
+  expect(t.life(0)).toBe(46);
+  until(t, (s) => s.turn.step === 'end');
+  expect(two()).toHaveLength(1);
 });

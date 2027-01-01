@@ -335,8 +335,8 @@ const dividedShield: P<Steps> = map(
   ([, n, , what]): Steps => [{ op: 'prevent', n, side: 'to', what, divide: true }],
 );
 const dividedCounters: P<Steps> = map(
-  seq(word('distribute'), countersToShare, word('among'), dividedAmong),
-  ([, [n, kind], , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
+  seq(word('distribute'), opt(lit('up to')), countersToShare, word('among'), dividedAmong),
+  ([, less, [n, kind], , on]): Steps => [{ op: 'counters', kind, n, on, divide: true, ...(less ? { upTo: true as const } : {}) }],
 );
 
 /** Among permanents that are not targeted: the split is asked as the effect resolves (CR 608.2d), so the amount may be anything known then. */

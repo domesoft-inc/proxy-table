@@ -125,6 +125,8 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
 const settledBy = (when: Extract<AbilityBody, { kind: 'triggered' }>['when']) => (n: object): boolean => {
   if (when.or) return false;
   if ('bound' in n && n.bound === 'amount') return Object.keys(n).length === 1;
+  // What has happened this turn is known as the ability goes on the stack.
+  if ('happened' in n) return (n as { who?: unknown }).who === 'you';
   const of = 'countersOn' in n ? n.countersOn as Ref : 'stat' in n && 'of' in n ? n.of as Ref : null;
   return when.ev === 'dies' && !when.oneOrMore && (of?.t === 'self' ? when.filter?.nameIsSelf === true : of?.t === 'it');
 };

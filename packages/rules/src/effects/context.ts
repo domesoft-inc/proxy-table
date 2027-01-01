@@ -463,6 +463,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const theirs = (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && that.includes(a.target.player)).flatMap((a) => { const o = findObject(state, a.id); return o ? [controllerOf(state, run.lib, o)] : []; });
       return opponentsOf(state, run.you).filter((s) => theirs.includes(s));
     }
+    case 'attackedBySource': { syncTurnLog(state, run.lib); const src = run.self ?? run.st.source; return src === null ? [] : alive(apnapOrder(state).filter((s) => readTurnLog(state)?.attackedWhom?.[src]?.includes(s))); }
     case 'ownersOfExiled': {
       const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
       return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
@@ -768,9 +769,9 @@ export function quantity(run: Run, q: Quantity): number | null {
     return n === null ? null : n * q.times;
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
-  if ('happened' in q && q.who === 'thatPlayer') {
+  if ('happened' in q && (q.who === 'thatPlayer' || q.who === 'enchantedPlayer')) {
     syncTurnLog(run.state, run.lib);
-    const seat = players(run, 'thatPlayer')[0];
+    const seat = players(run, q.who)[0];
     return seat === undefined ? null : happened(run.state, q.happened, 'you', seat);
   }
   if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who as 'you' | 'anyone', run.you); }
@@ -792,6 +793,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return seat === undefined ? null : zoneList(run.state, q.cards, seat).length;
   }
   if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
+  if ('basePowerOf' in q) return derivedOf(run, q.basePowerOf)?.basePower ?? 0;
   if ('stat' in q) {
     // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
     if (q.of.t === 'linked' && q.of.key !== 'chosen') {

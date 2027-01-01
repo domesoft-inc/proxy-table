@@ -101,7 +101,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       if (!w.attackers && (!w.defender || w.whose === undefined)) return null;
       const { controller: _c, ...kind } = f ?? {};
       if (w.recheck) return 'Whenever ' + who + ' attack' + s + ' with creatures, if ' + count(w.attackers as NonNullable<TriggerIR['attackers']>) + ' of them are attacking you or a planeswalker you control';
-      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
+      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'enchantedOrTheirs' ? ' enchanted player or a planeswalker they control' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
       return 'Whenever ' + who + ' attack' + s + whom + (w.attackers ? ' with ' + count(w.attackers) + ' ' + h.filterText(kind, true) : '');
     }
     case 'blocks': {
@@ -125,6 +125,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.noncombat) out = out.replace(/\b(deals?) damage\b/, '$1 noncombat damage');
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
+    if (e.player === 'enchanted' && e.ev === 'attacks' && w.or) out = out.replace(/\ba player\b/, 'enchanted player');
     if (e.more?.players && e.defender === 'player') out = out.replace('attack a player with', 'attack one or more players with');
     if (e.more?.players) out = out.replace(/a player other than you|an opponent|one of your opponents/, 'one or more of your opponents');
     if (e.nth !== undefined && e.ev === 'losesLife') return out;

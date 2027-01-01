@@ -78,6 +78,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       const a = answer as AnswerOf<'divide'>;
       if (a.amounts.some((n) => n < body.min)) return 'Each target must get at least ' + body.min + '.';
       if (a.amounts.some((n, i) => n > (body.most?.[i] ?? n))) return 'One of them does not have that many.';
+      if (body.upTo) return sum(a.amounts) <= body.total ? null : 'The amounts can add up to ' + body.total + ' at most.';
       return sum(a.amounts) === body.total ? null : 'The amounts must add up to ' + body.total + '.';
     }
     case 'orderTriggers': {

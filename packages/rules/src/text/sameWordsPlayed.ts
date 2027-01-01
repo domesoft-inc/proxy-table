@@ -31,6 +31,16 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // Who sacrifices chooses anyway (CR 701.21a).
+  [/\b(sacrifices an? [a-z]+) of their choice (that dealt (?:combat )?damage to you this turn)\b/g, '$1 $2'],
+  // An amount said of what was spoken of.
+  [/\b([Ff]or each [^,.\n]*) with power greater than that (creature)'s base power, (put a number of [^ ]+ counters on that \2) equal to the difference\b/g, '$1 with power greater than its base power, $3 equal to its power minus its base power'],
+  [/\b(enchanted player mills X cards, where X is the number of cards put into) their (graveyard from anywhere this turn)\b/g, "$1 enchanted player's $2"],
+  // The player an Aura enchants, an opponent or not (CR 303.4b).
+  [/\b([Ee])nchanted opponent\b/g, '$1nchanted player'],
+  [/\b(attack enchanted player or a planeswalker they control or when) they attack\b/g, '$1 enchanted player attacks'],
+  // A word the card's own reminder text says the meaning of.
+  [/^Equip (worthy) ((?:\{[^}\n]+\})+) \(A creature is \1 if it's a (legendary)( non-[A-Z][a-z]+)? that's ([a-z]+) and\/or ([a-z]+)\.\)/gm, 'Equip $3$4 $5 or $6 creature $2'],
   // So many times one symbol.
   [/\b([Pp]ay) (two|three|four|five|six|seven|eight|nine|ten) (\{[WUBRGC]\})(?!\{)/g, (_all: string, pay: string, n: string, one: string) => pay + ' ' + one.repeat(['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'].indexOf(n) + 2)],
   [/^(Madness)—Pay ((?:\{[^}\n]+\})+)\.?(?= *(?:\(|$))/gm, '$1 $2'],

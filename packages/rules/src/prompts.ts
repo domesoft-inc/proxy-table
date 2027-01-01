@@ -53,7 +53,7 @@ export type PromptBody =
   /** only: X is one of these, as the mana value of something given for it ("discard a card with mana value X"). */
   | { k: 'x'; max: number | null; min?: number; only?: number[] }
   /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
-  | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
+  | { k: 'divide'; total: number; among: Target[]; min: number; /** Not all of it has to be given out. */ upTo?: true; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
   /**
    * CR 601.2g-h: pay a cost. plan is the engine's proposal, null when it found none. While this
    * prompt is up the player may activate mana abilities (CR 605.3a) or cancel (CR 734.1).

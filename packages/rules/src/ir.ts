@@ -879,6 +879,8 @@ export type StepIR =
       amounts?: number[];
       /** "distribute n counters among ...": as damage.divide (CR 601.2d); on is one target requirement. */
       divide?: true;
+      /** "Distribute up to n": some of them may be left out. */
+      upTo?: true;
       /** "Put its counters on ...": as many of each kind as this one had as it left (CR 122.8); kind and n are then not used. */
       like?: Ref;
       /** "The same number and kind of counters": as many of each kind as the event put on its subject ('put:<kind>' bindings, triggers.ts); kind and n are then not used. */
@@ -1663,6 +1665,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
   | 'attackingOpponent'
+  /** "Each player ~ attacked this turn": in person, not a planeswalker of theirs (CR 508.1b), by the source. */
+  | 'attackedBySource'
   /** "Each of those opponents": every player an event of several was about (TriggerMore.players), in turn order. */
   | 'thosePlayers';
 
@@ -1976,6 +1980,8 @@ export type Quantity =
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of counters among creatures target player controls": the counters on them, not the things (CR 122.1). */ counters?: true; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
+  /** "Its base power": what its power is set to, before counters and what only adds to it (CR 208.4b). */
+  | { basePowerOf: Ref }
   /** "For each Aura you controlled that was attached to it": what was attached to the permanent that left, as it left (CR 603.10a, 608.2h). */
   | { wore: string; by?: 'you' }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
@@ -2062,7 +2068,7 @@ export type Quantity =
   /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
   | { opponentsLife: 'highest' | 'lowest'; all?: true; /** "The number of cards in the hand of the opponent with the most cards in hand": of their hands instead. */ hand?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
-  | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
+  | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' | /** The same. */ 'enchantedPlayer' }                // "2 damage for each ...": a product; opponents: added up
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
@@ -2662,7 +2668,7 @@ export interface TriggerIR {
    * opponents or a planeswalker an opponent controls"; enchanted: the player the source is attached
    * to ("attacks enchanted player", CR 303.4m).
    */
-  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted' | /** "Enchanted player or a planeswalker they control". */ 'enchantedOrTheirs';
   /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
   defenderIs?: 'mostLife' | 'monarch' | 'initiative' | 'moreLife';
   /** Damage events: only damage that is not combat damage (CR 120.2). */

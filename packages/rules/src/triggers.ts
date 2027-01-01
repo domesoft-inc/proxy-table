@@ -303,7 +303,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
+  if ('happened' in q) return q.who === 'thatPlayer' || q.who === 'enchantedPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all);
@@ -1366,6 +1366,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
       : when.defender === 'player' ? player !== null
       : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
+      : when.defender === 'enchantedOrTheirs' ? [player, walker].some((seat) => seat !== null && eventPlayerIs(state, 'enchanted', seat, ctx.source, ctx.lki))
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
     if (when.defenderIs && (player === null || !(when.defenderIs === 'moreLife' ? (state.players[player]?.life ?? 0) > (state.players[you]?.life ?? 0) : playerIs(state, player, when.defenderIs)))) return false;
@@ -1570,7 +1571,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
 
   /** How many of this declaration's attackers fit a "one or more ... attack" trigger (per attacked player when it triggers for each). */
   const declaredTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
-    const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+    const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs';
     let n = 0;
     for (const x of events) {
       if (x.e.k !== 'attack') continue;
@@ -1736,7 +1737,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
-            const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
+            const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
             const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
@@ -1823,7 +1824,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
           // "Whenever you attack with eight or more creatures, those creatures ...": every one of them declared (CR 508.1, 603.2c).
           if (when.oneOrMore && (fact.ev === 'attacks' || fact.ev === 'unblocked') && fact.subject && (when.recheck || /"t":"it"/.test(JSON.stringify(ir.effect)))) {
-            const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+            const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs';
             const with_ = new Set<ObjId>();
             for (const x of events) if (x.e.k === (fact.ev === 'attacks' ? 'attack' : 'unblocked')) for (const f of factsOf(x, find, around)) {
               if (f.ev === fact.ev && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);

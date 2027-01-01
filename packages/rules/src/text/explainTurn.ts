@@ -91,6 +91,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
   if (q.happened === 'noncreatureSpell' && q.who === 'you') return "the number of noncreature spells you've cast this turn";
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
     : q.happened === 'creatureCardBuried' ? 'the number of creature cards put into ' + (q.who === 'you' ? 'your graveyard' : 'graveyards') + ' from anywhere this turn'
+    : q.happened === 'cardBuried' ? 'the number of cards put into ' + (q.who === 'you' ? 'your' : q.who === 'enchantedPlayer' ? "enchanted player's" : "that player's") + ' graveyard from anywhere this turn'
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
