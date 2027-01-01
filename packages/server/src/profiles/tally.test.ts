@@ -334,6 +334,16 @@ describe('a game decided by a fix', () => {
     expect([0, 1, 2].map((s) => decidedByHand(g.t, s, [1], []))).toEqual([true, false, false]);
     expect(decidedByHand(new Table(3).next(0).does(life(0, 0, 30)).t, 0, [1], [])).toBe(false);
   });
+  it('gives no one the knock-out, whoever hit them last', () => {
+    const out = (byHand: boolean): unknown[] => {
+      const g = new Table().next(0).put({ id: 'drake', seat: 0 }).does(new Table().hit('drake', 1, 1));
+      tallyEvents(g.t, [{ seq: 99, vis: 'public', e: { k: 'lost', seat: 1, why: 'life' } } as unknown as GameEvent], byHand, 0);
+      const { knockedOut, winningBlow, firstOut } = g.end()[0]!.values;
+      return [knockedOut, winningBlow, firstOut];
+    };
+    expect(out(false)).toEqual([1, { name: 'drake', n: 1 }, 'Bob']);
+    expect(out(true)).toEqual([0, undefined, 'Bob']);
+  });
   it('forgives a slip that was put right', () => {
     const g = new Table().next(0).does(life(0, 0, 4));
     g.life[0] = 4;

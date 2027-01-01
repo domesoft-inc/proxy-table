@@ -508,7 +508,8 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
       t.out.push({ seat: e.seat, why: e.why, turn: t.turn });
       t.seats[e.seat]!.n.outTurn = t.round;
       const hit = t.lastHit[e.seat];
-      const beaten = (e.why === 'life' || e.why === 'poison' || e.why === 'commanderDamage') && hit && hit.turn === t.turn && hit.seat !== e.seat ? hit : null;
+      // Life taken by a fix was taken by nobody, whoever hit them last.
+      const beaten = !byHand && (e.why === 'life' || e.why === 'poison' || e.why === 'commanderDamage') && hit && hit.turn === t.turn && hit.seat !== e.seat ? hit : null;
       if (beaten) add(t.seats[beaten.seat]!.n, 'knockedOut');
       t.blow = beaten && beaten.name ? { name: beaten.name, n: beaten.n } : null;
       continue;
