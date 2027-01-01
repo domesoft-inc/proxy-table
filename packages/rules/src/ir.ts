@@ -2049,6 +2049,8 @@ export type ConditionIR =
   | { c: 'unpaid' }
   /** "If an artifact was destroyed this way": the instruction before did it to one or more (n) such objects (CR 608.2c). */
   | { c: 'result'; of: ResultOf; filter?: ObjectFilter; n?: [Comparison, number]; paid?: true;
+      /** "If two cards that share a color were milled this way" (CR 105.2, 205.2a): two of them have one in common. */
+      shared?: 'colors' | 'types';
       /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */

@@ -380,7 +380,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
   const done = doneAs(act);
-  const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
+  // "You may put a land card from your hand onto the battlefield. If you do, ...": with no such card, or none chosen, nobody did.
+  const intoPlay = only === undefined && act?.op === 'move' && act.to === 'battlefield' && act.what.t === 'it';
+  const gate = (steps: QStep[]): QStep[] => (intoPlay && steps.length > 0 ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);

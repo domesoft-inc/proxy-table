@@ -163,6 +163,9 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : { c: 'result' as const, of: 'died' as const, filter: sortFilter({ ...(n.f ?? {}), zone: 'battlefield' as const }) })),
   map(seq(alt(word('it'), seq(word('that'), word('creature', 'permanent'))), word('dies', 'died'), THIS_WAY), () => ({ c: 'result' as const, of: 'died' as const, filter: { name: THAT_ONE } })),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  // "If two nonland cards that share a color were milled this way".
+  map(seq(word('two'), opt(word('nonland')), lit('cards that share a'), alt(map(word('color'), () => 'colors' as const), map(lit('card type'), () => 'types' as const)), lit('were milled this way')), ([, nonland, , shared]) =>
+    ({ c: 'result' as const, of: 'milled' as const, ...(nonland ? { filter: { not: { types: ['land' as const] } } } : {}), shared })),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),

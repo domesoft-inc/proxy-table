@@ -194,7 +194,8 @@ const oneTo: P<Extract<StepIR, { op: 'putRest' }>['to']> = alt(map(lit('into you
 const notCast = seq(alt(seq(lit("if you don't cast"), thatCard, opt(lit('this way'))), lit("if you don't"), word('otherwise')), opt(punct(',')));
 const ifNot: P<Part> = alt<P<Part>[]>(
   map(seq(notCast, word('put'), thatCard, oneTo), ([, , , to]) => ({ steps: [{ op: 'putRest', to, hits: true }], one: true as const })),
-  map(seq(notCast, lit('draw a card')), () => ({ steps: [{ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: { steps: [{ op: 'draw', who: 'you', n: 1 }] } }], one: true as const, last: true as const })),
+  // (Never "otherwise": after "if it's a land card, you may put it onto the battlefield" that is said of the card, not of a casting.)
+  map(seq(lit("if you don't cast"), thatCard, opt(lit('this way')), opt(punct(',')), lit('draw a card')), () => ({ steps: [{ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: { steps: [{ op: 'draw', who: 'you', n: 1 }] } }], one: true as const, last: true as const })),
 );
 /** "If you don't put it onto the battlefield, put it into your hand": it was no such card, or was not wanted there. */
 const notPut: P<Part> = map(seq(lit("if you don't put"), alt(word('it'), lit('(the|that) card')), lit('onto the battlefield , put'), thatCard, lit('into your hand')), () => ({ steps: [{ op: 'putRest', to: 'hand', hits: true }], one: true as const, after: 'put' as const, last: true as const }));
@@ -270,6 +271,7 @@ const taken: P<Steps> = (t, i, c) => {
     }
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;
     if (answers !== (before === 'cast') && answers) break;
+    if (part.steps[0]?.op === 'if' && JSON.stringify(part.steps[0].cond) === '{"c":"not","cond":{"c":"result","of":"cast"}}' && before !== 'cast') break;
     steps.push(...(head.v.stays && part.alone ? part.alone : part.steps));
     before = part.done;
     ended = part.last === true;
