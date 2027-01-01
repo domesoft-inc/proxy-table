@@ -923,7 +923,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
   if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
-  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  // As it enters it is the last spell of its card, and a cost or "cast only if" is asked about before it is cast (triggers.ts turnedCount).
+  if (aimed.kind !== 'spell' && aimed.kind !== 'static' && !(aimed.kind === 'triggered' && aimed.when.ev === 'enters' && aimed.when.filter?.nameIsSelf === true) && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)

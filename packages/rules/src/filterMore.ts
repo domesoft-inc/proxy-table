@@ -100,8 +100,8 @@ export function countersOf(counters: Readonly<Record<string, number>>, kind: str
 export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'counters'): number => (of === 'counters' ? countersOf(d.counters, '*') : d[of] ?? 0);
 
 /** The most of these any one opponent of a player controls. */
-export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[]): number =>
-  Math.max(0, ...opponentsOf(state, you).map((seat) => found.filter((d) => d.controller === seat).length));
+export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false): number =>
+  Math.max(0, ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
 
 /** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
 function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {

@@ -1,6 +1,6 @@
 // "As ~ enters, <what is done>" (enterDeed.ts; CR 614.1c, 614.12) and what a permanent enters with in words few cards print.
 import { describe, expect, it } from 'vitest';
-import { countNamed, fight, pick, playedWhole, readCard } from './testing/play.js';
+import { countersOf, countNamed, fight, pick, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
 import { charsOnBoard } from './rules.js';
@@ -27,6 +27,19 @@ describe('as it enters', () => {
     const t = table([], [], [beast('As ~ enters, it becomes your choice of a 3/3 creature, a 2/2 creature with flying, or a 1/6 creature with defender.', '0/0')]);
     t.cast(0, 'Test Beast');
     expect(size(t, 'Test Beast')).not.toStrictEqual([0, 0]);
+  });
+});
+
+describe('what it enters with', () => {
+  it('each other spell cast this turn, and another red one', () => {
+    const t = table([], [], [spell('You gain 1 life.'), beast('~ enters with a +1/+1 counter on it for each other spell cast this turn.'), readCard('Red Giant', 'Creature — Giant', '{0}', "~ is red.\n~ enters with two -1/-1 counters on it unless you've cast another red spell this turn.", '4/4')]);
+    t.cast(0, 'Test Word'); t.cast(0, 'Test Beast'); t.cast(0, 'Red Giant');
+    expect([size(t, 'Test Beast'), size(t, 'Red Giant')]).toStrictEqual([[2, 2], [2, 2]]);
+  });
+  it('the most creatures a player controls', () => {
+    const t = table([creature('Ox', '{2}', 2, 2)], [creature('Cow', '{2}', 2, 2), creature('Yak', '{2}', 2, 2)], [readCard('Test Word', 'Artifact', '{0}', '~ enters with a number of suspect counters on it equal to the greatest number of creatures a player controls.')]);
+    t.cast(0, 'Test Word');
+    expect(countersOf(t, 'Test Word', 'suspect')).toBe(2);
   });
 });
 

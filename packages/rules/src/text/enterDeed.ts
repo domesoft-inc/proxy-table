@@ -3,6 +3,7 @@
 import type { AbilityIR } from '../ir.js';
 import { isAutomatic } from '../effects/automatic.js';
 
+const WITH = /^~ enters with ((?:an?|two|three|four|five|X|a number of) (?:additional )?\S+(?: [a-z]+)? counters?) on (?:it|~)( .+|\. If .+)$/i;
 const AS = /^as ~ enters(,| or is turned face up,) (.+)$/i;
 
 /** "It becomes your choice of a 3/3 creature, a 2/2 creature with flying, or a 1/6 creature with defender": one of them, as it enters. */
@@ -21,6 +22,9 @@ function formsOf(said: string): string[] | null {
 
 /** What the words are in the trigger's own: the modes as well when it is a choice of forms. */
 export function asWhenItEnters(text: string): { text: string; modes: string[]; orTurnedUp: boolean } | null {
+  const w = WITH.exec(text);
+  // "~ enters with two -1/-1 counters on it unless you've cast another red spell": the same, when the number is not one the printed card tells.
+  if (w) return { text: 'When ~ enters, put ' + (w[1] as string).replace(/\b(an?|X) additional /i, '$1 ').replace(/^an (?=[^aeiou])/i, 'a ') + ' on ~' + (w[2] as string).replace(/\bit enters with an additional X (\S+ counters) on it/, 'put X $1 on ~').replace(/\bit enters tapped\b/, 'tap ~'), modes: [], orTurnedUp: false };
   const m = AS.exec(text);
   if (!m) return null;
   const orTurnedUp = (m[1] as string).length > 1;

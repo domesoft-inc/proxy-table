@@ -52,7 +52,7 @@ export const tailConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('there are'), number, lit('or more card types among cards exiled with ~')), ([, n]) => atLeast({ kindsAmong: { linkedTo: 'exiled', zone: 'exile' }, kind: 'cardType' }, n)),
   map(seq(number, lit('or more creatures are blocking'), alt(lit('~'), word('it'))), ([n]) => atLeast({ count: { types: ['creature'], blocking: true, inCombatWith: { t: 'self' } } }, n)),
   map(seq(alt(lit('that player has exactly'), lit('they have exactly')), number, word('life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp: '=' as const, b: n })),
-  map(seq(alt(lit("you've cast another"), lit('you have cast another')), colorWord, lit('spell this turn')), ([, color]) => atLeast({ turned: 'cast', filter: { colors: [color] }, who: 'you' }, 1)),
+  map(seq(alt(lit("you've cast another"), lit('you have cast another')), colorWord, lit('spell this turn')), ([, color]) => atLeast({ turned: 'cast', filter: { colors: [color] }, who: 'you', butIt: 'self' }, 1)),
 );
 
 /** What is asked of the target itself; it is that reference, chosen once (CR 115.1, 608.2c). */

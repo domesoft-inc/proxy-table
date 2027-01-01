@@ -314,7 +314,8 @@ export function quantityText(q: Quantity): string {
       : q.of.t === 'target' && q.of.req.what === 'object' && q.of.req.filter?.types?.length === 1 ? 'that ' + q.of.req.filter.types[0] + "'s" : 'its';
     return owner + ' ' + (q.stat === 'manaValue' ? 'mana value' : q.stat);
   }
-  if ('mostOfOpponent' in q) return 'the greatest number of ' + filterText(q.mostOfOpponent, true) + ' an opponent controls';
+  if ('mostOfOpponent' in q) return 'the greatest number of ' + filterText(q.mostOfOpponent, true) + (q.all ? ' a player controls' : ' an opponent controls');
+  if ('mostHappened' in q) return 'the greatest number of ' + (q.mostHappened === 'cardDrawn' ? 'cards an opponent has drawn' : q.mostHappened === 'cardDiscarded' ? 'cards an opponent has discarded' : 'spells an opponent has cast') + ' this turn';
   if ('total' in q && q.total === 'counters') return 'the number of counters among ' + filterText(q.of, true);
   if ('total' in q && q.greatest && q.of.zone === 'exile' && q.of.faceDown === false) return 'the greatest mana value among cards in exile';
   if ('total' in q) return (q.greatest ? 'the greatest ' : 'the total ') + (q.total === 'manaValue' ? 'mana value' : q.total) + (q.greatest ? ' among ' : ' of ') + filterText(q.of, true) + (q.also ? ' and ' + filterText(q.also, true) : '');
@@ -2238,7 +2239,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'count' in c.a && c.a.sameName) { const { controller: _c, ...f } = c.a.count; return 'you control ' + String(isNum(c.b) ? c.b : quantityText(c.b)) + ' or more ' + filterText(f, true) + ' with the same name'; }
       // "~ entered under your control this turn" (grammar/conditionFacts.ts).
       if (typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'entered' && c.a.filter.nameIsSelf && Object.keys(c.a.filter).length === 1 && c.a.who === 'you' && c.cmp === '>=' && c.b === 1) return '~ entered under your control this turn';
-      if (typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'cast' && c.a.who === 'you' && c.cmp === '>=' && c.b === 1) return "you've cast " + article(filterText({ ...c.a.filter, zone: 'stack' })) + ' this turn';
+      if (typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'cast' && c.a.who === 'you' && c.cmp === '>=' && c.b === 1) return "you've cast " + (c.a.butIt ? 'another ' + filterText({ ...c.a.filter, zone: 'stack' }) : article(filterText({ ...c.a.filter, zone: 'stack' }))) + ' this turn';
       if (typeof c.a === 'object' && 'turned' in c.a && c.a.who === 'thatPlayer' && (c.b === 0 || c.a.turned === 'entered')) return c.a.turned === 'cast' ? "that player didn't cast " + article(filterText({ ...c.a.filter, zone: 'stack' })) + ' this turn' : 'that player had ' + String(c.b) + ' or more ' + filterText(c.a.filter, true) + ' enter under their control this turn';
       if (typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'bounced' && c.b === 1) return 'a permanent was put into your hand from the battlefield this turn';
       if (typeof c.a === 'object' && 'damageOn' in c.a && typeof c.b === 'number') return c.b + ' or more damage was dealt to ' + (c.a.damageOn.t === 'self' ? '~' : refText(c.a.damageOn)) + ' this turn';

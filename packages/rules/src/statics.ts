@@ -256,7 +256,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const v = quantityPrinted(state, q.half, all, you, source, that, lib);
     return v === null ? null : partOf(q, v);
   }
-  if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
+  if ('mostOfOpponent' in q) return Math.max(0, ...(q.all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q && q.also) {
     const { also, ...one } = q;
