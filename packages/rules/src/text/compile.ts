@@ -1766,7 +1766,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (firstTime) {
     const r = readAbility((firstTime[1] as string) + text.slice(firstTime[0].length), modes, f, c);
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
-    if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
+    if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.when.more?.crewers === undefined && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
     // Cards of one kind, or any, put into your graveyard: the log of the turn has them (turnFacts.firstIntoGraveyard).
     if (r && b && b.kind === 'triggered' && !r.loose && b.limit === undefined && !b.when.or && b.when.nth === undefined && b.when.ev === 'putIntoGraveyard' && b.when.whose === 'your' && b.when.from === undefined

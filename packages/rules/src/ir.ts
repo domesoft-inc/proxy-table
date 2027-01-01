@@ -644,7 +644,7 @@ export type StepIR =
       /** The cards taken enter tapped. */
       tapped?: true;
       /** ... and attacking (CR 508.4). */
-      attacking?: true;
+      attacking?: true | /** "Attacking that player": the one the event is about. */ 'thatPlayer';
       /** "Put all land cards from among them ...": every card that fits, nothing to choose. */
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
@@ -902,7 +902,7 @@ export type StepIR =
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
   | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: import('./state.js').DownAs }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
-  | { op: 'peek'; what: Ref }
+  | { op: 'peek'; /** "Reveal target face-down permanent" (CR 701.20a): everyone sees it, and it stays face down. */ all?: true; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
   | { op: 'cloak'; who: PlayerRef; whoRef?: Ref;
       /** "Its controller manifests the top card of their library" (CR 701.40): without ward, and under the control of the player who does it. */
@@ -1818,6 +1818,10 @@ export interface Trait {
   notYours?: true;
   /** "With toughness greater than its power": two of the object's own numbers (CR 208). */
   own?: { stat: 'power' | 'toughness'; cmp: Comparison; than: 'power' | 'toughness' | 'basePower' };
+  /** "Three or more colored mana symbols in its mana cost" (CR 107.4). */
+  symbolsIn?: number;
+  /** "If it's a creature card", of a face-down permanent: what the card itself is (CR 708.2). */
+  cardIs?: CardType;
   /** "With one or more blue mana symbols in its mana cost" (CR 107.4). */
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
@@ -2574,6 +2578,8 @@ export interface TriggerMore {
   drawStepFirst?: true;
   /** For attacks: this many other attackers that fit ("~ and at least two Zombies attack"). */
   withOthers?: [Comparison, number, ObjectFilter];
+  /** For crewed: "if it was crewed by exactly two creatures": how many were tapped for that crew ability (CR 702.122). */
+  crewers?: [Comparison, number];
   /** For attacks: "attacks a battle" (CR 310.5). */
   atBattle?: true;
   /** For rolls: "a die's highest natural result". For clashes: "you clash and win". */
@@ -2860,6 +2866,8 @@ export interface TriggerIR {
    */
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted' | /** "Enchanted player or a planeswalker they control". */ 'enchantedOrTheirs' | /** "A planeswalker you control": once for each of them attacked. */ 'yours';
   /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
+  /** "Attacks a player who controls eight or more lands": asked as the attack is declared, and not again. */
+  defenderHas?: { filter: ObjectFilter; n: [Comparison, number] };
   defenderIs?: 'mostLife' | 'monarch' | 'initiative' | 'moreLife';
   /** For dealsDamage to a player: one "who controls more lands than you", asked as it happens only. */
   hurtHas?: 'moreLands';
@@ -3459,7 +3467,7 @@ export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type';
   /** "A basic land you control could produce". */
   basic?: true }
 /** "One mana of any color among legendary permanents you control": a colour one of them is (CR 105.2); none, no mana (CR 106.5). */
-export interface AmongMana { colorsOf: ObjectFilter }
+export interface AmongMana { colorsOf: ObjectFilter; /** "In any combination of its colors": the colours of what the effect speaks of, as it is there. */ ofIt?: true }
 /** "For each color among permanents you control, add one mana of that color": one mana of each of them at once (CR 105.2, 106.1). */
 export interface EachColorMana { eachColorAmong: ObjectFilter }
 

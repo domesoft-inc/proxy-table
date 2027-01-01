@@ -4,7 +4,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { HELD } from './mostPlayed.js';
-import { target } from './target.js';
+import { counterKind } from './counterWords.js';
+import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 const IT = { t: 'it' as const };
@@ -63,6 +64,39 @@ const freeOfKind: P<Steps> = map(seq(lit('exile the top card of your library'), 
   return !f.plural || zone !== 'stack' || only.controller !== undefined ? null : [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }, { op: 'mayCast', what: IT, dur: 'untilEOT', free: true, only: sortFilter(only) }];
 });
 
+/** "Look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard": the cards left are looked at again where they lie. */
+const oneThenLands: P<Steps> = map(seq(alt(map(lit('look at that many cards from the top of your library'), (): Quantity => ({ bound: 'amount' })), map(seq(lit('look at the top'), number, lit('cards of your library')), ([, n]): Quantity => n)), dot,
+  lit('you may put one of them into your hand'), dot, lit('then put any number of'), filterPhrase, lit('from among them onto the battlefield'), opt(word('tapped')), lit('and the rest into your graveyard')), ([n, , , , , f, , tapped]): Steps | null => {
+  const { zone, ...only } = f.f;
+  if (!f.plural || (zone !== undefined && zone !== 'library') || only.controller !== undefined) return null;
+  const left: Quantity = { minus: [n, { result: 'returned' }] };
+  return [{ op: 'dig', who: 'you', n, take: 1, filter: {}, to: 'hand', rest: 'top' }, { op: 'dig', who: 'you', n: left, take: left, filter: sortFilter(only), to: 'battlefield', rest: 'graveyard', ...(tapped ? { tapped: true as const } : {}) }];
+});
+
+/** "Reveal target face-down permanent. If it's a creature card, you may turn it face up" (CR 701.20a, 708.2): what the card is, whatever it is as it lies there. */
+const showsDown: P<Steps> = map(seq(word('reveal'), objectRef, dot, lit("if it's a"), word('creature', 'permanent'), word('card'), comma, opt(lit('you may')), lit('turn it face up')), ([, what, , , kind, , , may]): Steps | null => {
+  if (what.t !== 'target' || what.req.filter?.faceDown !== true || what.req.max !== 1 || kind !== 'creature') return null;
+  const up: StepIR = { op: 'turnFace', what: IT, up: true };
+  return [{ op: 'peek', what, all: true }, { op: 'if', cond: { c: 'is', what: IT, filter: { trait: { cardIs: 'creature' } } }, then: { steps: [may ? { op: 'may', who: 'you', body: { steps: [up] } } : up] } }];
+});
+
+/** "Look at the top card of your library. You may reveal that card if it has three or more colored mana symbols in its mana cost. If you do, add three mana in any combination of its colors and put it into your hand. If you don't reveal it, put it into your hand" (CR 107.4, 105.2). */
+const showsForMana: P<Steps> = map(seq(lit('look at the top card of your library'), dot, lit('you may reveal that card if it has'), number, lit('or more colored mana symbols in its mana cost'), dot,
+  lit('if you do'), comma, word('add'), number, lit('mana in any combination of its colors and put it into your hand'), dot, lit("if you don't reveal it"), comma, lit('put it into your hand')), ([, , , least, , , , , , n]): Steps => {
+  const take: StepIR = { op: 'move', what: IT, to: 'hand' };
+  return [{ op: 'look', who: 'you', zone: 'library', n: 1 }, { op: 'if', cond: { c: 'is', what: IT, filter: { trait: { symbolsIn: least } } },
+    then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'look', who: 'you', zone: 'library', n: 1, reveal: true }, { op: 'addMana', choices: { colorsOf: {}, ofIt: true }, n, combination: true }, take] }, ifYouDont: { steps: [take] } }] }, otherwise: { steps: [take] } }];
+});
+
+/** "Remove a loyalty counter from each of any number of permanents you control. Exile that many cards ..." (CR 122.1): "that many" is how many counters came off. */
+export const offEachOf = (clause: P<Steps>): P<Steps> => map(seq(lit('remove a'), counterKind, lit('counter from each of any number of'), filterPhrase, dot, clause), ([, kind, , f, , then]): Steps | null => {
+  const { zone, ...only } = f.f;
+  const said = JSON.stringify(then);
+  if (!f.plural || (zone !== undefined && zone !== 'battlefield') || only.counters !== undefined || then.some((s: StepIR) => s.op === 'manual') || !said.includes('{"bound":"amount"}')) return null;
+  const filter = sortFilter({ ...only, zone: 'battlefield', counters: { kind } });
+  return [{ op: 'chooses', who: 'you', filter, n: { count: filter }, upTo: true }, { op: 'counters', kind, n: 1, on: IT, remove: true }, ...JSON.parse(said.replaceAll('{"bound":"amount"}', '{"result":"countersRemoved"}')) as Steps];
+});
+
 /** "You may play them for as long as they remain exiled if you control a Wizard" (CR 611.2a): the leave lasts, and can be used while you do. */
 const playWhile: P<Steps> = map(seq(lit('you may play them for as long as they remain exiled if you control a'), filterPhrase), ([, f]): Steps | null => {
   const { zone: _z, ...only } = f.f;
@@ -90,4 +124,4 @@ export const sacrificesAndAttaches = (clause: P<Steps>): P<Steps> => {
   ]));
 };
 
-export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile);
+export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile, oneThenLands, showsDown, showsForMana);

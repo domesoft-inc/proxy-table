@@ -200,9 +200,9 @@ export function peek(run: Run, step: StepOf<'peek'>, answers: Answer[] | null): 
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => { const o = getObject(state, id); return o.zone === 'battlefield' && o.status.faceDown; });
   if (answers || ids.length === 0) { memo.them = ids; return 'next'; }
-  showTo(state, ids, [run.you]);
+  showTo(state, ids, step.all ? 'all' : [run.you]);
   return askFor(run, makePrompt(state, {
-    seat: run.you, for: run.obj.id, title: 'looking at a face-down permanent', private: true,
-    body: { k: 'chooseObjects', from: ids, min: 0, max: 0, text: 'You are looking at this. Go on when you have seen it.' }, default: { k: 'chooseObjects', objs: [] },
+    seat: run.you, for: run.obj.id, title: 'looking at a face-down permanent', ...(step.all ? {} : { private: true }),
+    body: { k: 'chooseObjects', from: ids, min: 0, max: 0, text: step.all ? 'This is revealed. Go on when everyone has seen it.' : 'You are looking at this. Go on when you have seen it.' }, default: { k: 'chooseObjects', objs: [] },
   }));
 }

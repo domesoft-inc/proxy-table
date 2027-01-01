@@ -3,7 +3,7 @@
 import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, not, opt, punct, remembered, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
 import { which } from './castRecord.js';
@@ -214,6 +214,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
   // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
   map(seq(subject, word('attacks'), alt(lit('a player'), lit('an opponent')), lit('who has more life than you')), ([f]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: 'moreLife' as const })),
+  map(seq(subject, lit('attacks (a|an) (player|opponent) who controls'), number, lit('or more'), filterPhrase), ([f, , n, , p]) => (!p.plural || p.f.controller !== undefined || (p.f.zone !== undefined && p.f.zone !== 'battlefield') ? null
+    : { ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderHas: { filter: p.f, n: ['>=', n] as [Comparison, number] } })),
   map(seq(subject, word('attacks'), lazy(() => which)), ([f, , as]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: as })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),

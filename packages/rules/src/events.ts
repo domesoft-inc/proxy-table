@@ -287,7 +287,7 @@ export type EventBody =
   /** A door of a Room was unlocked (CR 709.5). */
   | { k: 'unlocked'; obj: ObjId; door: number; /** With this both doors are unlocked (CR 709.5i). */ full?: true }
   /** A crew ability of this permanent resolved. */
-  | { k: 'crewed'; obj: ObjId }
+  | { k: 'crewed'; obj: ObjId; /** How many creatures were tapped for it. */ n?: number }
   /** A manual correction (docs section 5.4); always public. */
   | { k: 'fix'; seat: Seat; op: FixOp };
 

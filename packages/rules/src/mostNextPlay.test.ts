@@ -379,3 +379,82 @@ it('played from under there only while you control one of a kind (CR 611.2a)', (
   t.cast(0, 'Axe', aimAt(['Mage']));
   expect(can()).toBe(false);
 });
+
+it('attacks a player who controls enough lands, and brings another along against that player (CR 508.4)', () => {
+  const text = 'Whenever ~ attacks a player who controls three or more lands, look at the top two cards of your library. You may put a creature card from among them onto the battlefield tapped and attacking that player. Put the rest on the bottom of your library in a random order.';
+  const field = (n: string) => thing(n, '', 'Land');
+  for (const whom of [1, 2]) {
+    const t = playedWhole({ players: 3, battlefield: [[being('Cub', '2/2', text), field('L0'), field('L9'), field('L8')], [field('L1'), field('L2'), field('L3')], [field('L4'), field('L5')]], libraries: [[being('Ape', '5/5'), ...deck(4, 'A')], deck(4, 'B'), deck(4, 'C')] });
+    fight(t, [['Cub', whom]], [], pick('Ape'));
+    expect([whom, t.sc.state.players[1]?.life, t.sc.state.players[2]?.life]).toEqual(whom === 1 ? [1, 40 - 7, 40] : [2, 40, 40 - 2]);
+  }
+});
+
+it('crewed for the first time each turn, by exactly two creatures (CR 702.122)', () => {
+  const text = 'Trample\nWhenever ~ becomes crewed for the first time each turn, if it was crewed by exactly two creatures, it gains "Whenever ~ deals combat damage to a player, draw two cards" until end of turn.\nCrew 2';
+  for (const first of [['Ape', 'Bat'], ['Big']]) {
+    const t = playedWhole({ battlefield: [[readCard('Cart', 'Artifact — Vehicle', '{0}', text, '3/3'), being('Ape', '1/1'), being('Bat', '1/1'), being('Big', '3/3'), being('Cat', '1/1'), being('Dog', '1/1')], []], libraries: [deck(6, 'A'), deck(6, 'B')] });
+    const crew = (names: string[]): void => {
+      const hint = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && JSON.stringify(h.action).includes('"' + t.sc.id('Cart') + '"'));
+      t.d.act(0, hint?.action as never);
+      t.settle(pick(...names));
+    };
+    crew(first);
+    crew(['Cat', 'Dog']);   // the second time this turn: whoever crews it
+    fight(t, [['Cart', 1]]);
+    expect([first.length, t.sc.state.zones.hand[0]?.length]).toEqual([first.length, first.length === 2 ? 2 : 0]);
+  }
+});
+
+it('reveals a face-down permanent to everyone and turns up what is a creature card (CR 701.20a, 708.2)', () => {
+  const text = '{0}: Reveal target face-down permanent. If it\'s a creature card, you may turn it face up.';
+  for (const creature of [true, false]) {
+    const t = playedWhole({ battlefield: [[thing('Lamp', text)], []], hands: [[spell('Manifest the top card of your library.')], []], libraries: [[creature ? being('Ape', '4/4') : thing('Cup', '')], []] });
+    t.cast(0, 'Test Spell');
+    const id = t.sc.state.zones.battlefield[1] as string;
+    t.activate(0, 'Lamp', 0, (p, x) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    const o = findObject(t.sc.state, id);
+    expect([creature, o?.status.faceDown, o?.revealedTo]).toEqual([creature, !creature, 'all']);
+  }
+});
+
+it('one of them to the hand, then any number of lands out of the others (CR 608.2c)', () => {
+  const text = 'Whenever one or more Birds you control attack, look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.';
+  const field = (n: string) => thing(n, '', 'Land');
+  const bird = (n: string, more = '') => being(n, '1/1', more, 'Creature — Bird');
+  for (const takes of [true, false]) {
+    const t = playedWhole({ battlefield: [[bird('Lark', text), bird('Wren'), bird('Crow')], []], libraries: [[being('Ape'), field('L1'), field('L2'), field('L3')], deck(3, 'B')] });
+    fight(t, [['Lark', 1], ['Wren', 1], ['Crow', 1]], [], (p, x) => (p.body.k !== 'chooseObjects' ? undefined : x.names(p.body.from).includes('Ape') ? (takes ? pick('Ape')(p, x) : { k: 'chooseObjects', objs: [] }) : pick('L1')(p, x)));
+    expect([takes, t.names(t.sc.state.zones.hand[0] ?? []), t.names(t.sc.state.zones.graveyard[0] ?? []).sort(), countNamed(t, 'L1'), t.names(t.sc.state.zones.library[0] ?? [])])
+      .toEqual([takes, takes ? ['Ape'] : [], takes ? ['L2'] : ['Ape', 'L2'], 1, ['L3']]);
+  }
+});
+
+it('a counter off each of any number of them, and that many cards to play (CR 122.1)', () => {
+  const text = 'Remove a charge counter from each of any number of permanents you control. Exile that many cards from the top of your library. You may play them this turn.';
+  const grown = (n: string) => thing(n, '~ enters with two charge counters on it.');
+  const t = playedWhole({ battlefield: [[], []], hands: [[grown('Cup'), grown('Jar'), grown('Urn'), spell(text)], []], libraries: [deck(5, 'A'), []] });
+  for (const n of ['Cup', 'Jar', 'Urn']) t.cast(0, n);
+  t.cast(0, 'Test Spell', pick('Cup', 'Urn'));
+  expect([countersOf(t, 'Cup', 'charge'), countersOf(t, 'Jar', 'charge'), countersOf(t, 'Urn', 'charge'), t.sc.state.zones.exile.length]).toEqual([1, 2, 1, 2]);
+  const id = t.sc.state.zones.exile[1] as string;
+  expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => JSON.stringify(h.action).includes('"' + id + '"'))).toBe(true);
+});
+
+it('revealed for mana of its own colours if its cost has enough coloured symbols, and into the hand either way (CR 107.4, 105.2)', () => {
+  const text = "Look at the top card of your library. You may reveal that card if it has three or more colored mana symbols in its mana cost. If you do, add three mana in any combination of its colors and put it into your hand. If you don't reveal it, put it into your hand.";
+  for (const [cost, shows] of [['{1}{G}{G}{W}', true], ['{1}{G}{G}{W}', false], ['{4}{G}{W}', true]] as const) {
+    const t = playedWhole({ battlefield: [[], []], hands: [[spell(text)], []], libraries: [[being('Ape', '4/4', '', 'Creature — Ape', cost)], []], pools: ['', ''] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: shows } : p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 1 } : undefined));
+    const pool = (t.sc.state.players[0]?.pool ?? []).map((m) => m.type).sort().join('');
+    expect([cost, shows, t.names(t.sc.state.zones.hand[0] ?? []), pool]).toEqual([cost, shows, ['Ape'], cost === '{4}{G}{W}' || !shows ? '' : 'GGW']);
+    expect(t.asked.some((p) => p.body.k === 'yesNo')).toBe(cost !== '{4}{G}{W}');
+  }
+});
+
+it('any number of lands and legendary permanents small enough, among X cards (CR 107.3)', () => {
+  const t = playedWhole({ battlefield: [[], []], hands: [[spell('Look at the top X cards of your library. You may put any number of land and/or legendary permanent cards with mana value X or less from among them onto the battlefield. Put the rest into your graveyard.', 'Vow', '{X}')], []],
+    libraries: [[thing('L1', '', 'Land'), being('Hero', '2/2', '', 'Legendary Creature — Bear', '{3}'), being('Giant', '9/9', '', 'Legendary Creature — Bear', '{5}'), being('Ape', '2/2', '', 'Creature — Ape', '{1}'), being('Last')], []], pools: ['CCCC', ''] });
+  t.cast(0, 'Vow', (p, x) => { if (p.body.k === 'chooseObjects') expect(x.names(p.body.from).filter((n) => n === 'Giant' || n === 'Ape')).toEqual([]); return p.body.k === 'x' ? { k: 'x', x: 4 } : pick('L1', 'Hero')(p, x); });
+  expect([countNamed(t, 'L1'), countNamed(t, 'Hero'), t.names(t.sc.state.zones.graveyard[0] ?? []).includes('Giant'), t.names(t.sc.state.zones.library[0] ?? [])]).toEqual([1, 1, true, ['Last']]);
+});
