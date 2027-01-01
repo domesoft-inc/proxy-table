@@ -808,6 +808,9 @@ const despiteDefender = alt(
 
 /** "If any of those cards remain exiled", "if you haven't cast it": of cards an instruction before exiled. */
 const anyExiled = lit('if any of those cards remain exiled');
+/** A sentence that begins with what the one before it spoke of, or with whose that is. */
+const speaksOn = seq(punct('.'), opt(word('then')), opt(punct(',')), ahead(word('its', 'it', 'that')));
+
 const stillExiled = alt(
   anyExiled, lit('if that card is still exiled'), lit('if that card remains exiled'),
   seq(lit("if you haven't"), word('cast', 'played'), alt(word('it'), lit('that card'), lit('the card'))),
@@ -2266,6 +2269,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const more = at(all, e, seq(punct('.'), alt(lit("if (they|you) don't"), lit("if that player doesn't"), lit('if you (win|lose) the flip')), punct(',')), c);
       let end = e;
       if (more !== null) { end = more; while (end < to && at(all, end, punct('.'), c) === null) end++; }
+      // "... destroy it. Its controller creates a 1/1 token": the sentence after it speaks of each of them too.
+      const toEnd = (i: number): number => { let u = i; while (u < to && at(all, u, punct('.'), c) === null) u++; return u; };
+      for (;;) { const on = at(all, end, speaksOn, c); if (on === null || on >= to) break; end = toEnd(on); }
       const done = effectBody(text, toks, c, loop.i, end);
       if (Object.keys(done).every((k) => k === 'steps') && ofEachOne(done.steps)) { out.steps.push({ op: 'eachOne', what: loop.v, body: { steps: done.steps } }); if (end > e) skipTo = end; return; }
     }

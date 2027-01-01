@@ -1389,7 +1389,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
       left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki, ...(b.asEnters === undefined ? {} : { asEnters: b.asEnters }) });
     }
     if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
-    if (b.k === 'created' && b.zone === 'battlefield') entered.set(b.obj, e.seq);
+    if (b.k === 'created' && b.zone === 'battlefield') { entered.set(b.obj, e.seq); enteredRun.set(b.obj, b.with ?? e.seq); }
   }
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
@@ -1489,7 +1489,7 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
     return c.left === null || c.left.run >= runOf(e.seq);
   }
   // What entered at the same time as it did, it saw enter, whichever of them the move took first (CR 603.6a).
-  const together = e.e.k === 'zone' && e.e.to === 'battlefield' && e.e.from !== 'battlefield' && c.enteredRun !== undefined && e.e.batch === c.enteredRun;
+  const together = c.enteredRun !== undefined && (e.e.k === 'zone' ? e.e.to === 'battlefield' && e.e.from !== 'battlefield' && e.e.batch === c.enteredRun : e.e.k === 'created' && e.e.zone === 'battlefield' && (e.e.with ?? e.seq) === c.enteredRun);
   if (c.entered > e.seq && !together) return false;
   return c.left === null || c.left.seq > e.seq;
 }

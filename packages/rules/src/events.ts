@@ -115,7 +115,8 @@ export type EventBody =
       /** One of the cards that lay under a merged permanent that has just left (MoveRequest.part). */
       part?: true }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
-  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
+  /** with: the event of the first of several tokens that were created at the same time, on those after it (CR 603.6a). */
+  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; with?: number }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }

@@ -33,6 +33,8 @@ import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
+import type { Hit } from '../damage.js';
+import type { Held } from './loop.js';
 import type { ResultLog } from './results.js';
 import { damagedObjects, resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
@@ -58,6 +60,14 @@ export type QStep = StepIR
   | { op: '_sacrificeTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'playerSacrifices' }> }
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
+  /** Around a loop over several objects or players: what it moves and makes is of one moment (effects/loop.ts). */
+  | { op: '_loop'; at: 'start' | 'end' }
+  /** The instructions a loop held back are carried out now, each for all at once; moved: one that moves things just was (effects/loop.ts). */
+  | { op: '_atOnce'; bindings: StackData['bindings']; moved?: true }
+  /** What the words of the next instruction speak of (effects/loop.ts). */
+  | { op: '_as'; bindings: StackData['bindings']; them: ObjId[] }
+  /** The damage of the instructions after it is dealt at once, when it is off again (effects/damage.ts). */
+  | { op: '_gather'; on: boolean }
   /** Inside StepIR eachOne: what "it" is from here on. */
   | { op: '_it'; binding: Run['st']['bindings'][string] | null; /** What "it" is from here on, where that is not the binding. */ them?: ObjId[] }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
@@ -108,8 +118,14 @@ export interface Memo {
   price?: number;
   /** The shield the last "prevent the next N damage" made (PreventionShield.id), for "when damage is prevented this way". */
   shield?: string | null;
-  /** The seq of the event the first half of a damage instruction began at, for its second half (StepIR damage.withNext). */
-  struckAt?: number | null;
+  /** The damage of the first half of an instruction, or of a loop so far, which is dealt with the rest of it (StepIR damage.withNext, effects/loop.ts); gathering: more is to come. */
+  gathered?: Hit[];
+  gathering?: true;
+  /** What a loop over several objects or players held back until all of its questions are answered (effects/loop.ts). */
+  held?: Held[];
+  /** In such a loop: the batch number of its moves of each kind (events.ts), and the tokens made so far. */
+  batches?: Record<string, number>;
+  madeHere?: ObjId[];
   /** What the instructions so far really did, for "this way" (results.ts). */
   res?: ResultLog;
   /** Whom each source of the damage instruction now running hits, picked at random (StepIR damage.random), while a question about shields is open. */
@@ -944,11 +960,17 @@ export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[
 }
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */
+/** The batch number of a move that is one of several a loop makes at the same time (events.ts, CR 608.2f); undefined: its own. */
+export function momentOf(run: Run, kind: string): number | undefined {
+  const { batches } = run.memo;
+  return batches === undefined ? undefined : (batches[kind] ??= run.state.eventSeq);
+}
+
 export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
   if (cause === 'discard') over = { by: run.you, ...over };
   const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
   if (reqs.length === 0) return [];
-  return zones.moveObjects(run.state, run.lib, reqs).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
+  return zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + to)).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }
 
 export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
