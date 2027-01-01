@@ -378,6 +378,7 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   if (what !== undefined && seat !== undefined && auraMayGoOnPlayer(run, what, chars(state, lib, what).controller, seat)) attachToPlayer(state, lib, what, seat);
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
+  if (step.thenWhat) memo.them = [what];
   return 'next';
 }
 

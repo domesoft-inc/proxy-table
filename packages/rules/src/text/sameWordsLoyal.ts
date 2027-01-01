@@ -12,6 +12,9 @@ export const SAME_LOYAL: readonly Pair[] = [
   [/\bAt the end of the first combat phase on your turn, /g, "At end of combat on your turn, if it's the first combat phase of the turn, "],
   [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (the number of loyalty counters on )(?:him|her|it) and gains indestructible\. (?:He|She|It)'s still a planeswalker\./g, "becomes an X/X $1 in addition to its other types and gains indestructible, where X is $2~."],
   [/\b(becomes an? [A-Z][A-Za-z ]+ with base power and toughness \d+\/\d+ and) (?=protection from )/g, '$1 has '],
+  [/\bYou may have creatures you control assign their combat damage this turn as though they weren't blocked\./g, 'Creatures you control gain "You may have this creature assign its combat damage as though it weren\'t blocked" until end of turn.'],
+  [/(?<=\bWhen you exile a nonland card this way, [^.\n]* deals damage equal to )the exiled card's (?=mana value)/g, 'its '],
+  [/\b(When you lose control of )the (?=creature, |artifact, )/g, '$1that '],
   // "Remove a +1/+1 counter or a charge counter from ...", "discard a Mountain card or a red card": one of two costs (CR 118.12a), each said whole.
   [/\bRemove an? ([^ ,:]+ counter) or an? ([^ ,:]+ counter) (from [^:,]+?)(?=:)/g, 'Remove a $1 $3 or remove a $2 $3'],
   [/\bDiscard an? ([a-zA-Z]+ card) or an? ([a-zA-Z]+ card)(?=:)/g, 'Discard a $1 or discard a $2'],

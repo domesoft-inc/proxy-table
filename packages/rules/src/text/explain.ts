@@ -1353,9 +1353,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       + (s.repeat || s.worth ? '\nYou may choose the same mode more than once' : '')
       + (s.maxIf ? '\nIf ' + conditionText(s.maxIf.cond) + (s.maxIf.min ? ', choose ' : ', you may choose ') + (s.maxIf.max === 2 && s.modes.length === 2 ? 'both' : s.maxIf.max === 2 ? 'two' : 'up to ' + s.maxIf.max) : ''));
     case 'delayed':
-      
       // In the card's own words (CR 603.7): the engine waits for it, for the turn or until state-based actions are next checked.
       if (s.watch === 'object' && s.on && s.when.ev === 'dealsDamage' && s.when.whose === 'each') return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, whenever any of those creatures deals combat damage to a player, ' : 'whenever that creature deals combat damage to a player ' + (s.when.or ? 'or planeswalker ' : '') + 'this ' + (s.dur === 'endOfCombat' ? 'combat, ' : 'turn, ')) + chainText(s.body.steps));
+      if (s.watch === 'object' && s.on && s.when.ev === 'losesControl') return one('when you lose control of it, ' + chainText(s.body.steps));
       if (s.watch === 'object' && s.on && ((s.when.ev !== 'dies' && s.when.ev !== 'tapped') || s.dur !== 'untilEOT')) {
         return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, ' : '') + triggerText({ ...s.when, filter: { types: ['creature'] } }).replace(/^When(?:ever)? an? creature /, 'whenever any of those creatures ') + (s.dur === 'untilEOT' ? ' this turn' : '') + ', ' + chainText(s.body.steps));
       }

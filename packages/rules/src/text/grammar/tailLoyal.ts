@@ -1,11 +1,12 @@
 // Instructions of a sentence or a few that loyalty abilities and a handful of spells print: many spells cast at once out of a graveyard,
 // a hand or exile, cards put down as artifact creatures, a search of every player's library, and what follows creatures tapped for it.
-import type { ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
+import type { EffectIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { SAID_BEFORE } from '../../ir.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
+import { that } from './referents.js';
 import { target } from './target.js';
 
 type Steps = StepIR[];
@@ -65,7 +66,27 @@ const tapsAndFight: P<Steps> = map(seq(word('tap'), target, word('and'), target,
   return x === null || y === null ? null : [{ op: 'tap', what: a }, { op: 'tap', what: b }, { op: 'fight', a: x, b: y }];
 });
 
+/** "~'s controller sacrifices it, then draws two cards": whoever that is, not who activated the ability (CR 109.5, 701.21a). */
+const itsControllerGivesUp: P<Steps> = map(seq(lit("~ 's controller sacrifices it"), opt(punct(',')), word('and', 'then'), word('draws'), alt(map(lit('a card'), () => 1), map(seq(number, word('cards')), ([n]) => n))), ([, , , , n]): Steps =>
+  [{ op: 'sacrifice', what: { t: 'self' }, byController: true }, { op: 'draw', who: 'controllerOfIt', n }]);
+/** "The exiled card's owner may cast that card without paying its mana cost" (CR 607.2a, 608.2g). */
+const ownerCasts: P<Steps> = map(seq(lit("the exiled card's owner may cast"), alt(lit('that card'), word('it')), unpaid), (): Steps => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, by: 'ownersOfExiled' }]);
+/** "Return target Aura card from your graveyard to the battlefield attached to a creature you control": the creature is chosen as this is carried out, no target (CR 303.4f, 608.2d). */
+const comesAttached: P<Steps> = map(seq(word('return', 'put'), target, alt(lit('to the battlefield'), lit('onto the battlefield')), opt(lit('under your control')), lit('attached to a creature you control')), ([, what, , mine]): Steps | null => {
+  const f = what.t === 'target' && what.req.what === 'object' && what.req.max === 1 ? what.req.filter : undefined;
+  if (f?.zone !== 'graveyard' || (mine === undefined && f.controller !== 'you' && f.owner !== 'you')) return null;
+  return [{ op: 'aim', what }, { op: 'chooses', who: 'you', filter: { types: ['creature'], controller: 'you' }, n: 1, any: true }, { op: 'move', what: { ...what, i: SAID_BEFORE } as Ref, to: 'battlefield', ...(mine ? { under: 'you' as const } : {}), attachTo: IT }];
+});
+const comesOffIt: EffectIR = { steps: [{ op: 'unattach', from: IT, itself: true }] };
+/** "Unattach enchanted Equipment", "unattach it" (CR 701.3d). */
+const comesOff: P<Steps> = map(seq(word('unattach'), alt(map(lit('enchanted equipment'), (): Ref => ({ t: 'enchanted' })), map(alt(word('it'), lit('that equipment')), (): Ref => IT))), ([, from]): Steps => [{ op: 'unattach', from, itself: true }]);
+
+/** "You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step." */
+const lentWith: P<Steps> = map(seq(lit('you may attach an equipment you control to that creature'), dot, lit('if you do , unattach it at the beginning of the next end step')), (): Steps => [{ op: 'may', who: 'you',
+  body: { steps: [{ op: 'attach', what: { t: 'each', filter: { subtypes: ['Equipment'], controller: 'you' } }, to: that('creature'), pick: 'what', thenWhat: true }] },
+  ifYouDo: { steps: [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: comesOffIt }] } }]);
+
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight);
+export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith);
 /** Single instructions. */
-export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome];
+export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff];

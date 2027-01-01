@@ -43,11 +43,21 @@ const eachKind: P<TapMade[]> = map(seq(lit('if tapped for mana'), punct(','), ma
 /** As abilities of a permanent. */
 export const tapMadeStatic: P<{ mods: StaticIR[] }> = map(alt(map(tapped, (r) => [r]), eachKind), (all) => ({ mods: all.map((rule) => ({ rule })) }));
 
-const extra: P<PlayerRuleIR> = map(seq(lit('whenever a player taps'), permanent, lit('for mana'), punct(','), lit('that player adds an additional'), pure), ([, f, , , , add]) => {
+const oneKind = (f: ObjectFilter): string | null => {
   const { subtypes, zone: _zone, types: _types, ...rest } = f;
-  return subtypes?.length !== 1 || Object.keys(rest).length > 0 ? null : { k: 'tapBonus' as const, on: 'each' as const, of: subtypes[0] as string, add };
+  return subtypes?.length !== 1 || Object.keys(rest).length > 0 ? null : subtypes[0] as string;
+};
+const extra: P<PlayerRuleIR> = map(seq(lit('whenever a player taps'), permanent, lit('for mana'), punct(','), lit('that player adds an additional'), pure), ([, f, , , , add]) => {
+  const of = oneKind(f);
+  return of === null ? null : { k: 'tapBonus' as const, on: 'each' as const, of, add };
+});
+/** "Whenever you tap a Mountain for mana, add an additional {R}". */
+const yoursExtra: P<PlayerRuleIR> = map(seq(lit('whenever you tap'), permanent, lit('for mana'), punct(','), opt(word('you')), lit('add an additional'), pure), ([, f, , , , , add]) => {
+  const of = oneKind(f);
+  return of === null ? null : { k: 'tapBonus' as const, on: 'yours' as const, of, add };
 });
 
 /** "Until end of turn, whenever a player taps an Island for mana, that player adds an additional {U}", "until end of turn, if a player taps ...". */
-export const tapsThisTurn: P<StepIR[]> = map(seq(lit('until end of turn'), punct(','), alt<P<PlayerRuleIR>[]>(tapped, extra)), ([, , rule]) =>
-  ('youTap' in rule || (rule.k === 'tapMade' && rule.of.controller !== undefined) ? null : [{ op: 'playerRule' as const, who: 'eachPlayer' as const, rule, dur: 'untilEOT' as const }]));
+export const tapsThisTurn: P<StepIR[]> = map(seq(lit('until end of turn'), punct(','), alt<P<PlayerRuleIR>[]>(tapped, extra, yoursExtra)), ([, , rule]) =>
+  (rule.k === 'tapBonus' && rule.on === 'yours' ? [{ op: 'playerRule' as const, who: 'you' as const, rule, dur: 'untilEOT' as const }]
+    : 'youTap' in rule || (rule.k === 'tapMade' && rule.of.controller !== undefined) ? null : [{ op: 'playerRule' as const, who: 'eachPlayer' as const, rule, dur: 'untilEOT' as const }]));
