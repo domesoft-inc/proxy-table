@@ -45,7 +45,7 @@ export function doesNothing(run: Run, body: EffectIR, offered = false): boolean 
 function tooFew(run: Run, body: EffectIR): boolean {
   const s = body.steps[0];
   if (s?.op === 'chooses') {
-    if (s.plus || s.kinds || s.aside || s.among || s.atMost || s.upTo || s.differentNames || s.filter.zone === 'library' || typeof s.n !== 'number') return false;
+    if (s.plus || s.kinds || s.aside || s.outOf || s.among || s.atMost || s.upTo || s.differentNames || s.filter.zone === 'library' || typeof s.n !== 'number') return false;
     const seat = one(run, s);
     if (seat === null) return false;
     return (s.filter.zone === 'hand' ? zoneList(run.state, 'hand', seat) : choiceAmong(run, s, seat, body.steps[1])).length < s.n;
@@ -69,7 +69,7 @@ const toGiveUp = (run: Run, s: Extract<StepIR, { op: 'playerSacrifices' }>, seat
   allChars(run.state, run.lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(run.state, run.lib, d.id) && matchesObjectFilter(run.state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).length;
 
 function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined): boolean {
-  if (s.plus || s.kinds || s.aside || (s.among && !forSacrifice(next)) || s.filter.zone === 'library') return false;
+  if (s.plus || s.kinds || s.aside || s.outOf || (s.among && !forSacrifice(next)) || s.filter.zone === 'library') return false;
   const seat = one(run, s);
   if (seat === null || (s.filter.zone === 'hand' && zoneList(run.state, 'hand', seat).length > 0)) return false;
   return choiceAmong(run, s, seat, next).length === 0;

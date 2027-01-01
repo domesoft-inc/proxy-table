@@ -259,7 +259,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   switch (cond.c) {
     case 'controllerPoisoned': {
       const id = objectsOf(run, cond.what)[0];
-      return id === undefined ? false : (run.state.players[run.state.objects[id]?.controller ?? -1]?.poison ?? 0) > 0;
+      return id === undefined ? false : (run.state.players[run.state.objects[id]?.controller ?? -1]?.poison ?? 0) >= (cond.n ?? 1);
     }
     case 'targeted': return (run.obj.stack?.targets[cond.i]?.length ?? 0) > 0;
     case 'is': {

@@ -1287,7 +1287,7 @@ export type StepIR =
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
   | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
-      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'thatOrController' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
       /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
@@ -1321,6 +1321,8 @@ export type StepIR =
       differentNames?: true | TotalStat;
       /** "a nonland card from it", after a hand was revealed: only among the cards the instruction before showed. */
       among?: true;
+      /** "Put a stun counter on either of them. Then put a stun counter on either of them": only among these, whatever was chosen since. */
+      outOf?: Ref;
       /** "from among them", with more to follow about the same cards: only among the cards set aside (Ref aside). */
       aside?: true;
       /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
@@ -2234,7 +2236,7 @@ export type ConditionIR =
   /** "you control a prime number of lands": the amount is a prime number. */
   | { c: 'prime'; of: Quantity }
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
-  | { c: 'controllerPoisoned'; what: Ref }
+  | { c: 'controllerPoisoned'; what: Ref; /** "Has three or more poison counters" (corrupted, CR 207.2c): at least this many. */ n?: number }
   | { c: 'yourTurn' }
   /** "If you were the starting player" (CR 103.1). */
   | { c: 'startingPlayer' }

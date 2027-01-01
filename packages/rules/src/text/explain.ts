@@ -2175,7 +2175,7 @@ export function conditionText(c: ConditionIR): string {
     case 'dayNight': return c.is === 'neither' ? "it's neither day nor night" : "it's " + c.is;
     case 'designated': return c.as === 'enduringStory' ? 'you have an enduring story' : c.as === 'initiative' ? 'you have the initiative' : c.as === 'noMonarch' ? 'there is no monarch' : c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'targeted': return 'a target was chosen';
-    case 'controllerPoisoned': return 'its controller is poisoned';
+    case 'controllerPoisoned': return c.n === undefined ? 'its controller is poisoned' : 'its controller has ' + c.n + ' or more poison counters';
     case 'commonColor': return COLOR_NAMES[c.color] + ' is the most common color among ' + filterText(c.among, true) + ' or is tied for most common';
     case 'topCard': return 'the top card of your ' + c.zone + ' is ' + (Object.keys(c.filter).join() === 'colors' ? (c.filter.colors ?? []).map((x) => COLOR_NAMES[x]).join(' or ') : aFilter(c.filter) + ' card');
     case 'castFromZone': return '~ was cast from a ' + c.zone;
