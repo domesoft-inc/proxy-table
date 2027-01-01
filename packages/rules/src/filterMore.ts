@@ -121,11 +121,11 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
-  if (to === 'yourCreature' || to === 'yourPermanent') { const h = state.objects[host] && env?.lib ? chars(state, env.lib, host) : undefined; return h !== undefined && h.controller === you && (to === 'yourPermanent' || h.types.includes('creature')); }
+  if (to === 'yourCreature' || to === 'yourPermanent') { const h = state.objects[host] && env?.lib ? onBoard(state, env.lib, host, env) : undefined; return h !== undefined && h.controller === you && (to === 'yourPermanent' || h.types.includes('creature')); }
   if (to === 'self') return host === source;
   if (to === 'that') return env?.look?.({ t: 'it' })?.id === host || (env?.named?.({ t: 'it' }) ?? []).includes(host);
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
-  const known = env?.all?.find((x) => x.id === host);
+  const known = (env?.all ?? env?.board)?.find((x) => x.id === host);
   if (to === 'permanent') return (known?.zone ?? state.objects[host]?.zone) === 'battlefield';
   if (known) return known.types.includes(to);
   const o = state.objects[host];
