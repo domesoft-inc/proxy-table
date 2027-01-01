@@ -316,9 +316,14 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
 export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : null);
 
 /** Counts an ability activated, or a card foretold, for "the first each turn". */
-export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell'): void {
+export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell' | 'ofArtifact'): void {
   const mine = ((turnLog(state).sorts ??= {})[sort] ??= Array.from({ length: state.seats }, () => 0));
   mine[seat] = (mine[seat] ?? 0) + 1;
+}
+
+/** The same for "the first activated ability of an artifact" (CR 602.2, 605.3): d, the source as the ability was activated. */
+export function noteSource(state: GameState, seat: Seat, d: Derived | null): void {
+  if (d?.zone === 'battlefield' && d.types.includes('artifact')) noteSort(state, seat, 'ofArtifact');
 }
 
 /**
@@ -371,6 +376,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
     if (r.sources === 'holder' ? source === null || holder !== source
       : r.sources ? at === null || at.zone !== (r.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
     if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
+    if (r.first && (readTurnLog(state)?.sorts?.ofArtifact?.[seat] ?? 0) > 0) continue;
     const { aimed } = r;
     if (aimed !== undefined) {
       const hit = (id: ObjId): boolean => (aimed === 'self' ? id === m.src.id : aimed === 'holder' ? id === holder : findObject(state, id) !== undefined && matchesObjectFilter(state, aimed, chars(state, lib, id), you, m.src.id));

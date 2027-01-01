@@ -125,6 +125,12 @@ const wardStopped: P<Rep> = map(seq(lit('ward abilities of'), filterPhrase, alt(
 /** "A triggered ability of ~ or an emblem you own". */
 const emblemsAgain: P<Rep> = map(seq(word('if'), eitherKind, happened, lit('causes a triggered ability of ~ or an emblem you own to trigger'), comma, again), ([, what, how]): Rep =>
   ({ event: 'triggerFires', match: { source: 'self', sourceEmblem: true, cause: { ...how, what } }, apply: { k: 'change', by: 1 } }));
+/** "A triggered ability of equipped creature", "... of ~ or an Equipment attached to it" (CR 301.5, 603.2d). */
+const hostAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<Pick<EventFilter, 'source' | 'sourceHost'>>[]>(
+  map(lit('equipped creature'), () => ({ sourceHost: true as const })),
+  map(lit('enchanted creature'), () => ({ sourceHost: true as const })),
+  map(seq(lit('~ or an'), word('aura', 'equipment'), lit('attached to'), alt(word('it'), lit('~'))), ([, kind]) => ({ source: { anyOf: [{ nameIsSelf: true as const }, { subtypes: [kind === 'aura' ? 'Aura' : 'Equipment'], attachedTo: 'self' as const }] } })),
+), word('triggers'), comma, again), ([, of]): Rep => ({ event: 'triggerFires', match: of, apply: { k: 'change', by: 1 } }));
 /** "... triggers while you control six or more Shrines, that ability triggers an additional time". */
 const againWhile: P<Rep> = map(seq(lit('if a triggered ability of'), oneOrKinds, lit('triggers while'), condition, comma, again), ([, source, , cond]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 }, unless: { c: 'not', cond } }));
@@ -217,4 +223,4 @@ const wouldEnter: P<Rep> = alt<P<Rep>[]>(
 
 /** Those that begin like an older form and go on: tried before it. */
 export const moreFirst: P<Rep> = alt<P<Rep>[]>(diesThen, preventMore);
-export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);
+export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, hostAgain, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);

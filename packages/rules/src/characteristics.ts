@@ -19,15 +19,10 @@ import { applyChosen, chosenFor } from './chosen.js';
 import { creatureTypesOf } from './creatureTypes.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { colorsOfCost, frontValue, halfCosts, manaValueOf, printedValues } from './library.js';
+import { colorsOfCost, frontValue, halfCosts, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { quantitiesAsEntering, staticControl } from './statics.js';
-
-/** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
-const NO_VALUES: CopiableValues = {
-  name: '', manaCost: [], colors: [], supertypes: [], types: [], subtypes: [], power: null, toughness: null, loyalty: null, abilities: [],
-};
 
 /** An object before any continuous effect (CR 613.1). Fresh arrays and objects only: layers and callers may change them. */
 function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Derived {
@@ -197,6 +192,19 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
 export function controllerOf(state: GameState, lib: CardLibrary, obj: GameObject): Seat {
   if (obj.zone !== 'battlefield' || !(state.effects.some((e) => e.layer === '2') || staticControl(state, lib))) return obj.controller;
   return chars(state, lib, obj.id).controller;
+}
+
+/** The same for what is counted, compared or added up: a card exiled face down has no characteristics (CR 406.3a), so the answer tells nobody what it is. */
+export const countedChars: CharacteristicsModule['allChars'] = (state, lib, zone = 'battlefield') => {
+  const all = allChars(state, lib, zone);
+  return zone === 'exile' ? all.map((d) => (d.faceDown ? unknownCard(d) : d)) : all;
+};
+
+/** An object of which only is known that it is there, whose it is and what lies on it. */
+function unknownCard(d: Derived): Derived {
+  const bare: Derived = { ...d, kind: 'card', keywords: [], manaValue: 0, power: null, toughness: null, basePower: null, baseToughness: null, loyalty: null };
+  setCopiable(bare, NO_VALUES);
+  return bare;
 }
 
 /** The permanents a seat controls now (controllerOf), in battlefield order. */

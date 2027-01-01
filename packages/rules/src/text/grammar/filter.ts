@@ -248,13 +248,22 @@ const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P
   );
 
 /** "or" between the alternatives of a "that's a ..." clause; "and" there would mean both at once, which is not read. */
-const eitherJoin = alt(seq(punct(','), word('or')), word('or'), punct(','));
+const eitherJoin = alt(seq(punct(','), word('or')), word('or'), punct(','), seq(opt(punct(',')), lazy(() => andOr)));
+/** One of the things a "that's ..." clause may name beside another sort of thing: "Zombies and/or tokens", "Otters and/or enchantments". */
+const oneSort: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(opt(word('a', 'an')), subtype), ([, s]) => ({ subtypes: [s.subtype] })),
+  map(seq(opt(word('a')), word('token', 'tokens')), () => ({ token: true })),
+  map(seq(opt(word('a', 'an')), typeWord), ([, ty]) => ({ types: [ty.type] })),
+);
+/** Of two sorts of things, and never of a list that is all creature types or all colours: those are read below. */
+const twoSorts: P<Suffix> = map(seq(oneSort, alt(word('or'), lazy(() => andOr)), oneSort), ([a, , b]): Suffix | null => (Object.keys(a)[0] === Object.keys(b)[0] ? null : { anyOf: [a, b] }));
 
 /**
  * What follows "that's" / "that is" / "that are": creature types ("a Fungus or Saproling",
  * "Fungi or Saprolings"), "a token", colours ("black or red"), or a state ("attacking").
  */
 const thatIs: P<Suffix> = alt<P<Suffix>[]>(
+  twoSorts,
   map(seq(many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), eitherJoin, 1), not(word('and'))), ([subs]): Suffix => ({ subtypes: subs })),
   // "Each other creature you control that's a token or a Rabbit".
   map(seq(lit('a token or'), word('a', 'an'), subtype), ([, , s]): Suffix => ({ anyOf: [{ token: true }, { subtypes: [s.subtype] }] })),

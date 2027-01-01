@@ -20,14 +20,14 @@ import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Static
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
-import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
+import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
-import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
+import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
@@ -155,7 +155,8 @@ export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: C
 function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat, source: ObjId | null, that?: Seat): Printed[] {
   const out: Printed[] = [];
   for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
-    const v = printedValues(state, lib, o);
+    // A card exiled face down has no characteristics to count by (CR 406.3a).
+    const v = o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
     const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
     if (matchesPrinted(f, p, you, source, that)) out.push(p);
@@ -193,7 +194,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
   if ('ofEach' in q || 'ofSpell' in q) return null;
-  if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => state.players[seat]?.life ?? 0));
+  if ('opponentsLife' in q) return lifeAmong(state, you, q);
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;

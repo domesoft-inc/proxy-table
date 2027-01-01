@@ -258,7 +258,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return ctx.x ?? null;
-  if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
+  if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
@@ -293,7 +293,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
-    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => statFor(d, q.total));
+    const each = characteristics.countedChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => statFor(d, q.total));
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
@@ -316,7 +316,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
-  if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.allChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
+  if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.countedChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
   if ('party' in q) return partySize(characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === ctx.controller && d.types.includes('creature')));
   if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
@@ -353,7 +353,7 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
 
 /** How many objects match, in the zone the filter names or on the battlefield. */
 function zoneMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
-  return characteristics.allChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
+  return characteristics.countedChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
 }
 
 /** What the source is attached to ("equipped creature", "enchanted creature"), if it is on the battlefield; null when nothing. */
@@ -418,7 +418,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'sameNamed': {
       const it = ctx.it;
       // An object without a name shares it with nothing (CR 201.2a).
-      return !it ? null : it.name !== '' && c.among.some((f) => characteristics.allChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
+      return !it ? null : it.name !== '' && c.among.some((f) => characteristics.countedChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
     }
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);

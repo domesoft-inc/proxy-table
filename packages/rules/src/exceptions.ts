@@ -2,7 +2,7 @@
 // to a copied Room, and copies.ts depends on far more than that.
 import { clone } from './clone.js';
 import type { AbilityIR } from './ir.js';
-import { OTHER_SUBTYPES } from './ir.js';
+import { OTHER_SUBTYPES, subtypeStays } from './ir.js';
 import type { CopiableValues, Modification } from './state.js';
 
 /** A static ability that defines its own object's power and toughness (CR 604.3), which a copy given other numbers does not get (CR 707.9d). */
@@ -35,6 +35,7 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
         if (m.types !== null) v.types = [...m.types];
         // CR 205.1a: a creature type takes the place of the creature types only.
         if (m.subtypes !== null) v.subtypes = m.creatureTypes ? [...v.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : [...m.subtypes];
+        else if (m.types !== null) v.subtypes = v.subtypes.filter((s) => subtypeStays(s.toLowerCase(), v.types));
         break;
       case 'setPT':
         if ((m.power !== null && typeof m.power !== 'number') || (m.toughness !== null && typeof m.toughness !== 'number')) return null;

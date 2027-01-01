@@ -153,7 +153,7 @@ describe('life and cards', () => {
     const r = playTable({ hands: [[readCard('Test Gale', 'Sorcery', '{W}', "Each opponent's life total becomes 12.")], []], life: [20, 15] });
     r.cast(0, 'Test Gale');
     expect([r.life(0), r.life(1)]).toStrictEqual([20, 12]);
-    expect(conf("Target player's life total becomes the highest life total among all players.", 'Sorcery')).not.toContain('understood');
+    expect(conf("Target player's life total becomes the average life total among all players.", 'Sorcery')).not.toContain('understood');
   });
 });
 

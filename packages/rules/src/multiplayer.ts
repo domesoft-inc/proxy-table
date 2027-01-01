@@ -14,7 +14,10 @@ import * as combat from './combat.js';
 import type { MultiplayerModule, Outcome } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
+import { runAtOnce } from './atOnce.js';
+import { insteadOfLosing, markUsed } from './replace.js';
+import { effectText } from './text/explain.js';
+import type { Derived, GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
 import {
   findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
 } from './state.js';
@@ -26,7 +29,7 @@ import { forgetPhased } from './phasing.js';
 import * as zones from './zones.js';
 
 /** One player leaving, and why. */
-export interface Leaving { seat: Seat; why: LossReason }
+export interface Leaving { seat: Seat; why: LossReason; /** Another player wins (CR 104.2b): nothing takes the place of losing by that. */ won?: true }
 
 /** Conceding and being removed are leaving (CR 104.3a, 800.4a); every other reason is a loss by a rule or an effect. */
 function statusFor(why: LossReason): 'lost' | 'left' {
@@ -39,13 +42,19 @@ function statusFor(why: LossReason): 'lost' | 'left' {
  * before anything else happens, so checkGameEnd sees them all together. Players already out are
  * ignored. eliminate() is this for one player.
  */
-export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: readonly Leaving[]): void {
+export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: readonly Leaving[], board?: readonly Derived[]): void {
   const out: Leaving[] = [];
   for (const l of leaving) {
     if (!isPlaying(state, l.seat) || out.some((o) => o.seat === l.seat)) continue;
     // "If you would lose the game, instead ...": a player who concedes or leaves is not asked (CR 104.3a).
-    if (l.why !== 'conceded' && l.why !== 'left' && startsOver(state, lib, l.seat)) startOver(state, lib, l.seat);
-    else out.push(l);
+    const replaced = l.why !== 'conceded' && l.why !== 'left' && !l.won;
+    if (replaced && startsOver(state, lib, l.seat)) { startOver(state, lib, l.seat); continue; }
+    const by = replaced ? insteadOfLosing(state, lib, l.seat, board) : undefined;
+    if (!by || by.rep.apply.k !== 'instead') { out.push(l); continue; }
+    markUsed(state, by);
+    const does = effectText(by.rep.apply.effect);
+    emit(state, 'public', { k: 'note', text: 'A player would lose the game. Instead, by ' + by.name + ': ' + does });
+    runAtOnce(state, lib, { by: by.controller, source: by.source, src: by.src, steps: by.rep.apply.effect.steps, bindings: { player: { player: l.seat } }, text: by.name + ': ' + does });
   }
   if (out.length === 0) return;
   const seats = out.map((l) => l.seat);

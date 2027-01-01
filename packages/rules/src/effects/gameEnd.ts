@@ -8,6 +8,7 @@
 // question open is kept (GameState.verdict; engine.apply takes the copy), so that a yes given by
 // mistake can be taken back with the 'undoVerdict' fix, by anyone at the table, also when the game
 // is already over.
+import type { CostSymbol } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
@@ -21,7 +22,7 @@ import { isPlaying } from '../state.js';
 import { refuseState } from '../stateTriggers.js';
 import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, describe, durationOf, players, sourceDerived } from './context.js';
+import { MANUAL, askFor, describe, durationOf, players, quantity, sourceDerived } from './context.js';
 
 const seatName = (seat: Seat): string => 'Seat ' + (seat + 1);
 const list = (seats: readonly Seat[]): string => seats.map(seatName).join(' and ');
@@ -91,6 +92,13 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (before === null) return MANUAL(describe({ steps: [step] }));
     const { next: _next, ...rest } = rule;
     rule = { ...rest, nth: before + 1 };
+  } else if (rule.k === 'costChange' && rule.per !== undefined && !(typeof rule.per === 'object' && ('ofSpell' in rule.per || 'targets' in rule.per))) {
+    // "... cost {X} less to cast, where X is ...": how much is worked out once, now (CR 611.2d).
+    const { per, ...rest } = rule;
+    const n = quantity(run, per);
+    if (n === null) return MANUAL(describe({ steps: [step] }));
+    if (n <= 0) return 'next';
+    rule = { ...rest, delta: rest.delta.flatMap((s): CostSymbol[] => (s.kind === 'generic' ? [{ ...s, n: s.n * n }] : Array.from({ length: n }, () => clone(s)))) };
   }
   const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {

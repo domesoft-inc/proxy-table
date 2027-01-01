@@ -87,7 +87,7 @@ function winInstead(run: Run, seat: Seat): void {
   if (!isPlaying(state, seat) || !playerOf(state, seat).wonByDraw) return;
   delete playerOf(state, seat).wonByDraw;
   if (cantWin(state, lib, seat)) return;
-  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const })));
+  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const, won: true as const })));
 }
 
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
