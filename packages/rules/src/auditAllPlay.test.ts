@@ -288,3 +288,14 @@ describe('"Whenever a creature an opponent controls dies, ~ deals 1 damage to th
     expect([t.sc.state.players.map((p) => p.life), byHand(t)]).toEqual([[40, 40, 39], 0]);
   });
 });
+
+describe('"tap up to one target creature. You gain life equal to that creature\'s power" (CR 107.2, 601.2c)', () => {
+  it('is no life with no target, and asks nothing', () => {
+    const mare = readCard('Test Mare', 'Creature — Unicorn', '{W}', "When this creature enters, tap up to one target creature. You gain life equal to that creature's power.", '3/3');
+    for (const aim of [[], ['Test Foe']]) {
+      const t = playTable({ libraries: libraries(), hands: [[mare], []], battlefield: [[], [bear('Test Foe')]] });
+      t.cast(0, 'Test Mare', aimAt(aim));
+      expect([t.life(0), byHand(t)]).toEqual([aim.length === 0 ? 40 : 42, 0]);
+    }
+  });
+});
