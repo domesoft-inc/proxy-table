@@ -23,6 +23,8 @@ interface Seen {
   colors: string[];
   value: number;
   from: string;
+  /** Who last dealt it damage, and in which turn: a board wipe by damage is theirs. */
+  hurt?: { by: number; turn: number };
   /** A token made since the last view, which has not said yet what it is. */
   made?: true;
 }
@@ -132,7 +134,7 @@ export interface Tally {
   leader: number | null;
   monarch: number | null;
   /** Zone changes that happen together share a batch. */
-  batch: { id: number; lost: number[]; creatures: number } | null;
+  batch: { id: number; lost: number[]; creatures: number; by: number[] } | null;
   /** Cards shown to everyone whose owner is not known yet. */
   shown: string[];
   out: { seat: number; why: string; turn: number }[];
@@ -265,6 +267,7 @@ function damage(t: Tally, e: Extract<GameEvent['e'], { k: 'damage' }>): void {
     t.lastHit[to] = src ? { seat: by, name: src.name, n: e.n, turn: t.turn } : null;
   } else if (thing) award(hurt, 'topAbsorber', thing.name, e.n);
   // What a player does to themselves is no feat.
+  if (src && dealer && thing) thing.hurt = { by, turn: t.turn };
   if (!src || !dealer || by === to) return;
   dealer.hits += 1;
   dealer.dealt += e.n;
@@ -301,11 +304,11 @@ function damage(t: Tally, e: Extract<GameEvent['e'], { k: 'damage' }>): void {
   theirs.worstHit = Math.max(theirs.worstHit, e.n);
 }
 
-function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: boolean): void {
+function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: boolean, source?: string): void {
   const { lki } = e;
   if (lki.kind === 'ability') return;
   const before = t.seen[e.old];
-  const was = { ...fromLki(lki, 'gone', lki.controller ?? before?.seat ?? e.seat, before?.since ?? t.turn), ...(before?.made ? { made: true as const } : {}) };
+  const was = { ...fromLki(lki, 'gone', lki.controller ?? before?.seat ?? e.seat, before?.since ?? t.turn), ...(before?.made ? { made: true as const } : {}), ...(before?.hurt ? { hurt: before.hurt } : {}) };
   // An id nobody may know comes as ''.
   if (e.old) t.seen[e.old] = was;
   if (e.new && (e.to === 'battlefield' || e.to === 'stack')) {
@@ -334,7 +337,7 @@ function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: bool
 
   const s = t.seats[was.seat];
   if (!s) return;
-  if (t.batch?.id !== e.batch) t.batch = { id: e.batch, lost: t.seats.map(() => 0), creatures: 0 };
+  if (t.batch?.id !== e.batch) t.batch = { id: e.batch, lost: t.seats.map(() => 0), creatures: 0, by: t.seats.map(() => 0) };
   most(s.n, 'worstLoss', (t.batch.lost[was.seat]! += 1));
   const gone = e.cause !== 'sacrifice';
   if (e.cause === 'destroy') add(s.n, 'destroyed');
@@ -358,7 +361,14 @@ function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: bool
   award(s, 'topDied', was.name);
   add(t.table, 'tableDeaths');
   t.table.firstDeathTurn ??= t.round;
-  if ((t.batch.creatures += 1) === 3) add(t.table, 'boardWipes');
+  // Whoever's card did it, or dealt them the damage they died of.
+  const by = (source === undefined ? undefined : t.seen[source]?.seat) ?? (was.hurt?.turn === t.turn ? was.hurt.by : undefined);
+  if (by !== undefined && t.batch.by[by] !== undefined) t.batch.by[by]! += 1;
+  if ((t.batch.creatures += 1) === 3) {
+    add(t.table, 'boardWipes');
+    const wiper = t.batch.by.indexOf(Math.max(1, ...t.batch.by));
+    if (wiper >= 0) add(t.seats[wiper]!.n, 'ownWipes');
+  }
   if (t.combat?.attackers[e.old]) {
     add(s.n, 'attackersLost');
     t.combat.lost[was.seat]! += 1;
@@ -438,7 +448,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
       continue;
     }
     if (e.k === 'zone') {
-      moved(t, e, !byHand && t.started);
+      moved(t, e, !byHand && t.started, ev.source);
       continue;
     }
     if (e.k === 'control') {
@@ -684,7 +694,7 @@ function seenOn(t: Tally, o: ObjectView): Seen {
   return {
     name: r?.name ?? o.def?.name ?? '', seat: o.controller, owner: o.owner ?? o.controller, types: r?.types ?? [], subs: r?.subtypes ?? [], supers: r?.supertypes ?? [],
     token: o.kind === 'token', commander: r?.commander ?? false, flying: r?.keywords.includes('flying') ?? false, power: r?.pt?.[0] ?? 0, at: 'field', since: before?.since ?? t.turn,
-    colors: r?.colors ?? [], value: before?.value ?? 0, from: before?.from ?? '',
+    colors: r?.colors ?? [], value: before?.value ?? 0, from: before?.from ?? '', ...(before?.hurt ? { hurt: before.hurt } : {}),
   };
 }
 
@@ -830,9 +840,9 @@ export function finalTally(tally: Tally, names: readonly string[], winners: read
       everyType: MAIN_TYPES.every((type) => s.types.includes(type)), fiveSpells: c('mostSpellsTurn') >= 5, tenCreatures: c('mostCreatures') >= 10,
       twentyTokens: s.tokens >= 20, tenLands: c('mostLands') >= 10, drew20: s.draws >= 20,
 
-      firstBlood: name(t.firstBlood), firstBloodTurn: t.table.firstBloodTurn ?? null, firstDeathTurn: t.table.firstDeathTurn ?? null, firstOut: name(t.out[0]?.seat),
+      firstBlood: name(t.firstBlood), ownFirstBlood: t.firstBlood === seat, firstBloodTurn: t.table.firstBloodTurn ?? null, firstDeathTurn: t.table.firstDeathTurn ?? null, firstOut: name(t.out[0]?.seat),
       leadChanges: everyone('leadChanges'), leadTurns: c('leadTurns'), comeback: c('comeback'), busiestTurn: everyone('busiestTurn'), tableDamage: everyone('tableDamage'),
-      tableDeaths: everyone('tableDeaths'), tableSpells: everyone('tableSpells'), boardWipes: everyone('boardWipes'),
+      tableDeaths: everyone('tableDeaths'), tableSpells: everyone('tableSpells'), boardWipes: everyone('boardWipes'), ownWipes: c('ownWipes'),
       winningMargin: winner === null ? null : life[winner]! - Math.max(0, ...life.filter((_, i) => i !== winner)),
       quietStretch: everyone('quietStretch'), winningBlow: winner === null ? null : t.blow,
 

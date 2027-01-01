@@ -289,6 +289,20 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
     line('Match XP after the streak', r.matchXp, (x) => `${n(x)} XP`);
   }
   for (const c of r.challenges) line(`Challenge: ${c.text}`, c.xp, (x) => `+${n(x)} XP`, 'hot');
+  if (r.bonuses?.length) {
+    const list = make('div', 'sb-bonus');
+    list.style.animationDelay = `${delay()}ms`;
+    const head = make('div', 'sb-bonus-head');
+    head.append(make('span', '', 'Bonus XP'), make('b', '', `+${n(r.bonuses.reduce((sum, b) => sum + b.xp, 0))} XP`));
+    list.append(head);
+    for (const b of r.bonuses) {
+      const el = make('div', 'sb-bonus-row');
+      el.append(make('span', '', b.text), ...(b.count === undefined ? [] : [make('i', '', `×${n(b.count)}`)]), make('b', '', `+${n(b.xp)} XP`));
+      list.append(el);
+    }
+    root.append(list);
+    row += 1;
+  }
   if (r.welcomeXp) line('First game bonus', r.welcomeXp, (x) => `+${n(x)} XP`, 'hot');
   line('Total XP', r.totalXp, (x) => `${n(x)} XP`, 'total');
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');

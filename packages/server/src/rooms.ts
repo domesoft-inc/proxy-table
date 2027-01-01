@@ -705,7 +705,7 @@ export class Room {
     const row = this.table?.rows.find((r) => r.seat === from);
     const receipt = m.receipt as Receipt | undefined;
     if (!this.table || !row || m.gameId !== this.table.gameId || typeof receipt !== 'object' || receipt === null) return;
-    if (!isReceipt(receipt) || JSON.stringify(receipt).length > 20_000) return;
+    if (!isReceipt(receipt) || JSON.stringify(receipt).length > 60_000) return;
     row.receipt = receipt;
     if (typeof m.level === 'number' && Number.isFinite(m.level)) row.level = Math.max(0, Math.min(MAX_BOT_LEVEL, Math.floor(m.level)));
     this.tellTable();

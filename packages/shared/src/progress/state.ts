@@ -3,6 +3,8 @@
 import { CHESTS, CHEST_THEMES, type ChestTheme } from './catalog.js';
 import { advance, boardSize, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf } from './levels.js';
+import type { AdvancedStats } from './advanced.js';
+import { bonusesFor, type Bonus } from './bonus.js';
 import { baseXpFor, factorsOf, placementOf, rollsFor, scoreOf, type Factor, type MatchStats, type Placement } from './stats.js';
 
 export const BOARD_LEVEL = 2;
@@ -153,6 +155,8 @@ export interface Receipt {
   multiplier: number;
   matchXp: number;
   challenges: { text: string; xp: number }[];
+  /** What stood out in the game (bonus.ts); absent when nothing did, and where nothing was counted. */
+  bonuses?: Bonus[];
   /** Extra XP that made sure the first game reached level 1. */
   welcomeXp: number;
   totalXp: number;
@@ -164,7 +168,7 @@ export interface Receipt {
 }
 
 /** Pays out a finished game: rolls, XP, streak, challenges and any levels. */
-export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, result: { won: boolean; draw?: boolean; players?: number; place?: number }, random: () => number = Math.random): Receipt {
+export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, result: { won: boolean; draw?: boolean; players?: number; place?: number; advanced?: AdvancedStats }, random: () => number = Math.random): Receipt {
   const won = result.won && !result.draw;
   p.streak = won ? p.streak + 1 : 0;
   p.games += 1;
@@ -187,12 +191,13 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   });
   for (const slot of finished) p.board[slot] = deal(slot, p.board, p.deck, random, p.level);
 
-  const earned = matchXp + done.reduce((n, c) => n + c.xp, 0);
+  const bonuses = result.advanced ? bonusesFor(result.advanced, { won, rounds: placementOf(stats, at).rounds }) : [];
+  const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
   const welcomeXp = p.level === 0 ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const levels = addXp(p, earned + welcomeXp, random);
   p.rolls += rolls;
   const unlocks = unlock(p);
-  return { ...(unlocks.length ? { unlocks } : {}), won, draw: !!result.draw, factors: factorsOf(stats), score: scoreOf(stats), rolls, placement: placementOf(stats, at), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, welcomeXp, totalXp: earned + welcomeXp, levels };
+  return { ...(unlocks.length ? { unlocks } : {}), won, draw: !!result.draw, factors: factorsOf(stats), score: scoreOf(stats), rolls, placement: placementOf(stats, at), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels };
 }
 
 /** Takes draft `index` and keeps one of its chests. */

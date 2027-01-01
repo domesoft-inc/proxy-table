@@ -38,15 +38,16 @@ export function showTestDrops(): void {
     creaturesLost: 3, attacks: 11, blocks: 4, activations: 5, tokens: 4, counters: 7, creature: 9, instant: 4, sorcery: 3, artifact: 2,
   });
   Object.assign(stats.mana, { R: 24, G: 13 });
+  const advanced = sampleAdvanced();
   const receipt = changeLocal((p) => {
     Object.assign(p, { level: 19, xp: costOf(20) - 5, unlocked: [], scratchCards: [], board: [], streak: 0 });
-    const out = finishGame(p, stats, { won: true });
+    const out = finishGame(p, stats, { won: true, advanced });
     out.cards = dropCards(p, `test-drops-${Date.now()}`, Math.max(out.score, 95), true, Math.random);
     return out;
   });
   showScoreboard(receipt, () => {}, {
     stats,
-    advanced: sampleAdvanced(),
+    advanced,
     seconds: 1460,
     card: sampleCard,
     mvp: { name: 'Ember Drake', token: false, headline: 'Dealt 18 total damage & survived 7 turns', feats: ['Dealt 18 total damage', 'Survived 7 turns', 'Resurrected 3 times', 'Cast 4 times'], title: 'Your biggest damage dealer' },

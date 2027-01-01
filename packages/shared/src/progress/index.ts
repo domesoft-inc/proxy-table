@@ -18,6 +18,7 @@ export * from './history.js';
 export * from './people.js';
 export * from './mvp.js';
 export * from './advanced.js';
+export { UNHARMED_ROUNDS, bonusesFor, type Bonus } from './bonus.js';
 export * from './botKit.js';
 export { FEATURED_HOURS, FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 export { wagerPays, wagerXp } from './wagers.js';

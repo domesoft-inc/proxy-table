@@ -41,6 +41,7 @@ export const ADVANCED_GROUPS = [
   ] },
   { title: 'Whole-game drama', rows: [
     ['firstBlood', 'First blood', 'text'],
+    ['ownFirstBlood', 'You drew first blood', 'yesno'],
     ['firstBloodTurn', 'Turn of first blood', 'turn'],
     ['firstDeathTurn', 'First creature to die', 'turn'],
     ['firstOut', 'First player out', 'text'],
@@ -52,6 +53,7 @@ export const ADVANCED_GROUPS = [
     ['tableDeaths', 'Creatures that died, everyone’s'],
     ['tableSpells', 'Spells cast by everyone'],
     ['boardWipes', 'Board wipes (3 or more creatures at once)'],
+    ['ownWipes', 'Board wipes you caused'],
     ['winningMargin', 'Winning margin in life'],
     ['quietStretch', 'Most turns in a row without damage'],
     ['winningBlow', 'Winning blow', 'named'],

@@ -91,10 +91,10 @@ class Table {
 }
 
 describe('the list of advanced statistics', () => {
-  it('has 228 figures, no key or label of a group twice', () => {
+  it('has 230 figures, no key or label of a group twice', () => {
     const keys = ADVANCED_GROUPS.flatMap((g) => g.rows.map((r) => r[0]));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.length + VERSUS_ROWS.length).toBe(228);
+    expect(keys.length + VERSUS_ROWS.length).toBe(230);
     for (const g of ADVANCED_GROUPS) expect(new Set(g.rows.map((r) => r[1])).size).toBe(g.rows.length);
   });
 });
@@ -159,6 +159,20 @@ describe('advanced statistics of a game told by hand', () => {
     const [ann, bob] = g.end();
     expect(ann!.values).toMatchObject({ boardWipes: 1, tableDeaths: 4, worstLoss: 2, destroyed: 3, foesNoncreaturesLost: 1, neverLostCreature: false, cmdrDeaths: 1, firstCasualty: 'a', firstLost: 1, survivor: { name: 'a', n: 1 } });
     expect(bob!.values).toMatchObject({ noncreaturesLost: 1, sacrificed: 1, landsLost: 1, exiledPermanents: 1, destroyed: 2 });
+  });
+
+  it('gives a board wipe to whose card did it, by effect or by damage', () => {
+    const g = new Table().next(0).put({ id: 'rain', seat: 1, types: ['enchantment'] }, { id: 'drake', seat: 0 }, ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, seat: 1 })));
+    const die = (ids: string[], batch: number, because?: string) => g.does(...ids.map((id) => ({
+      k: 'zone', from: 'battlefield', to: 'graveyard', old: id, new: `${id}'`, card: id, seat: 1, cause: because ? 'destroy' : 'sba', batch, ...(because ? { because } : {}),
+      lki: { kind: 'card', name: id, types: ['creature'], subtypes: [], controller: 1, owner: 1 },
+    })));
+    die(['a', 'b', 'c'], 50, 'rain');
+    g.does(g.hit('drake', 'd', 3), g.hit('drake', 'e', 3), g.hit('drake', 'f', 3));
+    die(['d', 'e', 'f'], 51);
+    const [ann, bob] = g.end();
+    expect(ann!.values).toMatchObject({ boardWipes: 2, ownWipes: 1 });
+    expect(bob!.values.ownWipes).toBe(1);
   });
 
   it('knows a Treasure, also one made and spent at once, and the mana it gave', () => {
