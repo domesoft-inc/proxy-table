@@ -1694,6 +1694,8 @@ export interface MoveRequest {
   linkTo?: ObjId;
   /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
   shuffle?: true;
+  /** A replacement effect shows the card as it moves it (CR 701.20a). */
+  reveal?: true;
   /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
   by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */

@@ -1084,7 +1084,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: { seat: me.controller, options: [describeEffect(how), 'Nothing: it goes to the graveyard' + (cands.length > 1 ? ', or where another effect sends it' : '')] } };
       p.used += 1;
       done.push(how);
-      if (pick === 0 && how.rep.apply.k === 'moveInstead') cur = { ...cur, to: how.rep.apply.to, ...(how.rep.apply.pos ? { pos: how.rep.apply.pos } : {}) };
+      if (pick === 0 && how.rep.apply.k === 'moveInstead') cur = { ...cur, to: how.rep.apply.to, ...(how.rep.apply.pos ? { pos: how.rep.apply.pos } : {}), ...(how.rep.apply.reveal ? { reveal: true as const } : {}) };
       continue;
     }
     const next = chooseNext(elsewhere && cands.every((c) => alike(c) === alike(cands[0] as Applicable)) ? cands.slice(0, 1) : cands, p);
@@ -1096,7 +1096,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (a.k === 'moveInstead' && a.then) then.push({ by: next.one, effect: a.then });
     if (a.k === 'moveInstead' && a.back) back = { controller: next.one.controller, source: next.one.source };
     if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
-    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
+    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.reveal ? { reveal: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
       // It was not destroyed or sacrificed after all: the move is this effect's.

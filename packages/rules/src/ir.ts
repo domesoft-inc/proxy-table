@@ -3683,6 +3683,8 @@ export type ReplacementOutcome =
       token?: TokenSpec;
       /** "Reveal ~ and shuffle it into its owner's library instead" (CR 701.24): with to 'library'. */
       shuffle?: true;
+      /** "... instead that card is revealed and put on the bottom of that player's library": everyone sees what it is before it moves (CR 701.20a). */
+      reveal?: true;
       /** "... instead exile it and you gain 2 life". */
       life?: number;
       /** With to 'library': on top of it or on the bottom (absent: as the move said). */

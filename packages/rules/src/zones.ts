@@ -506,7 +506,7 @@ function moveAsItIs(
     }
   }
   const shuffled = req.shuffle === true && req.to === 'library';
-  if (shuffled && !canSee(state, obj, null)) {
+  if ((shuffled || req.reveal) && !canSee(state, obj, null)) {
     // Shown as what it is, so that the event can say which card it was (events.ts): the object it becomes in the library is hidden again.
     obj.revealedTo = 'all';
     emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
