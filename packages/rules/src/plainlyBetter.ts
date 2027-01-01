@@ -10,13 +10,13 @@
 // Both ask all the same when a triggered ability in play would see the difference and make something of it against them.
 import { allChars } from './characteristics.js';
 import { emblemChars } from './emblems.js';
-import type { AbilityOf, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, TriggerIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Applicable } from './replace.js';
 import type { Derived, GameState, Seat } from './state.js';
 
 /** An amount of which more is better for the player it is about. */
-export type Amount = { k: 'counters'; kind: string; on: 'permanent' | 'player' } | { k: 'token'; /** Lands may be among them. */ lands?: boolean } | { k: 'draw' } | { k: 'life' };
+export type Amount = { k: 'counters'; kind: string; on: 'permanent' | 'player' } | { k: 'token'; /** Lands may be among them. */ lands?: boolean; /** The abilities of the tokens themselves, which see their own entering (CR 603.6a). */ own?: readonly AbilityIR[] } | { k: 'draw' } | { k: 'life' };
 
 /** Counters of which a player never wants fewer. Any other kind is asked about: -1/-1, poison, time and lore, and charge counters, where the exact number may matter. */
 const wanted = (kind: string, on: 'permanent' | 'player'): boolean =>
@@ -30,18 +30,19 @@ function hurtsItsPlayer(a: AbilityOf<'triggered'>): boolean {
   return /"op":"(loseLife|discard|mill|playerSacrifices)","who":"(you|eachPlayer|thatPlayer)"/.test(said) || /"op":"damage"[^}]*"to":\{"t":("player","p":"(you|eachPlayer)"|"bound","name":"player")/.test(said);
 }
 
-/** Whether what one trigger waits for can be an event of this seat; mine: the seat controls the ability. lands: what is counted may be lands. */
-function about(w: TriggerIR, mine: boolean, lands: boolean): boolean {
+/** Whether what one trigger waits for can be an event of this seat; mine: the seat controls the ability. lands: what is counted may be lands. itself: the ability is on what comes, so its own coming is meant too. */
+function about(w: TriggerIR, mine: boolean, lands: boolean, itself = false): boolean {
   const { whose, filter } = w as { whose?: string; filter?: { nameIsSelf?: true; controller?: string; types?: string[] } };
   if (whose !== undefined && (mine ? whose === 'opponent' : whose === 'your')) return false;
-  if (filter?.nameIsSelf || (!lands && (filter?.types ?? []).join() === 'land')) return false;
+  if ((filter?.nameIsSelf && !itself) || (!lands && (filter?.types ?? []).join() === 'land')) return false;
   return filter?.controller === undefined || filter.controller === (mine ? 'you' : 'opponent') || (filter.controller !== 'you' && filter.controller !== 'opponent');
 }
 
 /** The triggered abilities in play, each with what it waits for taken apart ("whenever you gain life or draw a card"). */
 function* triggersOn(board: readonly Derived[]): Generator<{ a: AbilityOf<'triggered'>; when: TriggerIR; controller: Seat }> {
-  for (const d of board) for (const { ir } of d.abilities) if (ir.kind === 'triggered') for (const when of [ir.when, ...((ir.when as { or?: TriggerIR[] }).or ?? [])]) yield { a: ir, when, controller: d.controller };
+  for (const d of board) for (const { ir } of d.abilities) for (const x of whensOf(ir)) yield { ...x, controller: d.controller };
 }
+const whensOf = (ir: AbilityIR): { a: AbilityOf<'triggered'>; when: TriggerIR }[] => (ir.kind !== 'triggered' ? [] : [ir.when, ...((ir.when as { or?: TriggerIR[] }).or ?? [])].map((when) => ({ a: ir, when })));
 
 /** Ruling 9b (2): whether more of this is plainly better for this player, with nothing in play that would make something of it against them. */
 export function moreIsBetter(state: GameState, lib: CardLibrary, seat: Seat, of: Amount): boolean {
@@ -49,6 +50,8 @@ export function moreIsBetter(state: GameState, lib: CardLibrary, seat: Seat, of:
   for (const { a, when, controller } of triggersOn([...allChars(state, lib, 'battlefield'), ...emblemChars(state, lib)])) {
     if (WATCHES[of.k].includes(when.ev) && about(when, controller === seat, of.k === 'token' && of.lands === true) && (controller !== seat || hurtsItsPlayer(a))) return false;
   }
+  // "When this token enters, you lose 1 life": each token more brings that as well.
+  if (of.k === 'token') for (const { a, when } of (of.own ?? []).flatMap(whensOf)) if (when.ev === 'enters' && about(when, true, of.lands === true, true) && hurtsItsPlayer(a)) return false;
   return true;
 }
 
