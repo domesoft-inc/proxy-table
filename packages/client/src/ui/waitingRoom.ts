@@ -4,6 +4,7 @@ import { LIMITS, PERSONAS, type BotInfo, type BotMsg, type CardRef, type GameSet
 import { imageUrl } from '../data/imageResolver.js';
 import { cardArt, cardBack, ImageCache } from './cardFace.js';
 import type { CardIndex } from '../data/cardIndex.js';
+import { boothSwitches } from './booth.js';
 import { createBotPanel, type BotMatMsg } from './botPanel.js';
 import { ChatTab } from './chatTab.js';
 import { DeckPicker } from './deckPicker.js';
@@ -136,6 +137,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   });
   const settings = createRoomSettings((change) => options.onSettings(change));
   const rulesSlot = h('div.rules-slot');
+  const booth = boothSwitches('section.ptl-card.ptl-boothcard', heading('Commentary'));
   const bots = createBotPanel({ index, mine: () => picker.inForce, send: (m) => options.onBot?.(m) });
 
   // The room, by name. Nobody has to be sent anything: it is in everyone's list.
@@ -177,7 +179,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       'div.ptl-room-grid',
       null,
       h('div.ptl-col.left', null, yourDeck, rulesSlot),
-      h('div.ptl-col.right', null, chatCard, bots.element, settings.element),
+      h('div.ptl-col.right', null, chatCard, bots.element, booth.element, settings.element),
     ),
     startBox,
   );
@@ -204,6 +206,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     wagers,
     destroy: () => {
       bots.destroy();
+      booth.destroy();
       chat.destroy();
     },
     update(view, connected, rules, info) {

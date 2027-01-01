@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from './ids.js';
 import type { GameResult, ResultPlayer } from './game/rulesApi.js';
 import { LobbyGrace } from './lobbyGrace.js';
 import { RoomBacks } from './backs.js';
+import { RoomBooth } from './booth.js';
 import { BOT_NAME, BotSeat, botName } from './bot.js';
 import { RoomPov, type Watchers } from './pov.js';
 import { PlaymatBudget, RoomPlaymats, type PlaymatPeer } from './playmats.js';
@@ -104,6 +105,7 @@ export class Room {
   readonly playmats: RoomPlaymats;
   readonly backs: RoomBacks;
   readonly pov: RoomPov;
+  private readonly booth: RoomBooth;
   private readonly now: () => number;
   /** When the room was created, for the room list. */
   readonly createdAt: number;
@@ -147,6 +149,15 @@ export class Room {
     this.rulesClock = new RulesClock(timers, now, (seat, v, present) => {
       if (this.game.rulesTimeout(seat, v, present)) this.broadcast();
       else this.syncRulesClock();
+    });
+    this.booth = new RoomBooth({
+      timers,
+      now,
+      dice: flavor,
+      names: () => game.roster().map((s) => s.name),
+      tell: (msg) => {
+        for (const peer of [...this.peers.values(), ...this.spectators]) if (!(peer instanceof BotSeat)) peer.send(msg);
+      },
     });
     this.now = now;
     this.createdAt = now();
@@ -260,6 +271,13 @@ export class Room {
       default:
         return 'Malformed message.';
     }
+  }
+
+  /** The host's word on the commentary booth, before or during the game. The words for the sender when it is refused. Follow it with broadcast(). */
+  commandBooth(from: number, m: Record<string, unknown>): string | null {
+    if (this.game.mode !== 'rules') return 'The booth needs a room that plays with the rules engine.';
+    if (from !== 0) return 'Only the host (the first seat) can change the booth.';
+    return this.booth.choose(m) ? null : 'Malformed message.';
   }
 
   private addBot(level: BotLevel): string | null {
@@ -510,7 +528,7 @@ export class Room {
    * and not one per connection.
    */
   private info(): { msg: AnyServerMsg; json: string } {
-    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions } } : {};
+    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions }, booth: { ...this.booth.options } } : {};
     const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), ...bots };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
@@ -555,6 +573,7 @@ export class Room {
     for (const { bot } of this.bots) bot.close();
     this.playmats.clear();
     this.rulesClock.clear();
+    this.booth.dispose();
     this.game.close();
     for (const s of [...this.spectators]) s.close?.();
     this.spectators.clear();
@@ -621,6 +640,7 @@ export class Room {
       this.sendState(seat, peer, info);
     }
     const watched = this.game.takeSpectatorMessages();
+    if (this.connected > 0) this.booth.watch(watched, () => this.game.standing(null));
     for (const peer of this.spectators) {
       if (peer === skip) continue;
       for (const msg of watched) peer.send(msg);
