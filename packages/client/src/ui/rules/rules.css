@@ -235,6 +235,7 @@
 .r-pstat.out { color: var(--bad); }
 /* The monarch, the city's blessing, emblems: their words are in the tooltip. */
 .r-pstat.r-desig { cursor: help; }
+.r-pstat.r-desig.r-usable { cursor: pointer; text-decoration: underline; }
 .seat-plate.compact > .r-aim-tag { order: 1; }
 .r-aim-tag { padding: 1px 8px; border: 1px solid var(--pt-danger); border-radius: 10px; color: #ffc9c9; font-size: var(--pt-fs-xs); font-weight: 700; white-space: nowrap; }
 .r-aim-tag.on { background: var(--pt-danger); color: #fff; }

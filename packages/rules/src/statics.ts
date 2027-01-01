@@ -27,7 +27,7 @@ import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
-import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
+import { LAYERS, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
@@ -133,6 +133,7 @@ function devotionIn(all: readonly Printed[], you: Seat, color: Color, also?: Col
   let n = 0;
   for (const p of all) {
     if (p.controller !== you) continue;
+    for (const a of p.v.abilities) if (a.kind === 'static' && !a.cond) for (const m of a.mods) if ('rule' in m && m.rule.k === 'moreDevotion') n += m.rule.n;
     for (const s of p.v.manaCost) if ([color, ...(also ? [also] : [])].some((c) => ('c' in s && s.c === c) || ('options' in s && s.options?.includes(c)))) n += 1;   // CR 700.5a: a symbol of both counts once.
   }
   return n;
@@ -254,6 +255,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, abilities: p.v.abilities, colors: p.v.colors, manaValue: manaValueOf(p.v.manaCost) })));
   }
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
+  if ('playerCounters' in q && q.of === 'all') return countersOnPlayers(state, q.playerCounters);
   if ('playerCounters' in q) return q.of === 'thatPlayer' && that === undefined ? null : state.players[q.of === 'you' ? you : that as Seat]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you, q.here) : null;
@@ -639,7 +641,7 @@ function abilityEffects(
       if (to === null) continue;
       modify = { k: 'control', to };
     }
-    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj, you), obj.id);
+    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
     if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
@@ -807,14 +809,14 @@ export function byGiver<M extends object>(m: M, id: string): M {
  * "Protection from the chosen color" (CR 614.12, 607.2d): the quality is the choice of the
  * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
  */
-function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject, you: Seat): ContinuousEffect['modify'] {
+function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
   if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true || a.sparesAll === 'yours'))) return m;
   const color = chosenOf(obj).color;
   return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
     if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
-    const { spares, sparesAll, filter, ...rest } = a;
+    const { spares, filter, ...rest } = a;
     if (filter?.chosenColor && color === undefined) return [];
-    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(sparesAll ? { sparesAll: sparesAll === 'yours' ? { of: you } : sparesAll } : {}) }];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(a.sparesAll === 'yours' ? { sparesOf: obj.controller } : {}) }];
   }) };
 }
 

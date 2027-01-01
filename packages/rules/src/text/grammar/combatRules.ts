@@ -79,6 +79,9 @@ const thoseSame = (who: Affected, deed: P<unknown>): P<true> => map(seq(lit('for
 
 /** "can't attack you", "can't attack you or planeswalkers you control". */
 const cantAttackYours: P<'you' | 'yours'> = map(seq(lit("can't attack you"), opt(lit('or planeswalkers you control'))), ([, walkers]) => (walkers === undefined ? 'you' as const : 'yours' as const));
+/** "... planeswalkers you control unless their controller pays {1} for each creature they control that's attacking a planeswalker you control": the two places named alike. */
+const cantAttackWalkers: P<'yours' | 'walkers'> = alt(map(lit("can't attack planeswalkers you control"), () => 'walkers' as const), map(lit("can't attack you or planeswalkers you control"), () => 'yours' as const));
+const attackingWalkers: P<'yours' | 'walkers'> = map(seq(lit("for each creature they control that's attacking"), opt(lit('you or')), lit('a planeswalker you control')), ([, you]) => (you === undefined ? 'walkers' as const : 'yours' as const));
 
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 
@@ -130,8 +133,6 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
       return itself ? [rule({ k: 'attackCost', affected: who, cost: cost() }), rule({ k: 'blockCost', affected: who, cost: cost() })] : null;
     }),
     map(seq(cantAttackYours, lit('unless their controller pays'), number, word('life'), eachOfThem), ([defender, , n]) => (many ? [rule({ k: 'attackCost', affected: who, cost: lifeCost(n), defender })] : null)),
-    map(seq(lit("can't attack planeswalkers you control unless their controller pays"), manaOrLife, lit("for each creature they control that's attacking a planeswalker you control")), ([, cost]) =>
-      (many ? [rule({ k: 'attackCost', affected: who, cost, defender: 'walkers' })] : null)),
     // "can't block creatures with power 3 or greater unless you pay {1}": only when it blocks one of those.
     map(seq(lit("can't block"), filterPhrase, lit('unless you pay'), manaOrLife), ([, f, , cost]) => (itself && f.plural ? [rule({ k: 'blockCost', affected: who, cost, whom: { filter: f.f } })] : null)),
     map(seq(lit("can't block"), filterPhrase, lit('unless their controller pays'), manaOrLife, lit('for each blocking creature they control')), ([, f, , cost]) =>
@@ -142,8 +143,12 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(lit("can't attack or block unless its controller pays {1}"), forEach), ([, x]) => (!many && staticAmount(x) && !(typeof x === 'object' && 'ofEach' in x)
       ? (['attackCost', 'blockCost'] as const).map((k) => rule({ k, affected: who, cost: manaCost([{ kind: 'x' }]), x })) : null)),
     // CR 508.1g, 509.1d: costs to attack and to block.
+    map(seq(cantAttackWalkers, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt<P<'yours' | 'walkers' | undefined>[]>(attackingWalkers, map(eachOfThem, () => undefined))), ([defender, , , mana, each]) =>
+      (many && mana.length > 0 && !mana.some((s) => s.kind === 'x') && (each === undefined || each === defender) ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
       (many && mana.length > 0 && !mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+    // CR 509.1b: blocked by every one of them or by none.
+    map(lit("can't be blocked unless all creatures defending player controls block (it|them)"), () => [rule({ k: 'minBlockers', affected: who, n: 1, all: true })]),
     // "... unless their controller pays {X} for each of those creatures, where X is the number of enchantments you control" (CR 107.3, 508.1g).
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you")), whereX), ([defender, , , mana, , x]) =>
       (many && mana.some((s) => s.kind === 'x') && staticAmount(x) && !(typeof x === 'object' && 'ofEach' in x) ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, x })] : null)),

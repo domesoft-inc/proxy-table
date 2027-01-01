@@ -116,7 +116,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
     // CR 702.16d: nor equipped by an Equipment it has protection from.
-    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d) && attachesOnly(state, lib, d, host));
+    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d, true) && attachesOnly(state, lib, d, host));
     return verdict(hasType(host, 'land'));
   }
   // CR 704.5p: anything else attached becomes unattached.
@@ -189,7 +189,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       }
     }
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
-    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
+    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0 && !hasRuleOfOwn(state, ruleBoard(state, lib), 'noLoyaltyRule', d)) move(d.id, 'graveyard', 'sba', '704.5i');
 
     const attach = attachmentLegal(state, lib, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {

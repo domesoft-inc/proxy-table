@@ -435,6 +435,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const src = run.self !== null ? findObject(state, run.self) : undefined;
       return alive([src && src.zone === 'battlefield' ? controllerOf(state, run.lib, src) : run.st.sourceLki?.controller ?? run.you]);
     }
+    case 'sourceOwner': return alive([(run.self !== null ? findObject(state, run.self)?.owner : undefined) ?? run.st.sourceLki?.owner ?? run.you]);
     case 'eachOpponent': return opponentsOf(state, run.you);
     case 'thosePlayers': {
       const named = Object.entries(run.st.bindings).flatMap(([k, b]) => ((k === 'player' || k.startsWith('alsoPlayer')) && 'player' in b ? [b.player] : []));
@@ -892,7 +893,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.from) return units === null ? null : countFrom(run.state, run.lib, units, q.from, run.you);
     return units === null ? null : units.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length;
   }
-  if ('convokers' in q) return run.obj.stack?.convoked?.length ?? null;
+  if ('convokers' in q) return run.st.convoked?.length ?? run.obj.stack?.convoked?.length ?? null;
   if ('allCounters' in q || 'landsMaking' in q) return counted(run.state, run.lib, q, run.you, run.self, 0);
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.

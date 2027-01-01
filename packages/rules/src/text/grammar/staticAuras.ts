@@ -18,14 +18,6 @@ const byTheirHand: P<StaticRead> = map(lit("enchanted creature gets +1/+1 for ea
   return { mods: [{ layer: '7c' as const, affected: HOST, modify: { k: 'addPT' as const, power: n, toughness: n } }] };
 });
 
-/** "... has protection from each color. This effect doesn't remove Auras" (CR 702.16c-d): every Aura on it stays, or those of this Aura's controller and their Equipment. */
-const protectsAll: P<StaticRead> = map(seq(opt(seq(lit('enchanted creature gets'), tok((tk) => (tk.k === 'pt' && /^\+\d+$/.test(tk.p) && /^\+\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as const : null)), word('and'))), opt(lit('enchanted creature')), word('has'), lazy(() => granted), punct('.'),
-  lit("this effect doesn't remove auras"), opt(lit('and equipment you control that are already attached to it'))), ([pt, who, , ab, , , yours]) => {
-  if ((pt === undefined) !== (who !== undefined) || !ab.every((a) => a.kind === 'keyword' && a.kw === 'protection')) return null;
-  return { mods: [...(pt ? [{ layer: '7c' as const, affected: HOST, modify: { k: 'addPT' as const, power: pt[1][0], toughness: pt[1][1] } }] : []),
-    given(ab.map((a) => ({ ...a, sparesAll: yours === undefined ? 'auras' : 'yours' }) as AbilityIR))] };
-});
-
 /** "Enchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness" (CR 509.1b). */
 const overItsToughness: P<StaticRead> = map(lit("enchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness"), () =>
   ({ mods: [rule({ k: 'cantBlockThose', affected: HOST, attackers: { types: ['creature'], powerVs: { cmp: '>=', of: HOST, ofStat: 'toughness' } } })] }));
@@ -74,4 +66,4 @@ const atLeast = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a:
 const firstDraw: P<StaticRead> = map(seq(opt(lit('you may')), lit('reveal the first card you draw'), alt(map(lit('each turn'), () => false), map(lit('on each of your turns'), () => true)), opt(lit('as you draw it'))), ([may, , yours]) =>
   ({ mods: [rule({ k: 'revealsFirstDraw', ...(yours ? { yourTurn: true as const } : {}), ...(may === undefined ? {} : { may: true as const }) })] }));
 
-export const auraStatics: P<StaticRead>[] = [firstDraw, byTheirHand, protectsAll, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];
+export const auraStatics: P<StaticRead>[] = [firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];

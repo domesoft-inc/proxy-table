@@ -23,7 +23,6 @@ suite('a copy of an exiled card that is cast', () => {
     for (const text of [
       'When Test Odd enters, copy it. You may cast the copy without paying its mana cost.',
       'When Test Odd enters, draw a card, then copy the exiled card. You may cast the copy without paying its mana cost.',
-      'Whenever Test Odd attacks, exile up to one target instant or sorcery card from your graveyard and copy it. You may cast the copy.',
       'Whenever Test Odd attacks, exile up to one target instant or sorcery card from your graveyard and copy it twice. You may cast the copies without paying their mana costs.',
     ]) expect(readings(written('Test Odd', 'Creature \u{2014} Bird', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
   });

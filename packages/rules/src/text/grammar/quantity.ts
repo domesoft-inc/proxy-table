@@ -104,8 +104,8 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
 );
 
 /** "basic land types among lands you control", "different mana values among cards in your graveyard" (kinds.ts). */
-const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const), map(lit('creature (type|types)'), () => 'creatureType' as const), map(lit('card types'), () => 'cardType' as const), map(lit('color pairs'), () => 'colorPair' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
-  (f.plural && (kind !== 'creatureType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).includes('creature'))) && (kind !== 'cardType' || (f.f.zone ?? 'battlefield') === 'battlefield') && (kind !== 'colorPair' || JSON.stringify(f.f.colorCount) === '["=",2]') && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
+const amongKinds: P<Quantity> = map(seq(opt(word('different')), alt(map(lit('basic land (type|types)'), () => 'basicLandType' as const), map(lit('mana (value|values)'), () => 'manaValue' as const), map(word('power', 'powers'), () => 'power' as const), map(lit('creature (type|types)'), () => 'creatureType' as const), map(lit('planeswalker types'), () => 'planeswalkerType' as const), map(lit('card types'), () => 'cardType' as const), map(lit('color pairs'), () => 'colorPair' as const)), word('among'), filterPhrase), ([said, kind, , f]) =>
+  (f.plural && (kind !== 'planeswalkerType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).join() === 'planeswalker')) && (kind !== 'creatureType' || ((f.f.zone ?? 'battlefield') === 'battlefield' && (f.f.types ?? []).includes('creature'))) && (kind !== 'cardType' || (f.f.zone ?? 'battlefield') === 'battlefield') && (kind !== 'colorPair' || JSON.stringify(f.f.colorCount) === '["=",2]') && (kind !== 'power' || said !== undefined) && (kind !== 'basicLandType' || (f.f.zone ?? 'battlefield') === 'battlefield') ? { kindsAmong: f.f, kind } : null));
 
 /** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
 const TIMES_KICKED = 'timesPaid';
@@ -127,6 +127,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it'), lit('those creatures'), lit('those permanents')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
+  map(seq(lit("the number of spells you've cast"), alt(lit('this turn from anywhere other than your hand'), lit('from anywhere other than your hand this turn'))), () => ({ happened: 'spellFromElsewhere' as const, who: 'you' as const })),
   map(lit("the difference between those players' life totals"), () => ({ lifeGap: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
   map(lit('the number of card types among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
@@ -145,6 +146,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
+  map(seq(lit('the'), opt(word('total')), lit('number of'), counterKind, lit('counters among players')), ([, , , kind]) => ({ playerCounters: kind, of: 'all' as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
   map(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const })),
   map(lit('the mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, pick: true as const })),
@@ -304,7 +306,6 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
   // "for each creature blocking it beyond the first": one fewer, and never less than none (CR 107.1b).
   map(seq(lit('for each'), filterPhrase, lit('beyond the first')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { minus: [{ count: f.f }, 1] as [Quantity, Quantity] })),
-  map(lit('for each creature that convoked it'), () => ({ convokers: true as const })),
   map(lit('for each counter among players and permanents'), () => ({ allCounters: true as const })),
   map(seq(lit('for each land your opponents control that could produce {C}')), () => ({ landsMaking: 'C' as const, whose: 'opponents' as const })),
   map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
@@ -332,6 +333,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),
   map(lit("for each opponent who can't"), () => ({ opponentsWhoCouldNot: true as const })),
   map(alt(lit('for each poison counter they have'), lit('for each poison counter that player has')), () => ({ poisonOf: 'thatPlayer' as const })),
+  map(seq(lit('for each creature that convoked'), word('it', '~')), () => ({ convokers: true as const })),
   map(lit('for each poison counter your opponents have'), () => ({ poisonOnOpponents: true as const })),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),

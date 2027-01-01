@@ -141,7 +141,7 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   lifeFloor,
   // CR 106.4, 500.5; "a player", "players" are everybody.
   keptUnspent,
-  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes colorless instead')), () => ({ k: 'keepsMana' as const, who: 'you' as const, colorless: true as const })),
+  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes'), alt(map(word('colorless'), () => 'C' as const), colorWord), word('instead')), ([, , , color]) => ({ k: 'keepsMana' as const, who: 'you' as const, ...(color === 'C' ? { colorless: true as const } : { into: color }) })),
   map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
@@ -188,6 +188,8 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   lazy(() => cantEnter),
   map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
+  // "Stun counters can't be removed from permanents your opponents control" (CR 122.1d).
+  map(seq(word('stun'), word('counters'), CANT, lit('be removed from'), lazy(() => affected)), ([, , , , a]) => [rule({ k: 'objectCant', affected: a, what: 'loseCounters', counterKind: 'stun' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, word('have'), counterKind, lit('counters put on (it|them)')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
@@ -215,6 +217,10 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(seq(lit('each opponent who attacked you or a planeswalker you control this turn'), CANT, lit('cast spells')), () => ({ mods: [rule({ k: 'playerCant', who: 'eachOpponent', what: 'cast', did: 'attackedYours' })] })),
+  map(seq(lit('each opponent who'), alt(map(lit('cast a spell'), () => 'spell' as const), map(alt(lit('attacked with a creature'), lit('attacked')), () => 'attack' as const)), lit('this turn'), CANT,
+    alt(map(alt(lit('attack with creatures'), lit('attack')), () => true), map(lit('cast spells'), () => false))), ([, did, , , attack]) => ({ mods: [attack
+    ? rule({ k: 'cantAttack', affected: { filter: { types: ['creature'], controller: 'opponent', trait: { controllerDid: did } } } }) : rule({ k: 'playerCant', who: 'eachOpponent', what: 'cast', did })] })),
   map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   // (Of an enchantment that exiled one card, or of one that goes on exiling: any of them, CR 607.2a.)
   map(seq(alt(map(lit('your opponents'), () => 'eachOpponent' as const), map(lit('players'), () => 'eachPlayer' as const)), CANT, lit('cast spells with the same name as'), alt(lit('the exiled card'), lit('a card exiled with ~'))),
@@ -296,6 +302,8 @@ const castSpells: P<Subject> = remembered(alt<P<Subject>[]>(
   map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
       ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
+  map(seq(filterPhrase, casters, lit('with toughness greater than (their|its) power')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.trait === undefined
+    ? { spells: withoutZone({ ...f.f, trait: { own: { stat: 'toughness' as const, cmp: '>' as const, than: 'power' as const } } }), who } : null)),
   map(seq(filterPhrase, casters, lit('that share a creature type with ~')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined
     ? { spells: withoutZone({ ...f.f, sharesTypeWith: { t: 'self' as const } }), who } : null)),
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
@@ -532,6 +540,8 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(many(map(seq(lit('the next'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : withoutZone(f.f))), word('and'), 1), lit('you cast this turn'),
     alt(map(lit('(has|have) undaunted'), (): Pick<Change, 'delta' | 'reduce' | 'per' | 'life'> => ({ delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { players: 'opponents' } })), map(seq(word('cost', 'costs'), change), ([, ch]) => ch))), ([list, , ch]): StepIR[] | null =>
     (ch.life !== undefined ? null : list.map((spells) => ruleStep('you', { k: 'costChange', spells, who: 'you', ...ch, next: true }, 'untilEOT')))),
+  map(seq(lit('the next'), filterPhrase, lit('you cast this turn costs'), howMuch, word('less', 'more'), lit('to cast')), ([, f, , amount, dir]): StepIR[] | null =>
+    (amount.x !== 'x' || f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [ruleStep('you', { k: 'costChange', spells: withoutZone(f.f), who: 'you', delta: amount.delta, reduce: dir === 'less', per: { x: true }, next: true }, 'untilEOT')])),
   // "{X} less to cast, where X is ...": what X is is said after the comma and put in by effect.ts (defineX).
   map(seq(theirSpells, thisTurn, word('cost', 'costs'), howMuch, word('less', 'more'), lit('to cast')), ([s, , , amount, dir]) => (amount.x !== 'x' ? null : costStep(s, { delta: amount.delta, reduce: dir === 'less', per: { x: true } }))),
   map(seq(theirSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),

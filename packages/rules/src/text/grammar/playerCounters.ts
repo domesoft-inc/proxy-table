@@ -2,7 +2,7 @@
 // experience counter", "each opponent loses all counters", "target player loses all rad counters".
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { player } from './player.js';
 import { energyRun } from './cost.js';
 import { count, energySymbol, equalTo, forEach, thatMany } from './quantity.js';
@@ -28,6 +28,8 @@ export const playerCounters: P<Steps> = alt<P<Steps>[]>(
   // Only a player has energy, so "... and get {E}{E}" is you.
   map(seq(opt(whoGets), word('get', 'gets'), energy), ([on, verb, n]): Steps | null => (on === undefined && verb !== 'get' ? null : [{ op: 'counters', kind: 'energy', n, on: on ?? { t: 'player', p: 'you' } }])),
   map(seq(whoGets, word('get', 'gets'), count, kind, counterWord), ([on, , n, k]): Steps => [{ op: 'counters', kind: k, n, on }]),
+  // "You get half X rad counters, rounded up" (CR 107.3): the way to round stands at the end.
+  map(seq(whoGets, word('get', 'gets'), lit('half x'), kind, counterWord, punct(','), word('rounded'), word('up', 'down')), ([on, , , k, , , , way]): Steps => [{ op: 'counters', kind: k, n: { half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) }, on }]),
   // "That player gets that many poison counters" (CR 122.1).
   map(seq(whoGets, word('get', 'gets'), thatMany, kind, counterWord), ([on, , n, k]): Steps => [{ op: 'counters', kind: k, n, on }]),
   map(seq(whoGets, word('lose', 'loses'), lit('all'), opt(kind), counterWord), ([on, , , k]): Steps => [{ op: 'counters', kind: k ?? '*', n: 0, on, remove: true, all: true }]),
