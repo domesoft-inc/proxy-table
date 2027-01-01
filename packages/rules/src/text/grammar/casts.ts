@@ -320,6 +320,9 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
   map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
+  // "... Spend only mana produced by Treasures to cast it this way." (CR 106.6).
+  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), punct('.'), lit('spend only mana produced by treasures to cast it this way')), ([, mana]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [], madeOnly: 'treasure' } })] })),
   // (After the one with its condition last, of which this would read only the first half.)
   map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , mana]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, ...(when ? { cond: when[1] } : {}) })] })),

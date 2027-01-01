@@ -211,7 +211,13 @@ const chooseToken: P<Steps> = map(
 );
 
 /** Instructions of this file that run over a full stop; effect.ts tries them at the start of a sentence. */
-export const chanceSentences: P<Steps> = chooseToken;
+/** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four." (CR 101.2, 107.3a). */
+const upToRoom: P<Steps> = map(
+  seq(lit('put up to x'), counterKind, lit('counters on ~'), punct('.'), lit("this ability can't cause the total number of"), counterKind, lit('counters on ~ to be greater than'), number),
+  ([, kind, , , , same, , most]): Steps | null => (kind !== same ? null
+    : [{ op: 'chooseValue', of: 'number', min: 0, toX: true }, { op: 'counters', kind, n: { bound: 'chosenValue' }, on: { t: 'self' }, most }]),
+);
+export const chanceSentences: P<Steps> = alt(chooseToken, upToRoom);
 
 // ---------------------------------------------------------------------------------------------
 // "Your choice of": keywords and keyword counters (CR 608.2d, 122.1b)

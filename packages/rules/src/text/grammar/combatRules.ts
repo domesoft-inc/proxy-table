@@ -3,7 +3,7 @@
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
 import type { CombatRuleIR, Comparison, ConditionIR, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { costPart, manaRun } from './cost.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
@@ -241,6 +241,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
     map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>
       (lead === undefined ? [step(what, { k: 'mustAttackYou' }, 'untilEOT', combat)] : null)),
+    // "During target player's next turn, creatures that player controls attack ~ if able" (settled as "... during their next turn", sameWordsFew.ts).
+    map(seq(word('attacks', 'attack'), alt(map(lit('you'), () => ({})), map(lit('~'), () => ({ what: 'source' as const })), map(ahead(word('during')), () => ({ what: 'any' as const }))),
+      alt(map(lit('during their next turn'), () => 'thatPlayer' as const), map(lit("during its controller's next turn"), () => 'controllerOfIt' as const)), lit('if able')), ([, at, whose]) =>
+      (lead !== undefined || (what.t === 'each') !== (whose === 'thatPlayer') || (what.t === 'each' && what.filter.controller !== 'thatPlayer') ? null : [step(what, { k: 'mustAttackYou', ...at, inNextTurnOf: whose }, 'untilEOT')])),
     map(seq(word('attacks', 'attack'), lit('you each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou' }, lead)])),
     // The same of another player: "~ attacks that player this combat if able".
     map(seq(word('attacks', 'attack'), lit('that player'), turnOrCombat, lit('if able')), ([, , combat]) =>

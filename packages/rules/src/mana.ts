@@ -33,7 +33,7 @@ import { addsMana } from './text/grammar/addsMana.js';
 import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
-import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
+import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, MadeOnly, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName, TaskOf } from './state.js';
 import type { Json } from './state.js';
@@ -433,8 +433,15 @@ export function isOfSort(ir: AbilityOf<'activated'>, sort: AbilitySort | 'turnUp
   }
 }
 
+/** What a permanent was as it made mana, kept on the mana (CR 106.3): it may be gone, or another thing, by the time it is spent. */
+export type MadeBy = Pick<ManaUnit, 'artifact' | 'treasure' | 'creature' | 'basicLand'>;
+export const madeBy = (d: Derived): MadeBy => ({
+  ...(d.types.includes('artifact') ? { artifact: true as const } : {}), ...(d.subtypes.includes('Treasure') ? { treasure: true as const } : {}),
+  ...(d.types.includes('creature') ? { creature: true as const } : {}), ...(d.types.includes('land') && d.supertypes.includes('basic') ? { basicLand: true as const } : {}),
+});
+
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** The ability, or the special action written as one. */ ir?: AbilityOf<'activated'>; /** Cast for its disturb cost (CR 702.146a). */ disturb?: boolean }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** "Spend only mana produced by creatures to cast ~." */ madeOnly?: (MadeOnly | 'nothing')[]; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** The ability, or the special action written as one. */ ir?: AbilityOf<'activated'>; /** Cast for its disturb cost (CR 702.146a). */ disturb?: boolean }
 
 /** Whether it is an equip ability. */
 export const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
@@ -451,7 +458,10 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
     const ir = obj.stack.ability;
     return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x'), ...(ir?.kind === 'activated' ? { ir } : {}) };
   }
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj), disturb: isDisturbed(state, lib, obj) };
+  const d = obj.kind === 'ability' ? null : chars(state, lib, forObj);
+  const madeOnly = (d?.abilities ?? []).flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'paidWithManaOf' ? [m.rule.made] : [])) : []));
+  if (obj.stack?.way?.alt?.madeOnly) madeOnly.push(obj.stack.way.alt.madeOnly);
+  return { kind: 'spell', d, ...(madeOnly.length > 0 ? { madeOnly } : {}), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj), disturb: isDisturbed(state, lib, obj) };
 }
 
 /**
@@ -460,6 +470,8 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
  * target (a cost not tied to a stack object) only unrestricted and manual mana may be spent.
  */
 export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
+  // (Mana a fix added came from nothing: the players answer for it.)
+  if (target?.madeOnly?.some((k) => k === 'nothing' || (unit.source !== null && unit[k] !== true))) return false;
   const r = unit.restriction;
   if (r === null || r.k === 'manual') return true;
   if (r.k === 'oneOf') return r.of.some((x) => maySpend({ ...unit, restriction: x }, target));
@@ -570,7 +582,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
   const own = made.length - (info.bonus ?? 0);
-  const from = { ...(d.types.includes('artifact') ? { artifact: true as const } : {}), ...(d.subtypes.includes('Treasure') ? { treasure: true as const } : {}) };
+  const from = madeBy(d);
   const added = (type: ManaType, i: number): ManaUnit => {
     const by = info.bonusFrom?.[i - own];
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
@@ -806,6 +818,7 @@ export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Se
 export interface ManaSourceDetail extends ManaSource {
   snow: boolean;
   creature: boolean;
+  made: MadeBy;
   restriction: SpendRestrictionIR | null;
   tap: boolean;
   life: number;
@@ -847,7 +860,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
         source: d.id, ability: index, produces, takes: info.removeCounters,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
-        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
+        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'), made: madeBy(d),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
       });
     });
@@ -894,7 +907,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */

@@ -1,7 +1,7 @@
 // The ability IR back to canonical English (docs/RULES-ENGINE.md section 3.2, step 7), for confirm
 // prompts, the "Engine reads:" panel and the round-trip tests: compile(explain(ir)) gives ir back
 // (spans aside) for everything the compiler produces. "~" stands for the card.
-import type { Selection } from '../ir.js';
+import type { MadeOnly, Selection } from '../ir.js';
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
 import { replacementNewer } from './explainReplaceMore.js';
@@ -1956,6 +1956,7 @@ function apartFromWaterbend(c: CostIR): { plain: CostSymbol[]; bend: CostSymbol[
 /** " Spend only black mana on X." */
 const onlyText = (o: NonNullable<CostIR['only']>): string => (o.chosenColor ? ' Spend only mana of the chosen color to activate this ability.' : ' Spend only ' + (o.colors ?? []).map((c) => COLOR_NAMES[c]).join(' and/or ') + ' mana on X.');
 
+const MADE_BY: Record<MadeOnly, string> = { creature: 'creatures', basicLand: 'basic lands', treasure: 'Treasures' };
 export function costText(c: CostIR): string {
   const parts: string[] = [];
   // "{2}, Waterbend {3}": only that part of the mana may be paid by tapping (CR 701.67a).
@@ -1963,6 +1964,7 @@ export function costText(c: CostIR): string {
   if (plain.length > 0) parts.push(plain.map(symbolText).join(''));
   if (bend.length > 0) parts.push('Waterbend ' + bend.map(symbolText).join(''));
   if (c.mana && plain.length + bend.length === 0) parts.push('{0}');
+  if (c.madeOnly) parts[parts.length - 1] += ' (only mana produced by ' + MADE_BY[c.madeOnly] + ')';
   if (c.tap) parts.push('{T}');
   if (c.untap) parts.push('{Q}');
   for (const p of c.parts) parts.push(cap(costPartText(p)));
@@ -2561,7 +2563,8 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
       return who + " can't attack you" + (r.walkers ? ' or planeswalkers you control' : '') + (s.whileCounter !== undefined ? ' for as long as it has a ' + s.whileCounter + ' counter on it' : r.inNextTurnOf ? ' during their next turn' : when);
     case 'maxBlockers': return who + " can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures') + when;
     case 'minBlockers': return who + " can't be blocked" + when + ' except by ' + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
-    case 'mustAttackYou': return who + ' attacks ' + (r.who ? (PLAYER_WORDS[r.who] ?? 'that player') : 'you') + (s.dur === 'untilEOT' || s.dur === 'permanent' ? '' : ' each combat') + when + ' if able';
+    case 'mustAttackYou': if (r.what !== undefined || r.inNextTurnOf !== undefined) return who + ' attacks' + (r.what === 'any' ? '' : r.what === 'source' ? ' ~' : ' you') + (r.inNextTurnOf === undefined ? when : ' during ' + (r.inNextTurnOf === 'controllerOfIt' ? "its controller's" : "that player's") + ' next turn') + ' if able';
+      return who + ' attacks ' + (r.who ? (PLAYER_WORDS[r.who] ?? 'that player') : 'you') + (s.dur === 'untilEOT' || s.dur === 'permanent' ? '' : ' each combat') + when + ' if able';
     case 'lure': return 'all creatures able to block ' + who + when + ' do so';
     default: {
       const one = s.what.t === 'self' || s.what.t === 'enchanted' || s.what.t === 'equipped' || (s.what.t === 'target' && s.what.req.max === 1);
@@ -2660,6 +2663,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'loyaltyTwice': return 'You may activate the loyalty abilities of planeswalkers you control twice each turn';
     case 'loyaltyAgain': return 'For each planeswalker you control, you may activate one of its loyalty abilities once more';
     case 'loyaltyAnyTime': if (r.yours) return "You may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"; return "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant";
+    case 'counterCap': return "~ can't have more than " + r.n + ' ' + r.kind + ' counters on it';
+    case 'paidWithManaOf': return r.made === 'nothing' ? "no mana can be spent to cast ~" : 'spend only mana produced by ' + MADE_BY[r.made] + ' to cast ~';
     case 'cantBeCopied': return "~ can't be copied";
     case 'attachOnly': return '~ can be attached only to ' + aFilter(r.to);
     case 'asTurnedUp': return 'As ~ is turned face up, put ' + r.n + ' ' + r.kind + ' counters on it';

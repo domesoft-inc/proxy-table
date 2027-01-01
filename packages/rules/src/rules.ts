@@ -416,9 +416,12 @@ export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): num
 }
 
 /** The players d must attack if able, by "attack you this turn if able" (or "that player"), and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
-export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
-  const out = new Map<Seat, number>();
+export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat | ObjId, number> {
+  const out = new Map<Seat | ObjId, number>();
   for (const e of combatRulesFor(state, rb, 'mustAttackYou', d)) {
+    if (e.rule.what === 'any') continue;
+    // "Attack ~ if able": a planeswalker of another player's.
+    if (e.rule.what === 'source') { if (e.attacked !== undefined) out.set(e.attacked, (out.get(e.attacked) ?? 0) + 1); continue; }
     const seat = e.whom ?? e.controller;
     if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
   }
@@ -429,6 +432,10 @@ export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): 
   }
   return out;
 }
+
+/** How many effects say that d attacks if able, whoever it attacks (CR 508.1d). */
+export const toldToAttack = (state: GameState, rb: RuleBoard, d: Derived): number =>
+  timesRuled(state, rb, 'mustAttack', d) + combatRulesFor(state, rb, 'mustAttackYou', d).filter((e) => e.rule.what === 'any').length;
 
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {

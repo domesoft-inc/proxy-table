@@ -34,7 +34,7 @@ import { seatWord } from './turnOrder.js';
 import { condition, quantity } from './triggers.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
-import { enteringCountersForbidden } from './playerRules.js';
+import { counterRoom, enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
@@ -860,7 +860,7 @@ export function enteringChanges(
   for (const [kind, n] of Object.entries(out.counters)) {
     const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 }, () => moreIsBetter(state, lib, controller, { k: 'counters', kind, on: 'permanent' }));
     if (plan.ask) out.later.push({ kind, n });
-    else out.counters[kind] = plan.n;
+    else out.counters[kind] = Math.min(plan.n, counterRoom(as, kind, 0));
   }
   // What a rule says can't be put on it, it enters without (CR 614.17, 122.6).
   if (Object.keys(out.counters).length > 0) {

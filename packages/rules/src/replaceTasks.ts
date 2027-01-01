@@ -12,7 +12,7 @@ import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
-import { countersForbidden, lifeLocked } from './playerRules.js';
+import { counterRoom, countersForbidden, lifeLocked } from './playerRules.js';
 import type { Applicable, OrderAsk, Picker } from './replace.js';
 import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import { moreIsBetter } from './plainlyBetter.js';
@@ -39,17 +39,19 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
  * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false, most?: number): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
   const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
+    changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind, most)), by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(most !== undefined ? { most } : {}), ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
 }
+
+const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string, most?: number): number => counterRoom(chars(state, lib, on), kind, findObject(state, on)?.counters[kind] ?? 0, most);
 
 /** Whether more counters of this kind are plainly better for the controller of this permanent (ruling 9b). */
 const countersWanted = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): boolean => moreIsBetter(state, lib, chars(state, lib, on).controller, { k: 'counters', kind, on: 'permanent' });
@@ -237,7 +239,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), n, p, () => countersWanted(state, lib, id, kind));
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
+    changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind, typeof t.memo.most === 'number' ? t.memo.most : undefined)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;

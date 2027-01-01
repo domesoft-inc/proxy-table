@@ -284,6 +284,8 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
  * A cost. mana uses the shared CostSymbol list ({X} included, CR 107.3); tap and untap are the
  * {T} and {Q} symbols (CR 107.5, 107.6); parts are everything else, paid in any order (CR 601.2h).
  */
+/** What made the mana a cost takes (state.ts ManaUnit keeps it). */
+export type MadeOnly = 'creature' | 'basicLand' | 'treasure';
 export interface CostIR {
   mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[];
   /**
@@ -296,6 +298,8 @@ export interface CostIR {
    * mana pays for the X, or for all that is generic (CR 107.3, 601.2f). Of an additionalCost with nothing else in it: of the spell's own cost.
    */
   only?: { part: 'x' | 'all'; colors?: Color[]; chosenColor?: true };
+  /** Of an alternative cost, "Spend only mana produced by Treasures to cast it this way" (CR 106.6, 118.9). */
+  madeOnly?: MadeOnly;
   /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
   free?: true;
 }
@@ -840,6 +844,8 @@ export type StepIR =
   /** "If <condition>, ... Otherwise, ..." inside an effect (CR 608.2c). */
   | { op: 'if'; cond: ConditionIR; then: EffectIR; otherwise?: EffectIR }
   | { op: 'counters'; kind: string; n: Quantity; on: Ref; remove?: true;
+      /** "This ability can't cause the total number of them to be greater than four": no more are put than that leaves room for (CR 101.2). */
+      most?: number;
       /** With remove: every counter of the kind, whatever n says; kind '*' is every kind ("remove all counters"). */
       all?: true;
       /** "your choice of a flying, lifelink, or indestructible counter": the controller chooses the kind among these as the instruction runs (CR 608.2d); kind is the first of them. */
@@ -1007,7 +1013,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; /** "Up to X": max is the X of the ability (CR 107.3a). */ toX?: true; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -2965,6 +2971,11 @@ export type RuleModIR =
   | { k: 'cantBeCountered' }
   /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
   | { k: 'cantBeCopied' }
+  /** "Spend only mana produced by creatures to cast ~" (CR 106.3, 106.6, 601.2h): what made each mana is kept on it (state.ts ManaUnit), and mana.ts maySpend asks it. */
+  /** 'nothing': "You can't spend mana to cast ~" (only what stands in for mana pays, such as convoke and delve, CR 601.2h). */
+  | { k: 'paidWithManaOf'; made: MadeOnly | 'nothing' }
+  /** "~ can't have more than seven dream counters on it" (CR 101.2, 122.1): of itself; replaceTasks.ts puts no more, and it enters with no more. */
+  | { k: 'counterCap'; kind: string; n: number }
   /** "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant" (CR 606.3): of the source alone; still one each turn (casting.ts activateProblem). */
   /** Of ~; yours: of every planeswalker its controller has (CR 606.3). */
   | { k: 'loyaltyAnyTime'; yours?: true }
@@ -3059,7 +3070,11 @@ export type CombatRuleIR =
   | { k: 'maxBlockers'; n: number }
   | { k: 'minBlockers'; n: number }
   /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
-  | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef }
+  | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef;
+      /** "attack ~ if able": the source itself, a planeswalker, and no player; 'any': "attacks if able", whoever it attacks. */
+      what?: 'source' | 'any';
+      /** "During target player's next turn": only in the next turn of that player, which is also when it ends. */
+      inNextTurnOf?: PlayerRef }
   | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true;
       /** "During their next turn": only in the next turn of that player, which is also when it ends. */
       inNextTurnOf?: PlayerRef };

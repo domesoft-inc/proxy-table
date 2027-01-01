@@ -594,6 +594,11 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // "~ has flash as long as you control a Merfolk" on an instant or sorcery card, which nothing in the layers looks at (CR 113.6).
   map(seq(lit('~ has flash'), lazy(() => asLongAs)), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if it targets a commander')), () => ({ mods: [rule({ k: 'flashIfTargets', filter: { commander: true } })] })),
+  // "Spend only mana produced by creatures to cast ~" (CR 106.3, 106.6, 601.2h).
+  map(seq(lit('spend only mana produced by'), alt(map(lit('creatures'), () => 'creature' as const), map(lit('basic lands'), () => 'basicLand' as const), map(lit('treasures'), () => 'treasure' as const)), lit('to cast'), alt(lit('~'), lit('this spell'))),
+    ([, made]) => ({ mods: [rule({ k: 'paidWithManaOf', made })] })),
+  map(seq(lit("you can't spend mana to cast"), alt(lit('~'), lit('this spell'))), () => ({ mods: [rule({ k: 'paidWithManaOf', made: 'nothing' })] })),
+  map(seq(lit("~ can't have more than"), number, lazy(() => counterKind), lit('counters on it')), ([, n, kind]) => ({ mods: [rule({ k: 'counterCap', kind, n })] })),
   map(alt(lit("~ can't be copied"), lit("this spell can't be copied")), () => ({ mods: [rule({ k: 'cantBeCopied' })] })),
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), alt(lit("you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"), lit('you may activate ~ loyalty abilities any time you could cast an instant'))),
     ([held]) => ({ mods: [rule({ k: 'loyaltyAnyTime' })], ...(held !== undefined ? { cond: held[1] } : {}) })),

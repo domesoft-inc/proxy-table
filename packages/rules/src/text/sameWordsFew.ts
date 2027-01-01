@@ -48,4 +48,6 @@ export const SAME_FEW: readonly Pair[] = [
   [/^([Tt]arget opponent) exiles a (creature or planeswalker) they control with the greatest mana value among creatures and planeswalkers they control\./gm, '$1 chooses a $2 with the greatest mana value among creatures and planeswalkers they control. Exile it.'],
   // A spell with an amount said after it (CR 107.3i).
   [/^(~ deals X damage to target creature or planeswalker and you gain X life)\. X is /gm, '$1, where X is '],
+  // A rule for a player's next turn: the player is chosen first, as the words after it speak of them (CR 508.1d, 601.2c).
+  [/(^|: )During (target (?:player|opponent))'s next turn, (?:creatures|each creature) that player controls attacks?( you| ~|) if able\./gm, '$1Choose $2. Creatures that player controls attack$3 during their next turn if able.'],
 ];

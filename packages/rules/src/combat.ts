@@ -37,7 +37,7 @@ import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import { combatLimit,
   affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
-  timesRuled,
+  timesRuled, toldToAttack,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import { skipsAttack } from './passing.js';
@@ -173,6 +173,8 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
   return options;
 };
 
+const aim = (t: Target): Seat | ObjId => ('player' in t ? t.player : t.obj);
+
 /**
  * What of the targets d may be declared attacking: not those a rule keeps it off (CR 508.1c,
  * "can't attack you"), and, goaded, a player who did not goad it if there is one to attack for
@@ -195,9 +197,10 @@ function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard
   const goaders = goadedBy(state, rb, d);
   const wanted = mustAttackPlayers(state, rb, d);
   if (goaders.size === 0 && wanted.size === 0) return open;
-  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0) + (wanted.get(seat) ?? 0);
-  const best = Math.max(0, ...open.map((t) => ('player' in t && attackCost(state, rb, d, t) === null ? others(t.player) : 0)));
-  return best === 0 ? open : open.filter((t) => 'player' in t && others(t.player) >= best);
+  // (Who did not goad it is asked only of players: attacking a planeswalker obeys nothing there.)
+  const others = (t: Target): number => ('player' in t ? goaders.size - (goaders.has(t.player) ? 1 : 0) : 0) + (wanted.get(aim(t)) ?? 0);
+  const best = Math.max(0, ...open.map((t) => (attackCost(state, rb, d, t) === null ? others(t) : 0)));
+  return best === 0 ? open : open.filter((t) => others(t) >= best);
 }
 
 /** "unless a legendary Soldier is also attacking": the filter another declared attacker must fit, or null for any other condition. */
@@ -244,8 +247,8 @@ function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: read
     if (d === undefined) return false;
     // "Attack you this turn if able" asks nothing of a creature that cannot attack that player for nothing.
     const wanted = mustAttackPlayers(state, rb, d);
-    const reachesThem = o.targets.some((t, i) => 'player' in t && wanted.has(t.player) && (o.costs?.[i] ?? null) === null);
-    if (!hasRule(state, rb, 'mustAttack', d) && !reachesThem) return false;
+    const reachesThem = o.targets.some((t, i) => wanted.has(aim(t)) && (o.costs?.[i] ?? null) === null);
+    if (toldToAttack(state, rb, d) === 0 && !reachesThem) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
     return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
@@ -257,7 +260,7 @@ function requirementsOn(state: GameState, b: Board, rb: RuleBoard, option: Attac
   const d = option && at(b, option.id);
   if (!option || !d) return 0;
   const wanted = mustAttackPlayers(state, rb, d);
-  return timesRuled(state, rb, 'mustAttack', d) + Math.max(0, ...option.targets.map((t) => ('player' in t ? wanted.get(t.player) ?? 0 : 0)));
+  return toldToAttack(state, rb, d) + Math.max(0, ...option.targets.map((t) => wanted.get(aim(t)) ?? 0));
 }
 
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */
