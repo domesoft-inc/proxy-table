@@ -909,6 +909,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'static' && aimed.mods.every((m) => 'rule' in m && m.rule.k === 'cantBeCountered')) || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
   if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
+  // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
+  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)

@@ -341,11 +341,13 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
   const log = readTurnLog(state);
   const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
   // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
+  const total = (of: readonly { manaValue: number }[]): number => (q.sum ? of.reduce((n, d) => n + d.manaValue, 0) : of.length);
+  if (q.butIt === 'self') return total(all.filter((d) => d.id !== ctx.source));
   if (q.butIt) {
     const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
     return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
   }
-  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
+  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : total(all);
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */

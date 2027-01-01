@@ -13,7 +13,7 @@ import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
-import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
+import { castAmount, forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
 import { turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
@@ -110,7 +110,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
-  lazy(() => turnedAmount), lazy(() => greatestCast),
+  lazy(() => turnedAmount), lazy(() => greatestCast), lazy(() => castAmount),
   map(seq(lit('the number of cards'), opt(lit('that were')), lit('put into your graveyard from your hand or library this turn')), () => ({ happened: 'buriedUnplayed' as const, who: 'you' as const })),
   lazy(() => asCastAmount),
   chanceAmount,
