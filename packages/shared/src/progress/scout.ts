@@ -175,7 +175,9 @@ export function scoutForm(games: readonly PlayedGame[]): FormScout {
 }
 
 const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const real = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+/** More than anyone's games add up to, and little enough that sums of them stay numbers. */
+const MOST = 1e9;
+const real = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-MOST, Math.min(MOST, v)) : 0);
 const count = (v: unknown): number => Math.max(0, Math.floor(real(v)));
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 

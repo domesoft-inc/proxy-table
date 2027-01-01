@@ -210,6 +210,15 @@ describe('scouting', () => {
     expect(chance({ kind: 'winner', seat: 0, pick: 0, ...four, scouts }, [])).toBeGreaterThan(0.3);
     expect(chance({ kind: 'draws', seat: 0, pick: 4, ...four, scouts }, [])).toBeGreaterThan(chance({ kind: 'draws', seat: 0, pick: 4, ...four }, []));
   });
+  it('keeps the odds numbers whatever counts a report holds', () => {
+    const huge = Number.MAX_VALUE;
+    const scout = normalizeScout({ deck: { name: 'D', average: huge }, form: { games: huge, wins: huge, deckGames: huge, deckWins: huge, sums: { draws: [huge, huge] }, seen: { draws: [huge, huge, huge, huge, huge] } } });
+    for (const kind of ['winner', 'mostlife', 'firstOut', 'firstBlood', 'top:draws', 'draws']) for (const seat of [0, 1]) {
+      const p = chance({ kind, seat, pick: 0, ...four, scouts: [scout, scout, null, null] }, []);
+      expect(p, kind).toBeGreaterThan(0);
+      expect(p, kind).toBeLessThan(1);
+    }
+  });
   it('takes nothing out of shape from another player', () => {
     expect(normalizeScout('x')).toEqual({ deck: null, form: noForm() });
     const odd = normalizeScout({ deck: { name: 'D', lands: -4, curve: 'no', colors: ['G', 'Q'], traits: { tokens: 3, evil: 9 } }, form: { games: 2, wins: 99, seen: { draws: [1, 2], nothing: [1] }, sums: { draws: ['x'] } } });
