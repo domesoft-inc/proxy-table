@@ -131,6 +131,7 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
     if (!result) {
       // No money, or no profile: what was still to come is dropped from the list.
       room.said.textContent = came.reason ?? 'That did not go through.';
+      if (!balls.length && !waiting) run = { balls: 0, staked: 0, won: 0 };
       return held();
     }
     run.balls += 1;

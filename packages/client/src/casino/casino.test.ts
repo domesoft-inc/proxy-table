@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { profile, resetLocal, changeLocal } from '../progress/profile.js';
 import { asFake } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
+import { setMotionLevel } from '../ui/motion.js';
 import { openCasino } from './casino.js';
+import { openPlinko } from './plinko.js';
 import { deal } from './sound.js';
 
 // Every sound, as the games' own timers may ring any of them after a test is done.
@@ -58,6 +60,29 @@ describe('higher or lower', () => {
     expect(el.textContent).toContain('Higher or lower?');
     expect(el.textContent).not.toContain('Finish the run first.');
     expect(deal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('plinko', () => {
+  it('starts a new count after a run whose last balls could not be paid for', async () => {
+    resetLocal();
+    setMotionLevel('off');
+    changeLocal((p) => void (p.rolls = 25));
+    const root = document.createElement('div');
+    openPlinko(root, () => {});
+    const el = asFake(root);
+    const press = (words: string) => el.find(words, (x) => x.tagName.toLowerCase() === 'button' && x.textContent === words).click();
+    // Just off the end, where a ball wins little: one of the five is paid for, and the rest soon are not.
+    press('5');
+    press('Drop 5');
+    for (let i = 0; i < 20; i++) await settle();
+    changeLocal((p) => void (p.rolls = 1000));
+    press('1');
+    press('Drop');
+    for (let i = 0; i < 5; i++) await settle();
+    expect(el.textContent).not.toMatch(/\d balls:/);
+    expect(el.textContent).toMatch(/You won|of your 25 back/);
+    setMotionLevel(null);
   });
 });
 
