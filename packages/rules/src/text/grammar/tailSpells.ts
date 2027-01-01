@@ -17,7 +17,8 @@ const hits = (from: Ref, to: Ref, more = {}): StepIR => ({ op: 'damage', n: thei
 /** "Up to two target creatures you control each deal damage equal to their power to another target creature" (CR 120.1, 608.2c): each its own, at the same time. */
 const eachDeals: P<StepIR[]> = alt<P<StepIR[]>[]>(
   // "They each deal damage ...": of the several targets of the instruction before.
-  map(seq(alt(word('they'), lit('those creatures')), lit('each deal damage equal to their power to'), lazy(() => target)), ([, , to]) => [hits({ t: 'it' }, to, { fromAll: true })]),
+  map(seq(alt(word('they'), lit('those creatures')), lit('each deal damage equal to their power to'), alt(lazy(() => target), map(lit('~'), (): Ref => ({ t: 'self' })))), ([, , to]) => [hits({ t: 'it' }, to, { fromAll: true })]),
+  map(seq(alt(lit('each of those creatures'), lit('each of them')), lit('deals damage equal to its power to ~')), () => [hits({ t: 'it' }, { t: 'self' }, { fromAll: true })]),
   map(seq(lazy(() => targetReq), lit('each deal damage equal to their power to'), lazy(() => target)), ([req, , to]) => (req.what !== 'object' || req.max < 2 ? null : [hits({ t: 'target', i: 0, req }, to)])),
   map(seq(lazy(() => target), word('and'), lazy(() => target), lit('each deal damage equal to their power to'), lazy(() => target)), ([a, , b, , to]) =>
     [hits(a, to, { withNext: true }), hits(b, to.t === 'target' ? { ...to, i: SAID_BEFORE } : to)]),
