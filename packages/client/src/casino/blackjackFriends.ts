@@ -41,7 +41,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   /** One money move at a time, in the order the table sent them. */
   let paying: Promise<void> = Promise.resolve();
   const element = make('div', 'cs-bj-friends');
-  const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'blackjack', ...msg }));
+  const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'blackjack', ...msg })));
 
   const status = make('p', 'pg-dim', 'Sitting down…');
   const sitDown = (): void => say({ a: 'open', station: STATION, name: knownName(), playerId: playerId(), key: seatKey() });

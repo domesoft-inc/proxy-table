@@ -158,8 +158,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     let bought = false;
     async function buyIn(): Promise<void> {
       const amount = buy;
-      bought = true;
-      const came = await pay({ k: 'pokerBuy', table: set.kind as 'holdem', amount });
+      const came = await inTurn(() => {
+        // Not before its turn: what the table said until then still counts.
+        bought = true;
+        return act({ k: 'pokerBuy', table: set.kind as 'holdem', amount });
+      });
       host.purse();
       // You got up meanwhile: closing has paid them back.
       if (closed) return;

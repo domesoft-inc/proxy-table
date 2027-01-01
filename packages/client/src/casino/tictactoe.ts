@@ -193,7 +193,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
     nameBox.placeholder = 'Your name';
     const list = make('div', 'cs-tables');
     const lobby = make('section', 'cs-board cs-pool-menu');
-    const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'ttt', ...msg }));
+    const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'ttt', ...msg })));
     const named = (): string | null => {
       const typed = nameBox.value.trim();
       if (!typed) status.textContent = 'Type your name first.';

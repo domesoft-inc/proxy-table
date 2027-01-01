@@ -38,7 +38,7 @@ export function joinFloor(name: string, where: () => Spot, crowd: Crowd, shows: 
   let shownAt = 0;
   const round = (x: number): number => Math.round(x * 100) / 100;
   const spot = (at: Spot): Spot => ({ x: round(at.x), z: round(at.z), yaw: round(Math.atan2(Math.sin(at.yaw), Math.cos(at.yaw))) });
-  const say = (msg: FloorClientMsg): void => socket?.send(JSON.stringify(msg));
+  const say = (msg: FloorClientMsg): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify(msg)));
 
   function again(): void {
     if (!closed) retry = setTimeout(() => void connect(), RETRY_MS);

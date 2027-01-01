@@ -129,7 +129,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     /** One money move at a time, in the order the table sent them. */
     let paying: Promise<unknown> = Promise.resolve();
     const { stage, said, card } = board();
-    const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'duel', ...msg }));
+    const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'duel', ...msg })));
 
     const status = make('p', 'pg-dim', 'Looking for the game server…');
     const nameBox = make('input', 'cs-name-box');

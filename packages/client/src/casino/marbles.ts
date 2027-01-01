@@ -91,7 +91,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
   let online = false;
   let sitting: { id: string; name: string } | null = null;
   let seats: Extract<MarbleServerMsg, { t: 'marbleTable' }> | null = null;
-  const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'marbles', ...msg }));
+  const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'marbles', ...msg })));
   const alone = button('st-btn cs-bet cs-length cs-alone', 'Alone', () => leaveFriends());
   const friends = button('st-btn cs-bet cs-length cs-friends', 'With friends', () => void joinFriends());
   const modes = make('div', 'cs-controls');
@@ -181,8 +181,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
       stand();
       done(race.winner ?? race.leader);
     };
-    /** The others are not YOU. */
-    const others = (): readonly Backer[] => (machine ? backers.map((b) => (b.label === 'YOU' ? { ...b, label: knownName() } : b)) : backers);
+    const name = sitting?.name || knownName();
+    /** To the others you are not YOU. */
+    const others = backers.map((b, i) => (i ? b : { ...b, label: name }));
     clearTimeout(timer);
     preview = false;
     if (motionLevel() !== 'full') {
@@ -199,7 +200,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
         }
         // Only the finish is drawn: with motion off nothing is shown moving.
         painter.paint(race, backers);
-        retell = () => tell(seed, race, others());
+        retell = () => tell(seed, race, others);
         retell();
         settle();
       };
@@ -214,7 +215,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
     let words = '';
     theatre(true);
     painter.paint(race, backers, '3');
-    tell(seed, race, backers, '3');
+    tell(seed, race, others, '3');
     /** Race time owed to the screen but not yet stepped, in seconds. */
     let owed = 0;
     // A throwaway race, run behind the countdown: the browser has then made the race code fast before
@@ -270,8 +271,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
           const winner = race.winner ?? race.leader;
           const backer = backers.find((b) => b.marble === winner);
           // In a crowd the first across is a pack, and a photo finish follows.
-          words = crowd ? (backer ? `${backer.label === 'YOU' ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
-            : backer ? (backer.label === 'YOU' ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
+          words = crowd ? (backer ? `${backer === backers[0] ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
+            : backer ? (backer === backers[0] ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
           painter.celebrate(race);
           cheer();
           banner = words;
@@ -281,7 +282,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
       if (call && call !== said) beep(call === 'GO!');
       said = call;
       painter.paint(race, backers, banner);
-      retell = () => tell(seed, race, others(), banner === 'YOU WIN!' ? `${knownName().toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${knownName().toUpperCase()}’S `));
+      retell = () => tell(seed, race, others, banner === 'YOU WIN!' ? `${name.toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${name.toUpperCase()}’S `));
       retell();
       next();
     };
