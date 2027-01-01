@@ -1001,10 +1001,12 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
     else { count = 1; others.push(next.controller); }
   }
   for (const c of applied) markUsed(state, c);
-  const drawn = drawCards(state, lib, seat, count, [], 0, false, used);
+  // CR 614.5: what one of these draws becomes instead is not changed by them again.
+  const had = [...used, ...applied.map((c) => c.key)];
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, had);
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
-  for (const other of others) if (isPlaying(state, other)) drawTogether(state, lib, other, 1, [...used, ...applied.map((c) => c.key)], []);
+  for (const other of others) if (isPlaying(state, other)) drawTogether(state, lib, other, 1, had, []);
   return drawn;
 }
 
