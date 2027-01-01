@@ -134,6 +134,12 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that attacked you this turn'), (): Part => ({ trait: { attackedYou: true } })),
   map(lit("that you've put one or more +1/+1 counters on this turn"), (): Part => ({ trait: { plusByYou: true } })),
   map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
+  // ("... with enchant creature and \"...\"" says what a token has: token.ts.)
+  map(seq(lit('with enchant creature'), not(word('and'))), (): Part => ({ trait: { enchants: 'creature' } })),
+  map(lit('attacking a battle'), (): Part => ({ trait: { attackingA: 'battle' } })),
+  map(lit('attacking a planeswalker'), (): Part => ({ trait: { attackingA: 'planeswalker' } })),
+  map(alt(lit('an opponent protects'), lit('your opponents protect')), (): Part => ({ trait: { foeProtects: true } })),
+  map(lit("that doesn't share a land type with a land you control"), (): Part => ({ trait: { noLandTypeOf: { types: ['land'], controller: 'you' } } })),
   map(seq(alt(lit("that wasn't cast"), lit("that weren't cast")), not(word('from'))), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('without mana abilities'), (): Part => ({ not: { trait: { makesMana: true } } })),
@@ -156,6 +162,8 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
+  // {H} stands for any Phyrexian mana symbol (CR 107.4g).
+  map(seq(lit('with {h} in (its|their) mana (cost|costs)')), (): Part => ({ trait: { symbol: 'phyrexian' } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
   map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
   map(seq(opt(word('each')), lit('with power greater than (its|their) base power')), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),

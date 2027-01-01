@@ -78,7 +78,7 @@ import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
-import { acted } from './effects/acted.js';
+import { acted, did } from './effects/acted.js';
 import { order } from './effects/tuck.js';
 import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
@@ -376,7 +376,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,
-  explore, acted, reselect, ringTempts,
+  explore, acted, did, reselect, ringTempts,
   _order: order,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat, _auraTokens: auraTokens,
   addMana: mana,

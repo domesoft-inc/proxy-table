@@ -76,7 +76,7 @@ import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, to
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented, whenRegenerated, regeneratedTrigger } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, noPreventionIf, unpreventable } from './combatRules.js';
-import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { conditionThisWay, groupThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
@@ -354,16 +354,16 @@ const create: P<Steps> = alt(
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, under: 'eachButControllerOfIt' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
-  map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
+  map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, investigate: true, n: 1, under: p }))),
   // "Investigate twice", "investigate once for each opponent who ..." (CR 701.16a).
   // (processOf says what the process is.)
   map(seq(lit('repeat this process'), opt(word('once'))), ([, once]) => one({ op: 'again', ...(once ? { once: true as const } : {}) })),
-  map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n), map(lit('that many times'), () => ({ bound: 'amount' }) as Quantity), forEach)), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
+  map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n), map(lit('that many times'), () => ({ bound: 'amount' }) as Quantity), forEach)), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, investigate: true, n })),
   map(lit('proliferate twice'), (): Steps => [{ op: 'proliferate' }, { op: 'proliferate' }]),
   map(seq(word('proliferate'), amount, word('times')), ([, n]) => one({ op: 'proliferate', n })),
   map(word('proliferate'), () => one({ op: 'proliferate' })),
   // CR 701.53a: an Incubator token with that many +1/+1 counters.
-  map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
+  map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, investigate: true, n: 1 })),
 );
 
 /** "each of them": what the instruction before was about. */
@@ -856,6 +856,8 @@ const oneShotRule: P<Steps> = alt(
   // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
   map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
   map(seq(dealtThisWay, lit('(attacks|attack) this'), word('turn', 'combat'), lit('if able')), ([what, , span]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT', ...(span === 'combat' ? { thisCombat: true as const } : {}) })),
+  // "That creature can't attack during its controller's next turn" (CR 508.1c): in that turn and no other.
+  map(seq(objectRef, lit("can't attack during its controller's next turn")), ([what]) => (what.t === 'each' ? null : one({ op: 'rule', what, rule: 'cantAttack', dur: 'untilEOT', nextTurn: true }))),
   map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
   map(seq(mayUseNone, duration), ([, dur]) => one(stops(dur))),
   map(seq(lit("that (permanent|creature|artifact)'s activated abilities can't be activated"), duration), ([, dur]) => one(stops(dur))),
@@ -2521,6 +2523,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const nthTime = out.steps.length > 0 ? seq(lit('when this ability resolves for the'), ordinal, lit('time this turn'), punct(','))(t, s, c) : null;
     if (nthTime !== null && nthTime.i < e) {
       out.steps.push({ op: 'if', cond: { c: 'turnFact', fact: { k: 'resolved', nth: nthTime.v[1] } }, then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(nthTime.i) }] } });
+      return;
+    }
+    // "When one or more nonland cards are exiled this way, put that many ...": one ability for all of them, which has their number with it (CR 603.12, 608.2h).
+    const wereMoved = out.steps.length > 0 ? seq(word('when'), groupThisWay, punct(','))(t, s, c) : null;
+    if (wereMoved !== null && wereMoved.i < e && wereMoved.v[1].c === 'result') {
+      const { of, filter } = wereMoved.v[1], whenYouDo = body(wereMoved.i);
+      const many = JSON.stringify(whenYouDo).includes('"bound":"amount"') ? { tally: of, ...(filter ? { tallyOf: filter } : {}) } : {};
+      out.steps.push({ op: 'if', cond: wereMoved.v[1], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo, ...many }] } });
       return;
     }
     // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).

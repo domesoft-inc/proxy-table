@@ -32,6 +32,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const either = eitherWord(f);
   if (either !== null) out.push(either);
   if (f.trait?.kicked) out.push('kicked');
+  if (f.trait?.teamwork) out.push('teamwork');
   if (f.trait?.twoFaces) out.push('double-faced');
   if (f.trait?.transformed) out.push('transformed');
   if (f.designation) out.push(f.designation);
@@ -92,6 +93,11 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");
   if (trait?.attackingHost) out.push('attacking enchanted player');
+  if (trait?.only) out.push('whose controller controls no other ' + filterText(trait.only, true));
+  if (trait?.attackingA) out.push('attacking a ' + trait.attackingA);
+  if (trait?.attackingWho) out.push('attacking ' + (trait.attackingWho === 'initiative' ? 'the player who has the initiative' : trait.attackingWho === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life'));
+  if (trait?.foeProtects) out.push('an opponent protects');
+  if (trait?.noLandTypeOf) out.push((many ? "that don't share" : "that doesn't share") + ' a land type with a ' + filterText(trait.noLandTypeOf, false));
   if (trait?.controllerDid) out.push('whose controller ' + (trait.controllerDid === 'spell' ? 'cast a spell' : 'attacked') + ' this turn');
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
   if (trait?.sharesName) out.push('with the same name as ' + (trait.sharesName.other ? '' : 'a ') + filterText(trait.sharesName, false));
@@ -100,7 +106,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.topmost) out.push('nearest the top of it');
   if (trait?.extreme) out.push('with the ' + (trait.extreme.least ? 'least ' : 'greatest ') + (trait.extreme.stat === 'manaValue' ? 'mana value' : trait.extreme.stat) + ' among ' + filterText(trait.extreme.among, true));
   if (trait?.madeBySource) out.push('created with ~');
-  if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
+  if (trait?.symbol === 'phyrexian') out.push('with {H} in its mana cost');
+  else if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
   if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));

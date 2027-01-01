@@ -38,6 +38,8 @@ const equals = alt(word('equals', 'matches'), lit('is equal to'), lit('is the sa
 
 /** "the result equals the chosen number", "the result is 10 or greater", "you rolled a 6": inside an effect, after the roll. */
 export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "If you win no flips": "if both coins come up tails" (sameWordsFew.ts).
+  map(seq(word('you'), word('win', 'won'), lit('no flips')), () => ({ c: 'compare' as const, a: { bound: FLIPS_WON }, cmp: '=' as const, b: 0 })),
   // "If you win two or more flips": of several coins (CR 705.2).
   map(seq(word('you'), word('win', 'won'), number, lit('or more flips')), ([, , n]) => ({ c: 'compare' as const, a: { bound: FLIPS_WON }, cmp: '>=' as const, b: n })),
   // After "discover N" (CR 701.57a).

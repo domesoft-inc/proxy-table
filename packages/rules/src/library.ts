@@ -484,12 +484,12 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-interface LibraryFacts { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean }
+interface LibraryFacts { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean }
 const facts = new WeakMap<CardLibrary, LibraryFacts>();
 export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
@@ -504,6 +504,10 @@ export function libraryFacts(lib: CardLibrary): LibraryFacts {
       if (words.includes('"unpaid":true')) found.unpaid = true;
       if (words.includes('"ev":"prevented","whose"')) found.heedsPrevented = true;
       if (words.includes('"k":"colorDealt"')) found.colorDealt = true;
+      // What the turn began with, who fought or was hurt since a turn before, who dealt combat damage to a creature (turnFacts.ts).
+      if (words.includes('"k":"began"') || words.includes('"began":')) found.began = true;
+      if (words.includes('"k":"foughtSince"') || words.includes('"k":"hurtSince"')) found.since = true;
+      if (/"k":"hitCreature","by":\{[^{}]*\},"combat":true/.test(words)) found.hitInCombat = true;
     }
     facts.set(lib, found);
   }

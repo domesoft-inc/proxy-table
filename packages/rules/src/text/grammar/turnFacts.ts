@@ -164,6 +164,14 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit("you haven't added mana with this ability"), thisTurn), () => ({ c: 'not' as const, cond: fact({ k: 'addedMana', by: SELF }) })),
   map(seq(lit('a source you controlled dealt'), number, lit('or more damage'), thisTurn), ([, n]) => fact({ k: 'sourceDealt', n })),
   map(seq(lit('~ dealt damage to another creature'), thisTurn), () => fact({ k: 'hitCreature', by: SELF })),
+  map(seq(alt(map(lit('~'), () => SELF), attached), lit("didn't deal combat damage to a creature"), thisTurn), ([by]) => ({ c: 'not' as const, cond: fact({ k: 'hitCreature', by, combat: true }) })),
+  // How the turn began (CR 500.1), and what happened since a turn of yours before this one.
+  map(lit('you had no cards in hand at the beginning of this turn'), () => fact({ k: 'began', was: 'emptyHand' })),
+  map(lit('you had a card in hand at the beginning of this turn'), () => ({ c: 'not' as const, cond: fact({ k: 'began', was: 'emptyHand' }) })),
+  map(lit('you were the monarch as the turn began'), () => fact({ k: 'began', was: 'monarch' })),
+  map(lit('~ started the turn untapped'), () => fact({ k: 'began', was: 'untapped', what: SELF })),
+  map(seq(alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), alt(map(alt(lit('has blocked or been blocked'), lit('blocked or was blocked')), () => 'block' as const), map(lit('attacked or blocked'), () => 'any' as const)), lit('since your last upkeep')), ([what, as]) => fact({ k: 'foughtSince', what, as })),
+  map(alt(lit("you haven't been dealt combat damage since your last turn"), lit("you weren't dealt combat damage since your last turn")), () => ({ c: 'not' as const, cond: fact({ k: 'hurtSince' }) })),
   map(seq(lit('~'), alt(lit("didn't enter"), lit('did not enter')), opt(lit('the battlefield')), thisTurn), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { enteredThisTurn: true as const } } })),
 );
 

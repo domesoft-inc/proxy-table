@@ -67,8 +67,8 @@ describe('what is left to the players', () => {
   it.each([
     // As well as its colours, or instead of them? (CR 105.3, 205.1b)
     'Target creature becomes a black Zombie in addition to its other types.',
-    // A card type with nothing said of the old ones and no creature type to go by.
-    'Target creature becomes an artifact until end of turn.',
+    // Of a creature with no creature type: whether it keeps those it had.
+    'Target artifact becomes a creature until end of turn.',
     // An artifact type or a land type is no creature type (CR 205.3, 305.7).
     'Target creature becomes a Treasure until end of turn.',
     'Target creature becomes a Forest until end of turn.',
