@@ -1,6 +1,7 @@
 // How many different kinds there are among some objects, for amounts the cards count by kind: different
 // mana values (CR 202.3), different powers (CR 208.1) and basic land types ("domain", an ability word, CR 207.2c, 305.6); and how many creatures a party has (CR 700.8). Asked by every place that works out an amount:
 // statics.ts from copiable values, triggers.ts, playerRules.ts and effects/context.ts from the layers.
+import type { Quantity } from './ir.js';
 import type { GameState, Seat } from './state.js';
 import { readTurnLog } from './state.js';
 import type { Typed } from './creatureTypes.js';
@@ -33,6 +34,9 @@ export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
 
 /** Card types among the spells that player has cast this turn (CR 205.2a, 601.2i), as each was cast. */
 export const castTypes = (state: GameState, seat: Seat): number => new Set((readTurnLog(state)?.asCast ?? []).flatMap((d) => (d.controller === seat ? d.types : []))).size;
+
+/** Whether an amount is the size of a party, or so many times it: layers.ts works it out for a power or toughness, from the types the creatures have by then (CR 613.4). */
+export const countsParty = (q: Quantity): boolean => typeof q === 'object' && ('party' in q || ('times' in q && countsParty(q.of)));
 
 const ROLES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'];
 /** The most of these creatures that can each stand for a different one of the four (CR 700.8a-b). */
