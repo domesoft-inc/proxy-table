@@ -69,6 +69,7 @@ import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
 import { digOf, digs } from './digs.js';
 import { changesTarget } from './changeTarget.js';
+import { outsideOffer, outsideOrExiled, outsideTold } from './outside.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
@@ -1079,7 +1080,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(topOrElse, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, digTheirs, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(outsideOrExiled, topOrElse, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, digTheirs, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1290,7 +1291,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "each player returns a creature they control to its owner's hand" (eachPlayer.ts).
   ...eachPlayerClauses,
   ...chanceClauses,
-  ...keywordActions, ...offerActions, ...temptingClauses, alsoDeals, lifeAsCreatures,
+  ...keywordActions, ...offerActions, outsideTold, ...temptingClauses, alsoDeals, lifeAsCreatures,
   map(lit('each opponent chooses a permanent they control of each permanent type and sacrifices the rest'), () => [{ op: 'keepOnly', who: 'eachOpponent', chooser: 'them', kinds: 'permanentTypes' }] as Steps),
   ...libraryClauses, searchMore,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
@@ -1596,7 +1597,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // "you may ...": the rest of the sentence is what may be done (CR 603.5 for triggers).
     // "you may have target creature fight ...": you decide, the other does it.
     // "You may play an additional land this turn": a permission for the turn, not an optional instruction (CR 305.2).
-    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? maySacrificeSome(t, i, c) ?? choosesNewTargets(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
+    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? maySacrificeSome(t, i, c) ?? choosesNewTargets(t, i, c) ?? outsideOffer(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
     if (land && (land.i === to || at(t, land.i, joiner, c) !== null || at(t, land.i, end, c) !== null)) { steps.push(...land.v); i = land.i; continue; }
     // "Its controller may search their library ..., put that card ..., then shuffle": the rest of the
     // sentence is what that player may do, all of it or none (CR 608.2d; grammar/otherMay.ts).

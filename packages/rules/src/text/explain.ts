@@ -557,6 +557,18 @@ function cardWords(f: ObjectFilter, many: boolean): string {
   return many ? plain.replace(/\bcard\b/, 'cards') : plain;
 }
 
+/** "A sorcery card", "up to four cards": what may be brought in from outside the game (outside.ts). */
+export const outsideCardText = (f: ObjectFilter, n: number): string => cardsOf(f, n, n > 1);
+/** As grammar/outside.ts reads it back. */
+function outsideText(s: Extract<StepIR, { op: 'outside' }>): string {
+  const { name, ...rest } = s.filter;
+  const what = outsideCardText(rest, s.n) + ' you own' + (name === undefined ? '' : ' named ' + name);
+  if (s.to === 'libraryShuffled') return 'shuffle ' + what + ' from outside the game into your library';
+  const to = s.to === 'hand' ? 'into your hand' : 'on top of your library';
+  if (s.orExile) return 'you may reveal ' + what + ' from outside the game or choose ' + article('face-up ' + cardWords(rest, false)) + ' you own in exile. Put that card ' + to;
+  return s.reveal ? 'you may reveal ' + what + ' from outside the game and put it ' + to : 'you may put ' + what + ' from outside the game ' + to;
+}
+
 /** "Up to one creature card", "a land card", "two cards": cards of a zone that is said after them. */
 function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
   const many = n !== 1;
@@ -1605,6 +1617,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'designate':
       if (s.as === 'suspected') return one(s.off ? refText(s.what) + (s.what.t === 'each' ? ' are' : ' is') + ' no longer suspected' : 'suspect ' + refText(s.what));
       return one(refText(s.what) + (s.what.t === 'each' ? ' become ' : ' becomes ') + (s.off ? 'un' : '') + s.as + (s.as === 'saddled' ? ' until end of turn' : ''));
+    case 'outside': return one(outsideText(s));
     case 'venture': return one(s.undercity ? 'venture into Undercity' : 'venture into the dungeon');
     case 'takeInitiative': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' take' : ' takes') + ' the initiative');
     case '_drawn': return one('');

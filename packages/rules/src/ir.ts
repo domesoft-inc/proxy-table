@@ -1038,6 +1038,13 @@ export type StepIR =
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26
+  /**
+   * "You may reveal a sorcery card you own from outside the game and put it into your hand" (CR 400.11, 400.11b; outside.ts).
+   * Never more than an offer: the engine cannot know which cards a player owns, so none may always be chosen.
+   */
+  | { op: 'outside'; /** Only what text/grammar/outside.ts OUTSIDE_FIELDS lists. */ filter: ObjectFilter; n: number; to: 'hand' | 'libraryTop' | 'libraryShuffled'; reveal?: true;
+      /** "... or choose a face-up artifact card you own in exile". */
+      orExile?: true }
   | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;

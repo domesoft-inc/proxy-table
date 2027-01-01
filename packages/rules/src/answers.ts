@@ -13,6 +13,7 @@ import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
 import { goTogether, UNLIKE, withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
+import { outsideProblem } from './outside.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
@@ -124,6 +125,12 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       if (body.atLeast) return shortProblem(body.atLeast, body.atLeast.values, a.objs);
       return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }
+    case 'outside': {
+      const a = answer as AnswerOf<'outside'>;
+      if (!a.objs.every((o) => body.exile?.includes(o))) return 'Choose from the choices shown.';
+      if (!noRepeats(a.objs) || !noRepeats(a.defs)) return 'Choose each card only once.';
+      return a.defs.length + a.objs.length <= body.max ? null : 'Choose at most ' + plural(body.max, 'card', 'cards') + '.';
+    }
     case 'choosePlayer': {
       const a = answer as AnswerOf<'choosePlayer'>;
       return body.options.includes(a.seat) ? null : 'Choose one of the players shown.';
@@ -191,6 +198,9 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   if (lands !== null) return lands;
   const kinds = cardTypeProblem(state, lib, prompt, answer);
   if (kinds !== null) return kinds;
+  // CR 400.11b, 903.11a: which cards may come in from outside the game (outside.ts).
+  const outside = outsideProblem(state, lib, prompt, answer);
+  if (outside !== null) return outside;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;
   const check = ownerCheckers()[owner];

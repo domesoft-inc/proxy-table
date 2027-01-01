@@ -87,6 +87,9 @@ export { emblemsOf, emblemText } from './emblems.js';
 /** checkDeck(lib, deck): the deck-building warnings of a Commander deck (CR 903.5, 702.124). commander.ts. */
 export { checkDeck } from './commander.js';
 
+/** outsideFits(filter, def): whether a card from outside the game is what the 'outside' question asks for; a client looks through its card files with it. outside.ts. */
+export { outsideFits } from './outside.js';
+
 /** describeEvent(state, lib, event, names): a public log line. Implemented in log.ts by Stage 1 item A. */
 export { describe as describeEvent } from './log.js';
 
