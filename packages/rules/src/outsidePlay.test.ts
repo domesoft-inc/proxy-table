@@ -8,7 +8,7 @@ import type { GameEvent } from './events.js';
 import { outsideFits } from './outside.js';
 import { makeDef } from './library.js';
 import { basic } from './testing/scenario.js';
-import { both, bring, pick, playedWhole, readCard, readings, say, supply, written, type Chooser, type PlayTable } from './testing/play.js';
+import { both, bring, pick, playedWhole, read, readCard, readings, say, supply, written, type Chooser, type PlayTable } from './testing/play.js';
 
 const WISH = 'You may reveal a sorcery card you own from outside the game and put it into your hand. Exile ~.';
 const wish = (text = WISH) => readCard('Test Wish', 'Sorcery', '{1}', text);
@@ -149,6 +149,23 @@ describe('the other wordings', () => {
     const ev = t.cast(0, 'Test Angel');
     expect(question(t)).toBeUndefined();
     expect(lines(t, ev)).toContain('Ann can bring in no card of that name');
+  });
+});
+
+describe('from other kinds of cards', () => {
+  it('a loyalty ability, with cards in exile to choose from as well', () => {
+    const walker = read(written('Test Walker', 'Legendary Planeswalker — Test', '{4}', '[−2]: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.', { loyalty: '5' }));
+    const stone = readCard('Test Stone', 'Artifact', '{1}', '{T}: Add {C}.');
+    const t = playedWhole({ battlefield: [[walker], []], exile: [[stone, bear], []], libraries: LIBS });
+    t.sc.find('Test Walker').counters.loyalty = 5;
+    t.activate(0, 'Test Walker', 0, (p) => (p.body.k === 'outside' ? { k: 'outside', defs: [], objs: p.body.exile ?? [] } : undefined));
+    expect([hand(t), exiled(t), t.sc.find('Test Walker').counters.loyalty]).toStrictEqual([['Test Stone'], ['Test Bear'], 3]);
+  });
+  it('the Adventure of a creature, which then waits in exile', () => {
+    const fae = read(written('Test Fae // Test Boon', 'Creature — Faerie // Sorcery — Adventure', '{U} // {3}{U}', 'Flying\n\n---\n\nYou may reveal a noncreature card you own from outside the game and put it into your hand. (Then exile this card. You may cast the creature later from exile.)', { pt: '1/4', layout: 'adventure' }));
+    const t = playedWhole({ hands: [[fae], []], libraries: LIBS });
+    t.cast(0, 'Test Fae', bring(ritual), 'back');
+    expect([hand(t), exiled(t)]).toStrictEqual([['Test Ritual'], ['Test Fae']]);
   });
 });
 

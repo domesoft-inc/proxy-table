@@ -676,6 +676,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   question shows the cards as pictures, by type and then name, never in the order they lie. Click the
   ones you want, or press their number, and type in the box above to find a card. A card you cannot
   choose is faded.
+- **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
+  your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
+  the big button. Cards outside your commander's colours are left out until you tick the box under the
+  pictures, and a card with the same name as one in your deck cannot be chosen. To take nothing, press
+  **Choose none**.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
