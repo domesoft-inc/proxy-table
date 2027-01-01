@@ -48,6 +48,8 @@ export function amountShields(state: GameState): (PreventionShield & { left: num
 
 export function covers(state: GameState, s: PreventionShield, hit: ShieldHit, target: Derived | null, combat: boolean): boolean {
   if (hit.unpreventable || (s.combat && !combat) || !fromChosen(state, s, hit.src)) return false;   // CR 615.12
+  // "The next time a red creature would deal damage to you": only damage from such a source (CR 615.8).
+  if (s.sources && ((s.sources.only !== undefined && s.sources.only !== hit.src.id) || !matchBody(state, s.sources.filter, hit.src, s.sources.you, null))) return false;
   if (s.objs === null) return true;
   if ('player' in hit.to) return (s.seats ?? []).includes(hit.to.player);
   if (!target) return false;

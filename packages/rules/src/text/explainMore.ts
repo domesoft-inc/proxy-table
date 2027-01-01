@@ -56,6 +56,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.owner === 'thatPlayer') out.push('that player owns');
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
+  if (trait?.on) out.push('attached to a ' + trait.on);
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
@@ -90,7 +91,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
-  if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
+  if (f.inCombatWith && f.foughtIt) out.push('that ' + { either: (many ? 'blocked or were' : 'blocked or was') + ' blocked by ', blocked: (many ? 'were' : 'was') + ' blocked by ', blocker: 'blocked ' }[f.foughtIt] + refText(f.inCombatWith) + ' this turn');
+  else if (f.inCombatWith) out.push((f.blocking ? 'blocking ' : f.attacking ? 'blocked by ' : 'blocking or blocked by ') + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
   if (f.damagedBySource) out.push('dealt damage by ~ this turn');

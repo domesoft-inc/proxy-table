@@ -183,7 +183,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
   // "For as long as you control ~": over already when ~ has gone, and then nothing may be played (CR 611.2b).
   const lasts = tiedDur(step.dur);
-  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...narrow(step), ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
+  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' || step.dur === 'untilYourNextUpkeep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...narrow(step), ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -699,7 +699,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
     const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of ' + your + ' library' : step.to === 'graveyard' ? 'into ' + their + ' graveyard' : step.to === 'exile' ? 'into exile' + (step.faceDown ? ' face down' : '') : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
-    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
+    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'exile' ? ' The rest are exiled.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: step.of ? 'looking at the top of a library' : 'looking at the top of their library', private: !step.reveal,
       body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
@@ -761,7 +761,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
     tuck(run, rest, 'top');
   } else if (step.rest === 'graveyard') moveNoted(run, 'milled', rest, 'graveyard', 'effect');   // "each card put into your graveyard this way" (results.ts)
-  else if (step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
+  else if (step.rest === 'hand' || step.rest === 'exile') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
   const short = step.shortProliferates ? Math.max(0, (whole(quantity(run, step.take)) ?? 0) - moved.length) : 0;
   if (short > 0) return Array.from({ length: short }, () => ({ op: 'proliferate' as const }));

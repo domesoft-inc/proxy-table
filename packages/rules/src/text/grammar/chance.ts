@@ -232,6 +232,10 @@ const gainsChoice: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 
+/** "Target creature loses your choice of flying, first strike, or trample until end of turn" (CR 608.2d, 613.1f). */
+const losesChoice: P<Steps> = map(seq(objectRef, word('lose', 'loses'), lit('your choice of'), many(keywordName, listSep, 2), duration), ([what, , , kws, dur]): Steps | null =>
+  (what.t !== 'target' || what.req.max !== 1 ? null : [{ op: 'aim', what }, { op: 'modal', who: 'you', min: 1, max: 1, modes: kws.map((kw) => ({ steps: [{ op: 'become', what: { t: 'it' }, mods: [{ layer: '6', modify: { k: 'removeAbilities', which: [kw] } }], dur }] })) }]));
+
 const COLORS_OF: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
 /** "Creatures you control gain protection from the color of your choice": one of the five, chosen as the instruction runs (CR 608.2d, 702.16a). */
 const anyProtection = (): AbilityIR[] => COLORS_OF.map((color) => kwAbility({ kw: 'protection', filter: { colors: [color] } }));
@@ -240,6 +244,8 @@ const chosenProtection: P<AbilityIR[]> = map(seq(lit('protection from'), opt(seq
   ([, or]) => [...(or ? [kwAbility({ kw: 'protection', filter: or[0] })] : []), ...anyProtection()]);
 const gainsProtection: P<Steps> = alt<P<Steps>[]>(
   map(seq(objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection, duration), ([what, , , abilities, dur]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
+  // "... of its controller's choice": whoever controls it says which.
+  map(seq(objectRef, word('gains'), lit("protection from the color of its controller's choice"), duration), ([what, , , dur]): Steps | null => (what.t !== 'target' || what.req.max !== 1 ? null : [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true, chooser: 'itsController' }])),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection), ([dur, , what, , , abilities]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 
@@ -305,6 +311,8 @@ const wordsOf = (t: readonly Token[], from: number, to: number): string =>
   t.slice(from, to).map((tk) => (tk.k === 'word' ? tk.w : tk.k === 'num' ? String(tk.n) : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
 
 /** The targets of a divided amount: "any number of targets" (CR 115.4), "... target creatures and/or players", "... target creatures". */
+/** "... to any number of targets", with no "among". */
+const dividedTo: P<Ref> = (t, i, c) => { const r = lit('any number of targets')(t, i, c); return r ? { v: { t: 'target', i: 0, req: { what: 'any', min: 0, max: 99, text: 'any number of targets' } }, i: r.i } : null; };
 const dividedAmong: P<Ref> = (t, i, c) => {
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
     map(seq(among, word('targets')), ([n]) => req('any', n)),
@@ -326,6 +334,11 @@ const dividedDamage: P<Steps> = map(
 const countersToShare: P<[Quantity, string]> = alt<P<[Quantity, string]>[]>(
   map(seq(alt(amount, thatMany), counterKind, word('counters')), ([n, kind]) => [n, kind]),
   map(seq(lit('a number of'), counterKind, word('counters'), equalTo), ([, kind, , n]) => [n, kind]),
+);
+/** "Prevent the next 4 damage that would be dealt this turn to any number of targets, divided as you choose" (CR 601.2d, 615.7). */
+const dividedShield: P<Steps> = map(
+  seq(lit('prevent the next'), amount, lit('damage that would be dealt this turn to'), dividedTo, punct(','), lit('divided as you choose')),
+  ([, n, , what]): Steps => [{ op: 'prevent', n, side: 'to', what, divide: true }],
 );
 const dividedCounters: P<Steps> = map(
   seq(word('distribute'), countersToShare, word('among'), dividedAmong),
@@ -349,4 +362,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, spreadAmongTheirs, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];

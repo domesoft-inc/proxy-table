@@ -5,7 +5,7 @@
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
 import { xOfItself } from './linkedX.js';
-import { SAID_BEFORE } from '../ir.js';
+import { SAID_BEFORE, SAME_AIM } from '../ir.js';
 import { effectText } from './explain.js';
 import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
@@ -298,6 +298,9 @@ function attachedToThat(body: { kind: string; effect?: EffectIR }): boolean {
   const before = JSON.stringify(steps.slice(0, at));
   if (/"t":"(?:each|choose|several|oneOf|bound|linked|result|aside|top)"/.test(before) || (before.match(/"t":"target"/g) ?? []).length !== 1) return false;
   const aimed = steps.slice(0, at).flatMap((s) => Object.values(s) as unknown[]).find((v): v is Extract<Ref, { t: 'target' }> => isRec(v) && v.t === 'target');
+  // "Exile target creature and all Auras attached to it": of that target and nothing else, however many there are (grammar/tailSpells.ts).
+  const here = steps[at] as { what?: Ref } | undefined;
+  if (aimed?.req.what === 'object' && at === 1 && steps[0]?.op === 'aim' && here?.what?.t === 'several' && here.what.of.length === 2 && here.what.of[0]?.t === 'target' && (here.what.of[0].i === SAME_AIM || here.what.of[0].i === aimed.i)) return true;
   // The instruction itself aims at nothing: what a target must be is judged before anything is "that creature".
   return aimed !== undefined && aimed.req.what === 'object' && aimed.req.max === 1 && !JSON.stringify(steps[at]).includes('"t":"target"');
 }

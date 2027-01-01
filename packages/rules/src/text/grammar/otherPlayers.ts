@@ -54,6 +54,13 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
   map(seq(alt(lit("doesn't control"), lit("don't control")), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null
     : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '<=' as const, b: 0 })),
+  // "Has at least two more cards in hand than you", "has at least two fewer creature cards in their graveyard than you".
+  map(seq(word('has', 'have'), lit('at least'), number, lit('more cards in hand than you'), opt(word('do'))), ([, , n]) =>
+    ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: { minus: [{ cards: 'hand' as const, of: 'you' as const }, 0 - n] as [Quantity, Quantity] } })),
+  map(seq(word('has', 'have'), lit('at least'), number, lit('fewer creature cards in their graveyard than you'), opt(word('do'))), ([, , n]) => {
+    const of = (controller: 'you' | 'thatPlayer'): Quantity => ({ count: sortFilter({ types: ['creature'], zone: 'graveyard', controller }) });
+    return { c: 'compare' as const, a: of('thatPlayer'), cmp: '<=' as const, b: { minus: [of('you'), n] as [Quantity, Quantity] } };
+  }),
   // "controls two or more basic lands".
   map(seq(word('controls', 'control'), number, orBeyond, filterPhrase), ([, n, cmp, f]) => (!f.plural || f.f.controller !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp, b: n })),
   // "have exactly three or exactly four cards in hand".

@@ -275,6 +275,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d);
       return dur === null ? null : [step(what, { k: 'extraBlocks', n: 1 }, dur)];
     }),
+    map(seq(lit('can block'), opt(lit('up to')), number, lit('additional creatures'), opt(lit('each combat')), opt(duration)), ([, , n, , , d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'extraBlocks', n }, dur)];
+    }),
     map(seq(lit('can block any number of creatures'), opt(duration)), ([, d]) => {
       const dur = one(d);
       return dur === null ? null : [step(what, { k: 'extraBlocks', n: null }, dur)];
