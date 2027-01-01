@@ -18,6 +18,7 @@ export const others: P<Others> = alt<P<Others>[]>(
   map(lit('each player'), () => 'eachPlayer' as const),
   map(alt(lit('a player'), lit('any player')), () => 'aPlayer' as const),
   map(lit('that player'), () => 'thatPlayer' as const),
+  map(lit("(enchanted|equipped) creature's controller"), () => 'attachedController' as const),
 );
 export const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
 const orBeyond: P<Comparison> = alt<P<Comparison>[]>(map(lit('or more'), () => '>=' as const), map(alt(lit('or fewer'), lit('or less')), () => '<=' as const));

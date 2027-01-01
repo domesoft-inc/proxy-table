@@ -147,12 +147,8 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
   return MANA_TYPES.filter((m) => made.includes(m));
 }
 
-/**
- * The mana a land that seat controls (lands 'you') or that an opponent of seat controls could
- * produce: colours only for of 'color' (colourless is a type, not a colour: CR 106.1b), every type
- * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
- */
-export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
+/** What each land on the battlefield could produce (CR 106.7). */
+function eachLand(state: GameState, lib: CardLibrary): { lands: Derived[]; known: Record<string, ManaType[]> } {
   const board = allChars(state, lib, 'battlefield');
   const lands = board.filter((d) => d.types.includes('land'));
   let known: Record<string, ManaType[]> = {};
@@ -167,6 +163,22 @@ export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat
     known = next;
     if (!changed) break;
   }
+  return { lands, known };
+}
+
+/** "Each land your opponents control that could produce {C}": how many there are. */
+export function landsMaking(state: GameState, lib: CardLibrary, seat: Seat, type: ManaType): number {
+  const { lands, known } = eachLand(state, lib);
+  return lands.filter((d) => d.controller !== seat && (known[d.id] ?? []).includes(type)).length;
+}
+
+/**
+ * The mana a land that seat controls (lands 'you') or that an opponent of seat controls could
+ * produce: colours only for of 'color' (colourless is a type, not a colour: CR 106.1b), every type
+ * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
+ */
+export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
+  const { lands, known } = eachLand(state, lib);
   const out = new Set<ManaType>();
   for (const d of lands) {
     if ((spec.lands === 'you') !== (d.controller === seat)) continue;

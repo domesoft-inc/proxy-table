@@ -20,11 +20,13 @@ const tiedTo = (run: Run, dur: Duration): Pick<CombatRuleEffect, 'source' | 'you
  * you ... during their next turn"): who that is, is settled now (CR 608.2h). null: nobody is meant.
  */
 function aboutThem(run: Run, r: CombatRuleIR): Partial<CombatRuleEffect> | null {
-  const who = r.k === 'mustAttackYou' ? r.who : r.k === 'cantAttackYou' ? r.inNextTurnOf : undefined;
-  if (who === undefined) return {};
+  if (r.k === 'mustAttackYou' && r.what === 'source' && run.self === null) return null;   // gone: nothing to attack
+  const it = r.k === 'mustAttackYou' && r.what === 'source' && run.self !== null ? { attacked: run.self } : {};
+  const who = (r.k === 'mustAttackYou' || r.k === 'cantAttackYou' ? r.inNextTurnOf : undefined) ?? (r.k === 'mustAttackYou' ? r.who : undefined);
+  if (who === undefined) return it;
   const seat = run.memo.nobody ? undefined : players(run, who)[0];
   if (seat === undefined) return null;
-  return r.k === 'mustAttackYou' ? { whom: seat } : { inTurnOf: seat, duration: laterDuration(run.state, seat, 'untilEndOfYourNextTurn') };
+  return r.k === 'mustAttackYou' && r.inNextTurnOf === undefined ? { whom: seat } : { ...it, inTurnOf: seat, duration: laterDuration(run.state, seat, 'untilEndOfYourNextTurn') };
 }
 /** The rule as it is kept: without the words aboutThem has settled. */
 const kept = (r: CombatRuleIR): CombatRuleEffect['rule'] => JSON.parse(JSON.stringify(r, (k, v: unknown) => (k === 'who' || k === 'inNextTurnOf' || k === 'alsoBlock' ? undefined : v))) as CombatRuleEffect['rule'];
@@ -36,6 +38,8 @@ const withX = (run: Run, r: CombatRuleIR): CombatRuleIR => ((r.k !== 'attackCost
 export function combatRule(run: Run, given: StepOf<'combatRule'>): Out {
   const step = { ...given, rule: withX(run, given.rule) };
   const { state, memo } = run;
+  // "During its controller's next turn": of the creature this is about.
+  if (step.rule.k === 'mustAttackYou' && step.rule.inNextTurnOf === 'controllerOfIt') memo.them = objectsOf(run, step.what);
   const them = aboutThem(run, step.rule);
   if (them === null) return 'next';
   // "Creatures without flying can't attack you this turn" and "creatures you control can block an

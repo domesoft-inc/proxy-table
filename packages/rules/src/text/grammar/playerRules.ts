@@ -249,6 +249,7 @@ function countable(q: Quantity): boolean {
   if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('ofSpell' in q || 'playerCounters' in q) return true;
+  if ('allCounters' in q || 'landsMaking' in q) return true;
   if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commanderCasts' in q || 'startingLife' in q || 'commandersValue' in q) return true;
   // "Where X is ~'s power", "equipped creature's power": of the permanent that says so, or that it is attached to, as it is now.
   if ('stat' in q) return q.of.t === 'self' || q.of.t === 'equipped' || q.of.t === 'enchanted';

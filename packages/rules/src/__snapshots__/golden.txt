@@ -192,7 +192,7 @@
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 242; views b3d15dcd12267d41 65f912408ed56902 7d951b9bc66d179d 636e69cc473e59d4 f6aca573c26c319d
 
-==== after 50 accepted actions: state 2e9c20822385f948 ====
+==== after 50 accepted actions: state f5ce6f7f9f2f72aa ====
 Ash sees
   turn 5 (Ash), main1, priority Ash; waiting on Ash has priority
   stack (top first): Ash: Moss Stone 0 "{T}: Add {C}."
@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state 2ca93518753ddd6d ====
+==== after 250 accepted actions: state 96713503d79bc9ea ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 928; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 0994b73a7cbc3734, v 298, turn 20
+final state 944ee4831be6bd7c, v 298, turn 20

@@ -313,7 +313,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     if (extra.exclude?.includes(detail.source)) continue;
     // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
     if (!detail.plain) continue;
-    const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, restriction: detail.restriction }, target);
+    const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, ...detail.made, restriction: detail.restriction }, target);
     if (!eligible) continue;
     let entry = byObj.get(detail.source);
     if (!entry) {

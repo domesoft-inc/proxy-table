@@ -44,6 +44,8 @@ export function staticAmount(q: Quantity): boolean {
   // Cards in exile are open to all but those face down, and those have no owner's word to count by (CR 406.3).
   if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}')) || (q.of === undefined && q.count.controller === 'you' && printed(q.count));
   if ('countersAmong' in q) return printed(q.countersAmong);
+  // "For each graveyard with seven or more cards in it": how many cards lie there is open to all (CR 404.2).
+  if ('playersWho' in q) { const w = q.playersWho; return w.c === 'compare' && typeof w.b === 'number' && typeof w.a === 'object' && 'cards' in w.a && w.a.cards === 'graveyard'; }
   // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
   if ('count' in q && q.of !== undefined && !(((q.of.t === 'player' && q.of.p === 'chosenPlayer') || q.of.t === 'enchanted') && !q.counters)) return false;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || handSize(q.count)) && printed(q.count);

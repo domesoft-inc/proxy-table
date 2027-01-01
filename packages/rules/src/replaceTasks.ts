@@ -12,7 +12,7 @@ import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
-import { countersForbidden, lifeLocked } from './playerRules.js';
+import { counterRoom, countersForbidden, lifeLocked } from './playerRules.js';
 import type { Applicable, OrderAsk, Picker } from './replace.js';
 import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import { moreIsBetter } from './plainlyBetter.js';
@@ -45,11 +45,13 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
   const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
+    changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind)), by, source);
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), picks: [] } }, () => undefined);
 }
+
+const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): number => counterRoom(chars(state, lib, on), kind, findObject(state, on)?.counters[kind] ?? 0);
 
 /** Whether more counters of this kind are plainly better for the controller of this permanent (ruling 9b). */
 const countersWanted = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): boolean => moreIsBetter(state, lib, chars(state, lib, on).controller, { k: 'counters', kind, on: 'permanent' });
@@ -237,7 +239,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), n, p, () => countersWanted(state, lib, id, kind));
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
+    changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;
