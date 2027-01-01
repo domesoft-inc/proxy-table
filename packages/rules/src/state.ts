@@ -495,6 +495,8 @@ export interface StackData {
   kind: StackKind;
   /** The opponent who chooses the targets "of an opponent's choice" (aims.ts). */
   picker?: Seat;
+  /** That opponent has chosen them, be it none. */
+  aimed?: true;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
   /** An effect said that it can't be countered (CR 101.2). */
