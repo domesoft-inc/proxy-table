@@ -813,3 +813,65 @@ describe('a loop that leaves something behind each round', () => {
     expect([t.life()[0], count(t.sc.state as never)]).toEqual([643, 603]);
   });
 });
+
+describe('no loop is seen where things only happen several times', () => {
+  const sap = (n: number): CardSpec[] => Array.from({ length: n }, (_, i) => creature('Sprig ' + i, '{G}', 1, 1));
+  const gain = 'you gain 1 life.';
+  const go = (text: string): CardSpec => readCard('Gong', 'Artifact', '{1}', '{0}: ' + text);
+  /** What can be noticed by now: a repeat offered to anyone, or a question about a loop. */
+  const seen = (t: ReturnType<typeof table>): string | null => {
+    if (t.sc.state.pending?.prompts.some((p) => p.body.k === 'yesNo' && p.body.loop !== undefined)) return 'a question';
+    return ([0, 1] as Seat[]).some((s) => t.offer(s) !== undefined) ? 'an offer' : null;
+  };
+  it.each<[name: string, cards: CardSpec[], gained: number]>([
+    ['three creatures enter together', [go('Create three 1/1 green Frog creature tokens.'), readCard('Font', 'Enchantment', '{1}', 'Whenever a creature enters, ' + gain)], 3],
+    ['forty creatures enter together', [go('Create forty 1/1 green Frog creature tokens.'), readCard('Font', 'Enchantment', '{1}', 'Whenever a creature enters, ' + gain)], 40],
+    ['ten creatures die together', [go('Destroy all creatures.'), ...sap(10), readCard('Font', 'Enchantment', '{1}', 'Whenever a creature dies, ' + gain)], 10],
+    ['five permanents see the same thing', [go('Create a 1/1 green Frog creature token.'), ...Array.from({ length: 5 }, (_, i) => readCard('Font ' + i, 'Enchantment', '{1}', 'Whenever a creature enters, ' + gain))], 5],
+    ['five of one name see the same thing', [go('Create a 1/1 green Frog creature token.'), ...Array.from({ length: 5 }, () => readCard('Font', 'Enchantment', '{1}', 'Whenever a creature enters, ' + gain))], 5],
+    ['one sets off the next, and stops at a limit', [go('You gain 1 life.'), readCard('Font', 'Enchantment', '{1}', 'Whenever you gain life, ' + gain + ' This ability triggers only three times each turn.')], 4],
+    ['one sets off the next, until no creature is left', [go('Sacrifice a creature.'), ...sap(12), readCard('Font', 'Enchantment', '{1}', 'Whenever a creature dies, sacrifice a creature. You gain 1 life.')], 12],
+  ])('%s', (_name, cards, gained) => {
+    const t = table({ battlefield: put(...cards), life: [40, 40] });
+    const id = t.sc.id('Gong');
+    t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action);
+    for (let i = 0; i < 500; i++) {
+      expect(seen(t)).toBeNull();
+      if (!t.sc.state.pending && t.sc.state.zones.stack.length === 0) break;
+      t.settle(1, 1);
+    }
+    expect(t.life()[0]).toBe(40 + gained);
+  });
+
+  it.each([null, 3, 1000])('an ability that sets itself off until a number is reached is no draw, and repeating it (%s) never goes past the number', (times) => {
+    const t = table({ battlefield: put(go('You gain 1 life.'), readCard('Font', 'Enchantment', '{1}', 'Whenever you gain life, if you have 64 or less life, ' + gain)), life: [40, 40] });
+    const id = t.sc.id('Gong');
+    t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action);
+    let offered = false;
+    for (let i = 0; i < 500 && (t.sc.state.pending || t.sc.state.zones.stack.length > 0); i++) {
+      expect(seen(t)).not.toBe('a question');
+      if (t.offer() && !offered) {
+        offered = true;
+        if (times !== null) {
+          t.propose(times);
+          t.reply(1, true);
+          continue;
+        }
+      }
+      t.settle(1, 1);
+    }
+    expect([offered, t.life()[0], t.sc.state.stage]).toEqual([true, 65, 'playing']);
+  });
+
+  it('three attackers that each trigger, in three turns running', () => {
+    const t = table({ battlefield: put(...sap(3), readCard('Font', 'Enchantment', '{1}', 'Whenever a creature you control attacks, ' + gain)), life: [40, 400] });
+    for (let i = 0; i < 400 && t.life()[0]! < 49; i++) {
+      expect(seen(t)).toBeNull();
+      const p = t.sc.state.pending?.prompts[0];
+      if (p?.body.k === 'attackers') t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: p.body.options.map((o) => ({ id: o.id, target: o.targets[0]! })) } });
+      else if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.default });
+      else t.d.pass(t.sc.state.turn.priority!);
+    }
+    expect(t.life()[0]).toBe(49);
+  });
+});
