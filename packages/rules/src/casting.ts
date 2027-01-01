@@ -418,17 +418,17 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (!mayPlayLandFrom(state, lib, seat, obj, faceChars(state, lib, obj, face, info).d)) return 'You can play a land only from your hand.';
   const timing = sorcerySpeedProblem(state, seat, 'play a land');
   if (timing !== null) return timing;
-  return landDropProblem(state, lib, seat, obj, info.name);
+  return landDropProblem(state, lib, seat, obj, info.name, faceChars(state, lib, obj, face, info).d);
 }
 
 /** What keeps a land from being played whenever it is tried: the count for this turn, and effects that forbid it. */
-function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, name: string): string | null {
+function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, name: string, land?: Derived): string | null {
   const player = state.players[seat];
   // CR 305.2: compare the lands played this turn with the number allowed.
   if (!player || player.landsPlayed >= player.landDrops + extraLandDrops(state, lib, seat) + landDropsFromEffects(state, seat)) return 'You have already played a land this turn.';
   // CR 614.17a: what can't enter from there can't be played from there.
   if (enterForbidden(state, lib, obj, seat)) return name + " can't enter the battlefield from there now.";
-  return playLandForbidden(state, lib, seat, obj.zone);
+  return playLandForbidden(state, lib, seat, obj.zone, land);
 }
 
 /**
@@ -444,7 +444,7 @@ export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Sea
   const info = faceInfo(state, lib, obj, face);
   if (info === null || !info.types.includes('land')) return 'That is not a land.';
   if (state.turn.active !== seat) return 'You can play a land only during your own turn.';
-  return landDropProblem(state, lib, seat, obj, info.name);
+  return landDropProblem(state, lib, seat, obj, info.name, faceChars(state, lib, obj, face, info).d);
 }
 
 /** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */

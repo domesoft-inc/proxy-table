@@ -711,7 +711,7 @@ export type StepIR =
    */
   /** "Return that card to the battlefield", of the card sacrificed to pay for the ability: "it" is that card, where the payment left it (CR 608.2k, 400.7j); nothing when it is no longer there. */
   | { op: 'recall' }
-  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true }
+  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true; /** "It" is afterwards the card that was looked for, wherever it lies among the rest. */ itHit?: true }
   /**
    * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
@@ -726,6 +726,8 @@ export type StepIR =
       pick?: { n: number; filter?: ObjectFilter };
       /** With maker 'you': "a face-down pile and a face-up pile". The other player sees the cards of the second and only how many are in the first (CR 701.33). */
       secret?: true;
+      /** With pick: the others are the cards set aside afterwards (Ref aside), or are what "it" is. */
+      others?: 'aside' | 'it';
       /** What becomes of the pile chosen, and of the other one. */
       one: PileFate; other: PileFate }
   /**
@@ -849,6 +851,8 @@ export type StepIR =
       n?: Quantity;
       /** Cards that player chooses from their hand, not the top of the library. */
       hand?: true;
+      /** "Manifest one of those cards": these, not the top of a library. */
+      what?: Ref;
       /** "Manifest the top card of that player's library": whose library it is and who gets the creature are two players. */
       mine?: true;
       /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
@@ -1102,6 +1106,8 @@ export type StepIR =
       attachTo?: Ref;
       /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
       hold?: true;
+      /** With to library, "search your library and graveyard for five cards and exile the rest": everything else in the zones searched goes to exile, and nothing is shuffled. */
+      exileRest?: true;
       /** Each searcher shuffles as part of this step. */
       shuffle?: true;
       /**
@@ -1124,6 +1130,7 @@ export type StepIR =
       split?: { to: 'hand' | 'battlefield' | 'graveyard'; n: number; tapped?: true }[];
       /** "with the same name as target nontoken creature" (CR 201.2): the name that has, or last had. */
       sameName?: Ref;
+      namesOf?: NamesOf;
       /** "with an additional +1/+1 counter on it": of each card put onto the battlefield (CR 122.6). */
       counters?: Record<string, number>;
       oneOf?: ObjectFilter[];
@@ -1142,11 +1149,11 @@ export type StepIR =
    * the name of that thing (CR 201.2).
    */
   | { op: 'searchTheirs'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity; upTo?: true; anyNumber?: true; all?: true;
-      zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
+      zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; namesOf?: NamesOf; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
       /** With to 'exile': face down, for whoever searched to look at (CR 406.3). */
       faceDown?: true;
-      /** "... then draws a card for each card exiled from their hand this way": that player. */
-      draws?: true }
+      /** "... then draws a card for each card exiled from their hand this way": that player; or "creates a 2/2 black Zombie creature token for each". */
+      draws?: true | 'zombies' }
   | { op: 'shuffle'; who: PlayerRef; whoRef?: Ref }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
@@ -1295,7 +1302,7 @@ export type StepIR =
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
   | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
-      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot'; cond?: ConditionIR; did?: boolean;
+      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'thatOrController' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot'; cond?: ConditionIR; did?: boolean;
       /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
@@ -1329,6 +1336,8 @@ export type StepIR =
       differentNames?: true | TotalStat;
       /** "a nonland card from it", after a hand was revealed: only among the cards the instruction before showed. */
       among?: true;
+      /** "Put a stun counter on either of them. Then put a stun counter on either of them": only among these, whatever was chosen since. */
+      outOf?: Ref;
       /** "from among them", with more to follow about the same cards: only among the cards set aside (Ref aside). */
       aside?: true;
       /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
@@ -1354,7 +1363,8 @@ export type StepIR =
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
   /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you'; reveal?: true; reorder?: true }
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent'; reveal?: true; reorder?: true;
+      /** "Reveals their hand and the top card of their library": with the cards of the look just before, all of them "them". */ plus?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
    * into your hand and the rest on the bottom of your library in a random order" (CR 701.20): the
@@ -1573,6 +1583,9 @@ export type TotalStat = 'power' | 'toughness' | 'manaValue';
  */
 /** What an eachDoes had players do that a later one names. */
 export type DoneByEach = 'discarded' | 'sacrificed';
+/** Of a search: only cards that have the name one of these has (CR 201.2); each: "for each of those permanents, a card with the same name as that permanent", so no more of a name than there are of them. */
+export interface NamesOf { of: Ref; each?: true }
+
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'
@@ -1747,6 +1760,8 @@ export interface Trait {
   nthCast?: number;
   /** "It shares a color with a creature you control" (CR 105.2): with one of those there. */
   colorWith?: ObjectFilter;
+  /** "If it has the same name as a permanent", "nonland cards with the same name as another card in their hand" (CR 201.2a): as another object of this description, in whatever zone that names. */
+  nameWith?: ObjectFilter;
   /** "Creatures the monarch controls" (CR 726.1). */
   monarchs?: true;
   /** The very permanent the source is attached to: "enchanted planeswalker" as what is dealt damage, and with not "other than enchanted creature" (CR 303.4, 301.5). */
@@ -2004,6 +2019,8 @@ export type Quantity =
   | { unspentMana: 'you' }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
+  /** "Green mana symbols in those cards' mana costs": the symbols that are that colour, hybrid ones too, each once (CR 107.4, 202.1). */
+  | { symbols: Color; of: Ref }
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
   /** "The damage dealt to target opponent this turn": all of it, whatever dealt it (CR 120.3). */
   | { damageTaken: Ref }
@@ -2254,7 +2271,7 @@ export type ConditionIR =
   /** "you control a prime number of lands": the amount is a prime number. */
   | { c: 'prime'; of: Quantity }
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
-  | { c: 'controllerPoisoned'; what: Ref }
+  | { c: 'controllerPoisoned'; what: Ref; /** "Has three or more poison counters" (corrupted, CR 207.2c): at least this many. */ n?: number }
   | { c: 'yourTurn' }
   /** "If you were the starting player" (CR 103.1). */
   | { c: 'startingPlayer' }

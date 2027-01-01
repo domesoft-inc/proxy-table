@@ -95,8 +95,9 @@ function fates(run: Run, step: StepOf<'piles'>, mine: ObjId[], other: ObjId[]): 
     return moveAll(run, to === 'battlefield' ? ableToEnter(run, ids, run.you) : ids, to, 'effect', to === 'battlefield' ? { controller: run.you } : {});
   };
   const got = go(mine, step.one);
-  go(other, step.other);
-  memo.them = got;
+  const left = go(other, step.other);
+  memo.them = step.others === 'it' ? left : got;
+  if (step.others === 'aside') memo.aside = left;
   // (They are still on top: what was looked at and not taken.)
   if (step.other === 'bottom') { memo.them = other; return [{ op: 'move', what: { t: 'it' }, to: 'library', pos: 'bottom' }]; }
   if (step.one === 'sacrifice') return [{ op: 'sacrifice', what: { t: 'it' }, byController: true }];

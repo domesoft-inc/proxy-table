@@ -44,6 +44,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
   if (step.to === 'bottom' && said === undefined && ordersOf(run, ids).length > 0) return [{ op: '_order', ids, pos: 'bottom' }, step];
   delete memo.tuck;
   if (said) { memo.them = tuck(run, [...said.filter((id) => ids.includes(id)), ...ids.filter((id) => !said.includes(id))], 'bottom'); return 'next'; }
+  const found = step.itHit ? (memo.hits ?? []).flatMap((id) => findObject(state, id)?.card ?? []) : undefined;
   const moved: ObjId[] = [];
   const owners = new Map(ids.map((id) => [id, getObject(state, id).owner]));
   for (const seat of new Set(owners.values())) {
@@ -51,7 +52,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
     if (step.to === 'bottomRandom') randomizeBottom(state, seat, under);
     moved.push(...under);
   }
-  memo.them = moved;
+  memo.them = found ? found.flatMap((k) => { const now = state.cards[k]?.obj; return typeof now === 'string' && moved.includes(now) ? [now] : []; }) : moved;
   return 'next';
 }
 

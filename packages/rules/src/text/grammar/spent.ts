@@ -63,7 +63,9 @@ export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
  */
 export function settleSpent<T extends { kind: string }>(body: T): T | null {
   const own = JSON.stringify(body);
-  if (own.includes('"of":"spell"') && !/"ev":"cast"/.test(own)) return null;
+  // (Or of the target spell an instant or sorcery speaks of first: "the amount of mana spent to cast that spell".)
+  const first = (body as unknown as { effect?: { steps?: { op?: string; what?: { req?: { filter?: { zone?: string } } } }[] } }).effect?.steps?.[0];
+  if (own.includes('"of":"spell"') && !/"ev":"cast"/.test(own) && !(body.kind === 'spell' && first?.op === 'aim' && first.what?.req?.filter?.zone === 'stack')) return null;
   if (!own.includes('"of":"source"')) return body;
   if (body.kind === 'spell') return body;
   // "~ enters with a counter on it for each color of mana spent to cast it": the spell that is entering (replace.ts).
