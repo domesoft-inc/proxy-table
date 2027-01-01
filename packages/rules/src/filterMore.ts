@@ -13,7 +13,7 @@ import { shareCreatureType } from './creatureTypes.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import { chars, controllerOf } from './characteristics.js';
+import { allChars, chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { cameThisTurn, opponentsOf, readTurnLog } from './state.js';
@@ -105,7 +105,8 @@ export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Deri
   Math.max(0, ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
 
 /** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
-function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {
+function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined, you: Seat | undefined): boolean {
+  if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
   if (to === 'self') return host === source;
@@ -156,6 +157,21 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = countersOf(d.counters, f.counters.kind);
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
+  if (f.trait?.colorOfIt) {
+    const colors = env?.look?.({ t: 'it' })?.colors ?? [];
+    if (!d.colors.some((c) => colors.includes(c))) return false;
+  }
+  const extreme = f.trait?.extreme;
+  if (extreme) {
+    if (!env?.lib || !again(extreme.among)) return false;
+    const [own, all] = [d[extreme.stat], (env.all ?? allChars(state, env.lib, d.zone)).filter((x) => x.zone === d.zone && again(extreme.among, x)).flatMap((x) => x[extreme.stat] ?? [])];
+    if (own === null || own !== (extreme.least ? Math.min(...all) : Math.max(...all))) return false;
+  }
+  // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
+  if (f.trait?.madeBySource) {
+    const made = state.objects[d.id]?.madeBy;
+    if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
+  }
   if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
@@ -173,8 +189,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
   if (f.attackingFoe || f.attackingYou || f.attackingThat) {
     // The player it attacks, or attacked as it left the battlefield (CR 608.2h).
-    const target = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id)?.target;
+    const attacker = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id);
+    const target = attacker?.target;
     const attacked = target && 'player' in target ? target.player : d.leftAttacked;
+    if (f.attackingYou === 'orWalker' && target && 'obj' in target && attacker?.defender === you && state.objects[target.obj]?.controller === you) return true;
     if (attacked === undefined) return false;
     if (f.attackingFoe && (you === undefined || attacked === you)) return false;
     if (f.attackingYou && attacked !== you) return false;
@@ -248,7 +266,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind, f.attachedOther ? source : null)) return false;
   }
   if (f.attachedBy === 'you' && you === undefined) return false;
-  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
+  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env, you)) return false;
   if (f.namedAsSelf) {
     const self = env?.look?.({ t: 'self' });
     if (!self || self.name === '' || self.name !== d.name) return false;

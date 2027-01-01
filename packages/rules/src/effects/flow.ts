@@ -206,6 +206,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     for (const name of handed) delete bindings[name];
     resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
   }
+  else if (/"t":"result","of":"exiled"/.test(JSON.stringify(step.body)) && memo.res?.ran.exiled !== undefined) {
+    // "When that token leaves the battlefield, put the exiled card into your hand": the card this effect exiled, by its id there.
+    for (const name of handed) delete bindings[name];
+    resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),
     // by the permanent as it last was on the battlefield (CR 608.2h); that player is "that player" in the body.
@@ -218,9 +223,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     when.seat = seat;
     bindings.player = { player: seat };
   }
+  // "~ deals that much damage" later: the spell is its source, as it is now (CR 603.7d, 608.2h).
+  const spell = run.obj.stack?.kind === 'spell' && JSON.stringify(step.body).includes('"op":"damage"') ? sourceDerived(run) : null;
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'untilEndOfYourNextTurn' ? laterDuration(state, run.you, step.dur) : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    ...(spell ? { spell: clone(spell) } : {}), when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

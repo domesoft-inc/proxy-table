@@ -47,7 +47,6 @@ const same = (pairs: [string, string][]) => { for (const [said, plain] of pairs)
 
 describe('abilities in other words', () => {
   it('read as the plain ones', () => same([
-    ['{B}: Destroy target creature this creature is blocking.', '{B}: Destroy target creature blocked by this creature.'],
     ['{T}: Target creature you control can\'t be blocked this turn. Destroy it and this creature at end of combat.', '{T}: Target creature you control can\'t be blocked this turn. Destroy it at end of combat. Destroy this creature at end of combat.'],
     ['{T}: Choose a color of a card in your graveyard. Add one mana of that color.', '{T}: Add one mana of any color among cards in your graveyard.'],
     ['{R}: Red creatures and white creatures you control gain first strike until end of turn.', '{R}: Creatures you control that are red or white gain first strike until end of turn.'],

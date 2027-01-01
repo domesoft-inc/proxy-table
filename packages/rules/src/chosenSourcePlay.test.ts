@@ -119,7 +119,6 @@ describe('the words', () => {
     'The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down.',
     'The next time a source of your choice would deal damage to you, prevent that damage.',
     'The next time an unblocked creature of your choice would deal combat damage to you this turn, prevent all but 1 of that damage.',
-    'The next time a creature of the chosen type would deal damage to you this turn, prevent that damage.',
     'Prevent all damage a source of your choice would deal to you.',
   ])('not read: %s', (text) => {
     expect(readings(written('Test Odd', 'Enchantment', '{W}', '{1}: ' + text))).toStrictEqual(['none']);

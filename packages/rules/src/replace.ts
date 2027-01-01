@@ -52,7 +52,7 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   if (typeof q === 'number') return q;
   if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
   if ('half' in q) return partOf(q, anyAmount(state, lib, q.half, obj, you, self));
-  if ('minus' in q) { const n = anyAmount(state, lib, q.minus[0], obj, you, self) - anyAmount(state, lib, q.minus[1], obj, you, self); return q.abs ? Math.abs(n) : n; }
+  if ('minus' in q) { const [a, b] = [anyAmount(state, lib, q.minus[0], obj, you, self), anyAmount(state, lib, q.minus[1], obj, you, self)]; return q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b; }
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   // "For each mana from a Treasure spent to cast it" (CR 106.4).
@@ -324,6 +324,9 @@ export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: 
 
 /** The effects on how many cards this player mills (CR 701.13, 614.1a: "they mill twice that many cards instead"). */
 export const millEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'mill').filter((c) => seatFits(state, lib, c, seat));
+/** The effects on all the cards an instruction has this player draw, as one event (CR 614.11): "one or more cards", "two or more cards". */
+export const drawingEffects = (state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[]): Applicable[] =>
+  effectsOn(state, lib, 'drawing').filter((c) => !used.includes(c.key) && seatFits(state, lib, c, seat));
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;

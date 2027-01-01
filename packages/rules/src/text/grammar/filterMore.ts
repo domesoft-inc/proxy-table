@@ -121,6 +121,7 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 /** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
+  map(alt(lit('created with ~'), lit('created with it')), (): Part => ({ trait: { madeBySource: true } })),
   map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
   map(seq(lit('attached to a'), word('creature', 'land', 'permanent')), ([, on]): Part => ({ trait: { on: on as 'creature' | 'land' | 'permanent' } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
@@ -139,6 +140,11 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
   map(seq(opt(word('each')), lit('with power greater than (its|their) base power')), (): Part => ({ trait: { own: { stat: 'power', cmp: '>', than: 'basePower' } } })),
   map(seq(word('with'), stat, lit('equal to (its|their)'), stat), ([, a, , b]): Part | null => (a === b ? null : { trait: { own: { stat: a, cmp: '=', than: b } } })),
+  map(lit("that (isn't|aren't) exactly two colors"), (): Part => ({ not: { colorCount: ['=', 2] } })),
+  // ("Cards not named ~" of a search are its own, library.ts.)
+  (t, i, c) => { const b = t[i - 1]; const a = t[i + 3]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('not named ~'), (): Part => ({ not: { sameNameAsSource: true } }))(t, i, c); },
+  map(seq(lit("whose power and toughness aren't equal")), (): Part => ({ trait: { own: { stat: 'power', cmp: '!=', than: 'toughness' } } })),
+  map(seq(lit("that (doesn't|don't) have"), keywordList), ([, ks]): Part => ({ not: { anyOf: ks.map((k) => ({ keyword: k as KeywordId })) } })),
   map(seq(lit('with power or toughness'), number, orLess), ([, n, cmp]): Part => ({ anyOf: [{ power: [cmp, n] }, { toughness: [cmp, n] }] })),
   map(seq(alt(word('with'), lit('that (has|have)')), keywordList), ([, ks]): Part => ({ anyOf: ks.map((k) => ({ keyword: k as KeywordId })) })),
   map(seq(lit('that (has|have)'), keywordName), ([, k]): Part => ({ keyword: k as KeywordId })),
@@ -153,7 +159,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
-    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
@@ -231,6 +237,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).
   map(lit('blocked by ~'), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
+  map(seq(opt(word('that')), alt(word("it's"), lit('~ is')), word('blocking')), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
   // "for each creature blocking it" (CR 509.1g): blocking, and that one.
   map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".

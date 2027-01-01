@@ -1,0 +1,114 @@
+// More ways well-played cards say a thing the reader knows in other words (sameWords.ts). Each pair means the same
+// (CR 608.2c): a sentence in another order, one sentence for two, or what was just spoken of by another name.
+
+/** "~" or "This creature", as a card names itself at the start of a sentence. */
+const ME = '(?:~|[Tt]his [A-Za-z]+)';
+/** "a +1/+1 counter", "a lifelink counter and a flying counter". */
+const COUNTER = 'an? [a-z+/0-9]+(?: [a-z]+)? counter';
+
+/** "An artifact card" for "a card of the chosen type" and the like, when this is the kind chosen. */
+function ofKind(text: string, kind: string): string {
+  const an = /^[aeiou]/.test(kind) ? 'an' : 'a';
+  return text
+    .replace(/\b([Aa]) (card|permanent) of (?:the chosen|that) (?:type|kind)\b/g, (_all, a: string, what: string) => (a === 'A' ? an.charAt(0).toUpperCase() + an.slice(1) : an) + ' ' + kind + (what === 'card' ? ' card' : ''))
+    .replace(/\b(each|all) cards? of (?:the chosen|that) (?:type|kind)\b/g, (_all, each: string) => each + ' ' + kind + (each === 'all' ? ' cards' : ' card'))
+    .replace(/\bpermanents of (?:the chosen|that) (?:type|kind)\b/g, kind + 's')
+    .replace(/\bwith mana value of that quality\b/g, 'with an ' + kind + ' mana value');
+}
+/** One row for each word a player may choose, with what is done written out for it (CR 608.2d; grammar/chance.ts wordsHead). */
+const rowsFor = (head: string, options: readonly string[], rest: string): string =>
+  head + options.slice(0, -1).join(', ') + ' or ' + (options[options.length - 1] as string) + ':' + options.map((o, k) => ' | ' + (k + 1) + ' | ' + ofKind(rest, o)).join('');
+const CARD_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+/** Many of a card type: "sorceries". */
+const kindsOf = (k: string): string => (k === 'sorcery' ? 'sorceries' : k === 'kindred' ? 'kindred' : k + 's');
+const PERMANENT_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
+/** The kinds "choose ..." names: "a card type", "land or nonland", "artifact, creature, or land"; null for anything else. */
+function kindsNamed(said: string): readonly string[] | null {
+  if (said === 'a card type') return CARD_TYPES;
+  if (said === 'a permanent type') return PERMANENT_TYPES;
+  const words = said.split(/, or |, | or /);
+  return words.length > 1 && (words.every((w) => CARD_TYPES.includes(w) || w === 'nonland') || said === 'odd or even') ? words : null;
+}
+
+export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  [/\b(Each (?:opponent|player)) with no cards in hand (?=loses|gains|draws)/g, '$1 who has no cards in hand '],
+  [new RegExp('\\bPut (' + COUNTER + '(?: and ' + COUNTER + ')?) on (that creature|it) and (' + COUNTER + '(?: and ' + COUNTER + ')?) on (~|this [A-Za-z]+)\\.', 'g'), 'Put $1 on $2. Put $3 on $4.'],
+  [/^As long as enchanted creature is attacking alone, it can't be blocked\./gm, "Enchanted creature can't be blocked as long as it's attacking alone."],
+  [/\bChoose (target creature(?: you control)?)\. Until end of turn, double its power and toughness and it gains ([a-z ]+)\./g, (_all: string, who: string, kw: string) => who.charAt(0).toUpperCase() + who.slice(1) + ' gains ' + kw + ' until end of turn. Double the power and toughness of it until end of turn.'],
+  [/\b(If a source you control would deal damage) this turn (to an opponent or a permanent an opponent controls), /g, '$1 $2 this turn, '],
+  [new RegExp('\\bDuring your turn, as long as ' + ME + ' is equipped, (?=it has)', 'g'), "As long as it's your turn and ~ is equipped, "],
+  // Who "he" is where a card speaks of itself.
+  [/\bon him\. If he's attacking, untap him and there is\b/g, 'on ~. If ~ is attacking, untap ~ and there is'],
+  // Three things said of one spell to come (CR 611.2c).
+  [/\b(The next creature spell you cast this turn) can be cast as though it had flash\. That spell can't be countered\. That creature (enters with [^\n.]*)\./g, "$1 can be cast as though it had flash. $1 can't be countered. When you next cast a creature spell this turn, that creature $2."],
+  [/\bcontrol of up to (two|three) target nonattacking creatures until end of turn\. Untap those creatures\. They block this turn if able\./g, 'control of up to $1 target creatures that aren\'t attacking until end of turn. Untap those creatures. Those creatures block this turn if able.'],
+  // "For each counter removed this way", "for each permanent ..." said before or after what it is counted for.
+  [new RegExp('\\bFor each counter removed this way, (' + ME + ') gets \\+1/\\+0 until end of turn\\.', 'g'), '$1 gets +1/+0 until end of turn for each counter removed this way.'],
+  // Seen as it is put away, which is no more than having looked at it before (CR 406.3).
+  [/\bExile the top card of your library face down and look at it\./g, 'Look at the top card of your library. Exile it face down.'],
+  // A line of its own about the turn the spell before it is part of.
+  [/(additional combat phases?\.)\n(?=At the beginning of each combat this turn, )/g, '$1 '],
+  [/\bfor each spell and ability countered this way\b/g, 'for each spell countered this way'],
+  // What the players picked, by another name.
+  [/\b(Destroy|Exile) (?:each (?:creature|permanent)) chosen this way\./g, '$1 those permanents.'],
+  // Two targets one of which the spell is "the creature of".
+  [/\bcreatures and\/or other planeswalkers\b/g, 'creatures and/or planeswalkers other than ~'],
+  // ("Return ... and untap that creature": one and the same.)
+  [/\bcard that's an instant or sorcery from your graveyard\b/g, 'instant or sorcery card from your graveyard'],
+  [/\bFor each card exiled this way, copy it, and you may cast the copy without paying its mana cost\b/g, 'Copy it. You may cast the copy without paying its mana cost'],
+  // "Tap all ... of the chosen type, or untap all ...": two choices, made as it is carried out.
+  [/\b([Cc]hoose )([a-z]+(?:, [a-z]+)*,? or [a-z]+)\. Tap all untapped permanents of the chosen type target player controls, or untap all tapped permanents of that type that player controls\./g, (all: string, _head: string, said: string) => {
+    const kinds = kindsNamed(said);
+    if (!kinds) return all;
+    const both = ['tap', 'untap'].flatMap((how) => kinds.map((k) => ({ how, k })));
+    return 'Choose target player. Choose ' + both.map((b) => b.how + ' ' + b.k + 's').join(', ').replace(/, (?=[^,]*$)/, ', or ') + ':'
+      + both.map((b, n) => ' | ' + (n + 1) + ' | ' + (b.how === 'tap' ? 'Tap all untapped ' : 'Untap all tapped ') + b.k + 's that player controls.').join('');
+  }],
+  [/\bthe number of coins that came up heads\b/g, 'the number of flips you won'],
+  [/\b(Take an extra turn after this one\.) Skip the untap step of that turn\./g, '$1 You skip your next untap step.'],
+  // Targets that differ, with the limit on each said first (together.ts).
+  [/\bReturn from your graveyard to the battlefield any number of target ([a-z ]+ cards) that each have a different mana value X or less\./g, 'Return any number of target $1 with mana value X or less with different mana values from your graveyard to the battlefield.'],
+  // Chosen in secret and shown in the next breath.
+  [/(\bsecretly chooses? [^.\n]*)\. Then those (choices|numbers) are revealed\./g, '$1, then those $2 are revealed.'],
+  [/(\bsecretly votes? [^.\n]*)\. Then those votes are revealed\./g, '$1, then those votes are revealed.'],
+  // The spell chosen before, and what one player takes and then does with it.
+  [/(\bChoose target spell\. [^\n]*)\bcounter the chosen spell\b/g, '$1counter that spell'],
+  [/\bthat player gains control of ~, untaps it, and puts (an? [a-z+\-/0-9]+ counter) on it\. It gains\b/g, 'that player gains control of ~. Untap ~. Put $1 on ~. ~ gains'],
+  [/\b(attacks a player and isn't blocked, )that player's life total becomes\b/g, "$1defending player's life total becomes"],
+  // It enters with two counters of different kinds: put on it as soon as it is there.
+  [/\b(onto|to) the battlefield under (its owner's|your) control with an? ([a-z+\/0-9-]+) counter and an? ([a-z+\/0-9-]+) counter on it\./g, '$1 the battlefield under $2 control. Put a $3 counter and a $4 counter on it.'],
+  [/\bFor each ([a-z ]*card) revealed this way, add (\{[WUBRGC]\}) and you gain (\d+) life\./g, 'Add $2 for each $1 revealed this way. You gain $3 life for each $1 revealed this way.'],
+  // A counter put on or taken off: one of the two, chosen as it is done.
+  [/\bPut (an? [a-z+\-/0-9]+ counter) on (target [^.,\n]+) or remove one from it\./g, (_all: string, counter: string, what: string) => 'Choose ' + what + '. Choose put or remove: | 1 | Put ' + counter + ' on that permanent. | 2 | Remove ' + counter + ' from that permanent.'],
+  // Whoever is dealt the damage also gets the thing that deals it.
+  [/^((?:[^\n:"]*: )?)([^\n"]*\b)to target (opponent|player)\. They gain control of (~|this [A-Za-z]+)\./gm, (_all: string, cost: string, before: string, who: string, me: string) => cost + 'Choose target ' + who + '. ' + before.replace(/^[a-z]/, (c) => c.toUpperCase()) + 'to that player. That player gains control of ' + me + '.'],
+  // "Create three tapped 2/2 ... tokens and you gain 3 life. If ..., instead create X of those tokens and you gain X life."
+  [/\b(Create) (?:a|an|one|two|three|four|five) ((?:tapped )?[^.\n"]*? tokens?) and you gain (\d+) life\. (If [^.,\n]*), instead create (X|five|six|seven) of those tokens and you gain/g, (all: string, _create: string, what: string, _n: string, when: string, n: string) => all.slice(0, all.indexOf(' If ', 1) + 1) + when + ', instead create ' + n + ' ' + what + ' and you gain'],
+  // Cards destroyed this way, said of the cards.
+  [/\b(Destroy [^.\n]*planeswalkers?[^.\n]*\.) Return each card put into a graveyard this way to the battlefield under your control\./g, '$1 Put each card put into a graveyard this way onto the battlefield under your control.'],
+  // Two things said of two in one go.
+  [new RegExp('\\bReturn (' + ME + ') and the exiled card to their owner\'s hand\\.', 'g'), "Return the exiled card to its owner's hand. Return $1 to its owner's hand."],
+  // The face of a die with its outcome on a line of its own.
+  [/\b(Roll a (?:(?:six|four|eight|ten|twelve|twenty)-sided die|d\d+)\.)((?:\n\d+(?:[-\u2013\u2014]\d+)? \u2014 [^\n]+)+)/g, (_all: string, roll: string, rows: string) => roll.replace(/(six|four|eight|ten|twelve|twenty)-sided die|~/, (w: string) => 'd' + (({ four: 4, eight: 8, ten: 10, twelve: 12, twenty: 20 } as Record<string, number>)[w.split('-')[0] as string] ?? 6)) + rows.replace(/\n(\d+(?:[-\u2013\u2014]\d+)?) \u2014 /g, '\n$1 | ')],
+  // What kind is chosen as the protection is given (CR 608.2d).
+  [/\b((?:[Aa]nother )?[Tt]arget creature(?: you control)?) gains protection from the card type of your choice until end of turn\./g, (_all: string, who: string) => 'Choose ' + who.charAt(0).toLowerCase() + who.slice(1) + '. Choose ' + rowsFor('', CARD_TYPES, '').replace(/ \| (\d+) \| /g, (_r, n: string) => ' | ' + n + ' | That creature gains protection from ' + kindsOf(CARD_TYPES[Number(n) - 1] as string) + ' until end of turn.')],
+  [/\b(Target creature) loses ([a-z ]+) or ([a-z ]+) until end of turn\./g, 'Choose target creature. Choose $2 or $3: | 1 | That creature loses $2 until end of turn. | 2 | That creature loses $3 until end of turn.'],
+  // "An X creature or Y creature": either.
+  [/\bIf it's an enchanted creature or enchantment creature, it also gains\b/g, "If it's enchanted or an enchantment, it gains"],
+  [/\bcreature that's attacking you or a planeswalker you control\b/g, 'creature attacking you or a planeswalker you control'],
+  // Who mills also loses the rest.
+  [/\bTarget (player|opponent) mills ([a-z]+) cards?, then exiles their graveyard\./g, "Target $1 mills $2 cards. Exile that player's graveyard."],
+  [/\bto target player and that much damage to up to one target creature\b/g, 'to target player and to up to one target creature'],
+  [/\bIf ((?:one or more )?[a-z+0-9/]+ counters) are moved this way\b/g, 'If $1 were moved this way'],
+  // A kind chosen as the effect is carried out, and what is done with it: to the end of the line.
+  [/\b([Cc]hoose )(a card type|a permanent type|[a-z]+(?:, [a-z]+)*,? or [a-z]+)(?:\. |, then )([A-Za-z][^\n]*\b(?:(?:the chosen|that) (?:type|kind)|mana value of that quality)\b[^\n]*)/g, (all: string, head: string, said: string, rest: string) => {
+    const kinds = kindsNamed(said);
+    if (!kinds) return all;
+    // The opponent is the target before anything is chosen; the hand is shown after (CR 601.2c, 608.2c).
+    // One target only, however many kinds there are; a target of any other sort is not read.
+    const shown = [...rest.matchAll(/\b[Tt]arget (opponent|player)\b/g)];
+    if (shown.length > 1 || /\btarget\b/i.test(rest.replace(/\b[Tt]arget (?:opponent|player)\b/, ''))) return all;
+    const then = rest.replace(/\btarget (?:opponent|player)\b/, 'that player').replace(/\bTarget (?:opponent|player)\b/, 'That player');
+    return (shown[0] ? 'Choose target ' + (shown[0][1] as string) + '. C' + head.slice(1) : head) + rowsFor('', kinds, then.charAt(0).toUpperCase() + then.slice(1));
+  }],
+];

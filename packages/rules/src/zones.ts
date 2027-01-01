@@ -21,7 +21,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import type { Applicable } from './replace.js';
-import { takesDraw, drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -359,6 +359,7 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
   const attack = state.turn.combat?.attackers.find((a) => a.id === id);
   if (attack) lki.leftAttacking = true;
+  if (state.turn.combat?.blockers.some((b) => b.id === id)) lki.leftBlocking = true;
   if (attack?.target && 'player' in attack.target) lki.leftAttacked = attack.target.player;
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
@@ -861,10 +862,19 @@ function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, p
 }
 
 export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
-  const count = Math.max(0, Math.floor(n));
-  const drawn = drawCards(state, lib, seat, count, [], 0, false, drawsWithout(state));
+  let count = Math.max(0, Math.floor(n));
+  const without = drawsWithout(state);
+  // "Instead you and that player each draw a card" before "plus one", where both would apply: the order that leaves this player more (CR 616.1).
+  const whole = count > 0 ? drawingEffects(state, lib, seat, without) : [];
+  const shared = whole.find((c) => c.rep.apply.k === 'eachDrawsOne');
+  let other: Applicable | null = null;
+  if (shared && count > 1) { count = 1; other = shared; markUsed(state, shared); }
+  for (const c of whole) if (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number') { count += c.rep.apply.by; markUsed(state, c); }
+  if (shared && !other && count > 1) { count = 1; other = shared; markUsed(state, shared); }
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, without);
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
+  if (other && isPlaying(state, other.controller)) draw(state, lib, other.controller, 1);
   return drawn;
 };
 

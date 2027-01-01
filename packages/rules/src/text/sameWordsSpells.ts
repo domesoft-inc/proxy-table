@@ -43,7 +43,6 @@ export const SAME_SPELLS: readonly Pair[] = [
     (_all: string, s: string, kind: string, a: string, b: string, c: string) => s + 'earch your library for ' + [a, b, c].map((n, k) => (k === 2 ? 'and ' : '') + aOr(kind) + ' card with mana value ' + n).join(', ') + ', reveal them, put them into your hand, then shuffle.'],
   [/^(Tap all [a-z]+ creatures\. Prevent all combat damage that would be dealt this turn\. Each attacking creature) and each blocking creature (doesn't untap during its controller's next untap step)\./gm, '$1 $2. Each blocking creature $2.'],
   // --- abilities of permanents ---
-  [/\b(target creature) (~|this creature) is blocking\b/gi, '$1 blocked by $2'],
   [/\bDestroy it and (~|this creature) at end of combat\./g, 'Destroy it at end of combat. Destroy $1 at end of combat.'],
   [/\bChoose a color of (?:a card (in your graveyard)|a permanent (you control))\. Add one mana of that color\./g, (_all: string, yard: string, own: string) => 'Add one mana of any color among ' + (yard ? 'cards ' + yard : 'permanents ' + own) + '.'],
   [/\b(White|Blue|Black|Red|Green) creatures and (white|blue|black|red|green) creatures you control (gain|get) /g, (_all: string, a: string, b: string, verb: string) => 'Creatures you control that are ' + a.toLowerCase() + ' or ' + b + ' ' + verb + ' '],

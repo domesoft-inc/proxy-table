@@ -836,6 +836,13 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const order = !b.differentNames ? ranked : ranked.filter((id) => {
     const called = find(t, id)?.def?.name.toLowerCase();
     if (called === undefined) return false;
+    if (b.differentNames !== true) {
+      const o = find(t, id);
+      const worthOne = b.differentNames === 'manaValue' ? String(manaValue((o?.def ? t.own(o.def.name)?.manaCost : undefined) ?? '')) : String(o ? power(o) : 0);
+      if (named.has(worthOne)) return false;
+      named.add(worthOne);
+      return true;
+    }
     if (named.has(called)) return false;
     named.add(called);
     return true;

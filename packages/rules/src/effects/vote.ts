@@ -15,7 +15,7 @@ import { orList } from '../text/explainChance.js';
 import { seatWord } from '../turnOrder.js';
 import type { Out, Run, StepOf } from './context.js';
 import { inWords } from './choices.js';
-import { MANUAL, askFor, chosenOf, filterEnv } from './context.js';
+import { MANUAL, SAID, askFor, chosenOf, filterEnv } from './context.js';
 
 /** The names of the bindings a vote leaves (ir.ts StepIR vote). */
 export const votesFor = (option: string): string => 'votes:' + option;
@@ -32,6 +32,11 @@ function from(run: Run, first: Seat): Seat[] {
   return at < 0 ? order : [...order.slice(at), ...order.slice(0, at)];
 }
 
+/** The question for a vote for a player. Who votes once more may as well vote for the same one. */
+const playerVote = (seat: Seat, options: Seat[], then: string, again: string) => ({
+  body: { k: 'choosePlayer' as const, options, text: again + 'Vote for a player.' + then }, default: { k: 'choosePlayer' as const, seat: options[0] ?? seat },
+});
+
 /** The votes so far, each with the player who cast it, and who is being asked: a player may leave the game meanwhile. */
 interface Ballot { cast: [Seat, string | null][]; asked: Seat[] }
 
@@ -39,8 +44,9 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const { state, lib, memo } = run;
   const seats = from(run, run.you);
   const { options, filter } = step;
-  const things = filter === undefined ? [] : allChars(state, lib, filter.zone ?? 'battlefield').filter((d) => matchesObjectFilter(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
-  if (options === undefined ? filter === undefined : options.length === 0) return MANUAL('Each player votes (the engine could not tell for what).');
+  const people = step.players === undefined ? null : seats.map(String);
+  const things = people ?? (filter === undefined ? [] : allChars(state, lib, filter.zone ?? 'battlefield').filter((d) => matchesObjectFilter(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id));
+  if (options === undefined ? filter === undefined && people === null : options.length === 0) return MANUAL('Each player votes (the engine could not tell for what).');
   /** One vote each: an option, an object, or null for none. */
   const scr = (memo.scr ?? null) as Ballot | null;
   const cast: [Seat, string | null][] = scr ? [...scr.cast] : [];
@@ -56,15 +62,16 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const again = (seat: Seat): string => (!cast.some(([by]) => by === seat) ? '' : mayPass(seat) ? 'You may vote once more. ' : 'Your next vote. ');
   const prompt = (seat: Seat): Prompt => makePrompt(state, {
     seat, for: run.obj.id, title: 'voting', ...(step.secret ? { private: true } : {}),
-    ...(options ? { body: { k: 'chooseType' as const, options: [...options, ...(mayPass(seat) ? [NO_MORE_VOTES] : [])], free: false as const, text: again(seat) + 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
+    ...(people ? playerVote(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : options ? { body: { k: 'chooseType' as const, options: [...options, ...(mayPass(seat) ? [NO_MORE_VOTES] : [])], free: false as const, text: again(seat) + 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
       : { body: { k: 'chooseObjects' as const, from: things, min: step.upTo || mayPass(seat) ? 0 : 1, max: 1, text: again(seat) + (step.upTo || mayPass(seat) ? 'Vote for one of these, or for none.' : 'Vote for one of these.') + then(seat) }, default: { k: 'chooseObjects' as const, objs: step.upTo ? [] : things.slice(0, 1) } }),
   });
   const said = (a: Answer | undefined, seat: Seat): string | null => {
+    if (people) { const open = people.filter((p) => step.players !== 'another' || p !== String(seat)); const p = a?.k === 'choosePlayer' ? String(a.seat) : ''; return open.includes(p) ? p : open[0] ?? null; }
     const v = a?.k === 'chooseType' ? a.type : chosenOf(a ? [a] : null, 0)[0] ?? null;
     return v !== null && choices.includes(v) ? v : step.upTo || mayPass(seat) ? null : choices[0] ?? null;
   };
   const say = (seat: Seat, v: string | null): void => {
-    const name = v === null ? 'nothing' : options ? v : chars(state, lib, v).name || 'a face-down permanent';
+    const name = v === null ? 'nothing' : people ? seatWord(Number(v)) : options ? v : chars(state, lib, v).name || 'a face-down permanent';
     emit(state, 'public', { k: 'choice', seat, text: 'votes for ' + name });
   };
   if (choices.length > 0) {
@@ -86,6 +93,11 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   const votes = cast.map(([, v]) => v);
   const count = (v: string): number => votes.filter((x) => x === v).length;
   run.st.bindings[VOTES_CAST] = { n: votes.filter((v) => v !== null).length };
+  // How many each player or thing got; how often each player voted for each word (Quantity said).
+  for (const k of Object.keys(run.st.bindings)) if (k.startsWith(SAID)) delete run.st.bindings[k];
+  if (!options) for (const v of things) run.st.bindings[SAID + v] = { n: count(v) };
+  else for (const seat of seats) for (const o of options) run.st.bindings[SAID + seat + ':' + o] = { n: cast.filter(([by, v]) => by === seat && v === o).length };
+  if (people) return 'next';
   // "If no creature got votes": how many went to objects of each type.
   if (!options) for (const type of PERMANENT_TYPES) run.st.bindings[VOTES_CAST + ':' + type] = { n: votes.filter((v) => v !== null && chars(state, lib, v).types.includes(type)).length };
   if (options) {

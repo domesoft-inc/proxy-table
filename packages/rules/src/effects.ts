@@ -94,6 +94,7 @@ import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { PILE_ORDER } from './pileOrder.js';
 import { vote } from './effects/vote.js';
+import { secretly } from './effects/secretly.js';
 import { auraInYard } from './auraYard.js';
 import { cloak, peek, turnFace } from './cloak.js';
 import { enterWith } from './spellEffects.js';
@@ -369,7 +370,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat, _auraTokens: auraTokens,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
-  choosePlayer, vote, enterWith,
+  choosePlayer, vote, secretly, enterWith,
   chooses: playerChooses,
   may,
   _reflexive: reflexive,

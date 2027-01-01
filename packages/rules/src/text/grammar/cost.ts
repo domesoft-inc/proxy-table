@@ -120,6 +120,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('exile'), alt(map(lit('one or more'), () => true), map(lit('any number of'), () => false)), filterPhrase), ([, some, f]) => (!f.plural || f.f.zone !== 'graveyard' ? null
     : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n: { x: true as const }, ...(some ? { some: true as const } : {}) } })),
   map(lit("put a card an opponent owns from exile into that player's graveyard"), () => ({ part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: { zone: 'exile' as const } }, n: 1, opponents: true as const } })),
+  map(seq(lit('put'), number, lit("cards your opponents own from exile into their owners' graveyards")), ([, n]) => ({ part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: { zone: 'exile' as const } }, n, opponents: true as const } })),
   map(lit("put ~ on the bottom of its owner's library"), () => ({ part: { k: 'toLibrary' as const, what: { t: 'self' as const }, n: 1, bottom: true as const } })),
   map(lit('put ~ from your graveyard on the bottom of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const, bottom: true as const } })),
   map(seq(word('put'), count, word('card', 'cards'), lit('from your graveyard on the bottom of your library')), ([, n]) =>

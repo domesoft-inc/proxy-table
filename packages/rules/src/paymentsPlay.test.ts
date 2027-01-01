@@ -305,9 +305,9 @@ describe('readings left alone where "it" or "they" may be something else', () =>
     expect(JSON.stringify(card)).toContain('"of":"spell"');
   });
 
-  it('"they" after a group event are the things of the event, which the engine does not all know', () => {
+  it('"they" after a group event are the things of the event: all that attacked (played in smallWords4Play.test.ts)', () => {
     const card = written('Test Herald', 'Creature — Angel', '{2}', 'Whenever one or more creatures you control attack, they gain indestructible until end of turn.', { pt: '2/2' });
-    expect(readings(card)).toStrictEqual(['none']);
+    expect(readings(card)).toStrictEqual(['understood']);
   });
 });
 

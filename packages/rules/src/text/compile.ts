@@ -275,7 +275,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'outlast', 'poisonous', 'reconfigure', 'scavenge',
   'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
 ];
 
@@ -2413,6 +2413,13 @@ function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): 
   return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
 }
 
+/** Mayhem with no cost is the playing of a land (CR 702.187c): on anything else it says nothing the rules know. */
+function mayhemOfLands<F extends CompiledFace>(face: F, typeLine: string): F {
+  const bare = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'mayhem' && a.cost === undefined;
+  if (/\bland\b/i.test(typeLine) || !face.abilities.some(bare)) return face;
+  return { ...face, abilities: face.abilities.map((a) => (bare(a) ? unread(a.span.text, a.span, 'mayhem with no cost on a card that is no land') : a)), summary: 'none' as Confidence };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -2431,7 +2438,8 @@ function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file
     const abilities = face.abilities.map((a, i) => (i === at ? unread(line.span.text, line.span, 'the text with "each" for "target" was not read') : a));
     return { ...face, abilities, summary: abilities.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood') };
   }
-  const effects = each.flatMap((a) => (a.kind === 'spell' ? [a.effect] : []));
+  // "Exile each ... card. Copy it. You may cast the copy": any number of the copies, each once (CR 707.12).
+  const effects = each.flatMap((a) => (a.kind === 'spell' ? [{ ...a.effect, steps: a.effect.steps.map((s) => (s.op === 'castNow' && s.copy && !s.random ? { ...s, any: true as const } : s)) }] : []));
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
 }
 
@@ -2468,7 +2476,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine);
+  const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 

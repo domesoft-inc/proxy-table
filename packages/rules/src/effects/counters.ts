@@ -169,7 +169,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       : Object.fromEntries(Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith('put:') && 'n' in b ? [[k.slice(4), b.n]] : [])));
     const on = objectsOf(run, asked.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
     const force = rulesInForce(state, run.lib);
-    for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
+    for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && (asked.kind === '*' || asked.samePut || asked.kind === undefined || asked.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
     memo.them = on;
     return 'next';
   }

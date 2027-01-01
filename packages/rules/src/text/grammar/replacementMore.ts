@@ -88,6 +88,9 @@ const moreTokens: P<Rep> = alt<P<Rep>[]>(
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply })),
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, lit('three times that many of those tokens are created instead')), ([, what]): Rep =>
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply: { k: 'change', by: 0, times: 3 } })),
+  // "If you would create a Food token, instead create a Food token and a Treasure token": one of each for each of them.
+  map(seq(lit('if you would create'), word('a', 'an'), filterPhrase, comma, lit('instead create'), tokenPhrase, word('and'), tokenPhrase), ([, , what, , , a, , b]): Rep | null =>
+    (what.plural || what.f.token !== true || what.f.controller !== undefined || !plainToken(a) || !plainToken(b) || a.n !== 1 || b.n !== 1 ? null : { event: 'token', match: { player: 'you', what: what.f }, apply: { k: 'otherTokens', tokens: [a.spec, b.spec] } })),
   // "If you would create a Fish token, create a 3/3 blue Shark creature token instead": each of them.
   map(seq(lit('if you would create'), word('a', 'an'), filterPhrase, comma, word('create'), tokenPhrase, word('instead')), ([, , what, , , r]): Rep | null =>
     (what.plural || what.f.token !== true || what.f.controller !== undefined || !plainToken(r) || r.n !== 1 ? null : { event: 'token', match: { player: 'you', what: what.f }, apply: { k: 'otherTokens', tokens: [r.spec] } })),
@@ -173,6 +176,12 @@ const lifeMore: P<Rep> = alt<P<Rep>[]>(
 );
 const millMore: P<Rep> = map(seq(lit('if an opponent would mill one or more cards'), comma, lit('they mill that many cards plus'), number, word('instead')), ([, , , n]): Rep =>
   ({ event: 'mill', match: { player: 'eachOpponent' }, apply: { k: 'change', by: n } }));
+/** "If you would draw one or more cards, you draw that many cards plus one instead": all an instruction has you draw, as one event (CR 614.1a, 614.11). */
+const drawsTogether: P<Rep> = alt<P<Rep>[]>(
+  map(seq(opt(seq(lit('as long as'), condition, comma)), lit('if you would draw one or more cards'), comma, lit('you draw that many cards plus'), number, word('instead')), ([when, , , , n]): Rep =>
+    ({ event: 'drawing', match: { player: 'you' }, apply: { k: 'change', by: n }, ...(when ? { unless: { c: 'not' as const, cond: when[1] } } : {}) })),
+  map(seq(lit('if an opponent would draw two or more cards'), comma, lit('instead you and that player each draw a card')), (): Rep => ({ event: 'drawing', match: { player: 'eachOpponent' }, apply: { k: 'eachDrawsOne' } })),
+);
 const drawWhile: P<Rep> = map(seq(lit('if you would draw a card while'), condition, comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, cond, , , , n]): Rep | null =>
   (n < 2 ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'change', by: 0, times: n }, unless: { c: 'not', cond } }));
 
@@ -223,4 +232,4 @@ const wouldEnter: P<Rep> = alt<P<Rep>[]>(
 
 /** Those that begin like an older form and go on: tried before it. */
 export const moreFirst: P<Rep> = alt<P<Rep>[]>(diesThen, preventMore);
-export const moreReplacements: P<Rep> = alt<P<Rep>[]>(anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, hostAgain, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);
+export const moreReplacements: P<Rep> = alt<P<Rep>[]>(drawsTogether, anyKind, oneFewer, moreTokens, causedAgain, gainAgain, turnedAgain, spellsAgain, emblemsAgain, wardStopped, againWhile, hostAgain, wouldEnter, wouldDie, cardFromAnywhere, lifeMore, millMore, drawWhile, doubled);

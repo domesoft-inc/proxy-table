@@ -119,7 +119,7 @@ export const playerSacrifices: P<Steps> = map(
     if (p === undefined && verb !== 'sacrifice') return null;
     const out: Steps = [];
     for (const g of [first, ...(more ? [more[1]] : [])]) {
-      // "all" is read only of another player: of yourself it is "sacrifice each ...", another clause.
+      // "all" of yourself only where it says whose: "sacrifice all creatures you control".
       if (g.all && who === 'you' && g.filter.controller !== 'you') return null;
       if (g.all || g.share || more) {
         // Their own permanents only (CR 701.21a): a filter that names anybody else's is not read.
