@@ -157,17 +157,31 @@ function deferForPrice(state: GameState, lib: CardLibrary, obj: GameObject, req:
   ask(state, pricePrompt(state, seat, printedName(state, lib, obj) ?? 'it', obj.id, price, from), moveTask);
 }
 
-/** The answer: what was chosen is given up, and the object enters; or it goes to its owner's graveyard (CR 614.12). */
-function takePrice(state: GameState, lib: CardLibrary, req: MoveRequest, seat: Seat): MoveRequest {
+/**
+ * The answer: what was chosen is given up, and the object enters; or it goes to its owner's graveyard
+ * (CR 614.12). Null when something is asked about what is given up: the object enters once that is settled.
+ */
+function takePrice(state: GameState, lib: CardLibrary, req: MoveRequest, seat: Seat, t: Task): MoveRequest | null {
   const answer = takeAnswer(state, 'chooseObjects');
   const obj = findObject(state, req.obj);
-  const price = obj ? enterPrice(state, lib, obj) : null;
+  // The price is that of the face it enters with, as when it was asked (moveOne).
+  const turned = obj !== undefined && req.face === 'back' && obj.face !== 'back';
+  if (turned) obj.face = 'back';
+  const price = obj ? enterPrice(state, lib, obj, seat) : null;
+  if (turned) obj.face = 'front';
   if (!obj || !price) return req;
   const from = enterPayers(state, lib, seat, price, obj.id);
   const given = [...new Set(answer.objs)].filter((id) => from.includes(id));
   if (given.length < price.n) return makeMoveRequest(req.obj, 'graveyard', req.cause);
-  moveObjects(state, lib, given.slice(0, price.n).map((id) => makeMoveRequest(id, 'graveyard', price.act, { by: seat })));
-  return { ...req, enterPaid: true };
+  const depth = state.agenda.length;
+  const moves = moveObjects(state, lib, given.slice(0, price.n).map((id) => makeMoveRequest(id, 'graveyard', price.act, { by: seat })));
+  const paid: MoveRequest = { ...req, enterPaid: true };
+  if (!moves.some((m) => m.k === 'deferred')) return paid;
+  // Beneath the questions about those moves, so that it enters after them.
+  const moveTask: TaskOf<'move'> = task({ k: 'move', req: clone(paid) });
+  moveTask.memo = { ...t.memo, q: 'paid' };
+  state.agenda.splice(depth, 0, moveTask);
+  return null;
 }
 
 /**
@@ -437,7 +451,7 @@ function moveAsItIs(
       emit(state, 'public', { k: 'note', text: by + ': ' + (obj.zone === 'exile' ? 'a card stays in exile' : 'a card is exiled') + ' instead of entering.' });
       return obj.zone === 'exile' ? { k: 'gone' } : moveOne(state, lib, makeMoveRequest(obj.id, 'exile', 'effect'), lki, batch, memo, queueAt, batchNo);
     }
-    const price = req.enterPaid || req.faceDown ? null : enterPrice(state, lib, obj);
+    const price = req.enterPaid || req.faceDown ? null : enterPrice(state, lib, obj, seat);
     if (price) {
       const from = enterPayers(state, lib, seat, price, obj.id);
       if (from.length < price.n && (price.act === 'sacrifice' || from.length === 0)) req = makeMoveRequest(obj.id, 'graveyard', req.cause);
@@ -1030,7 +1044,9 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
     const answer = takeAnswer(state, 'replacement');
     req = { ...req, replPicks: [...(req.replPicks ?? []), answer.choice] };
   } else if (t.stage >= 1 && t.memo.q === 'price') {
-    req = takePrice(state, lib, req, typeof t.memo.payer === 'number' ? t.memo.payer : 0);
+    const paid = takePrice(state, lib, req, typeof t.memo.payer === 'number' ? t.memo.payer : 0, t as Task);
+    if (paid === null) return;
+    req = paid;
   } else if (t.stage >= 1) {
     const answer = takeAnswer(state, 'commanderToCommand');
     req = answer.move
@@ -1039,7 +1055,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   }
   const result = moveOne(state, lib, req, null, new Set([req.obj]), memo, null);
   // A land that was played and had to be paid for first (casting.ts putPlayedLand).
-  if (t.stage >= 1 && t.memo.q === 'price' && req.cause === 'play' && result.k === 'moved' && result.obj !== null) emit(state, 'public', { k: 'landPlayed', obj: result.obj, seat: typeof t.memo.payer === 'number' ? t.memo.payer : 0 });
+  if (((t.stage >= 1 && t.memo.q === 'price') || t.memo.q === 'paid') && req.cause === 'play' && result.k === 'moved' && result.obj !== null) emit(state, 'public', { k: 'landPlayed', obj: result.obj, seat: typeof t.memo.payer === 'number' ? t.memo.payer : 0 });
   // Only a move that interrupted a draw has more to do (its memo says whose draw it was).
   if (result.k === 'deferred' || !memo) return;
   const seat = memo.seat;
