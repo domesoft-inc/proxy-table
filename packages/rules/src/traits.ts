@@ -99,9 +99,10 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (board.some((x) => { const v = x[stat]; return x.types.includes('creature') && v !== null && (least ? v < mine : v > mine); })) return false;
   }
   if (t.colorWith) {
+    // "A creature you control" is no other one: it shares its colors with itself too, unless it has none (CR 105.2).
     const other = t.colorWith;
     const board = all ?? (lib ? allChars(state, lib, 'battlefield') : []);
-    if (!again || !board.some((x) => x.id !== d.id && x.colors.some((c) => d.colors.includes(c)) && again(other, x))) return false;
+    if (!again || !board.some((x) => x.colors.some((c) => d.colors.includes(c)) && again(other, x))) return false;
   }
   if (t.nameWith) {
     const like = t.nameWith;

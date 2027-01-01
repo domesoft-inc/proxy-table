@@ -19,3 +19,17 @@ it('a size defined only on the battlefield is the printed one anywhere else (CR 
   const gone = playedWhole({ battlefield: [[other, other, ox], []], graveyards: [[herd], []] });
   expect([size(there, 'Herd'), size(gone, 'Herd')]).toStrictEqual([[3, 3], [1, 1]]);
 });
+
+describe('"if it shares a color with a creature you control" (CR 105.2)', () => {
+  const kill = spell('Destroy target creature if it shares a color with a creature you control.');
+  it.each([['your only red creature', '{R}', 'graveyard'], ['a colorless one', '{1}', 'battlefield']])('%s', (_what, cost, zone) => {
+    const t = playedWhole({ battlefield: [[creature('Elk', cost, 2, 2)], []], hands: [[kill], []] });
+    t.cast(0, 'Test Spell', aimAt(['Elk']));
+    expect(t.sc.find('Elk').zone).toBe(zone);
+  });
+  it("an opponent's red creature with none of yours", () => {
+    const t = playedWhole({ battlefield: [[], [ox]], hands: [[kill], []] });
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(t.sc.find('Ox').zone).toBe('battlefield');
+  });
+});
