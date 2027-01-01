@@ -682,8 +682,8 @@ interface Fact {
   struck?: { player: Seat } | { obj: ObjId };
 }
 
-/** What the event tells a delayed trigger: not who "it" is when that was said before (TriggerIR keepsIt). */
-const heardOf = (when: TriggerIR, b: Fact['bindings']): Fact['bindings'] => { const all = clone(b); if (when.keepsIt) delete all.it; return all; };
+/** What the event tells a delayed trigger: not who "it" is when that was said before (TriggerIR keepsIt), nor, of the next such step, whose turn it is where a player was spoken of before (CR 603.7c). */
+const heardOf = (dt: GameState['delayed'][number], b: Fact['bindings']): Fact['bindings'] => { const all = clone(b); if (dt.when.keepsIt) delete all.it; if (dt.when.ev === 'step' && dt.once && dt.bindings.player) delete all.player; return all; };
 
 /** What factsOf needs beyond the event itself. */
 interface Around {
@@ -1988,7 +1988,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fits.opposing && fact.opposing && !dt.when.keepsIt ? { it: { obj: fact.opposing.id } } : {}), ...(fits.causedBy && fact.by !== undefined ? { player: { player: fact.by } } : {}), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt, fact.bindings)), ...(fits.opposing && fact.opposing && !dt.when.keepsIt ? { it: { obj: fact.opposing.id } } : {}), ...(fits.causedBy && fact.by !== undefined ? { player: { player: fact.by } } : {}), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

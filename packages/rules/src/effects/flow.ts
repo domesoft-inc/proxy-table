@@ -18,7 +18,7 @@ import * as zones from '../zones.js';
 import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
-import type { Derived, GameState, ObjId, Target } from '../state.js';
+import type { Derived, GameState, ObjId, Seat, Target } from '../state.js';
 import { ANNOUNCED_X, findObject, isPlaying, readTurnLog } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -250,6 +250,13 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     delete when.of;
     when.seat = seat;
     bindings.player = { player: seat };
+  }
+  // "Target player loses 2 life. At the beginning of the next end step, that player loses 2 life": the one spoken of now, not whose turn it is then (CR 603.7c).
+  else if (/"thatPlayer"|"t":"bound","name":"player"/.test(JSON.stringify(step.body))) {
+    const blind = run.blind;
+    const seats = players(run, 'thatPlayer');
+    run.blind = blind;
+    if (seats.length === 1) bindings.player = { player: seats[0] as Seat };
   }
   // "~ deals that much damage" later: the spell is its source, as it is now (CR 603.7d, 608.2h).
   const spell = run.obj.stack?.kind === 'spell' && JSON.stringify(step.body).includes('"op":"damage"') ? sourceDerived(run) : null;

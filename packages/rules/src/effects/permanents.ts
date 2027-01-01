@@ -118,7 +118,7 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
 }
 
 /** "The exiled card", as an ability given by the effect that exiled it says it. */
-const EXILED_HERE = '{"t":"result","of":"exiled"}';
+export const EXILED_HERE = '{"t":"result","of":"exiled"}';
 
 export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null): Out {
   const { state, memo } = run;

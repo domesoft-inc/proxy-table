@@ -1,7 +1,10 @@
 // Faults found by a seventh round of reading what the reader calls automatic against the card's words, and of
 // playing it. One play for each, with invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
-import { fight, pick, playedWhole, readCard } from './testing/play.js';
+import { chars } from './characteristics.js';
+import type { Prompt } from './prompts.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, fight, pick, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -40,4 +43,62 @@ it('"choose a color. Whenever ~ becomes blocked by a creature of that color this
     fight(t, [['Test Viper', 1]], [['Test Guard', 'Test Viper']]);
     expect(t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Test Guard')).toStrictEqual(left);
   }
+});
+
+it('"target player loses 2 life. At the beginning of the next end step, that player loses 2 life": the one targeted, whoever\'s turn it is (CR 603.7c)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Toll', 'Sorcery', '{B}', 'Target player loses 2 life. At the beginning of the next end step, that player loses 2 life.'), readCard('Test Debt', 'Sorcery', '{B}', 'Choose an opponent. At the beginning of your next upkeep, that player loses 3 life.')], []] });
+  t.cast(0, 'Test Toll', aimAt([1]));
+  t.cast(0, 'Test Debt');
+  advance(t, (s) => s.turn.active === 1 && s.turn.step === 'upkeep');
+  expect([t.life(0), t.life(1)]).toStrictEqual([40, 36]);
+  advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+  expect([t.life(0), t.life(1)]).toStrictEqual([40, 33]);
+});
+
+it('"whenever a player casts a spell, that player draws a card at the beginning of the next end step": who cast it, also in another\'s turn (CR 603.7c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), hands: [[], [readCard('Test Drop', 'Instant', '{W}', 'You gain 1 life.')]],
+    battlefield: [[readCard('Test Horn', 'Artifact', '{4}', 'Whenever a player casts a spell, that player draws a card at the beginning of the next end step.')], []],
+  });
+  t.d.pass(0);
+  t.cast(1, 'Test Drop');
+  advance(t, (s) => s.turn.active === 1 && s.turn.step === 'upkeep');
+  expect([t.hand(0).length, t.hand(1).length]).toStrictEqual([0, 1]);
+});
+
+it('what a spell chose holds in the emblem, the token, the delayed trigger and the ability it makes (CR 607.2d, 608.2d)', () => {
+  const t = playedWhole({
+    libraries: libraries(),
+    hands: [[
+      readCard('Test Oath', 'Sorcery', '{G}', 'Choose a creature type. You get an emblem with "Whenever you cast a creature spell of the chosen type, draw a card."'),
+      readCard('Test Banner', 'Sorcery', '{W}', 'Choose a creature type. Create a 1/1 green Elf creature token with "Creatures you control of the chosen type get +1/+1."'),
+      readCard('Test Well', 'Sorcery', '{B}', 'Choose a color. Target creature gains "{T}: Add one mana of the chosen color" until end of turn.'),
+      bear('Test Cub'),
+    ], []],
+    battlefield: [[readCard('Test Runner', 'Creature — Bear', '{G}', 'Haste', '2/2')], []],
+  });
+  const bears = (p: Prompt) => (p.body.k === 'chooseType' ? { k: 'chooseType' as const, type: 'Bear' } : undefined);
+  t.cast(0, 'Test Oath', bears);
+  t.cast(0, 'Test Banner', bears);
+  t.cast(0, 'Test Cub');
+  const runner = chars(t.sc.state, t.sc.lib, t.sc.id('Test Runner'));
+  expect([t.names(t.hand(0)).filter((n) => n.startsWith('Spare')).length, runner.power, chars(t.sc.state, t.sc.lib, t.sc.id('Elf')).power]).toStrictEqual([1, 3, 1]);
+  t.cast(0, 'Test Well', both((p) => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color: 'U' } : undefined), aimAt(['Test Runner'])));
+  const blue = (): number => (t.sc.state.players[0]?.pool ?? []).filter((m) => m.type === 'U').length;
+  const before = blue();
+  const ability = chars(t.sc.state, t.sc.lib, t.sc.id('Test Runner')).abilities.findIndex((a) => a.ir.kind === 'activated');
+  t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Runner'), ability, choice: null });
+  expect(blue() - before).toBe(1);
+});
+
+it('"exile target creature. Create a token with "When this token dies, return the exiled card to the battlefield"": the card the spell exiled (CR 607.2a)', () => {
+  const t = playedWhole({
+    libraries: libraries(),
+    hands: [[readCard('Test Swap', 'Sorcery', '{W}', 'Exile target creature. Create a 1/1 green Elf creature token with "When this token dies, return the exiled card to the battlefield under its owner\'s control."'), readCard('Test Kill', 'Instant', '{B}', 'Destroy target creature.')], []],
+    battlefield: [[], [bear('Test Prey')]],
+  });
+  t.cast(0, 'Test Swap', aimAt(['Test Prey']));
+  expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Test Prey']);
+  t.cast(0, 'Test Kill', aimAt(['Elf']));
+  expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Prey']);
 });
