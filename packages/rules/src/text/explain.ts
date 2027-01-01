@@ -101,7 +101,7 @@ function adjectives(f: ObjectFilter): string[] {
   if (f.tapped === false) out.push('untapped');
   if (f.blocked === false) out.push('unblocked');
   if (f.attacking && !f.inCombatWith) out.push('attacking');
-  if (f.blocked && !f.attacking) out.push('blocked');
+  if (f.blocked) out.push('blocked');
   if (f.blocking && !f.inCombatWith) out.push('blocking');
   if (f.token === false) out.push('nontoken');
   for (const s of f.supertypes ?? []) out.push(s);
@@ -237,6 +237,7 @@ function refText(r: Ref): string {
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike?.zone === 'graveyard' ? ' and all other cards with the same name as that card from your graveyard' : r.alike ? ' and all other ' + filterText(r.alike, true) + (r.theirs ? ' its controller controls' : '') + ' with the same ' + (r.share === 'manaValue' ? 'mana value' : 'name') + ' as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
     case 'each': if (r.on) return 'each ' + filterText(r.filter) + ' attached to ' + refText(r.on);
+      if (r.of?.t === 'player' && (r.filter.zone === 'hand' || r.filter.zone === 'graveyard') && Object.keys(r.filter).length === 1) return PLAYER_WORDS[r.of.p] + (r.of.p === 'you' ? "r " : "'s ") + r.filter.zone;
       if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + (r.owned ? ' owns' : ' controls');
       if (r.of?.t === 'target' && r.filter.zone === 'graveyard' && Object.keys(r.filter).length > 1) return 'each ' + filterText({ ...r.filter, zone: undefined } as ObjectFilter) + ' card in ' + r.of.req.text + "'s graveyard";
       return r.of?.t === 'target' ? r.of.req.text + (r.filter.zone === 'library' ? "'s library" : r.filter.zone === 'hand' ? "'s hand" : "'s graveyard") :

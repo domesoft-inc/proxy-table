@@ -137,6 +137,9 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('put ~ from your graveyard'), alt<P<'top' | 'bottom' | number>[]>(map(lit('on top of your library'), () => 'top'), map(lit('on the bottom of your library'), () => 'bottom'), map(lit('into your library second from the top'), () => 1), map(lit('into your library third from the top'), () => 2))),
     ([, pos]): Steps => [{ op: 'move', what: { t: 'self' }, from: 'graveyard', to: 'library', pos }]),
   // "Shuffle a card from your hand into your library" (CR 701.24, 608.2d).
+  map(seq(opt(word('you')), word('shuffle'), opt(lit('up to')), count, lit('cards from your graveyard into your library')), ([, , upTo, n]): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'graveyard', controller: 'you' }, n, any: true, ...(upTo ? { upTo: true as const } : {}) }, { op: 'move', what: { t: 'it' }, to: 'library' }, { op: 'shuffle', who: 'you' }]),
+  // "Shuffle any number of cards from your hand into your library, then draw that many cards".
+  map(lit('shuffle any number of cards from your hand into your library , then draw that many cards'), (): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: { cards: 'hand', of: 'you' }, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'library', tally: true }, { op: 'shuffle', who: 'you' }, { op: 'draw', who: 'you', n: { result: 'tucked' } }]),
   map(seq(word('shuffle'), count, lit('(card|cards) from your hand into your library')), ([, n]): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library' }, { op: 'shuffle', who: 'you' }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
@@ -147,6 +150,11 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(lit('x is the mana value of that card'), (): Steps => [{ op: 'xOfExiled' }]),
   map(lit("exile the top card of each player's library with a collection counter on it"), (): Steps => [{ op: 'collectTops', counter: 'collection' }]),
   map(seq(lit('otherwise'), punct(','), lit('you may put a face-up exiled card they own into their graveyard')), (): Steps => [{ op: 'exiledToGrave' }]),
+  map(seq(word('shuffle'), objectRef, lit("into their owners' libraries")), ([, what]): Steps | null => (what.t !== 'target' || what.req.max < 2 ? null : [{ op: 'shuffleInto', what }])),
+  // "When that creature dies this turn, exile its controller's graveyard."
+  map(lit("exile its controller's graveyard"), (): Steps => [{ op: 'exile', what: { t: 'each', filter: { zone: 'graveyard' }, of: { t: 'player', p: 'controllerOfIt' } } }]),
+  // "Put this card from exile onto the battlefield tapped" (CR 113.6m).
+  map(seq(lit('put ~ from exile onto the battlefield'), opt(word('tapped'))), ([, tapped]): Steps => [{ op: 'move', what: { t: 'self' }, from: 'exile', to: 'battlefield', ...(tapped ? { tapped: true as const } : {}) }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
   // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]),

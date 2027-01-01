@@ -202,6 +202,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type from your graveyard')), ([n, , f]) =>
     (f.f.zone !== undefined && f.f.zone !== 'graveyard' ? null : req('object', n.min, n.max, { filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), share: 'creatureType' as const }))),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'creatureType' as const })),
+  // "Move a +1/+1 counter from target creature onto another target creature with the same controller" (CR 109.4, 601.2c).
+  map(seq(word('another'), word('target'), filterPhrase, lit('with the same controller')), ([, , f]) => (f.f.controller !== undefined ? null : req('object', 1, 1, { filter: { ...f.f, other: true }, share: 'controller' as const, shareWithPrevious: true as const }))),
   map(seq(fixed, word('target'), filterPhrase, lit('that shares a card type with it')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const, shareWithPrevious: true as const })),
   map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
     ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
@@ -284,6 +286,9 @@ const attachments: P<ObjectFilter> = map(filterPhrase, ({ f: { zone, ...f }, plu
 export const withAttached: P<Ref> = alt<P<Ref>[]>(
   map(seq(target, word('and'), word('all', 'each'), attachments, opt(alt(lit('attached to (it|them)'), lit('attached to that (creature|permanent)')))), ([what, , , { attachedTo, ...filter }, said]): Ref | null =>
     (what.t !== 'target' || what.req.what !== 'object' || (said === undefined ? attachedTo !== 'it' && attachedTo !== 'that' : attachedTo !== undefined) ? null : { t: 'several', of: [what, { t: 'each', filter, on: { ...what, i: SAID_BEFORE } }] })),
+  // "All creatures and all permanents attached to creatures", "all blocking creatures and all blocked creatures": each once, at one moment.
+  map(seq(word('all'), filterPhrase, word('and'), word('all'), filterPhrase), ([, a, , , b]): Ref | null =>
+    (!a.plural || !b.plural || [a, b].some((x) => (x.f.zone ?? 'battlefield') !== 'battlefield' || x.f.controller !== undefined) ? null : { t: 'several', of: [{ t: 'each', filter: a.f }, { t: 'each', filter: b.f }] })),
   map(seq(word('all'), attachments, lit('attached to'), target), ([, filter, , what]): Ref | null => (what.t !== 'target' || what.req.what !== 'object' || filter.attachedTo !== undefined ? null : { t: 'each', filter, on: what })),
 );
 

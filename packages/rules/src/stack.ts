@@ -197,7 +197,7 @@ function withTheGone(state: GameState, req: TargetReq, chosen: readonly Target[]
   for (const t of chosen) {
     const was = 'obj' in t && kinds[t.obj] === undefined && findObject(state, t.obj) === undefined ? lastSeen(state, t.obj) : null;
     if (!was) continue;
-    const its = req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
+    const its = req.share === 'controller' ? ['P' + was.controller] : req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
     // What has every creature type has these too ('*': division.ts).
     const every = req.share === 'creatureType' && everyCreatureType(was);
     if (req.share === 'creatureType') for (const [id, list] of Object.entries(kinds)) if (list.includes('*')) kinds[id] = [...new Set([...list, ...its])];

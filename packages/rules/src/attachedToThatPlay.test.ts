@@ -24,6 +24,11 @@ describe('attached to that creature', () => {
     t.cast(0, 'Test Slag', at(t, 'Test Ox'));
     expect(zones(t, 'Test Ox', 'Test Sword', 'Test Shield', 'Test Boots')).toStrictEqual(['battlefield', 'graveyard', 'graveyard', 'battlefield']);
   });
+  it('the creature and what is on it go at once', () => {
+    const t = board(readCard('Test Strip', 'Instant', '{1}', 'Destroy target creature and all Equipment attached to that creature.'));
+    t.cast(0, 'Test Strip', at(t, 'Test Ox'));
+    expect(zones(t, 'Test Ox', 'Test Sword', 'Test Shield', 'Test Boots')).toStrictEqual(['graveyard', 'graveyard', 'graveyard', 'battlefield']);
+  });
   it('the creature alone is the target', () => {
     const t = board(readCard('Test Strip', 'Instant', '{1}', 'Destroy all Auras and Equipment attached to target creature.'));
     t.cast(0, 'Test Strip', at(t, 'Test Cow'));
@@ -44,7 +49,6 @@ describe('attached to that creature', () => {
 describe('not read', () => {
   it.each([
     ['Destroy all Equipment attached to that creature.', 'Instant'],
-    ['Destroy target creature and all Equipment attached to that creature.', 'Instant'],   // at once, which one after the other is not
     ['~ deals 5 damage to target creature. Exile up to one target Equipment attached to that creature.', 'Instant'],   // a target judged by another target
     ['~ deals 5 damage to target creature. Create a 1/1 red Goblin creature token. Destroy all Equipment attached to each creature.', 'Instant'],
   ])('%s', (text, type) => expect(reads(text, type)).toBe(false));

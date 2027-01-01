@@ -2,6 +2,7 @@
 type Pair = readonly [RegExp, string | ((...m: string[]) => string)];
 
 export const SAME_RARE: readonly Pair[] = [
+  [/\bowner shuffles (?:him|her|~) into their library\b/g, 'owner shuffles it into their library'],
   // What is attached and what it is (CR 301.5, 611.3a).
   [/^(Equipped creature) gets \+1\/\+1\. If it's (an? [A-Z][a-z]+), it gets \+2\/\+1 instead\.$/gm, '$1 gets +1/+1.\nAs long as equipped creature is $2, equipped creature gets +1/+0.'],
   [/^Each creature with the greatest mana value (has|gets|can't) /gm, 'Each creature with the greatest mana value among creatures on the battlefield $1 '],
@@ -33,6 +34,30 @@ export const SAME_RARE: readonly Pair[] = [
   [/\b(damage that would be dealt (?:this turn )?by )(white|blue|black|red|green) creatures and (white|blue|black|red|green) creatures\b/g, '$1$2 or $3 creatures'],
   [/\btarget creature that isn't attacking or blocking\b/gi, 'target nonattacking, nonblocking creature'],
   [/\b(each|another target|target) (black or red creature) that's attacking or blocking\b/g, '$1 attacking or blocking $2'],
+  // Who else is hit by the same amount (CR 120.1).
+  [/(~|This (?:artifact|creature|enchantment)|It) deals damage equal to ([^.\n]+?) to (each creature(?: (?:with|without) flying)?) and each player\./g, '$1 deals X damage to $3 and each player, where X is $2.'],
+  [/^(~ deals \d+ damage to each opponent\.) Those players each (discard|lose|mill)/gm, (_all: string, hit: string, verb: string) => hit + ' Each opponent ' + verb + 's'],
+  [/(^|: )~'s controller sacrifices it and draws a card\./gm, '$1Sacrifice ~. Draw a card.'],
+  [/^Choose (target spell or permanent that's (?:[a-z]+ or )?[a-z]+)\. Its owner puts it on their choice of the top or bottom of their library\./gm, 'The owner of $1 puts it on their choice of the top or bottom of their library.'],
+  [/^Choose (up to \w+ target cards) in graveyards\. The owners of those cards shuffle them into their libraries\./gm, "Shuffle $1 from graveyards into their owners' libraries."],
+  [/\b(target creature) (?:~|this creature) is blocking\b/g, '$1 blocked by ~'],
+  [/^For each ([a-z]+ card in your graveyard), put a \+1\/\+1 counter on each creature you control\./gm, 'Put X +1/+1 counters on each creature you control, where X is the number of $1s in your graveyard.'],
+  [/\b([Cc]reate an? \d+\/\d+) ([A-Z][a-z]+ creature token) that's ((?:white|blue|black|red|green)[a-z, ]*?)\./g, '$1 $3 $2.'],
+  [/(: )~ loses (\w+) and gains "([^"]+)"(?=\n|$)/g, '$1~ loses $2. ~ gains "$3"'],
+  [/\b([Rr]eturn) (an? \w+ card) and (an? \w+ card) from your graveyard to your hand\./g, '$1 $2 from your graveyard to your hand. Return $3 from your graveyard to your hand.'],
+  [/\bChoose a basic land type\. Each land you control becomes that type until end of turn\./g, 'Lands you control become the basic land type of your choice until end of turn.'],
+  [/\b([Pp])revent the next (\d+) damage that would be dealt to (any target|you) this turn by a source of your choice\./g, '$1revent the next $2 damage that a source of your choice would deal to $3 this turn.'],
+  [/\b(target creature an opponent controls deals damage equal to its power to another target creature) that player controls\b/gi, '$1 with the same controller'],
+  [/(~ deals \d+ damage to any target) and doesn't untap during your next untap step\./g, "$1. ~ doesn't untap during your next untap step."],
+  [/^Return an? (\w+) card from your graveyard to your hand, then do the same for (\w+), (\w+), and (\w+)\./gm, 'Return a $1 card from your graveyard to your hand. Return a $2 card from your graveyard to your hand. Return a $3 card from your graveyard to your hand. Return a $4 card from your graveyard to your hand.'],
+  // Chroma counts what devotion counts: the symbols among the mana costs of your permanents (CR 700.5).
+  [/\b([Cc]reate) an? (\d+\/\d+ [^.\n]*?) token for each (white|blue|black|red|green) mana symbol in the mana costs of permanents you control\./g, '$1 X $2 tokens, where X is your devotion to $3.'],
+  [/^(~ deals damage to target creature equal to the number of creatures you control) in excess of the number of creatures target opponent controls\./gm, 'Choose target opponent. $1 minus the number of creatures that player controls.'],
+  [/^Each player other than target player (\w+s [^.\n]+)\./gm, 'Choose target player. Each player other than that player $1.'],
+  [/^Draw cards equal to the number of cards target opponent discarded this turn\./gm, 'Choose target opponent. Draw cards equal to the number of cards that player discarded this turn.'],
+  // Targets of one type that you name share it, and those that share one are of a type you can name (CR 205.3m).
+  [/\b(up to (?:two|three|four) target creature cards) of the creature type of your choice\b/g, '$1 that share a creature type'],
+  [/\binvestigate twice for each card discarded this way\b/g, 'investigate X times, where X is twice the number of cards discarded this way'],
   // What was given up for the spell, and how many (CR 601.2b, 608.2h).
   [/\bthe total power of the sacrificed creatures\b/g, 'the total power of creatures sacrificed this way'],
   [/^(Target player loses )2 life plus 2 life for each ([A-Z][a-z]+) sacrificed this way\./gm, '$1X life, where X is 2 plus twice the number of $2s sacrificed this way.'],
