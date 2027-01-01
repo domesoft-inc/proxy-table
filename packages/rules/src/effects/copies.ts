@@ -298,7 +298,7 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
   const finds = step.op === 'discover' ? 'discover' : 'cascade';
   const Finds = step.op === 'discover' ? 'Discover' : 'Cascade';
   const { state, lib, memo } = run;
-  const you = run.you;
+  const you = step.op === 'discover' && step.who !== undefined ? players(run, step.who)[0] ?? run.you : run.you;
   const bottom = (ids: readonly ObjId[]): void => {
     const rest = ids.filter((id) => findObject(state, id)?.zone === 'exile');
     randomizeBottom(state, you, moveAll(run, rest, 'library', 'effect', { pos: 'bottom' }));

@@ -26,6 +26,7 @@ export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
     if (s.reveal) return s.who === 'you' ? 'reveal your hand' : PLAYER_WORDS[s.who] + ' reveals their hand';
     return 'look at ' + (POSSESSIVE[s.who] ?? 'your') + ' hand';
   }
+  if (s.by === 'thatPlayer') return 'that player looks at the top ' + w.amountText(s.n) + ' cards of your library';
   if (s.by === 'targetOpponent') return 'target opponent looks at the top ' + w.amountText(s.n) + ' cards of your library and puts them back in any order';
   const top = s.n === 1 ? 'the top card of ' : 'the top ' + w.amountText(s.n) + ' cards of ';
   if (s.reveal) return (s.who === 'you' ? 'reveal ' + top + 'your library' : PLAYER_WORDS[s.who] + ' reveals ' + top + 'their library') + back;

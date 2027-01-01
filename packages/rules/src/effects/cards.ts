@@ -166,8 +166,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   if (from.length === 0) return 'next';
   // Face down: only whoever may play it gets to look at it (CR 406.3).
   // Face up: "the cards exiled this way", "if you exiled a land card this way" are these (effects/results.ts).
-  const moved = !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
-    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', { faceDown: true, onlyFor: [seat] });
+  const taken = (s: Seat): ObjId[] => (step.end === 'bottom' ? zoneList(state, 'library', s).slice(0, n) : topOf(state, s, n));
+  const moved = !step.faceDown ? moveNoted(run, 'exiled', from.flatMap(taken), 'exile', 'effect')
+    : moveAll(run, from.flatMap(taken), 'exile', 'effect', { faceDown: true, onlyFor: [seat] });
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.linked && run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);

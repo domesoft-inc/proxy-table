@@ -22,9 +22,12 @@ export function replace(run: Run, step: StepOf<'replace'>): Out {
   // "That player or a permanent that player controls": this player from now on.
   const side = step.rep.match.sideOf === 'thatPlayer' ? players(run, 'thatPlayer')[0] : undefined;
   if (step.rep.match.sideOf === 'thatPlayer' && side === undefined) return 'next';
+  const drawer = step.rep.match.drawer === 'thatPlayer' ? players(run, 'thatPlayer')[0] : undefined;
+  if (step.rep.match.drawer === 'thatPlayer' && drawer === undefined) return 'next';
+  const match = { ...step.rep.match, ...(side === undefined ? {} : { sideOf: side }), ...(drawer === undefined ? {} : { drawer }) };
   state.replacements.push({
     id: newId(state, 'rp', (id) => state.replacements.some((e) => e.id === id)),
-    source: run.self, controller: run.you, event: step.rep.event, match: side === undefined ? step.rep.match : { ...step.rep.match, sideOf: side }, apply: step.rep.apply,
+    source: run.self, controller: run.you, event: step.rep.event, match, apply: step.rep.apply,
     optional: false, self: false, repeatable: false, duration: durationOf(run, step.dur), createdTurn: state.turn.number,
     ...(step.once ? { once: true as const } : {}), ...(objs ? { objs } : {}), ...(sources ? { sources } : {}), sourceName: sourceDerived(run)?.name ?? 'an effect',
   });

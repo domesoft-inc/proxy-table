@@ -1659,6 +1659,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(top + ', ' + pick.replace('card card', 'card') + ' and ' + rest);
     }
     case 'impulse':
+      if (s.end) { const { end: _e, ...rest } = s; return one(stepWords(rest).text.replace(/\bthe top card of\b/, 'the bottom card of')); }
       if (s.payLife) { const { payLife: _p, ...rest } = s; return one(stepWords(rest).text + '. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost'); }
       exiledCards = true;
       // "Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs."
@@ -1761,7 +1762,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'ringTempts': return one('the Ring tempts you');
     case 'explore': return one(refText(s.what) + ' explores' + (s.times === undefined ? '' : s.times === 2 ? ', then it explores again' : ' ' + amountText(s.times) + ' times'));
     case 'acted': return one(s.act === 'connives' ? refText(s.what) + ' connives' + ('times' in s ? ' ' + timesText(s.times as Quantity) : '') : '');
-    case 'discover': return one('discover ' + quantityText(s.n));
+    case 'discover': return one((s.who ? PLAYER_WORDS[s.who] + ' discovers ' : 'discover ') + quantityText(s.n));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
       const words = { cantBeSacrificed: "can't be sacrificed", assignsNone: 'assigns no combat damage', cantBlock: "can't block", cantAttack: "can't attack", cantBeBlocked: "can't be blocked", mustAttack: s.elsewhere ? 'attacks each combat if able and attacks a player other than you if able' : 'attacks if able', doesntUntap: "doesn't untap", cantActivate: "can't have its activated abilities activated", ignoresDefender: "can attack as though it didn't have defender" }[s.rule];
