@@ -143,17 +143,22 @@ export function lifeRanges(start: number, players = 2): Range[] {
   const wins = 1 / players;
   return [
     { label: '0 or less', holds: (x) => x <= 0, guess: 1 - wins },
-    { label: `1 to ${half}`, holds: (x) => x >= 1 && x <= half, guess: wins * 0.4 },
-    { label: `${half + 1} to ${start}`, holds: (x) => x > half && x <= start, guess: wins * 0.45 },
+    // Starting on 1 life there is nothing between: a guess of 0 is not offered.
+    { label: `1 to ${half}`, holds: (x) => x >= 1 && x <= half, guess: half ? wins * 0.4 : 0 },
+    { label: `${half + 1} to ${start}`, holds: (x) => x > half && x <= start, guess: wins * (half ? 0.45 : 0.85) },
     { label: `more than ${start}`, holds: (x) => x > start, guess: wins * 0.15 },
   ];
 }
-const highestRanges = (start: number): Range[] => [
-  { label: `never above ${start}`, holds: (x) => x <= start, guess: 0.5 },
-  { label: `${start + 1} to ${start + 10}`, holds: (x) => x > start && x <= start + 10, guess: 0.28 },
-  { label: `${start + 11} to ${start * 2}`, holds: (x) => x > start + 10 && x <= start * 2, guess: 0.17 },
-  { label: `more than ${start * 2}`, holds: (x) => x > start + 10 && x > start * 2, guess: 0.05 },
-];
+const highestRanges = (start: number): Range[] => {
+  // Twice the start, and far enough above it that there is something in between.
+  const far = Math.max(start * 2, start + 20);
+  return [
+    { label: `never above ${start}`, holds: (x) => x <= start, guess: 0.5 },
+    { label: `${start + 1} to ${start + 10}`, holds: (x) => x > start && x <= start + 10, guess: 0.28 },
+    { label: `${start + 11} to ${far}`, holds: (x) => x > start + 10 && x <= far, guess: 0.17 },
+    { label: `more than ${far}`, holds: (x) => x > far, guess: 0.05 },
+  ];
+};
 
 /** How a player goes out, as the statistics say it. */
 const WAYS = ['Out of life', 'Commander damage', 'Poison', 'Empty library', 'Conceded'] as const;

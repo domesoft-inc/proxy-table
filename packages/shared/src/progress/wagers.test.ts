@@ -169,6 +169,18 @@ describe('the board', () => {
       for (const x of values) expect(ranges.filter((r) => r.holds(x)).length, `${kind} at ${x}`).toBe(kind === 'lowestLife' && x > 40 ? 0 : 1);
     }
   });
+  it('offers no life total that cannot be, whatever life a table starts with', () => {
+    for (const startingLife of [1, 2, 5, 10, 15, 20, 21, 30, 40, 1000]) {
+      for (const kind of ['life', 'highestLife', 'lowestLife']) {
+        const ranges = rangesFor(kind, startingLife, 2);
+        for (const [pick, r] of ranges.entries()) {
+          const can = Array.from({ length: 3002 }, (_, x) => x - 1).some((x) => r.holds(x));
+          expect(chance({ ...ask, kind, pick, startingLife }, []) > 0, `${kind} ${r.label} from ${startingLife}`).toBe(can);
+        }
+        for (const x of [0, 1, 11, 16, 25, 31, 2500]) expect(ranges.filter((r) => r.holds(x)).length, `${kind} at ${x} from ${startingLife}`).toBe(kind === 'lowestLife' && x > startingLife ? 0 : 1);
+      }
+    }
+  });
   it('covers well over a hundred and fifty bets', () => {
     expect(MARKETS.size).toBeGreaterThan(150);
   });
