@@ -1064,6 +1064,20 @@ const allOrAll: P<Steps> = map(
   ([, a, , b, spared]): Steps | null => (!a.plural || !b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' || (b.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : one({ op: 'modal', who: 'you', min: 1, max: 1, modes: [a, b].map((x) => ({ steps: [{ op: 'destroy' as const, what: { t: 'each' as const, filter: x.f }, ...(spared ? { noRegenerate: true as const } : {}) }] })) })));
 
+/** "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle": which of the two is said as it resolves (CR 608.2d). */
+const handOrYard: P<Steps> = (t, i, c) => {
+  if (!lit('search your library for')(t, i, c)) return null;
+  const at = t.findIndex((_tk, k) => k > i && lit('into your hand or graveyard')(t, k, c) !== null);
+  const stop = t.findIndex((tk, k) => k > i && tk.k === 'punct' && tk.p === '.');
+  if (at < 0 || (stop >= 0 && stop < at)) return null;
+  const ways = [[...t.slice(0, at + 3), ...t.slice(at + 5)], [...t.slice(0, at + 2), ...t.slice(at + 4)]].map((toks) => libraryAcross(toks, i, c) ?? clause(toks, i, c));
+  const [hand, yard] = ways;
+  if (!hand || !yard || hand.i !== yard.i || hand.i <= at) return null;
+  const after = seq(opt(punct(',')), opt(word('then')), word('shuffle'))(t, hand.i + 2, c);
+  const shuffled = (steps: Steps): EffectIR => ({ steps: after && !steps.some((s) => s.op === 'shuffle') ? [...steps, { op: 'shuffle', who: 'you' }] : steps });
+  return { v: [{ op: 'modal', who: 'you', min: 1, max: 1, modes: [shuffled(hand.v), shuffled(yard.v)] }], i: after?.i ?? hand.i + 2 };
+};
+
 const wheelHands: P<Steps> = map(seq(lit('each player discards'), alt(seq(alt(lit('all'), lit('each')), lit('the cards in their hand')), lit('all cards from their hand')), punct(','), lit('then draws that many cards'), opt(alt(map(lit('minus one'), () => 1), map(lit('plus one'), () => -1)))), ([, , , , less]) =>
   one({ op: 'wheel', who: 'eachPlayer', less: less ?? 0 }));
 // "Each opponent loses 3 life unless they discard a card. If you're the monarch, instead ...": one of the two, as it resolves.
@@ -1099,7 +1113,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(topOrElse, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own

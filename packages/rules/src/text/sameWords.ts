@@ -745,6 +745,15 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(?=(?:\{P\})+ — )/gm, '• '],
   // One of two kinds is chosen as it is carried out, and goes.
   [/\bChoose (artifact|creature|enchantment|land|planeswalker)s? or (artifact|creature|enchantment|land|planeswalker)s?\. Destroy all permanents of the chosen type\./g, 'Destroy all $1s or all $2s.'],
+  // One choice, a payment and a type of five, as they are read on their own.
+  [/^As (~|[^\n]+?) enters, choose a basic land type\. Then you may pay (\d+) life\. If you don't, it enters tapped\.\n(~|[^\n]+?) is the chosen type\.$/gm, "As $1 enters, you may pay $2 life. If you don't, it enters tapped.\nAs $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $3 is a Plains.\nIsland — $3 is an Island.\nSwamp — $3 is a Swamp.\nMountain — $3 is a Mountain.\nForest — $3 is a Forest."],
+  [/^(As (?:~|[^\n]+?) enters, choose a creature type\.) (?=(?:~|This [a-z]+) enters with [^\n]* of the chosen type\.$)/gm, '$1\n'],
+  [/\bpay the mana cost for a spell you cast with mana value X or less, where X is ([^.\n]+)\./g, 'pay the mana cost for a spell with mana value less than or equal to $1.'],
+  // "Exile them again": there is nothing else they could be.
+  [/\bexile them again\b/g, 'exile them'],
+  // There is one Ring-bearer of each player (CR 701.54a).
+  [/\byour Ring-bearer's power\b/g, 'the greatest power among Ring-bearers you control'],
+  [/\b(Exile the top [a-z]+ cards of your library\. Put all (?:[a-z]+ )?cards) from among them onto the battlefield\.$/gm, '$1 exiled this way onto the battlefield.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

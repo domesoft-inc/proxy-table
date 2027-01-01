@@ -28,7 +28,7 @@ import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { sameTarget, findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -37,7 +37,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -410,11 +410,12 @@ export function heldOn(state: GameState, lib: CardLibrary, obj: GameObject): boo
 }
 
 /** Whether a rule of another object says this spell can't be countered ("spells can't be countered", CR 101.2). */
-export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId, by: Derived | null = null): boolean {
   const obj = findObject(state, id);
   if (!obj) return false;
   const d = chars(state, lib, id);
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered'
+    && (f.rule.bySpells === undefined || (by !== null && by.zone === 'stack' && fits(state, f.rule.bySpells, by, f, lib)))
     && (!('filter' in f.rule.affected) || kindOnStack(state, f.rule.affected.filter, d)) && affects(state, f, f.rule, d));
 }
 
@@ -688,6 +689,10 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.
     if (rule.targetsSelf && !(f.source !== null && (findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && t.obj === f.source)))) continue;
+    if (rule.targetsAttached) {
+      const on = f.source === null ? null : findObject(state, f.source)?.attachedTo ?? null;
+      if (!on || !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => sameTarget(t, on)))) continue;
+    }
     if (rule.targetsYours && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => ('player' in t ? t.player === f.controller
       : allChars(state, lib, 'battlefield').some((x) => x.id === t.obj && x.controller === f.controller))))) continue;
     if (!narrowed(rule, f.controller, f.source)) continue;

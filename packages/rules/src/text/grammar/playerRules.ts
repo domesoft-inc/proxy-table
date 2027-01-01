@@ -277,7 +277,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targetsYours' | 'targets' | 'from'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targetsAttached' | 'targetsYours' | 'targets' | 'from'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -323,6 +323,8 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
+  // "Aura spells you cast that target enchanted creature", "... enchanted player".
+  map(seq(castSpells, lit('that target enchanted'), word('creature', 'permanent', 'player', 'land', 'artifact')), ([s]) => ({ ...s, targetsAttached: true as const })),
   // "... that target you or a permanent you control".
   map(seq(castSpells, lit('that target you or a permanent you control')), ([s]) => ({ ...s, targetsYours: true as const })),
   map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
@@ -417,8 +419,8 @@ const costInYourTurn: P<PlayerRuleRead> = map(seq(alt(map(lit('during your turn'
 const costAndSafe: P<PlayerRuleRead> = map(seq(lazy(() => plainCost), word('and'), CANT, lit('be countered')), ([r]) => {
   const m = r.mods[0];
   if (r.mods.length !== 1 || r.cond !== undefined || !m || !isCost(m)) return null;
-  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsYours, targetsChosenPlayer } = m.rule;
-  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsYours, targetsChosenPlayer].some((x) => x !== undefined)) return null;
+  const { spells: of, who, reduce, self: own, nth, from, targets, targetsA, targetsSelf, targetsAttached, targetsYours, targetsChosenPlayer } = m.rule;
+  if (own || !reduce || who !== 'you' || [nth, from, targets, targetsA, targetsSelf, targetsAttached, targetsYours, targetsChosenPlayer].some((x) => x !== undefined)) return null;
   return { mods: [m, rule({ k: 'objectCant', affected: { filter: sortFilter({ ...of, zone: 'stack', controller: 'you' }) }, what: 'beCountered' })] };
 });
 /** "~ costs {X} less to cast this way, where X is ...": said after its flashback, of the spell cast by that (CR 702.34a). */
@@ -462,7 +464,7 @@ const theirSpells: P<Omit<Subject, 'who'> & { who: PlayerRef }> = alt<P<Omit<Sub
   castSpells,
 );
 const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
-  (s.self || s.targetsSelf || s.targetsYours || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
+  (s.self || s.targetsSelf || s.targetsAttached || s.targetsYours || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
 /** Protection from everything for a player (CR 702.16j) and a life total that can't change (CR 119.7, 119.8). */
@@ -508,6 +510,13 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
     if (!f.plural || f.f.zone !== 'stack' || (before === undefined) === (after === undefined) || (cast !== undefined && f.f.controller !== undefined)) return null;
     return [ruleStep('you', { k: 'objectCant', affected: { filter: cast === undefined ? f.f : { ...f.f, controller: 'you' } }, what: 'beCountered' }, 'untilEOT')];
   }),
+  // "Spells you control can't be countered by blue or black spells this turn" (CR 101.2).
+  map(seq(filterPhrase, CANT, lit('be countered by'), many(colorWord, word('or'), 1), word('spells'), thisTurn), ([f, , , colors]) => (!f.plural || f.f.zone !== 'stack' ? null
+    : [ruleStep('you', { k: 'objectCant', affected: { filter: f.f }, what: 'beCountered', bySpells: { colors } }, 'untilEOT')])),
+  // "Creatures you control can't be the targets of blue or black spells this turn": a rule for all there are and come to be (CR 611.2c).
+  map(seq(filterPhrase, CANT, lit('be the (target|targets) of'), targetedBy, thisTurn), ([f, , , by]) => (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : [ruleStep('you', { k: 'objectCant', affected: { filter: f.f }, what: 'beTargeted', by }, 'untilEOT')])),
+  map(seq(lit('for each planeswalker you control'), punct(','), lit('you may activate one of its loyalty abilities once this turn as though none of its loyalty abilities have been activated this turn')), () => [ruleStep('you', { k: 'loyaltyAgain' }, 'untilEOT')]),
   // "Damage can't be prevented this turn" (CR 615.12).
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."

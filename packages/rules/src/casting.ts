@@ -26,7 +26,7 @@ import { emit } from './events.js';
 import { randomModes } from './random.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, RuleModIR, StepIR, TargetReq } from './ir.js';
 import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
@@ -459,9 +459,18 @@ export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id
   return moved.obj;
 }
 
+/** What is in force about the loyalty abilities of every planeswalker its controller has (CR 606.3). */
+const loyaltyRules = (state: GameState, lib: CardLibrary, d: Derived): RuleModIR[] => (!d.types.includes('planeswalker') ? []
+  : rulesInForce(state, lib).filter((f) => f.controller === d.controller).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
+/** How many times loyalty abilities of a permanent may be activated in a turn: once, or twice, and once more for each effect that says so (CR 606.3). */
+const loyaltyTimes = (state: GameState, lib: CardLibrary, d: Derived): number => {
+  const rules = loyaltyRules(state, lib, d);
+  return (rules.some((r) => r.k === 'loyaltyTwice') ? 2 : 1) + rules.filter((r) => r.k === 'loyaltyAgain').length;
+};
+
 /** Whether the permanent says its loyalty abilities may be activated any time its controller could cast an instant, and what that asks holds (CR 606.3). */
 function loyaltyAnyTime(state: GameState, lib: CardLibrary, d: Derived): boolean {
-  return d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
+  return loyaltyRules(state, lib, d).some((r) => r.k === 'loyaltyAnyTime') || d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
     && (a.ir.cond === undefined || condition(state, lib, a.ir.cond, { controller: d.controller, source: d.id }) === true));
 }
 
@@ -498,7 +507,8 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   }
   if (ability.loyalty !== undefined) {
     // CR 606.3: one loyalty ability of a permanent each turn.
-    if (obj.usedAbilities.some((i) => { const used = d.abilities[i]?.ir; return used?.kind === 'activated' && used.loyalty !== undefined; })) {
+    const used = obj.usedAbilities.filter((i) => { const was = d.abilities[i]?.ir; return was?.kind === 'activated' && was.loyalty !== undefined; }).length;
+    if (used > 0 && used >= loyaltyTimes(state, lib, d)) {
       return 'A loyalty ability of ' + d.name + ' was already activated this turn.';
     }
     // CR 606.6: a minus ability needs that many loyalty counters.
@@ -1031,7 +1041,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
-        const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
+        const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined);
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
         if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.powerUp || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);

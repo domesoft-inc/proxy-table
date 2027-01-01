@@ -1,5 +1,7 @@
 // Wordings of much-played cards, read from invented text and played: what an effect did "this way" and more.
 import { describe, expect, it } from 'vitest';
+import { activateProblem } from './casting.js';
+import { castWays } from './castWays.js';
 import { chars } from './characteristics.js';
 import { goadedBy, ruleBoard } from './rules.js';
 import { isAutomatic } from './effects.js';
@@ -7,8 +9,8 @@ import { compileText } from './text/compile.js';
 import { inKnownWords } from './text/sameWords.js';
 import type { Target } from './state.js';
 import { validateAnswer } from './answers.js';
-import { basic, commander, type CardSpec } from './testing/scenario.js';
-import { aimAt, playedWhole, readCard, type PlayTable } from './testing/play.js';
+import { basic, commander, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(inKnownWords({ name: 'Test Thing', text } as never), { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
@@ -203,5 +205,94 @@ describe('modes worth something (CR 107.18, 700.2i)', () => {
     t.cast(0, 'Test Spell', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: p.body.reqs.map((r): Target[] => [r.what === 'player' ? { player: 1 } : { obj: t.sc.id('Bear A') }]) } : undefined));
     const made = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id));
     expect(made.map((d) => [d.name, d.controller])).toEqual([['Bear A', 0], ['Bear A', 1]]);
+  });
+});
+
+describe('loyalty abilities more often and at other times (CR 606.3)', () => {
+  const walker = () => placed(written('Test Walker', 'Legendary Planeswalker — Test', '{3}', '[+1]: You gain 1 life.', { loyalty: '4' }), { counters: { loyalty: 4 } });
+  const at = (t: PlayTable): string | null => activateProblem(t.sc.state, t.sc.lib, 0, t.sc.id('Test Walker'), 0);
+  it('twice each turn, and once more', () => {
+    const t = playedWhole({ battlefield: [[walker(), thing('Oath', 'You may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once.', 'Enchantment'),
+      thing('Veil', '{1}: For each planeswalker you control, you may activate one of its loyalty abilities once this turn as though none of its loyalty abilities have been activated this turn.')], []] });
+    t.activate(0, 'Test Walker', 0);
+    t.activate(0, 'Test Walker', 0);
+    expect(at(t)).toContain('already activated');
+    t.activate(0, 'Veil', 0);
+    t.activate(0, 'Test Walker', 0);
+    expect(at(t)).toContain('already activated');
+    expect([t.life(0), counters(t, 'Test Walker').loyalty]).toEqual([43, 7]);
+  });
+  it("on another player's turn", () => {
+    const t = playedWhole({ battlefield: [[walker(), thing('Sigil', "You may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant.", 'Enchantment')], []], turn: { active: 1, priority: 0 } });
+    expect(at(t)).toBeNull();
+  });
+});
+
+describe('what a spell costs and what may counter it', () => {
+  it('less for spells that target what the Aura is on', () => {
+    const on = (name: string): number => {
+      const u = playedWhole({ hands: [[spell('Target creature gets +1/+1 until end of turn.', '{4}{G}')], []], battlefield: [[being('Bear A'), being('Bear B'), { spec: thing('Back', 'Enchant creature\nSpells you cast that target enchanted creature cost {3} less to cast.', 'Enchantment — Aura'), attachedTo: 'Bear A' }], []] } as never);
+      let paid = -1;
+      u.cast(0, 'Test Spell', (p) => { if (p.body.k === 'pay') paid = (p.body.cost.mana ?? []).reduce((n, s) => n + (s.kind === 'generic' ? s.n : 1), 0); return aimAt([name])(p, u); });
+      return paid;
+    };
+    expect([on('Bear A'), on('Bear B')]).toEqual([2, 5]);
+  });
+  it('no blue spell counters it, a red one would', () => {
+    for (const [cost, left] of [['{U}', 1], ['{R}', 0]] as const) {
+      const t = playedWhole({ hands: [[spell("Spells you control can't be countered by blue or black spells this turn.", '{G}'), readCard('Big One', 'Creature — Bear', '{1}', '', '5/5')], [readCard('No', 'Instant', cost, 'Counter target spell.')]] });
+      t.cast(0, 'Test Spell');
+      t.d.act(0, { t: 'cast', obj: t.sc.id('Big One') } as never);
+      t.d.run((s) => s.turn.priority === 1);
+      t.cast(1, 'No', aimAt(['Big One']));
+      expect(t.sc.state.zones.battlefield).toHaveLength(left);
+    }
+  });
+});
+
+describe('what is chosen as it enters, and what is found', () => {
+  it('counters for the creatures of the chosen type, and a cost of that type', () => {
+    const t = playedWhole({ hands: [[thing('Banner', 'As Banner enters, choose a creature type. Banner enters with a charge counter on it for each creature you control of the chosen type.\nSacrifice a creature of the chosen type: You gain 1 life.')], []], battlefield: [[being('Bear A'), being('Bear B'), being('Elf', '1/1', '', 'Creature — Elf')], []] });
+    t.cast(0, 'Banner', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Bear' } : undefined));
+    expect(counters(t, 'Banner')).toEqual({ charge: 2 });
+    t.activate(0, 'Banner', chars(t.sc.state, t.sc.lib, t.sc.id('Banner')).abilities.findIndex((a) => a.ir.kind === 'activated'));
+    expect([t.life(0), t.sc.find('Elf').zone, t.sc.state.zones.battlefield.length]).toEqual([41, 'battlefield', 3]);
+  });
+  it('a land that is the chosen basic land type and no other', () => {
+    const t = playedWhole({ hands: [[thing('Passage', 'As Passage enters, choose a basic land type. Then you may pay 2 life. If you don\u2019t, it enters tapped.\nPassage is the chosen type.'.replace('\u2019', "'"), 'Land')], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Passage') } as never);
+    t.settle((p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Island' } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Passage')).subtypes).toEqual(['Island']);
+    expect([t.life(0), t.sc.find('Passage').status.tapped]).toEqual([38, false]);
+  });
+  it('a mana ability that gives more while a card is exiled with it', () => {
+    const made = (give: boolean): number => {
+      const t = playedWhole({ hands: [[thing('Lab', 'When Lab enters, you may exile a card from your hand.\n{T}: Add {C}. If a card is exiled with Lab, add {C}{C} instead.', 'Land'), being('Bear A')], []] });
+      t.d.act(0, { t: 'playLand', obj: t.sc.id('Lab') } as never);
+      t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: give } : undefined));
+      const before = t.sc.state.players[0]!.pool.length;
+      t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Lab'), ability: 1, choice: null });
+      return t.sc.state.players[0]!.pool.length - before;
+    };
+    expect([made(true), made(false)]).toEqual([2, 1]);
+  });
+  it('a card found goes to the hand or to the graveyard, as is said', () => {
+    for (const [mode, zone] of [[0, 'hand'], [1, 'graveyard']] as const) {
+      const t = playedWhole({ hands: [[spell('Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.')], []], libraries: [[being('Bear A'), basic('Forest')], []] });
+      t.cast(0, 'Test Spell', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode] } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Bear A')] } : undefined));
+      expect(t.sc.find('Bear A').zone).toBe(zone);
+    }
+  });
+  it('who controls no legendary creature loses, and artifacts exiled from the top come in', () => {
+    const t = playedWhole({ players: 3, hands: [[spell('Exile the top two cards of your library. Put all artifact cards from among them onto the battlefield.'), readCard('End', 'Sorcery', '{1}', "Each opponent who doesn't control a legendary creature loses 9 life.")], [], []], libraries: [[thing('Rock', ''), being('Bear A')], [], []], battlefield: [[], [being('Queen', '2/2', '', 'Legendary Creature — Bear')], []] });
+    t.cast(0, 'Test Spell');
+    expect([t.sc.find('Rock').zone, t.sc.find('Bear A').zone]).toEqual(['battlefield', 'exile']);
+    t.cast(0, 'End');
+    expect([1, 2].map((s) => t.life(s))).toEqual([40, 31]);
+  });
+  it('a spell free once a turn, by the counters on the source', () => {
+    const t = playedWhole({ hands: [[spell('You gain 1 life.', '{2}'), readCard('Dear', 'Sorcery', '{3}', 'You gain 5 life.')], []], battlefield: [[{ spec: thing('Clock', 'Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast with mana value X or less, where X is the number of time counters on Clock.', 'Enchantment'), counters: { time: 2 } }], []] });
+    const ways = (name: string): number => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return castWays(t.sc.state, t.sc.lib, 0, t.sc.find(name), d, d.abilities.map((a) => a.ir), [{ kind: 'generic', n: d.manaValue }], false).length; };
+    expect([ways('Test Spell'), ways('Dear')]).toEqual([2, 1]);
   });
 });

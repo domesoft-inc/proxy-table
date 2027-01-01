@@ -449,6 +449,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "A card exiled with it has flying".
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  map(alt(lit('a card is exiled with ~'), lit('there is a card exiled with ~')), () => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
+  // "~ is your Ring-bearer": a Ring-bearer is that of its controller (CR 701.54a).
+  map(seq(alt(lit('~'), word('it')), lit('is your ring-bearer')), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: { designation: 'ringBearer' as const } })),
   // "~ is enchanted by two or more Auras" (CR 303.4).
   map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.

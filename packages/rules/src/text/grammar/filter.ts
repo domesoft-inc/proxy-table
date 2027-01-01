@@ -53,7 +53,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
 });
 
 /** One noun: a card type, a subtype, "permanent", "spell", "card", with "token"/"card"/"spell" after. */
-interface Noun { commander?: true; types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
+interface Noun { commander?: true; designation?: 'ringBearer'; types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
   /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
   anyOf?: ObjectFilter[];
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
@@ -87,6 +87,9 @@ const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
+  // CR 701.54a: a creature its controller chose as its Ring-bearer.
+  const bearer = word('ring-bearer', 'ring-bearers')(t, i, c);
+  if (bearer) return { v: { types: [], subtypes: [], designation: 'ringBearer', plural: bearer.v === 'ring-bearers' }, i: bearer.i };
   const outlaw = outlawNoun(t, i, c);
   const subs = outlaw ? { v: [], i: outlaw.i } : subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
@@ -481,6 +484,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     f.token = true;
   }
   if (n.commander) f.commander = true;
+  if (n.designation) f.designation = n.designation;
   if (n.zone) f.zone = n.zone;
   if (n.permanentCard) {
     const next = addNot(f, { types: ['instant', 'sorcery'] });

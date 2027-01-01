@@ -12,6 +12,7 @@ import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
 import { waterbendReduce, waterbenders } from '../convoke.js';
 import { emit } from '../events.js';
+import type { Derived } from '../state.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
@@ -28,13 +29,13 @@ import { began, noteCountered } from './results.js';
 // --- counterspells and payments --------------------------------------------------------------
 
 /** CR 101.2: whether the spell says it can't be countered (a rule on the spell itself). */
-export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId, by: Derived | null = null): boolean {
   const spell = findObject(state, id);
   const x = spell?.stack?.x;
   // "If X is 5 or more, this spell can't be countered": as it is now, of its controller (CR 608.2h).
   const holds = (c: ConditionIR | undefined): boolean => c === undefined || (spell !== undefined && condition(state, lib, c, { controller: spell.controller, source: id, lib, ...(typeof x === 'number' ? { x } : {}) }) === true);
   return spell?.stack?.uncounterable === true || chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && holds(a.ir.cond) && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
-    || ruledUncounterable(state, lib, id);   // "spells can't be countered" of another object
+    || ruledUncounterable(state, lib, id, by);   // "spells can't be countered" of another object
 }
 
 /** Whether a seat could pay a cost right now, without choosing anything (the quick check behind the question). */
@@ -224,7 +225,9 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   }
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
   const lki = clone(chars(state, lib, id));
-  if (target.stack?.kind === 'spell' ? cantBeCountered(state, lib, id) : ruledUncounterable(state, lib, id)) {
+  // (Only a spell that counters is a "blue spell"; an ability of a blue permanent is not.)
+  const source = run.st.kind === 'spell' && findObject(state, run.obj.id) ? chars(state, lib, run.obj.id) : null;
+  if (target.stack?.kind === 'spell' ? cantBeCountered(state, lib, id, source) : ruledUncounterable(state, lib, id, source)) {
     // "Its controller may draw ... at the beginning of the next turn's upkeep": it has resolved by then, and is spoken of as it is now (CR 603.7c, 608.2h).
     run.st.bindings.itLki = { lki };
     return 'next';

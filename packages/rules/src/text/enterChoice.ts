@@ -20,7 +20,8 @@
 import { KNOWN_SUBTYPES } from './grammar/vocab.js';
 import { isCreatureType } from '../creatureTypes.js';
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
+import type { AbilityIR, CostPart, ReplacementOutcome, Span } from '../ir.js';
+import { namesObjects } from '../ir.js';
 import { CHOSEN_CARD_TYPES } from '../chosen.js';
 import { anchored } from './anchors.js';
 import type { Piece } from './split.js';
@@ -237,13 +238,19 @@ function placed(a: AbilityIR): boolean {
       return !speaksOf({ ...event, when: { ...a.when, player: undefined } }, new Set()).has('player');
     }
     // The color its mana must have is asked from the source (costs.ts genericOf).
-    case 'activated': return !speaks({ ...a.cost, only: undefined }) && !speaks(a.cond);
+    case 'activated': return !speaks({ ...a.cost, only: undefined, parts: a.cost.parts.map(chosenOf) }) && !speaks(a.cond);
     case 'spell': return true;
     // What enters, as the permanent that made the choice sees it (replace.ts).
-    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
+    case 'replacement': if (countsOnce(a)) return true; return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
     default: return !speaks(a);
   }
 }
+
+/** A part of a cost paid with "a creature of the chosen type": what it can be is asked with its source (costs.ts candidatesFor). */
+const chosenOf = (p: CostPart): unknown => (namesObjects(p) && p.what.t === 'choose' ? { ...p, what: null } : p);
+/** "As ~ enters, choose a creature type. ~ enters with a counter on it for each creature you control of the chosen type": counted once the choice is made (replace.ts enteringAfterChoice). */
+const countsOnce = (a: Extract<AbilityIR, { kind: 'replacement' }>): boolean => a.rep.event === 'enter' && a.rep.match.what === 'self' && a.rep.apply.k === 'entersWithCounters' && !a.rep.optional
+  && [...speaksOf(a, new Set())].join() === 'creatureType' && !speaks({ ...a, rep: { ...a.rep, apply: null } });
 
 /** Protection from the chosen color: the quality is looked up as the ability is given (statics.ts chosenQuality). */
 const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));

@@ -262,11 +262,11 @@ const someMilled: P<{ f: ObjectFilter; pick: Pick | null }> = alt<P<{ f: ObjectF
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
   // "Put a permanent card from among the cards milled this way into your hand", "return up to two permanent cards from among them
   // to your hand", "put all Elf cards from among them into your hand" (CR 701.17c).
-  map(seq(word('put', 'return'), someMilled, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('from among those cards'), lit('milled this way')),
-    alt<P<{ to: Move['to']; h?: How }>[]>(map(lit('(into|to) your hand'), () => ({ to: 'hand' as const })), map(lit('on top of your library'), () => ({ to: 'library' as const })), map(seq(lit('(onto|to) the battlefield'), how), ([, h]) => ({ to: 'battlefield' as const, h })))), ([, some, , { to, h }]): Steps | null => {
+  map(seq(word('put', 'return'), someMilled, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('from among those cards'), lit('milled this way'), map(lit('exiled this way'), () => 'exiled' as const)),
+    alt<P<{ to: Move['to']; h?: How }>[]>(map(lit('(into|to) your hand'), () => ({ to: 'hand' as const })), map(lit('on top of your library'), () => ({ to: 'library' as const })), map(seq(lit('(onto|to) the battlefield'), how), ([, h]) => ({ to: 'battlefield' as const, h })))), ([, some, from, { to, h }]): Steps | null => {
     const { zone: _z, controller, ...only } = some.f;
     if (controller !== undefined || (to === 'library' && some.pick?.n !== 1)) return null;
-    return [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, ...(to === 'library' ? { pos: 'top' as const } : {}), ...(h?.tapped ? { tapped: true as const } : {}), ...(h?.under ? { under: h.under } : {}), ...(some.pick ? { pick: some.pick } : {}) }];
+    return [{ op: 'move', what: { t: 'result', of: from === 'exiled' ? 'exiled' : 'milled', only: sortFilter(only) }, to, ...(to === 'library' ? { pos: 'top' as const } : {}), ...(h?.tapped ? { tapped: true as const } : {}), ...(h?.under ? { under: h.under } : {}), ...(some.pick ? { pick: some.pick } : {}) }];
   }),
   // "For each creature card exiled this way, you gain 1 life" (CR 608.2c).
   map(seq(forEachThisWay, opt(punct(',')), lit('you gain 1 life')), ([n]): Steps => [{ op: 'gainLife', who: 'you', n }]),

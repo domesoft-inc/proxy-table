@@ -513,7 +513,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
     for (const m of ruleBoard(state, lib).mods) {
       const r = m.rule;
-      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id)) continue;
+      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;
       if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
       const key = m.src.id + '#' + JSON.stringify(r.spells);
       // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
