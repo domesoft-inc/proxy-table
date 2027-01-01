@@ -2,7 +2,7 @@
 // doubts and by the shapes of what was read. One play for each, with invented cards, on a table that
 // throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
-import { playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -33,4 +33,15 @@ it('"when you roll a natural 20" and "a die\'s highest natural result" are what 
   const { result, shown } = roll('a die');
   expect(result).toBe(shown + 1);
   expect([roll('a ' + result), roll('a natural ' + result), roll('a natural ' + shown), roll("a die's highest natural result")].map((r) => r.gained)).toStrictEqual([1, 0, 1, shown === 4 ? 1 : 0]);
+});
+
+it('a creature that dies with counters of both kinds on it had them all: they do not cancel first (CR 704.8)', () => {
+  const grow = readCard('Test Growth', 'Instant', '{G}', 'Put two +1/+1 counters on target creature.');
+  const wither = readCard('Test Wither', 'Instant', '{B}', 'Put three -1/-1 counters on target creature.');
+  for (const [words, left] of [['When this creature dies, create X 1/1 blue Squid creature tokens, where X is the number of +1/+1 counters on this creature.', ['Squid', 'Squid']], ['Undying', []]] as const) {
+    const t = playedWhole({ libraries: libraries(), hands: [[grow, wither], []], battlefield: [[readCard('Test Squid', 'Creature — Squid', '{1}', words, '1/1')], []] });
+    t.cast(0, 'Test Growth', aimAt(['Test Squid']));
+    t.cast(0, 'Test Wither', aimAt(['Test Squid']));
+    expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(left);
+  }
 });
