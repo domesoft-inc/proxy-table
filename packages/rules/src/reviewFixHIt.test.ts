@@ -64,3 +64,14 @@ describe('"for each card discarded this way, put two +1/+1 counters on it"', () 
     expect([countersOf(t, 'Ox'), t.hand(0).length]).toStrictEqual([4, 0]);
   });
 });
+
+describe('"each of them" of several', () => {
+  it('is not read where each fights: the instruction has one creature (CR 701.14a)', () => {
+    expect(unread('Choose any number of target creatures you control. Each of them fights target creature an opponent controls.', 'Sorcery')).toBe(true);
+  });
+  it('still is all of them where one thing is done to all', () => {
+    const t = playTable({ battlefield: [[ox, elk], []], libraries: [deck(), deck()], hands: [[spell('Choose any number of target creatures you control. Put a +1/+1 counter on each of them.')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Ox', 'Elk']));
+    expect([countersOf(t, 'Ox'), countersOf(t, 'Elk')]).toStrictEqual([1, 1]);
+  });
+});
