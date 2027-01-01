@@ -230,6 +230,13 @@ function loneAttacker(state: GameState, b: Board, rb: RuleBoard, ids: readonly O
 
 /** The creatures that must attack if able (CR 508.1d) and can do so for nothing: nobody has to pay a cost to obey (CR 508.1d). */
 function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[]): ObjId[] {
+  const all = eachMustAttack(state, b, rb, options);
+  // One that can only attack alone is asked for when no other creature must attack (CR 508.1d: the most requirements at once).
+  const others = all.filter((id) => { const d = at(b, id); return d === undefined || staticRulesOn(state, rb, 'attacksAlone', d).length === 0; });
+  return others.length > 0 ? others : all.slice(0, 1);
+}
+
+function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[]): ObjId[] {
   return options.filter((o) => {
     const d = at(b, o.id);
     if (d === undefined) return false;
@@ -349,6 +356,8 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   const rb = ruleBoard(state, lib, Object.values(b));
   const lone = loneAttacker(state, b, rb, [...seen]);
   if (lone !== null) return nameOf(b, lone) + " can't attack unless the creature its rule speaks of attacks with it.";   // CR 508.1c
+  const solo = seen.size < 2 ? undefined : [...seen].find((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'attacksAlone', d).length > 0; });
+  if (solo !== undefined) return nameOf(b, solo) + ' can only attack alone.';   // CR 506.5, 508.1c
   const most0 = combatLimit(rb, 'attack');
   if (answer.attacks.length > most0) return 'No more than ' + most0 + (most0 === 1 ? ' creature' : ' creatures') + ' can attack each combat.';
   // "No more than N creatures can attack ~" (CR 508.1c).

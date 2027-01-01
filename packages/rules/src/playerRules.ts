@@ -11,6 +11,7 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
+import { enchantedPlayer } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
@@ -65,17 +66,18 @@ export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
 }
 
 /** Whether a rule about players is about this seat. */
-function names(f: InForce, who: string, seat: Seat): boolean {
+function names(f: InForce, who: string, seat: Seat, state?: GameState): boolean {
   if (f.seats !== null) return f.seats.includes(seat);
   if (who === 'you') return f.controller === seat;
   if (who === 'eachOpponent') return f.controller !== seat;
+  if (who === 'enchantedPlayer') return state !== undefined && enchantedPlayer(state, f.source) === seat;
   return who === 'eachPlayer';
 }
 
 function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playerCant'>['what'], force: InForce[] = rulesInForce(state, lib)): { f: InForce; rule: Rule<'playerCant'> }[] {
   const out: { f: InForce; rule: Rule<'playerCant'> }[] = [];
   for (const f of force) {
-    if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat)) continue;
+    if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat, state)) continue;
     // "... during their main phases" (CR 505.1).
     if (f.rule.during === 'ownMain' && !(state.turn.active === seat && (state.turn.step === 'main1' || state.turn.step === 'main2'))) continue;
     if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
@@ -237,8 +239,8 @@ export function landDropsFromEffects(state: GameState, seat: Seat): number {
 export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 'gain' | 'lose', cause: 'combatDamage' | 'damage' | 'payment' | 'other' = 'other', force: InForce[] = rulesInForce(state, lib)): boolean {
   for (const f of force) {
     const r = f.rule;
-    if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat)) return true;
-    if (r.k !== 'lifeCantChange' || r.floor !== undefined || !names(f, r.who, seat)) continue;
+    if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat, state)) return true;
+    if (r.k !== 'lifeCantChange' || r.floor !== undefined || !names(f, r.who, seat, state)) continue;
     if (r.only !== undefined && r.only !== dir) continue;
     // "Can't be reduced by sources other than combat damage": combat damage gets through, and a
     // cost paid in life is its player's own doing, not a source's.

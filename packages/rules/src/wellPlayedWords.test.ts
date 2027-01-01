@@ -28,7 +28,7 @@ describe('even mana values (CR 601.3a)', () => {
   const burst = readCard('Test Burst', 'Sorcery', '{X}{R}', 'You gain X life.');
   const surge = readCard('Test Surge', 'Sorcery', '{X}{R}{R}', 'You gain X life.');
   it('no even spell; an X spell only with the X that make it odd', () => {
-    const t = playedWhole({ active: 0, hands: [[bear('Test Two', '{1}{R}'), bear('Test Three', '{2}{R}'), burst, surge], []], battlefield: [lands(5), [winner]] });
+    const t = playedWhole({ hands: [[bear('Test Two', '{1}{R}'), bear('Test Three', '{2}{R}'), burst, surge], []], battlefield: [lands(5), [winner]] });
     expect(may(t, 0, 'Test Two')).toBe(false);
     expect(may(t, 0, 'Test Three')).toBe(true);
     const asked: unknown[] = [];

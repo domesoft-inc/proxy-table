@@ -1273,7 +1273,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
-  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), onWhat), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
+  map(seq(lit('double the number of'), counterKind, lit('counters on'), onWhat), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
   map(lit('support x'), () => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, upTo: { x: true }, min: 0, max: 99, text: 'up to X other target creatures' } } })),
   map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),

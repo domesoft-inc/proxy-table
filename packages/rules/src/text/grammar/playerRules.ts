@@ -200,6 +200,8 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
 /** One sentence part: a rule about players, about life totals, or about objects. */
 const part: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(cantSentence(group), (s) => s.cants.map((c) => rule({ k: 'playerCant', who: s.who, ...c }))),
+  // An Aura on a player (CR 303.4m).
+  map(cantSentence(map(lit('enchanted player'), () => 'enchantedPlayer' as const)), (s) => s.cants.map((c) => rule({ k: 'playerCant', who: s.who, ...c }))),
   map(lifeRule, (r) => [rule(r)]),
   objectRule,
 );

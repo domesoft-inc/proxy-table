@@ -56,6 +56,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.base) out.push('with base power and toughness ' + trait.base.join('/'));
+  if (trait?.taps) out.push((many ? 'that have' : 'that has') + ' an activated ability with {T} in its cost');
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));

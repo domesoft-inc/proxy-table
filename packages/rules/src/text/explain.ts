@@ -274,6 +274,7 @@ const isNum = (q: Quantity): q is number => typeof q === 'number';
 const RESULT_WORDS: Readonly<Record<string, string>> = {
   destroyed: 'destroyed', sacrificed: 'sacrificed', discarded: 'discarded', countered: 'countered', exiled: 'exiled', milled: 'milled',
   returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died', cast: 'cast', beheld: 'beheld', revealed: 'revealed', tucked: 'put into your library', entered: 'put onto the battlefield',
+  gotCounter: 'that had a counter put on it', becameCreature: 'that became a creature',
 };
 /** "creature sacrificed", "cards discarded": what "this way" is said of. */
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card = false): string {
@@ -2423,6 +2424,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'blocksTapped': return 'can block as though ' + (many ? 'they' : 'it') + ' were untapped';
       case 'staysExiled': return "can't be put into the command zone from exile";
       case 'extraBlocks': return r.n === null ? 'can block any number of creatures' : 'can block an additional ' + (r.n === 1 ? 'creature' : (NUMBER_NAMES[r.n] ?? r.n) + ' creatures') + ' each combat';
+      case 'attacksAlone': return 'can only attack alone';
       case 'cantAttackUnless': return "can't attack unless " + (r.cond.c === 'controls' ? article(filterText({ ...r.cond.filter, attacking: undefined } as ObjectFilter)) + ' is also attacking' : conditionText(r.cond));
       case 'attackCost': case 'blockCost': {
         const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');

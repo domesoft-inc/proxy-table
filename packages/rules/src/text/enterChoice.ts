@@ -17,6 +17,8 @@
 //
 // Nothing is guessed: a line that speaks of a choice the card is not seen to make, or speaks of it
 // where the engine could not look it up, is left for its controller to confirm (partial).
+import { KNOWN_SUBTYPES } from './grammar/vocab.js';
+import { isCreatureType } from '../creatureTypes.js';
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
 import { CHOSEN_CARD_TYPES } from '../chosen.js';
@@ -52,6 +54,9 @@ function plainChoice(body: string): Choice | null {
   // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
   const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
   if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
+  // "Choose Elemental, Elf, or Faerie": creature types, only those (CR 205.3m).
+  const kinds = body.trim().split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
+  if (kinds.length > 1 && new Set(kinds).size === kinds.length && kinds.every((x) => KNOWN_SUBTYPES.includes(x) && isCreatureType(x))) return { k: 'chooseAsEnters', of: 'creatureType', options: kinds };
   if (b === 'a card name') return { k: 'chooseAsEnters', of: 'cardName' };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
@@ -321,7 +326,7 @@ const NUMBER_WORDS = ['zero', 'a', 'two', 'three', 'four', 'five'];
 export function enterChoiceText(c: Choice): string {
   const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
-    : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
+    : c.of === 'creatureType' ? (c.options ? c.options.slice(0, -1).join(', ') + ', or ' + c.options[c.options.length - 1] : (c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
     : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
     : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');

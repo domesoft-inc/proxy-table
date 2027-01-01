@@ -725,6 +725,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Ee])xile all the cards from your hand\b/g, '$1xile all cards from your hand'],
   [/\byou may play cards exiled this way\b/g, 'you may play the cards exiled this way'],
   [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],
+  // One size change for two, with an amount that is counted.
+  [/^(?:~|This creature) and enchanted creature each get (\+X\/\+X, where X is [^\n.]+)\.$/gm, '~ gets $1.\nEnchanted creature gets $1.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

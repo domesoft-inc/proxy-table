@@ -1500,7 +1500,9 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
   | 'tucked'
   /** Put onto the battlefield by a move (StepIR move): "if you put a Cave onto the battlefield this way". */
-  | 'entered';
+  | 'entered'
+  /** "Each creature that had a +1/+1 counter put on it this way", "each artifact that became a creature this way" (CR 608.2c). */
+  | 'gotCounter' | 'becameCreature';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
@@ -1590,6 +1592,8 @@ export interface Trait {
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
   adventure?: true;
+  /** "That has an activated ability with {T} in its cost" (CR 602.1a). */
+  taps?: true;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
 }
@@ -2551,6 +2555,8 @@ export type RuleModIR =
    * about the declaration being made: "unless a legendary Soldier is also attacking" holds when
    * another creature declared with it fits.
    */
+  /** "Can only attack alone" (CR 506.5, 508.1c): with no other creature declared beside it. */
+  | { k: 'attacksAlone'; affected: { filter: ObjectFilter } | Ref }
   | { k: 'cantAttackUnless'; affected: { filter: ObjectFilter } | Ref; cond: ConditionIR }
   /** "assigns combat damage equal to its toughness rather than its power" (CR 510.1a). */
   | { k: 'damageByToughness'; affected: { filter: ObjectFilter } | Ref }

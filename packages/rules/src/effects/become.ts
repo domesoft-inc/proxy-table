@@ -16,6 +16,7 @@ import type { Modification } from '../state.js';
 import { COLORS, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, addEffect, askFor, objectsOf, quantity } from './context.js';
+import { began, noteHere } from './results.js';
 
 export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
@@ -51,6 +52,7 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
     }
     mods.push({ layer: m.layer, modify });
   }
+  const were = new Set(ids.filter((id) => chars(state, lib, id).types.includes('creature')));
   // The parts take rising timestamps in the order written: they are in different layers, or the
   // text's own order is the one meant ("loses all abilities and has flying").
   for (const m of mods) {
@@ -58,6 +60,8 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
     if (m.modify.k === 'noIncrease') for (const id of ids) addEffect(run, m.layer, [id], { k: 'noIncrease', counters: { ...getObject(state, id).counters } }, step.dur);
     else addEffect(run, m.layer, ids, m.modify, step.dur);
   }
+  began(run, 'becameCreature');
+  for (const id of ids) if (!were.has(id) && chars(state, lib, id).types.includes('creature')) noteHere(run, 'becameCreature', id);
   // CR 506.4: a permanent that stops being a creature is removed from combat.
   if (state.turn.combat) for (const id of ids) if (!chars(state, lib, id).types.includes('creature')) removeFromCombat(state, id);
   memo.them = ids;

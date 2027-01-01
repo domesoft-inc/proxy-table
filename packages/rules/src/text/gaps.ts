@@ -332,8 +332,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'enchant-player',
-    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. ("Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is not: settleDesignations.ts.)',
-    example: "Enchant player\nEnchanted player can't gain life.",
+    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. ("Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is read only where a rule says what that player cannot do: settleDesignations.ts.)',
+    example: "Enchant player\nCreatures enchanted player controls get -1/-1.",
     survey: 7,
     compiledAs: 'unread',
   },

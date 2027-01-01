@@ -100,6 +100,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
     // CR 508.1c, 509.1b, 506.5: only with another creature declared beside it.
     map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit('can only attack alone'), () => [rule({ k: 'attacksAlone', affected: who })]),
     map(lit("can't attack alone"), () => [rule(notAlone(who))]),
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
     map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),

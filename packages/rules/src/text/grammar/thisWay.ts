@@ -321,7 +321,8 @@ function leaves(s: StepIR): Kind[] {
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'takeCounters': return ['countersRemoved'];
-    case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
+    case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut', 'gotCounter'];
+    case 'become': return s.mods.some((m) => (m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && m.modify.types?.includes('creature')) ? ['becameCreature'] : [];
     case 'draw': return ['drew', 'drawn'];
     case 'shuffleInto': return ['tucked'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
