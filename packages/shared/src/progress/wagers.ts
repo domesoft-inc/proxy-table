@@ -416,7 +416,7 @@ export function specials(table: TableAsk, matches: readonly MatchRecord[], rules
   const all: Special[] = [
     { name: 'Quick knockout', about: `${who(worst)} wins, and it is over in under 6 rounds`, picks: [pick('winner', worst), pick('rounds', 0, 0)] },
     { name: 'The long haul', about: `${who(best)} wins after 13 rounds or more`, picks: [pick('winner', best), pick('rounds', 0, 3)] },
-    { name: 'Bloodbath', about: 'Huge damage, a pile of bodies and two or more board wipes', picks: [pick('tableDamage', 0, lastOf('tableDamage') - 1), pick('tableDeaths', 0, lastOf('tableDeaths') - 1), pick('boardWipes', 0, 2)] },
+    { name: 'Bloodbath', about: 'Huge damage, a pile of bodies and exactly two board wipes', picks: [pick('tableDamage', 0, lastOf('tableDamage') - 1), pick('tableDeaths', 0, lastOf('tableDeaths') - 1), pick('boardWipes', 0, 2)] },
     ...(holds('tokens') ? [{ name: 'Token factory', about: `${who(lead('tokens'))} floods the table with tokens`, picks: [pick('tokens', lead('tokens'), 3), pick('tenCreatures', lead('tokens'), 0)] }] : []),
     { name: 'Library card', about: `${who(lead('draw'))} draws the most and never stops`, picks: [pick('top:draws', lead('draw')), pick('draws', lead('draw'), 3)] },
     { name: 'Untouchable', about: `${who(best)} wins without taking any combat damage`, picks: [pick('winner', best), pick('noCombatDamage', best, 0)] },
