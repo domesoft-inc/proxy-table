@@ -131,6 +131,7 @@ const draw: P<Steps> = alt(
   map(seq(opt(who), word('draw', 'draws'), cards, equalTo), ([p, , , q]) => one({ op: 'draw', who: subjectOr(p), n: q })),
   // "draw that many cards plus one".
   map(seq(opt(who), word('draw', 'draws'), thatMany, cards, word('plus'), number), ([p, , n, , , k]) => one({ op: 'draw', who: subjectOr(p), n: { minus: [n, 0 - k] } })),
+  map(seq(opt(who), word('draw', 'draws'), thatMany, cards, word('minus'), number), ([p, , n, , , k]) => one({ op: 'draw', who: subjectOr(p), n: { minus: [n, k] } })),
   // Several players: each says how many (CR 121.1).
   map(seq(who, word('draws'), lit('up to'), count, word('card', 'cards')), ([p, , , n]) => one({ op: 'draw', who: p, n, upTo: true })),
   map(seq(opt(who), word('mill', 'mills'), cards, equalTo), ([p, , , q]) => one({ op: 'mill', who: subjectOr(p), n: q })),
@@ -754,6 +755,7 @@ const choices: P<Steps> = alt(
   // "Put two cards from your hand on top of your library in any order": the last one chosen ends on top.
   map(seq(lit('put'), count, word('card', 'cards'), lit('from your hand on'), alt(map(lit('top of'), () => 'top' as const), map(lit('the bottom of'), () => 'bottom' as const)), lit('your library'), opt(lit('in any order'))), ([, n, , , pos]): Steps =>
     [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
+  map(seq(opt(word('you')), lit('choose an opponent with the most life among your opponents')), () => one({ op: 'choosePlayer', from: 'opponent', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   // Only after "if a player has more ... than each other player" (sameWords.ts): there is one, and nobody is tied with them.
@@ -1079,7 +1081,8 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 
 /** "That player faces a villainous choice — They ..., or ...": two options, each a whole instruction, "they" being who faces it (CR 701.55a). */
 function villainous(text: string, t: readonly Token[], s: number, e: number, c: Parameters<P<Steps>>[2]): StepIR | null {
-  const head = seq(alt<P<PlayerRef>[]>(map(lit('that player'), () => 'thatPlayer'), map(lit('each opponent'), () => 'eachOpponent'), map(lit('target opponent'), () => 'targetOpponent')), lit('faces a villainous choice'), punct('—'))(t, s, c);
+  if (word('then')(t, s, c)) s += 1;
+  const head = seq(alt<P<PlayerRef>[]>(map(lit('that player'), () => 'thatPlayer'), map(lit('each opponent'), () => 'eachOpponent'), map(lit('target opponent'), () => 'targetOpponent'), map(lit('defending player'), () => 'defendingPlayer')), lit('faces a villainous choice'), punct('—'))(t, s, c);
   if (!head || head.i >= e) return null;
   for (let u = head.i + 1; u < e; u++) {
     const or = at(t, u, seq(punct(','), word('or')), c);

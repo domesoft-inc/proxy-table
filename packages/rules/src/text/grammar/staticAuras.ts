@@ -66,4 +66,6 @@ const atLeast = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a:
 const firstDraw: P<StaticRead> = map(seq(opt(lit('you may')), lit('reveal the first card you draw'), alt(map(lit('each turn'), () => false), map(lit('on each of your turns'), () => true)), opt(lit('as you draw it'))), ([may, , yours]) =>
   ({ mods: [rule({ k: 'revealsFirstDraw', ...(yours ? { yourTurn: true as const } : {}), ...(may === undefined ? {} : { may: true as const }) })] }));
 
-export const auraStatics: P<StaticRead>[] = [firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];
+const facesAgain: P<StaticRead> = map(seq(lit('if an opponent would face a villainous choice'), punct(','), lit('they face that choice an additional time')), () => ({ mods: [rule({ k: 'facesAgain' })] }));
+
+export const auraStatics: P<StaticRead>[] = [facesAgain, firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];

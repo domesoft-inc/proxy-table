@@ -2758,6 +2758,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
+    case 'facesAgain': return 'If an opponent would face a villainous choice, they face that choice an additional time';
     case 'revealsFirstDraw': return (r.may ? 'You may reveal' : 'Reveal') + ' the first card you draw ' + (r.yourTurn ? 'on each of your turns' : 'each turn') + ' as you draw it';
     case 'winOnEmptyDraw': return (r.who === 'you' ? 'If you would draw a card while your library has no cards in it, you win' : 'If a player would draw a card while their library has no cards in it, that player wins') + ' the game instead';
     default: return r.k;

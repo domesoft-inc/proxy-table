@@ -1217,7 +1217,7 @@ export type StepIR =
    * is cast for the modes chosen (CR 601.2b, 601.2f); null is a mode with none. freeIf: the mode
    * costs are not paid while this holds as the spell is cast.
    */
-  | { op: 'modal'; /** "That player faces a villainous choice": who chooses one of two as it is carried out, each player in turn (CR 701.55); "that player" in the modes is the one who chose. Absent: the controller. */ who?: PlayerRef; whoRef?: Ref; min: number; max: number; modes: EffectIR[]; costs?: (CostIR | null)[]; freeIf?: ConditionIR; /** The same mode may be chosen more than once: each is in modes this many times over (CR 700.2d). */ repeat?: number;
+  | { op: 'modal'; /** "That player faces a villainous choice": who chooses one of two as it is carried out, each player in turn (CR 701.55); "that player" in the modes is the one who chose. Absent: the controller. */ who?: PlayerRef; whoRef?: Ref; /** The engine's own: how often that player faces it is settled (CR 701.55c). */ again?: true; min: number; max: number; modes: EffectIR[]; costs?: (CostIR | null)[]; freeIf?: ConditionIR; /** The same mode may be chosen more than once: each is in modes this many times over (CR 700.2d). */ repeat?: number;
       /** "Choose up to five {P} worth of modes": what each of modes is worth; those chosen are worth no more than max together (CR 700.2i). */ worth?: number[];
       /** Each mode in the words of the card, for the prompt that asks which; absent for modes given as data. */
       texts?: string[];
@@ -2922,6 +2922,8 @@ export type RuleModIR =
       damageOnly?: true }
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
   | { k: 'winOnEmptyDraw'; who: PlayerRef }
+  /** "If an opponent would face a villainous choice, they face that choice an additional time" (CR 701.55c). */
+  | { k: 'facesAgain' }
   /** "Reveal the first card you draw each turn" (firstDraw in miracle.ts): as it is drawn; may: only if they wish. */
   | { k: 'revealsFirstDraw'; yourTurn?: true; may?: true }
   /** "You draw a card during each opponent's draw step" (CR 504.1): a draw of its own, not a trigger. */
