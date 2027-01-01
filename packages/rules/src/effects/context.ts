@@ -708,7 +708,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seen = spokenOf(run, q.count);
     if (seen === null) return null;
     const zone = seen.filter.zone ?? 'battlefield';
-    const theirs = q.of ? playersOfRef(run, q.of) : null;
+    // "Target creature gets -X/-X, where X is the number of cards in its controller's hand": whoever controls that target.
+    const theirs = !q.of ? null : q.of.t === 'target' && q.of.req.what === 'object' ? ((d) => (d ? [d.controller] : []))(derivedOf(run, q.of)) : playersOfRef(run, q.of);
     const found = countedChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;

@@ -2,15 +2,22 @@
 // mana values (CR 202.3), different powers (CR 208.1) and basic land types ("domain", an ability word, CR 207.2c, 305.6); and how many creatures a party has (CR 700.8). Asked by every place that works out an amount:
 // statics.ts from copiable values, triggers.ts, playerRules.ts and effects/context.ts from the layers.
 import type { Typed } from './creatureTypes.js';
-import { isOfSubtype } from './creatureTypes.js';
+import { creatureTypesOf, everyCreatureType, isOfSubtype } from './creatureTypes.js';
 
-export type KindCounted = 'manaValue' | 'basicLandType' | 'power';
+export type KindCounted = 'manaValue' | 'basicLandType' | 'power' | /** CR 205.3m. */ 'creatureType';
 export interface OfKind extends Typed { manaValue: number; power?: number | null }
 
 const BASIC = ['plains', 'island', 'swamp', 'mountain', 'forest'];
 
+/** How many creature types there are (CR 205.3m), which is what something with changeling has (CR 702.73a). */
+export const CREATURE_TYPES = 367;
+
 export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
   if (kind === 'manaValue') return new Set(all.map((d) => d.manaValue)).size;
+  if (kind === 'creatureType') {
+    const written = new Set(all.flatMap(creatureTypesOf));
+    return all.some(everyCreatureType) ? Math.max(CREATURE_TYPES, written.size) : written.size;
+  }
   if (kind === 'power') return new Set(all.flatMap((d) => (typeof d.power === 'number' ? [d.power] : []))).size;
   return new Set(all.flatMap((d) => d.subtypes).map((s) => s.toLowerCase()).filter((s) => BASIC.includes(s))).size;
 }

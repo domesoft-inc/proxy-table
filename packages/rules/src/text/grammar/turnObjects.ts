@@ -26,6 +26,7 @@ const kept = (f: Read, turned: Turned['turned'], who: Turned['who']): Turned | n
 };
 /** "Put into your graveyard from the battlefield this turn": whose it was, not who controlled it (CR 404.2). */
 const intoYard = map(seq(lit('put into'), alt(map(word('a'), () => false), map(word('your'), () => true)), lit('graveyard from the battlefield')), ([, own]) => own);
+const intoYards = alt(intoYard, map(lit('put into graveyards from the battlefield'), () => false));
 const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
   const q = kept(f, 'died', mine ? 'you' : 'anyone');
   return q && own ? { ...q, filter: sortFilter({ ...q.filter, owner: 'you' as const }) } : q;
@@ -37,7 +38,7 @@ const thisTurn = lit('this turn');
 /** "creatures that died this turn", "creatures you controlled that died this turn", "creatures you had enter under your control this turn". */
 const those: P<{ q: Turned; many: boolean }> = alt<P<{ q: Turned; many: boolean }>[]>(
   map(seq(filterPhrase, opt(lit('you controlled')), lit('that died'), under, thisTurn), ([f, mine, , who]) => { const q = kept(f, 'died', mine ? 'you' : who); return q === null || (mine && who !== 'anyone') ? null : { q, many: f.plural === true }; }),
-  map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYard, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
+  map(seq(filterPhrase, opt(lit('you controlled')), opt(lit('that (was|were)')), intoYards, thisTurn), ([f, mine, , own]) => { const q = buried(f, own, mine !== undefined); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, word('that'), entered, under, thisTurn), ([f, , , who]) => { const q = kept(f, 'entered', who); return q === null ? null : { q, many: f.plural === true }; }),
   map(seq(filterPhrase, lit('you had enter'), opt(lit('the battlefield')), lit('under your control this turn')), ([f]) => { const q = kept(f, 'entered', 'you'); return q === null ? null : { q, many: f.plural === true }; }),
 );

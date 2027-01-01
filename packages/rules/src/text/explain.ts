@@ -397,7 +397,7 @@ function countedText(f: ObjectFilter, many: boolean): string {
 /** Whose graveyard it is comes after the cards (controlledText), so the cards are named without a zone. */
 const theirsOnly = (f: ObjectFilter): ObjectFilter => { const { zone, ...rest } = f; return zone === 'graveyard' && Object.keys(rest).length > 0 ? rest : f; };
 const controlledText = (of: Ref, f?: ObjectFilter): string => {
-  const whose = of.t === 'it' ? 'its controller' : of.t === 'target' ? of.req.text : of.t === 'player' ? PLAYER_WORDS[of.p] : 'target player';
+  const whose = of.t === 'it' || (of.t === 'target' && of.req.what === 'object') ? 'its controller' : of.t === 'target' ? of.req.text : of.t === 'player' ? PLAYER_WORDS[of.p] : 'target player';
   return f?.zone === 'hand' || f?.zone === 'graveyard' ? ' in ' + whose + "'s " + f.zone : ' ' + whose + ' controls';
 };
 
@@ -435,7 +435,7 @@ function whoText(c: ConditionIR, many: boolean): string {
 }
 
 /** " spent to cast it", " spent to activate this ability" (Quantity spent, ConditionIR spentFrom). */
-const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type' } as const;
+const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type', creatureType: 'creature type' } as const;
 const spentOn = (of: 'this' | 'source' | 'spell'): string => (of === 'this' ? ' spent to activate this ability' : ' spent to cast it');
 
 /** "two", "X"; for a count of things. */
@@ -765,19 +765,20 @@ function sizesText(p: Quantity, t: Quantity): string {
 }
 
 /** "+1/+1 ... for each artifact you control": the change for one, and what is counted; null when it is not of that shape. */
-function perEach(p: Quantity, t: Quantity): { p: number; t: number; each: ObjectFilter } | null {
-  const part = (q: Quantity): { n: number; f: ObjectFilter | null } | null => {
-    if (isNum(q)) return q === 0 ? { n: 0, f: null } : null;
-    if ('count' in q) return { n: 1, f: q.count };
-    if ('times' in q && !isNum(q.of) && 'count' in q.of) return { n: q.times, f: q.of.count };
+function perEach(p: Quantity, t: Quantity): { p: number; t: number; each: string } | null {
+  type Count = Extract<Quantity, { count: unknown }>;
+  const part = (q: Quantity): { n: number; of: Count | null } | null => {
+    if (isNum(q)) return q === 0 ? { n: 0, of: null } : null;
+    if ('count' in q) return { n: 1, of: q };
+    if ('times' in q && !isNum(q.of) && 'count' in q.of) return { n: q.times, of: q.of };
     return null;
   };
   const a = part(p);
   const b = part(t);
   if (!a || !b) return null;
-  const each = a.f ?? b.f;
-  if (!each || (a.f && b.f && JSON.stringify(a.f) !== JSON.stringify(b.f))) return null;
-  return { p: a.n, t: b.n, each };
+  const each = a.of ?? b.of;
+  if (!each || (a.of && b.of && JSON.stringify(a.of) !== JSON.stringify(b.of))) return null;
+  return { p: a.n, t: b.n, each: amountTail(each) };
 }
 
 /** " at the beginning of the next end step" (CR 603.7): when a delayed instruction happens; '' for a moment the reader has no words for. */
@@ -1079,7 +1080,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(refText(s.what) + ' gets ' + sizesText(cp?.n ?? 0, ct?.n ?? 0) + durText(s.dur) + ' for each ' + cq.kind + ' counter on ' + refText(cq.on));
       }
       const each = perEach(s.p, s.t);
-      if (each) return one(refText(s.what) + ' gets ' + sizesText(each.p, each.t) + durText(s.dur) + ' for each ' + countedText(each.each, false));
+      if (each) return one(refText(s.what) + ' gets ' + sizesText(each.p, each.t) + durText(s.dur) + each.each);
       if (next && next.op === 'grant' && next.what.t === 'it' && next.dur === s.dur && !next.oneOf) {
         return { text: refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + ' and ' + (false ? 'gain' : 'gains') + ' ' + grantedText(next.abilities) + durText(s.dur), used: 2 };
       }
@@ -2408,7 +2409,7 @@ function changeText(m: StaticIR, many: boolean): string {
     if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + countedText(power.count, false);
     // "-4/-4 for each card in your hand" (perEach); one alone keeps "-X/-X, where X is ...".
     const each = perEach(power, toughness);
-    if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + sizesText(each.p, each.t) + ' for each ' + filterText(each.each);
+    if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + sizesText(each.p, each.t) + each.each;
     return (many ? 'get ' : 'gets ') + sizesText(power, toughness);
   }
   if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all activated abilities of ' + (m.modify.of === 'topCard' ? 'that card' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
