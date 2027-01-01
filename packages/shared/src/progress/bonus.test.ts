@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bonusesFor } from './bonus.js';
 import { finishGame, freshProgress } from './state.js';
-import { noStats } from './stats.js';
+import { noStats, satOut } from './stats.js';
 import type { AdvancedStats } from './advanced.js';
 
 const counted = (values: AdvancedStats['values']): AdvancedStats => ({ values, versus: [] });
@@ -25,6 +25,11 @@ describe('bonus XP', () => {
   });
   it('pays for coming through unharmed', () => {
     expect(total({ neverLostCreature: true, noCombatDamage: true })).toBe(6000);
+  });
+  it('needs something done: nothing on any turn, or gone before the first, is sitting out', () => {
+    expect([0, 1, 9].map((ownTurns) => satOut({ ...noStats(), turns: 9, ownTurns }))).toEqual([true, true, true]);
+    // Blocking before one's own first turn is playing.
+    expect(satOut({ ...noStats(), turns: 2, blocks: 1 })).toBe(false);
   });
   it('is not paid for a game that ended before one whole turn', () => {
     for (const turns of [0, 1]) expect(finishGame({ ...freshProgress(), rolls: 0, level: 5 }, { ...noStats(), turns }, { won: true, advanced: counted({ noCombatDamage: true }) }).bonuses).toBeUndefined();

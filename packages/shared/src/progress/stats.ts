@@ -86,12 +86,12 @@ export const scoreOf = (s: MatchStats): number => factorsOf(s).reduce((n, f) => 
 /**
  * Why a finished game does not pay a player as usual. 'byHand': a fix decided it for them, so it is no
  * win and no bonus, only the last place and what they did. 'idle': they did nothing on any turn of
- * theirs. 'short': it ended before one whole turn. Those two pay nothing.
+ * theirs, or left before the first. 'short': it ended before one whole turn. Those two pay nothing.
  */
 export type Unearned = 'byHand' | 'idle' | 'short';
 
 const acts = (s: MatchStats): number => s.spells + s.lands + s.attacks + s.blocks + s.activations;
-export const satOut = (s: MatchStats): boolean => s.ownTurns > 0 && acts(s) === 0;
+export const satOut = (s: MatchStats): boolean => acts(s) === 0;
 /** Played on at least half of their turns, near enough: what bonus XP asks for. */
 export const joinedIn = (s: MatchStats): boolean => acts(s) * 2 >= s.ownTurns;
 
