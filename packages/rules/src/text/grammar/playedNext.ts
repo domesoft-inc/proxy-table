@@ -1,8 +1,10 @@
 // Wordings of played cards that stand in no other file: what is turned face down as something, and what follows it.
-import type { StepIR } from '../../ir.js';
+import type { Ref, StepIR } from '../../ir.js';
+import type { DownAs } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, many, number, opt, punct, seq, tok, word } from './kit.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
+import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
 
@@ -30,5 +32,19 @@ const upToCounters: P<Steps> = map(seq(lit('put up to'), number, counterWord, wo
 /** "Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and the other into your graveyard" (CR 608.2d): of an opponent you pick. */
 const opponentPicks: P<Steps> = map(seq(lit('reveal the top'), number, lit('cards of your library'), punct('.'), alt(lit('an opponent chooses one of them'), lit('an opponent chooses one of those cards')), punct('.'), lit('put that card into your'), word('hand', 'graveyard'), lit('and the'), word('other', 'others', 'rest'), lit('into your'), word('hand', 'graveyard')),
   ([, n, , , , , , one, , , , other]) => (one === other ? null : [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: one as 'hand', other: other as 'graveyard' }]));
-export const nextClauses: P<Steps>[] = [upToCounters];
+const inYard = alt<P<Ref>[]>(
+  map(seq(lit('the top'), number, lit("cards of that player's library")), ([, n]): Ref => ({ t: 'top', n, who: 'thatPlayer' })),
+  map(seq(lit('all'), filterPhrase, lit('milled this way')), ([, f]): Ref | null => (!f.plural || f.f.controller !== undefined || f.f.zone !== undefined ? null : { t: 'result', of: 'milled', ...(Object.keys(f.f).length > 0 ? { only: f.f } : {}) })),
+  lazy(() => objectRef),
+);
+/** What it is there: "It's a Forest land.", "They're 2/2 Cyberman artifact creatures.", said with "as" by sameWordsTriggers.ts (CR 708.2a). */
+const laidAs: P<DownAs> = map(seq(word('as'), opt(word('a')), alt<P<DownAs>[]>(
+  map(seq(twoTwo, many(subtype, undefined, 1), opt(word('artifact')), word('creature', 'creatures')), ([, kinds, artifact]): DownAs => ({ types: artifact ? ['artifact'] : [], subtypes: kinds.map((k) => k.subtype) })),
+  map(seq(many(subtype, undefined, 1), word('land', 'lands')), ([kinds]): DownAs => ({ types: ['land'], subtypes: kinds.map((k) => k.subtype), noCreature: true })),
+)), ([, , as]) => as);
+/** "Return it to the battlefield face down under your control", "put the top two cards of that player's library onto the battlefield face down ..." (CR 708.3). */
+const laidDown: P<Steps> = map(seq(word('return', 'put'), inYard, alt(lit('to the battlefield face down under'), lit('onto the battlefield face down under')),
+  alt(map(lit('your control'), () => 'you' as const), map(alt(lit("its owner's control"), lit("their owners' control"), lit("their owner's control")), () => 'owner' as const)), opt(laidAs)),
+  ([, what, , under, as]) => (!['it', 'self', 'top', 'result'].includes(what.t) ? null : [{ op: 'move', what, to: 'battlefield', under, faceDown: as ?? true }]));
+export const nextClauses: P<Steps>[] = [upToCounters, laidDown];
 export const nextAcross: P<Steps> = alt(downAs, copiesMany, pilesToBottom, opponentPicks, playerAdds);

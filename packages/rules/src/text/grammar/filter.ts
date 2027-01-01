@@ -308,6 +308,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   // First: "with flash or haste" before "with flash".
   traitSuffix,
   map(seq(lit('with mana cost'), oneSymbol, opt(seq(word('or'), oneSymbol))), ([, a, b]): Suffix => ({ trait: { manaCosts: b ? [[a], [b[1]]] : [[a]] } })),
+  map(seq(alt(lit('with the same name as'), lit('that (has|have) the same name as')), opt(word('a', 'an')), lazy(() => filterPhrase)), ([, a, g]): Suffix | null => (g.plural || (a === undefined) !== (g.f.other === true) || g.f.controller !== 'you' || !['battlefield', 'graveyard'].includes(g.f.zone ?? 'battlefield') ? null : { trait: { sharesName: g.f } })),
   map(seq(lit('that (shares|share) a color with'), word('a', 'an'), lazy(() => filterPhrase)), ([, , g]): Suffix | null => (g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' || g.f.controller !== 'you' ? null : { trait: { sharesColor: g.f } })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".

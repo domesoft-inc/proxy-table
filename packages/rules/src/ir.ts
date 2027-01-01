@@ -211,6 +211,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
+      /** The keyword its card says it with, for what asks for "a boast ability". */
+      called?: KeywordAbilityName;
       /** "Power-up — ...": activated only once for as long as it is that object, for its permanent's mana cost less on the turn that entered (CR 702.193a). */
       powerUp?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
@@ -834,7 +836,7 @@ export type StepIR =
   /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
   | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
-  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: { types: CardType[]; subtypes: string[] } }
+  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: import('./state.js').DownAs }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
   | { op: 'peek'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
@@ -1173,6 +1175,8 @@ export type StepIR =
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
       from?: ZoneName;
+      /** "To the battlefield face down", a 2/2 creature or what the card says (CR 708.2a, 708.3). */
+      faceDown?: true | import('./state.js').DownAs;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
       /** "attacking that player": with attacking, who it attacks. */
@@ -1357,7 +1361,7 @@ export type StepIR =
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
       to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'exile' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
-  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
+  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "Do A or B": one of the two, asked as a choice between them (CR 608.2d); body is the first and ifYouDont the second, which may offer a third the same way. */ either?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
       /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */
       tally?: ResultOf }
   /** "You and defending player each discard a card or sacrifice a permanent": one or the other, chosen by each in turn order, done at once (CR 101.4). */
@@ -1651,6 +1655,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
   | 'attackingOpponent'
+  /** "Each opponent who voted for a choice you voted for", "... you didn't vote for", of players who finished voting (CR 701.38). */
+  | 'votedWithYou' | 'votedApart'
   /** "Each of those opponents": every player an event of several was about (TriggerMore.players), in turn order. */
   | 'thosePlayers';
 
@@ -1713,6 +1719,8 @@ export interface Trait {
   makesMana?: true;
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
   sharesColor?: ObjectFilter;
+  /** "With the same name as another creature you control", "... as a card in your graveyard" (CR 201.2a): what has no name shares none. */
+  sharesName?: ObjectFilter;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
   /** "That blocked this turn", "that blocked or was blocked (by a Zombie) this turn" (CR 509.1): by the turn's log; by: what it fought, as that is or last was. */
@@ -2050,6 +2058,8 @@ export type Quantity =
   /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
   | { opponentsLife: 'highest' | 'lowest'; all?: true; /** "The number of cards in the hand of the opponent with the most cards in hand": of their hands instead. */ hand?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
+  /** How many events of this turn fit: "for each Zubera that died this turn", "if you cycled two or more cards this turn" (Fact; CR 608.2h). */
+  | { turnEvents: TriggerIR }
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
@@ -2429,9 +2439,18 @@ export interface TriggerMore {
   explored?: 'land' | 'nonland';
   /** For attacks: "with creatures with total power 6 or greater": of all the creatures that player declared (CR 508.1). */
   totalPower?: [Comparison, number];
+  /** For blocks: "blocks two or more creatures" (CR 509.1b, 509.3). */
+  blocking?: [Comparison, number];
+  /** For dies: "is sacrificed or destroyed", not put into the graveyard in any other way (CR 701.8b, 701.21a). */
+  givenUpOrDestroyed?: true;
+  /** For countersPut: "on one or more creatures": once for all of them. */
+  together?: true;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }
+
+/** What other cards call an activated ability by: boast (CR 702.142), outlast (CR 702.107), embalm or eternalize (CR 702.128, 702.129). */
+export type KeywordAbilityName = 'boast' | 'outlast' | 'embalm';
 
 /**
  * What a triggered ability watches for (CR 603.2). filter describes the object the event is
@@ -2499,12 +2518,16 @@ export interface TriggerIR {
     /** attachedTo: an Aura or Equipment became attached to a permanent (CR 701.3a), the one opposing describes. crews: a creature crewed a Vehicle (CR 702.122d), opposing. */
     | 'attachedTo' | 'crews'
     /** phasesIn, phasesOut: CR 702.26. losesGame: a player lost the game (CR 104.3). clashes: CR 701.30. */
+    /** finalChapter: the last chapter ability of a Saga triggered (CR 714.2d). */
+    | 'finalChapter'
     | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes'
     /** searches, shuffles: a player searched, or shuffled, their library (CR 701.23f, 701.24). facesDilemma: a player chose modes for a spell or ability (CR 700.17). paysLife: CR 119.4. */
     | 'searches' | 'shuffles' | 'facesDilemma' | 'paysLife'
     /** fights: CR 701.14, each of the two. evolves: CR 702.100b. becomesRenowned: CR 702.112b. */
     | 'fights' | 'evolves' | 'becomesRenowned'
     /** discovers, manifestsDread: CR 701.57, 701.62. dealtExcess: a permanent was dealt excess damage (CR 120.10), once however many sources dealt it. putIntoLibrary: a card reached a library from another zone. */
+    /** finishVoting: all votes of one vote are in (CR 701.38). */
+    | 'finishVoting'
     | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
@@ -2512,7 +2535,7 @@ export interface TriggerIR {
   /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
   toPlayer?: true;
   /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
-  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp';
+  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp' | KeywordAbilityName;
   /** For draws: "except the first one they draw in each of their draw steps". */
   pastDrawStep?: true;
   /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */

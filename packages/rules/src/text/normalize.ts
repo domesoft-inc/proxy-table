@@ -460,7 +460,7 @@ function oddLabel(s: string): RegExpExecArray | null {
   return m;
 }
 
-const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|power-up|forecast)$/i;
+const RULES_LABEL = /^(?:solved|to solve|max speed|boast|outlast|exhaust|power-up|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
 const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|warp|encore|embalm|eternalize|echo|harmonize|beam me up|escalate|awaken \d+)$/i;

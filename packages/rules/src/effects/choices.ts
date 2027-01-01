@@ -336,6 +336,34 @@ export function nothingToSpeakOf(run: Run, skipped: EffectIR | undefined): void 
 /** What the others read of a "you may" while it is decided. */
 export const MAY_TITLE = 'deciding whether to do something optional';
 
+/** The title of "do A or B" while its player chooses. */
+const EITHER_TITLE = 'choosing one of several things to do';
+/** What "do A or B", "your choice of A, B, or C" offers, in the order of the card. */
+const eitherOptions = (step: StepOf<'may'>): EffectIR[] => {
+  const rest = step.ifYouDont;
+  const more = rest?.steps.length === 1 ? rest.steps[0] : undefined;
+  return [step.body, ...(more?.op === 'may' && more.either && more.who === step.who ? eitherOptions(more) : rest ? [rest] : [])];
+};
+/** "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant was not put there, whatever its player wished (CR 303.4g, 608.2c). */
+const ifNotPut = (act: StepIR | undefined, rest: EffectIR | undefined): QStep[] => (rest && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if', cond: { c: 'couldNot' }, then: rest }] : []);
+
+/** One of several things to do (CR 608.2d): what certainly does nothing cannot be chosen, and with one left nobody is asked. The engine's own answer is the last. */
+function oneOf(run: Run, step: StepOf<'may'>, seat: Seat, answers: Answer[] | null): Out {
+  const all = eitherOptions(step);
+  const able = all.filter((e) => !doesNothing(run, e));
+  const open = able.length > 0 ? able : all.slice(-1);
+  const last = open.length - 1;
+  if (!answers && last > 0) {
+    return askFor(run, makePrompt(run.state, {
+      seat, for: run.obj.id, title: EITHER_TITLE, ...(asideInPrivate(run) ? { private: true } : {}),
+      body: { k: 'modes', min: 1, max: 1, texts: open.map((e) => { const does = numbered(run, e); return (offered(run, step, does) + whichIt(run, does)).replace(/^[a-z]/, (c) => c.toUpperCase()) + '.'; }) }, default: { k: 'modes', modes: [last] },
+    }));
+  }
+  const a = answers?.[0];
+  const chosen = open[a?.k === 'modes' ? a.modes[0] ?? last : last] as EffectIR;
+  return ofThem(run, step.who, seat, [...chosen.steps, ...(chosen === step.body && chosen.steps.length === 1 ? ifNotPut(chosen.steps[0], step.ifYouDont) : [])]);
+}
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -361,6 +389,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     const of = doneAs(last);
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
+  if (step.either && step.ifYouDont) return oneOf(run, step, seat, answers);
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
   // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
   if (!answers && doesNothing(run, step.body, (step.ifYouDo ?? step.whenYouDo) !== undefined)) {
@@ -406,10 +435,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
-  // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
-  // was not put there, whatever its player wished (CR 303.4g, 608.2c).
-  const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
-  return [...step.body.steps, ...put, ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
+  return [...step.body.steps, ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
 /**

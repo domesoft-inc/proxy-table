@@ -203,9 +203,9 @@ describe('"create a Food token or a Treasure token"', () => {
     const fair = written('Test Fair', 'Sorcery', '{1}', 'Create a Food token or a Treasure token.');
     expect(explainAbility(fair.extra[0]!)).toBe('Create a Food token or a Treasure token.');
     const t = playTable({ hands: [[fair], []] });
-    t.cast(0, 'Test Fair', say(false));
-    const asked = t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
-    expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
+    t.cast(0, 'Test Fair');
+    const asked = t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
+    expect(asked).toStrictEqual(['Create a Food token.', 'Create a Treasure token.']);
     expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
   });
   it('a "you may" says what it offers: how much, to whom, and the card by its name', () => {

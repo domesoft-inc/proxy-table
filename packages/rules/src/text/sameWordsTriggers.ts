@@ -141,7 +141,7 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(Whenever ~ becomes tapped) while it has (an? [^ ]+ counter on it), /g, '$1, if it has $2, '],
   [/\b(Whenever a [a-z ]*permanent is put into a) player's (graveyard from the battlefield), that player (loses|gains|draws|mills|discards)\b/g, '$1 $2, its owner $3'],
   [/\bWhenever you attack the player who has the initiative\b/g, 'Whenever one or more creatures you control attack the player who has the initiative'],
-  [/\btarget creature can't block this combat\b/g, "target creature can't block until end of combat"],
+  [/\bcan't block this combat\b/g, "can't block until end of combat"],
   [/\b(cards?(?: [a-z ]+)?) with (?:an? )?(cycling|flashback|kicker|morph) abilit(?:y|ies)\b/g, '$1 with $2'],
   [/\band put another ([^ ]+ counter) on (~|it)\b/g, 'and put a $1 on $2'],
   // "The first player" is the one who chose.
@@ -170,13 +170,13 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/^Whenever you sacrifice (?:this artifact|~) or another artifact,/gm, 'Whenever you sacrifice an artifact,'],
   [/\bfor each token you control that entered this turn, create a token that's a copy of it\b/g, "create a token that's a copy of each token you control that entered this turn"],
   [/\bdouble the number of each kind of counter on each Spider and legendary creature you control\b/g, 'double the number of each kind of counter on each Spider you control. Double the number of each kind of counter on each legendary non-Spider creature you control'],
-  [/\breturn an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control\b/g, "you may return an enchantment card from your graveyard to your hand. If you don't, unlock a locked door of a Room you control"],
+  [/\breturn an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control\b/g, "you may return an enchantment card from your graveyard to your hand. Or else, unlock a locked door of a Room you control"],
   [/\bIf that creature is equipped, it gains first strike and vigilance until end of turn instead\b/g, 'If that creature is equipped, it gains first strike and vigilance until end of turn'],
   [/\bIf it's equipped, (you may destroy all Equipment attached to that creature)\b/g, 'If that creature is equipped, $1'],
   [/\b(You may choose an?(?: nonland)? card from it\. If you do, that player discards that card), then draws a card\b/g, '$1. If a card was discarded this way, that player draws a card'],
-  [/\b(until you exile a nonland permanent card\. )Put that card onto the battlefield or into your hand\b/g, "$1You may put that card onto the battlefield. If you don't, put it into your hand"],
+  [/\b(until you exile a nonland permanent card\. )Put that card onto the battlefield or into your hand\b/g, "$1You may put that card onto the battlefield. Or else, put it into your hand"],
   [/\bif a Pirate and a Vehicle attacked this combat\b/g, 'if a Pirate you control is attacking and a Vehicle you control is attacking'],
-  [/\bturn that creature face up or put a \+1\/\+1 counter on it\b/g, "you may turn that creature face up. If you don't, put a +1/+1 counter on it"],
+  [/\bturn that creature face up or put a \+1\/\+1 counter on it\b/g, "you may turn that creature face up. Or else, put a +1/+1 counter on it"],
   [/^Whenever you cast a spell, if it's the (second|third) creature spell you cast this turn, /gm, 'Whenever you cast your $1 creature spell each turn, '],
   [/\bWhenever you cast a spell with mana value 4 or greater, you may exile the top card of your library\. If you do, you may play that card until/g, 'Whenever you cast a spell with mana value 4 or greater, you may pay {0}. If you do, exile the top card of your library. You may play that card until'],
   [/\b(discard your hand\. )Each opponent sacrifices a creature of their choice for each card discarded this way\b/g, '$1Each opponent sacrifices X creatures of their choice, where X is the number of cards discarded this way'],
@@ -185,7 +185,7 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   // The spell itself is one of them.
   [/^When you cast this spell, if you've cast another spell this turn, copy /gm, "When you cast this spell, if you've cast two or more spells this turn, copy "],
   [/^(Whenever a creature dies, )if another creature is on the battlefield, return the first card to\b/gm, '$1if there is a creature on the battlefield, return that card to'],
-  [/\btap all untapped creatures that share a creature type with it or untap all tapped creatures that share a creature type with it\b/g, "you may tap all untapped creatures that share a creature type with it. If you don't, untap all tapped creatures that share a creature type with it"],
+  [/\btap all untapped creatures that share a creature type with it or untap all tapped creatures that share a creature type with it\b/g, "you may tap all untapped creatures that share a creature type with it. Or else, untap all tapped creatures that share a creature type with it"],
   [/\b(defending player sacrifices a creature) of their choice that's blocking it\b/g, '$1 blocking it'],
   [/\byou may pay (\{\d+\}|\d+ life) and exile it\. If you do, create\b/g, 'you may pay $1. If you do, exile it. If a card is exiled this way, create'],
   // What is searched for is asked about before instead of after: nothing changes in between.
@@ -201,4 +201,23 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/^(Whenever a permanent is returned to a player's hand, )that player discards\b/gm, '$1its owner discards'],
   [/^(Whenever ~ becomes blocked by a creature, )the blocking creature\b/gm, '$1that creature'],
   [/\b(creature )that's (attacking that player)\b/g, '$1$2'],
+  // Only an attacker deals combat damage to a player, and that is the one it attacks (CR 510.1b, 510.1c).
+  [/^(Whenever (?:~|this creature) deals combat damage to )defending player,/gm, '$1a player,'],
+  // Two events of one effect, each an ability of its own.
+  [/^When(?:ever)? you cycle (?:~|this card) or cycle another card while ~ is on the battlefield, ([^\n]+)$/gm, 'When you cycle ~, $1\nWhenever you cycle another card, $1'],
+  [/^(Whenever one or more other permanents phase out) and (whenever one or more other cards are put into exile from anywhere), ([^\n]+)$/gm, (_all: string, a: string, b: string, does: string) => a + ', ' + does + '\nW' + b.slice(1) + ', ' + does],
+  [/^(Whenever a land you control enters from anywhere other than your hand) or (you cast a spell from anywhere other than your hand), ([^\n]+)$/gm, '$1, $3\nWhenever $2, $3'],
+  [/\bsacrifice ~ unless you mill (a card|[a-z]+ cards)\./g, "you may mill $1. If you don't, sacrifice ~."],
+  [/\b(becomes an artifact creature) and (gets \+\d+\/\+\d+ until end of turn)\b/g, '$1 until end of turn. ~ $2'],
+  [/\bif ~'s modified, you may have it deal damage equal to its power to you and any target\b/g, 'if ~ is modified, you may have ~ deal damage equal to its power to you. If you do, it deals damage equal to its power to any target'],
+  [/\bcan't block this combat\b/g, "can't block until end of combat"],
+  [/\bchoose one and ~ gets \+1\/\+1 until end of turn\.?(?: \u2014)?\n/g, '~ gets +1/+1 until end of turn. Choose one \u2014\n'],
+  [/^(Whenever (?:~|this creature) attacks, it gets [+-]\d\/[+-]\d until end of turn for each other attacking )(?:creature named )?~/gm, '$1creature with the same name as ~'],
+  [/\bput another (\+1\/\+1 counter on ~)/g, 'put a $1'],
+  [/\b(may put) a card you own exiled with ~ into your hand\b/g, "$1 a card exiled with ~ you own into its owner's hand"],
+  // (The Equipment speaks of the creature it is on.)
+  [/\b(if equipped creature didn't deal combat damage to a creature this turn, sacrifice) it\b/g, '$1 equipped creature'],
+  [/\b(search that player's library for a card and exile it, then) the player shuffles\b/g, '$1 that player shuffles'],
+  [/\byou may exile one or more (creature cards from your graveyard)\. When you do, each other creature gets -X\/-X until end of turn\b/g, 'you may exile any number of $1. Each other creature gets -X/-X until end of turn'],
+  [/\b(onto|to) (the battlefield face down under [a-z' ]+? control)\. (?:It's|They're) (?=(?:a )?2\/2 |a [A-Z][a-z]+ land\.)/g, '$1 $2 as '],
 ];
