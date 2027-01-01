@@ -12,7 +12,7 @@ import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct
 import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
-import { saidOfPlayer } from './otherPlayers.js';
+import { counted, saidOfPlayer } from './otherPlayers.js';
 import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
@@ -67,7 +67,7 @@ import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever, untilNextWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
-import { digs } from './digs.js';
+import { digOf, digs } from './digs.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
@@ -78,7 +78,7 @@ import { designationClauses } from './designations.js';
 import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { dealtThisWay, replacementClauses } from './replacement.js';
-import { choosesNewTargets, copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
+import { choosesNewTargets, copiesAcross, copyAimed, copyClauses, copyOrElse, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
@@ -87,7 +87,7 @@ import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
-import { clashes, oddOrEven, processOf, repeats } from './clash.js';
+import { clashes, oddOrEven, processOf, repeatIt, repeats } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 import { withNames } from './named.js';
 
@@ -702,6 +702,9 @@ const choices: P<Steps> = alt(
     [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
+  // Only after "if a player has more ... than each other player" (sameWords.ts): there is one, and nobody is tied with them.
+  map(seq(lit('choose the one player'), alt<P<Quantity>[]>(map(lit('with the most life'), () => ({ lifeOf: 'thatPlayer' as const })), map(lit('who has the most cards in hand'), () => ({ cards: 'hand' as const, of: 'thatPlayer' as const })),
+    map(seq(lit('who controls the most'), counted), ([, f]) => ({ count: sortFilter({ ...f, controller: 'thatPlayer' }) })))), ([, most]) => one({ op: 'choosePlayer', from: 'any', most })),
   map(seq(lit('reveal the top card of your library to counter'), alt(lit('that spell'), lit('it')), lit('if their mana values match')), () => one({ op: 'counter', what: { t: 'it' }, ifTopMatches: true })),
   map(lit('return ~ to the battlefield attached to that creature'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield', attachTo: { t: 'it' } })),
   map(seq(lit('return each aura card from your graveyard to the battlefield'), lit('on creatures only')), () => one({ op: 'move', what: { t: 'each', filter: { subtypes: ['Aura'], controller: 'you', zone: 'graveyard' } }, to: 'battlefield', creatureHostsOnly: true })),
@@ -791,17 +794,46 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
 
-/** "cloak the top card of target player's library" (CR 701.58). */
-const cloak: P<Steps> = map(seq(lit('cloak the top card of'), alt<P<PlayerRef>[]>(
-  map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
-)), ([, who]) => one({ op: 'cloak', who }));
-/** "its controller manifests the top card of their library", "manifest the top card of your library" (CR 701.40). */
-const manifest: P<Steps> = alt<P<Steps>[]>(
-  map(lit('manifest the top card of your library'), () => one({ op: 'cloak', who: 'you', manifest: true })),
+/** Whose library: "target player's", "that player's". */
+const someLibrary = alt<P<PlayerRef>[]>(
+  map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const), map(lit("that player's library"), () => 'thatPlayer' as const),
+);
+/**
+ * "Cloak the top card of target player's library" (CR 701.58), "manifest the top card of that player's library" (CR 701.40):
+ * you get the creature. "Manifest the top two cards of your library", "manifest a card from your hand", "manifest a number of
+ * cards from the top of your library equal to ...". "Its controller manifests the top card of their library": that player gets it.
+ */
+const cloak: P<Steps> = alt<P<Steps>[]>(
+  map(seq(opt(word('you')), word('cloak', 'manifest'), alt<P<{ n: Quantity; who: PlayerRef; hand?: true }>[]>(
+    map(seq(lit('the top card of'), someLibrary), ([, who]) => ({ n: 1, who })),
+    map(seq(lit('the top'), amount, lit('cards of'), someLibrary), ([, n, , who]) => ({ n, who })),
+    map(seq(lit('a number of cards from the top of your library'), equalTo), ([, n]) => ({ n, who: 'you' as const })),
+    map(seq(alt(map(lit('a card'), () => 1 as Quantity), map(seq(amount, word('cards')), ([n]) => n)), lit('from your hand')), ([n]) => ({ n, who: 'you' as const, hand: true as const })),
+  )), ([, verb, { n, who, hand }]): Steps => one({ op: 'cloak', who, ...(verb === 'manifest' ? { manifest: true as const, ...(who === 'you' ? {} : { mine: true as const }) } : {}), ...(n === 1 ? {} : { n }), ...(hand ? { hand } : {}) })),
   map(seq(alt(map(lit('its controller'), () => 'controllerOfIt' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('manifests the top card of their library')), ([who]) => one({ op: 'cloak', who, manifest: true })),
 );
+/** "Up to two target players each manifest two cards from their hands. For each card manifested this way, you draw a card." */
+const manifestHands: P<Steps> = map(seq(lit('up to'), number, lit('target players each manifest'), amount, lit('cards from their hands'), lazy(() => breakWord), lit('for each card manifested this way'), opt(punct(',')), lit('you draw a card')), ([, max, , n]): Steps => [
+  { op: 'cloak', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 0, max, text: 'up to ' + max + ' target players' } }, manifest: true, hand: true, n },
+  { op: 'draw', who: 'you', n: { result: 'entered' } },
+]);
+const notTaken: P<{ to: 'graveyard' | 'library'; pos?: 'bottom' }> = map(seq(lit("if you don't put"), alt(word('it'), lit('(the|that) card')), lit('into your hand'), opt(punct(',')), lit('you may put'), alt(word('it'), lit('that card')), alt(
+  map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })), map(lit('on the bottom of your library'), () => ({ to: 'library' as const, pos: 'bottom' as const })))), ([, , , , , , to]) => to);
+/** The words up to the end of the sentence, a name: capitals, small joining words and commas, nothing else. */
+const restOfSentence: P<true> = (t, i) => {
+  let at = i;
+  while (t[at] && !(t[at]!.k === 'punct' && (t[at] as { p: string }).p === '.')) {
+    const tk = t[at] as Token;
+    if (tk.k === 'word' ? !(/^[A-Z]/.test(tk.raw) || ['the', 'of', 'and', 'in', 'to'].includes(tk.w)) : !(tk.k === 'self' || (tk.k === 'punct' && tk.p === ','))) return null;
+    at++;
+  }
+  return at > i && t[i]!.k !== 'punct' ? { v: true, i: at } : null;
+};
 /** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
-const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
+const meld: P<Steps> = alt<P<Steps>[]>(
+  // "... into Mara, the Whole": what the other side of the source is called, to the end of the sentence.
+  map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into'), restOfSentence), () => one({ op: 'meld', names: [] })),
+  map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] })));
 /** "Flip this creature", "flip it" (CR 710.4). */
 const flipOver: P<Steps> = map(seq(word('flip'), objectRef), ([, what]) => (what.t === 'self' || what.t === 'it' ? one({ op: 'flipOver', what }) : null));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
@@ -957,7 +989,7 @@ const digAmong: P<Steps> = map(
   },
 );
 
-const digMore: P<Steps> = digs(defineX);
+const digMore: P<Steps> = alt(digs(defineX), digOf(defineX));
 
 /** "... on the bottom of your library in a random order": nobody knows which of them is where; "in any order": the player says (CR 401.4). */
 const inSomeOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
@@ -1045,7 +1077,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, digTheirs, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, digTheirs, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1262,7 +1294,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,
   ...turnClauses,
-  cloak, manifest, meld,
+  cloak, meld, repeatIt,
   ...actionClauses,   // bolster, manifest dread, suspect (keywordDeeds.ts)
   ...voteClauses,   // "starting with you, each player votes for grace or sorrow" (voting.ts)
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
@@ -2219,6 +2251,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // "You may cast target instant card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead": the same of a permission.
     if (lastCast?.op === 'mayCast' && !lastCast.after && !lastCast.play && whole(ifYardExile)) { out.steps[out.steps.length - 1] = { ...lastCast, after: 'exile' }; return; }
+    // "Look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard": it is on top still.
+    const spurned = last?.op === 'dig' && last.who === 'you' && !last.of && last.n === 1 && last.to === 'hand' && last.rest === 'top' && whole(notTaken) ? notTaken(t, s, c)?.v : undefined;
+    if (spurned) { out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'returned' } }, then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: { t: 'top', n: 1, who: 'you' }, ...spurned }] } }] } }); return; }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;

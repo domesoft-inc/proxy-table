@@ -34,7 +34,10 @@ export const kindCounterOnIt: P<ConditionIR> = map(
 );
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */
-export const anyCounterOnIt: P<ConditionIR> = map(
+export const anyCounterOnIt: P<ConditionIR> = alt(
+  // "If it had no counters on it": of any kind.
+  map(lit('it (has|had) no counters on it'), (): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind: '*' }, cmp: '=', b: 0 })),
+  map(
   seq(alt(word('it'), lit('that (creature|permanent|artifact|land)')), word('has', 'had'), alt(seq(word('a'), word('counter')), seq(opt(lit('one or more')), word('counters'))), lit('on it')),
   (): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind: '*' }, cmp: '>=', b: 1 }),
-);
+));

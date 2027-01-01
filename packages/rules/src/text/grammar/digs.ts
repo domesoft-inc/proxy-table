@@ -7,7 +7,7 @@
 //  - a second sentence for the rest, "then shuffle", and another number on a condition ("If this spell was
 //    kicked, put two of those cards into your hand instead.").
 // Each is read whole, to what becomes of the last card, or not at all.
-import type { ConditionIR, ObjectFilter, Quantity, StepIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { ifCond } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -153,6 +153,41 @@ function made(h: Head, t: Take, r: Rest): Dig | null {
     ...(h.reveal ? { reveal: true as const } : t.shown ? { revealTaken: true as const } : {}), ...(t.must ? { must: true as const } : {}),
   };
 }
+
+/**
+ * "Look at the top four cards of target opponent's library. Exile one of them face down and put the rest on the bottom
+ * of that library in a random order", "look at the top two cards of target player's library. Put one of them into their
+ * graveyard": a library somebody else looks at (StepIR dig of). And "exile one of those cards (face down) and put the
+ * rest ..." of your own. What follows says what may be done with the exiled card (casts.ts).
+ */
+const whoseLibrary: P<Ref | undefined> = alt<P<Ref | undefined>[]>(
+  map(word('your'), () => undefined),
+  map(lit("that player's"), (): Ref => ({ t: 'player', p: 'thatPlayer' })),
+  map(lit("target opponent's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } })),
+  map(lit("target player's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } })),
+);
+const its = alt(lit("that player's"), word('that', 'their', 'the'));
+const yard = seq(word('into'), alt(word('their', 'your'), lit("that player's")), word('graveyard'));
+const pileOf = seq(opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')));
+const restTheirs: P<Rest & { mine?: boolean }> = alt<P<Rest & { mine?: boolean }>[]>(
+  map(seq(pileOf, lit('on the bottom'), opt(map(seq(word('of'), alt(map(word('your'), () => true), map(its, () => false)), word('library')), ([, m]) => m)), how), ([, , mine, o]) => ({ rest: 'bottom' as const, ...o, ...(mine === undefined ? {} : { mine }) })),
+  map(seq(pileOf, opt(word('back')), lit('on top'), opt(map(seq(word('of'), alt(map(word('your'), () => true), map(its, () => false)), word('library')), ([, m]) => m)), opt(lit('in any order'))), ([, , , mine, order]) => ({ rest: 'top' as const, ...(order ? { order: true as const } : {}), ...(mine === undefined ? {} : { mine }) })),
+  map(seq(pileOf, lit('back in any order')), () => ({ rest: 'top' as const, order: true as const })),
+  map(seq(pileOf, yard), () => ({ rest: 'graveyard' as const })),
+);
+const takeTheirs: P<{ n: Quantity | 'any'; to: 'exile' | 'graveyard' | 'library'; faceDown?: true }> = map(
+  seq(may, word('exile', 'put'), alt<P<Quantity | 'any'>[]>(map(lit('any number'), () => 'any' as const), one), opt(ofThose), opt(alt(map(lit('face down'), () => 'faceDown' as const), map(yard, () => 'yard' as const)))),
+  ([mayTake, verb, n, , how1]) => (mayTake || (verb === 'put') !== (how1 === 'yard') ? null : { n, to: verb === 'exile' ? 'exile' as const : 'graveyard' as const, ...(how1 === 'faceDown' ? { faceDown: true as const } : {}) }));
+const theirTop: P<{ n: Quantity; of: Ref | undefined; x?: Quantity }> = map(seq(lit('look at the top'), amount, word('cards'), word('of'), whoseLibrary, word('library'), opt(seq(opt(punct(',')), whereX))),
+  ([, n, , , of, , x]) => (x === undefined ? { n, of } : typeof n === 'object' && 'x' in n ? { n, of, x: x[1] } : null));
+export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> => map(seq(theirTop, next, takeTheirs, opt(map(seq(next, restTheirs), ([, r]) => r))), ([h, , t, left]): StepIR[] | null => {
+  const r = left ?? { rest: 'top' as const };
+  // Your own library: only what is exiled from it is new here, and "that library" is said of another player's.
+  if ((h.of === undefined && (t.to !== 'exile' || r.mine === false)) || (h.of !== undefined && r.mine === true) || t.to === r.rest) return null;
+  const { mine: _m, ...where } = r;
+  const step: Dig = { op: 'dig', who: 'you', n: h.n, take: t.n === 'any' ? h.n : t.n, to: t.to, ...where, ...(t.n === 'any' ? { filter: {} } : {}), ...(t.faceDown ? { faceDown: true as const } : {}), ...(h.of ? { of: h.of } : {}) };
+  return h.x === undefined ? [step] : defineX([step], h.x);
+});
 
 const either = alt(described, some);
 /** defineX: puts what X is where it is spoken of (effect.ts). */

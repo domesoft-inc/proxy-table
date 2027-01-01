@@ -1,6 +1,6 @@
 // Words for copying a spell and for a copy's exceptions (ir.ts StepIR copySpell, TokenSpec except),
 // as grammar/copies.ts reads them back. explain.ts calls these.
-import type { Quantity, Ref, StepIR } from '../ir.js';
+import type { ObjectFilter, Quantity, Ref, StepIR } from '../ir.js';
 import type { Modification } from '../state.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
@@ -10,14 +10,20 @@ const times = (n: Quantity | undefined, say: (q: Quantity) => string): string =>
   if (typeof n === 'number') return ' ' + n + ' times';
   if ('bound' in n && n.bound === 'castBefore') return ' for each spell cast before it this turn';
   if ('bound' in n) return ' that many times';
+  if ('turned' in n) return ' for each other ' + say({ ...n, butIt: true }).replace(/^the number of (.*?) spells\b/, '$1 spell').replace(/ this turn$/, (n.butIt === 'before' ? ' before it' : '') + ' this turn');
   return ' a number of times equal to ' + say(n);
 };
 
-export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: (r: Ref) => string, by: string | null, say: (q: Quantity) => string): string {
+export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: (r: Ref) => string, by: string | null, say: (q: Quantity) => string, filterWords: (f: ObjectFilter) => string): string {
   const many = s.n !== undefined && s.n !== 1;
   const subject = by === null ? (s.optional ? 'you may copy ' : 'copy ') : by + (s.optional ? ' may copy ' : ' copies ');
   const what = s.what.t === 'it' ? 'that spell' : refText(s.what);
   const who = by === null ? 'You' : 'They';
+  if (s.aim && 'each' in s.aim) {
+    const { controller, ...f } = s.aim.each;
+    return subject + what + ' for each other ' + filterWords(f) + (s.aim.players ? ' or player' : '') + (controller === undefined ? '' : by === null ? ' you control' : ' they control') + ' that spell could target. Each copy targets a different one of them';
+  }
+  if (s.aim) return subject + what + '. The copy targets ' + (s.aim.at.t === 'it' ? 'that token' : refText(s.aim.at));
   return subject + what + times(s.n, say) + exceptText(s.except, many) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
 }
 

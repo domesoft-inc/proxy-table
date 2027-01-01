@@ -102,6 +102,9 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // The one player who has more than each other player is the one with the most.
+  [/(\bif a player (?:has|controls) more ([\w -]+?) than each other player, )the player ((?:with|who has|who controls) the most) \2 (?=gains control of )/g, '$1choose the one player $3 $2. That player '],
+  [/(\bif that player controls more ([\w -]+?) than each other player, )the player (?=creates )/g, '$1that player '],
   // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
   [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
   // "The creature" just put onto the battlefield, spoken of once more.
@@ -171,6 +174,34 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\blook at the top card of their library, then exile it face down\. For as long as it remains exiled, you may play it, and mana of any type can be spent to cast that spell\./g, "exile the top card of that player's library face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bits controller looks at the top card of that opponent's library and exiles it face down\. They may play that card for as long as it remains exiled\. Mana of any type can be spent to cast a spell this way\./g, "its controller exiles the top card of that player's library face down. They may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (you may spend mana as though it were mana of any color to cast|mana of any type can be spent to cast) (?:them|those spells)\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and $1 them.'],
+  // Who exiled it face down may look at it there anyhow (StepIR dig faceDown, impulse faceDown).
+  [/(\bof your library face down\. You may look at )and ((?:play|cast) th(?:at card|ose cards) this turn)/g, '$1it for as long as it remains exiled. You may $2'],
+  [/((?<!\bof your library )\bface down\b[^"]*?\. You may )look at and (?=(?:play|cast) th(?:at card|ose cards) (?:for as long as|this turn))/g, '$1'],
+  [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
+  [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
+  [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
+  // Other words for the same thing, each of a wording that is read already.
+  [/^(When (?:~|this creature) enters, if )(?:he|she) was cast,/gm, '$1it was cast,'],
+  [/\b(damage to )each of your opponents\b/g, '$1each opponent'],
+  [/\b(each opponent gets) a number of rad counters equal to (its power)(?=\.)/g, '$1 X rad counters, where X is $2'],
+  [/\b(deals damage to each opponent equal to the number of [a-z ]+? )that opponent controls\b/g, '$1that player controls'],
+  [/\bcolorless snow artifact token/g, 'snow colorless artifact token'],
+  [/\bcreate an? ((?:[a-zA-Z]+ )+?creature token) with base power and toughness each equal to ([^.\n"]+)(?=\.$)/gm, 'create an X/X $1, where X is $2'],
+  [/\bif you've drawn more than one card this turn\b/g, "if you've drawn two or more cards this turn"],
+  [/\b(where X is the number of cards you've drawn this turn minus) one\b/g, '$1 1'],
+  [/\b(creature tokens?(?: named (?:[A-Z][a-z]+ ?)+)?) with protection from (white|blue|black|red|green)(?=\.)/g, '$1 with "Protection from $2."'],
+  [/\b([Cc]reates? an? [^.\n"]*?creature token named (?:[A-Z][a-z]+ ?)+)\. It has (?=(?:[a-z ]+(?:, and |, | and ))+"[^"]*"$)/gm, '$1 with '],
+  [/\bexile all cards from your library\./gi, 'exile the top X cards of your library, where X is the number of cards in your library.'],
+  [/\breturn (an? [a-z]+ card from your graveyard) to the battlefield (with an? [a-z]+ counter on it)(?=\.)/g, 'put $1 onto the battlefield $2'],
+  // "They" and "that opponent" of a trigger that speaks of one other player: whose turn or whose permanent it is.
+  [/^(Whenever an? [^,.\n]*\ban opponent controls (?:enters(?: untapped)?|dies), )they may\b/gm, '$1its controller may'],
+  [/^(At the beginning of (?:combat on )?each opponent's (?:turn|upkeep|end step), (?:if you're the monarch, )?)(?:they|that opponent) may\b/gm, '$1that player may'],
+  [/^(At the beginning of combat on each opponent's turn, [^\n]*\bmay pay \{X\}, where X is the number of cards in )their hand\b/gm, "$1that player's hand"],
+  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack you this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
+  [/\breturn that card under your control (with an? [a-z]+ counter on it)(?=\.)/g, 'return that card to the battlefield under your control $1'],
+  // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
+  [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],
+  [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\byou may cast that card without paying its mana cost if )the two spells have the same mana value(?=\.)/gm, '$1its mana value is the same as that of the spell just cast'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.

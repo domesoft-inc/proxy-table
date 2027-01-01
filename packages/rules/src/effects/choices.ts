@@ -16,6 +16,7 @@ import { cantBeMadeToSacrifice, countersForbidden, rulesInForce } from '../playe
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
@@ -23,7 +24,7 @@ import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, ofThem } from './context.js';
 import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
@@ -352,7 +353,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
   // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
   if (!answers && doesNothing(run, step.body)) {
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
     return 'next';
   }
@@ -367,7 +368,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!a || a.k !== 'yesNo' || !a.yes) {
     // "You may put a creature card from your hand onto the battlefield. It gains haste": declined, there is no "it" (CR 608.2c),
     // and never the permanent or the event's creature that was "it" before the offer. ("If you don't, ..." still speaks of that one.)
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
     return 'next';
   }
@@ -379,7 +380,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
   const done = doneAs(act);
-  const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
+  // "You may put a land card from your hand onto the battlefield. If you do, ...": with no such card, or none chosen, nobody did.
+  const intoPlay = only === undefined && act?.op === 'move' && act.to === 'battlefield' && act.what.t === 'it';
+  const gate = (steps: QStep[]): QStep[] => (intoPlay && steps.length > 0 ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
@@ -388,7 +391,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
   // was not put there, whatever its player wished (CR 303.4g, 608.2c).
   const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
-  return [...step.body.steps, ...put, ...gate(step.again === undefined ? then : [...then, step])];
+  return [...step.body.steps, ...put, ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
 /**
@@ -402,7 +405,9 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
-  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
+  const of = step.most;
+  const most = of === undefined ? undefined : seats.filter((s) => condition(state, run.lib, { c: 'compare', a: of, cmp: '>=', b: { othersMost: of } }, { controller: run.you, source: run.self, that: s }) === true);
+  const options = most ?? (step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats);
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
   if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {

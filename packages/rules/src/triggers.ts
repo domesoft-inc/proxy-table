@@ -299,11 +299,17 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
-    // "Who were dealt combat damage this turn" is over and done: a player who has lost since is still one of them (CR 800.4i).
+    // "Who were dealt combat damage this turn", "who lost life this turn" is over and done: a player who has left the game
+    // since is still one of them (CR 800.4i). What asks how a player is now, or what one did not do, is about those still in it.
     const w = q.playersWho;
-    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && w.what === 'damageTaken');
+    const past = (w.c === 'turnFact' && w.fact.k === 'wasDealtBy') || (w.c === 'happened' && !w.n?.[0].startsWith('<'));
     const vs = Array.from({ length: state.seats }, (_, s) => s as Seat).filter((s) => (past || isPlaying(state, s)) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
+  }
+  if ('othersMost' in q) {
+    const vs = ctx.that === undefined ? [null] : apnapOrder(state).filter((s) => isPlaying(state, s) && s !== ctx.that).map((s) => quantity(state, lib, q.othersMost, { ...ctx, that: s }));
+    // With nobody else left there is nobody to have as much.
+    return vs.includes(null) ? null : Math.max(-Infinity, ...(vs as number[]));
   }
   if ('poisonOnOpponents' in q) return opponentsOf(state, ctx.controller).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
@@ -331,9 +337,14 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 }
 
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
-export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
+export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx, it?: ObjId): number {
   const log = readTurnLog(state);
   const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
+  if (q.butIt) {
+    const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
+    return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
+  }
   return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
 }
 
@@ -509,7 +520,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return from === null ? (c.ofIt ? false : null) : from === c.zone && (!c.yours || ownerOf(state, of) === ctx.controller);
     }
     // CR 726.1, 702.131c: designations of the controller.
-    case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
+    case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source, c.type) !== null;   // CR 712.4a
     case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
@@ -1534,6 +1545,13 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
 
+  /** "The total power of those creatures" after "whenever one or more creatures ... die": each as it last was on the battlefield (CR 603.10a, 608.2h). */
+  const totalTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx, stat: 'power' | 'toughness' | 'manaValue'): number => {
+    let n = 0;
+    for (const x of events) if (x.e.k === 'zone' && e.e.k === 'zone' && x.e.batch === e.e.batch) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += f.subject ? statFor(f.subject, stat) : 0;
+    return n;
+  };
+
   /** How much the ones a "one or more ... deal damage to a player" trigger speaks of dealt this player in this event (CR 603.2c). */
   const dealtTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
     let n = 0;
@@ -1809,6 +1827,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),
                 ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
+                ...(when.oneOrMore && when.ev === 'dies' ? Object.fromEntries((['power', 'toughness', 'manaValue'] as const).filter((s) => JSON.stringify(ir.effect.steps[0]).includes('{"totalOf":{"t":"it"},"sum":"' + s + '"}')).map((s) => ['total:' + s, { n: totalTogether(when, fact, e, ctx, s) }])) : {}),
                 ...(when.more?.aboutTarget ? aimedAtBy(when, fact, ctx) : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,

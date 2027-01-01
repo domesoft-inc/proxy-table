@@ -271,6 +271,8 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       if (cond.hand) return true;
       const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
+      const common = cond.shared;
+      if (common) return items.some((a, i) => items.slice(i + 1).some((b) => a.lki[common].some((x) => (b.lki[common] as readonly string[]).includes(x))));
       const [cmp, n] = cond.n ?? ['>=', 1];
       const have = items.length;
       return { '<': have < n, '<=': have <= n, '=': have === n, '>=': have >= n, '>': have > n, '!=': have !== n }[cmp];

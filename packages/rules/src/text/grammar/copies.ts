@@ -49,6 +49,11 @@ const howOften: P<Quantity> = alt<P<Quantity>[]>(
   map(word('twice'), () => 2),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(seq(amount, word('times')), ([n]) => (typeof n === 'number' ? n : null)),
+  // "For each other instant and sorcery spell you've cast before it this turn", "... you've cast this turn": of a cast trigger, which knows the spell.
+  map(seq(lit('for each other'), filterPhrase, lit("you've cast"), opt(lit('before it')), lit('this turn')), ([, f, , before]) => {
+    const { zone, ...rest } = f.f;
+    return zone !== 'stack' || rest.controller !== undefined || rest.other ? null : { turned: 'cast' as const, filter: sortFilter(rest), who: 'you' as const, butIt: before ? 'before' as const : true as const };
+  }),
   map(seq(lit('for each'), opt(word('other')), word('spell'), opt(lit('that was')), lit('cast before it this turn')), () => ({ bound: 'castBefore' })),
 );
 
@@ -76,7 +81,7 @@ export const copyClauses: P<Steps>[] = [
   map(seq(word('copy'), spellRef, opt(howOften), opt(seq(opt(punct(',')), word('except'), opt(word('that')), lazy(() => spellExceptions)))), ([, what, n, but]): Steps | null => {
     if (but && what.t === 'bound') return null;
     // The storm count is known only to a trigger of the spell's own casting.
-    if (typeof n === 'object' && what.t === 'target') return null;
+    if (typeof n === 'object' && what.t !== 'it' && what.t !== 'self' && !('commanderCasts' in n)) return null;
     return [copyStep(what, n, but ? { except: but[3] } : {})];
   }),
   // "Copy that spell if it targets a permanent or player, and you may choose new targets for the copy".
@@ -97,6 +102,23 @@ export const copyClauses: P<Steps>[] = [
   map(seq(lit('as you cast spells from your hand this turn'), opt(punct(',')), alt(lit('they gain cascade'), lit('they have cascade'))), (): Steps =>
     [{ op: 'delayed', when: { ev: 'cast', whose: 'your', from: ['hand'], fromWhose: 'your' }, body: { steps: [{ op: 'cascade', of: { t: 'it' } }] }, dur: 'untilEOT' }]),
 ];
+
+/** "Each copy targets a different one of those creatures": the things named just before, one for each copy (CR 707.10d). */
+const aDifferentOne = seq(lit('each copy targets a different one of'), alt(word('them'), seq(word('those'), many(word('creature', 'creatures', 'permanent', 'permanents', 'player', 'players', 'golem', 'golems', 'spirit', 'spirits'), alt(seq(opt(punct(',')), word('and')), punct(',')), 1))));
+const couldTarget = seq(alt(lit('that the spell'), lit('that that spell'), lit('that it'), lit('that spell'), lit('that ability'), lit('the spell')), lit('could target'));
+const copiesIt: P<'thatPlayer' | undefined> = alt(map(word('copy'), () => undefined), map(lit('that player copies'), () => 'thatPlayer' as const));
+/**
+ * "Copy that spell for each other creature you control that the spell could target. Each copy targets a different one
+ * of those creatures" (CR 707.10d), and "copy that spell. The copy targets ~" (CR 707.10e).
+ */
+export const copyAimed: P<Steps> = alt<P<Steps>[]>(
+  map(seq(copiesIt, spellRef, lit('for each other'), filterPhrase, opt(seq(word('or'), word('player'))), opt(lit('they control')), couldTarget, punct('.'), aDifferentOne), ([by, what, , f, players, theirs]): Steps | null => {
+    if (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || (f.f.controller !== undefined && (theirs !== undefined || f.f.controller !== 'you')) || (by === undefined && theirs !== undefined) || (by !== undefined && f.f.controller !== undefined)) return null;
+    return [{ op: 'copySpell', what, ...(by ? { by } : {}), aim: { each: theirs ? { ...f.f, controller: 'thatPlayer' } : f.f, ...(players ? { players: true as const } : {}) } }];
+  }),
+  map(seq(opt(lit('you may')), word('copy'), spellRef, punct('.'), lit('the copy targets'), alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(alt(lit('that token'), lit('the token')), () => ({ t: 'it' as const })))), ([may, , what, , , at]): Steps =>
+    [{ op: 'copySpell', what, ...(may ? { optional: true as const } : {}), aim: { at } }]),
+);
 
 /** "Copy that spell if it targets a permanent or player .... If you don't copy a spell this way, draw a card.": what happens instead of the copying. */
 export const copyOrElse: P<Steps> = map(
@@ -125,6 +147,13 @@ function amendCopy(steps: readonly StepIR[], f: (s: Extract<StepIR, { op: 'copyS
   // "Its controller may discard a card. If they do, they may copy ~.", "You may tap three untapped creatures you control. If you do, copy that spell."
   if (last.op === 'may' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.ifYouDo.steps, f); return inner ? put({ ...last, ifYouDo: { steps: inner } }) : null; }
   if (last.op === 'if' && !last.otherwise) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
+  // "That player may pay {2}. If they don't, you may copy that spell. You may choose new targets for the copy."
+  if (last.op === 'pay' && !last.then && last.otherwise && !last.each) { const inner = amendCopy(last.otherwise.steps, f); return inner ? put({ ...last, otherwise: { steps: inner } }) : null; }
+  // "If you win the flip, copy that spell. You may choose new targets for the copy.": the one of the two that copies.
+  if (last.op === 'flip' && last.n === undefined && !last.untilLost) {
+    const [win, lose] = [last.win, last.lose].map((e) => (e ? amendCopy(e.steps, f) : null));
+    return win && !lose ? put({ ...last, win: { steps: win } }) : lose && !win ? put({ ...last, lose: { steps: lose } }) : null;
+  }
   if (last.op === 'pay' && last.then && !last.otherwise && !last.each) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   return null;
 }
@@ -157,7 +186,8 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
   for (const raw of steps) {
     const s: StepIR = raw.op === 'may' ? drop({ ...raw, body: { steps: foldCopies(raw.body.steps) }, ifYouDo: copiedBy(inside(raw.ifYouDo), raw.who), ifYouDont: inside(raw.ifYouDont) })
       : raw.op === 'pay' ? drop({ ...raw, then: copiedBy(inside(raw.then), raw.who), otherwise: inside(raw.otherwise) })
-        : raw.op === 'if' ? drop({ ...raw, then: { steps: foldCopies(raw.then.steps) }, otherwise: inside(raw.otherwise) })
+        : raw.op === 'flip' ? drop({ ...raw, win: inside(raw.win), lose: inside(raw.lose) })
+          : raw.op === 'if' ? drop({ ...raw, then: { steps: foldCopies(raw.then.steps) }, otherwise: inside(raw.otherwise) })
           : raw.op === 'delayed' ? { ...raw, body: { steps: foldCopies(raw.body.steps) } }
             : raw;
     const said = s.op === 'may' && s.who === 'you' && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont && s.body.steps.length === 1 && s.body.steps[0]?.op === 'manual' ? s.body.steps[0].text

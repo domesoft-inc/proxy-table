@@ -165,6 +165,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(lit('the number of opponents dealt damage this way'), () => ({ bound: 'players' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
+  map(seq(lit('the greatest number of'), filterPhrase, lit('that have a creature type in common')), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.types?.join() === 'creature' ? { mostOfOneType: f.f } : null)),
   map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {
     // "... an opponent controls": of the opponents, the one with the most of them.
     const { controller, ...what } = f.f;
