@@ -127,6 +127,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Cc]reates? an? [^.\n"]*? creature token named [^.,\n"]+)\. It has ((?:[a-z][a-z ,]* )?"[^"\n]+")(?=\s*(?:$|[A-Z(]))/gm, '$1 with $2.'],
   // A creature deals no combat damage to itself (CR 510.1): "another" says nothing here.
   [/^If another creature would deal combat damage to equipped creature, it deals double that damage to equipped creature instead\.$/gm, 'If a creature would deal combat damage to equipped creature, it deals double that damage instead.'],
+  // One who may not pay did not create that token either: the two cases said apart (CR 608.2c).
+  [/\byou may pay ((?:\{[^{}]+\})+) if (~|this [a-z]+) is attached to a creature you control\. If you do, create a token that's a copy of that creature\. If you didn't create a token this way, ([^.\n"]+)\./g,
+    "$3 if $2 isn't attached to a creature you control. If $2 is attached to a creature you control, you may pay $1. If you do, create a token that's a copy of enchanted creature. If you don't, $3."],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
