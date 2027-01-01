@@ -14,7 +14,7 @@ const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...
 export function eitherWord(f: ObjectFilter): string | null {
   if (!f.anyOf) return null;
   const said = JSON.stringify(f.anyOf);
-  if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
+  if (said.includes('"Saga"') && said.includes('"legendary"') && said.includes('"artifact"') && f.anyOf.length === 3) return 'historic';
   if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
   // "An attacking or blocking creature": how it stands in combat, or tapped.
@@ -101,7 +101,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.not?.sameNameAsSource) out.push("that don't have the same name as ~");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
-  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
+  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' + (f.manaValuePlus ? ' plus ' + f.manaValuePlus : '') : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
   if (f.linkedTo === 'crafted') out.push('used to craft ~');

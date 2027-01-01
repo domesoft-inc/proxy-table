@@ -180,7 +180,7 @@ const takeTheirs: P<{ n: Quantity | 'any'; to: 'exile' | 'graveyard' | 'library'
   ([mayTake, verb, n, , how1]) => (mayTake || (verb === 'put') !== (how1 === 'yard') ? null : { n, to: verb === 'exile' ? 'exile' as const : 'graveyard' as const, ...(how1 === 'faceDown' ? { faceDown: true as const } : {}) }));
 const theirTop: P<{ n: Quantity; of: Ref | undefined; x?: Quantity }> = map(seq(lit('look at the top'), amount, word('cards'), word('of'), whoseLibrary, word('library'), opt(seq(opt(punct(',')), whereX))),
   ([, n, , , of, , x]) => (x === undefined ? { n, of } : typeof n === 'object' && 'x' in n ? { n, of, x: x[1] } : null));
-export const digTheirs = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> => map(seq(theirTop, next, takeTheirs, opt(map(seq(next, restTheirs), ([, r]) => r))), ([h, , t, left]): StepIR[] | null => {
+export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> => map(seq(theirTop, next, takeTheirs, opt(map(seq(next, restTheirs), ([, r]) => r))), ([h, , t, left]): StepIR[] | null => {
   const r = left ?? { rest: 'top' as const };
   // Your own library: only what is exiled from it is new here, and "that library" is said of another player's.
   if ((h.of === undefined && (t.to !== 'exile' || r.mine === false)) || (h.of !== undefined && r.mine === true) || t.to === r.rest) return null;

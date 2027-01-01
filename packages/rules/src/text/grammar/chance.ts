@@ -19,7 +19,7 @@ import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
-import { NUMBER_WORDS } from '../lexer.js';
+import { NUMBER_WORDS, lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { nameSaid } from './searchTheirs.js';
 import { ahead, alt, end, lazy, lit, many, map, number, opt, punct, seq, tok, whole, word } from './kit.js';
@@ -48,6 +48,9 @@ const die: P<number> = alt<P<number>[]>(
   map(seq(tok((tk) => { const m = tk.k === 'word' ? /^([a-z]+)-sided$/.exec(tk.w) : null; return m ? NUMBER_WORDS[m[1] as string] ?? null : null; }), word('die', 'dice')), ([n]) => n),
 );
 
+/** What a result is changed by: "the number of cards in your hand", "that spell's mana value". */
+const modifier: P<Quantity> = (t, i, c) => { const r = equalTo(t.slice(0, i).concat(EQUAL_TO, t.slice(i)), i, c); return r && r.i > i + 2 ? { v: r.v, i: r.i - 2 } : null; };
+const EQUAL_TO: readonly Token[] = lex('equal to');
 /** "roll a d20": one die; several dice at once are not read. */
 const rollHead: P<number> = map(seq(opt(word('you')), word('roll'), word('a', 'an', 'one'), die), ([, , , sides]) => (sides >= 2 ? sides : null));
 const rollStep = (sides: number): StepIR => ({ op: 'roll', sides });
@@ -69,8 +72,14 @@ const byResult: P<Steps> = map(seq(word('destroy', 'exile'), target, lit('with m
   op: 'if', cond: { c: 'compare', a: { stat: 'manaValue', of: what }, cmp, b: { bound: ROLLED } }, then: { steps: [{ op: verb as 'destroy' | 'exile', what }] },
 }]);
 
+/** "Roll two d8 and choose one result", "roll two d20 and ignore the lower roll" (CR 706.2, 706.6). */
+const rollTwo: P<StepIR> = map(seq(opt(word('you')), lit('roll two'), die, word('and'), alt(map(lit('choose one result'), () => 'choose' as const), map(lit('ignore the lower roll'), () => 'higher' as const))), ([, , sides, , keep]) =>
+  (sides < 2 ? null : { op: 'roll', sides, n: 2, keep }));
+/** "Roll a d20 and add the number of cards in your hand", "... and subtract ..." (CR 706.2). */
+const rollWith: P<StepIR> = map(seq(rollHead, word('and'), word('add', 'subtract'), modifier), ([sides, , how, n]): StepIR => ({ op: 'roll', sides, ...(how === 'add' ? { add: n } : { subtract: n }) }));
 /** "roll a d6", and "roll a d6: <what the result decides>" written as one sentence. */
 const roll: P<Steps> = alt<P<Steps>[]>(
+  map(alt(rollTwo, rollWith), (s): Steps => [s]),
   // "Roll X six-sided dice", "roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability".
   map(seq(rollHead, lit('plus an additional'), die, forEach), ([sides, , again, more]): Steps | null => (again !== sides ? null : [{ op: 'roll', sides, n: 1, more }])),
   map(seq(opt(word('you')), word('roll'), amount, die), ([, , n, sides]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n }])),
@@ -98,7 +107,7 @@ function rowMark(toks: readonly Token[], i: number): { from: number; to: number 
  * Each row is read as an effect of its own (read) and becomes an "if" about the result; null when
  * toks[from, to) is not such a table, or a row's numbers do not fit the die or meet another row's.
  */
-export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to: number, read: (s: number, e: number) => StepIR[]): StepIR[] | null {
+export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to: number, read: (s: number, e: number, c?: ParseCtx) => StepIR[]): StepIR[] | null {
   const marks: { at: number; from: number; to: number | null; next: number }[] = [];
   for (let i = from; i < to; i++) {
     const m = rowMark(toks, i);
@@ -106,22 +115,39 @@ export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to:
   }
   const first = marks[0];
   if (!first) return null;
-  const head = whole(seq(rollHead, opt(punct(':', '.', '—'))))(toks.slice(0, first.at), from, c);
+  // What is done before the roll, in a sentence of its own or before ", then": it is read as any effect, and the
+  // rows may speak of what it was about ("Exile target creature, then roll a d20.").
+  const upTo = toks.slice(0, first.at);
+  const said = (k: number, ...w: string[]): boolean => { const tk = toks[k]; return (tk?.k === 'word' && w.includes(tk.w)) || (tk?.k === 'punct' && w.includes(tk.p)); };
+  const headAt = (k: number) => whole(seq(alt(rollTwo, rollWith, map(rollHead, rollStep)), opt(punct(':', '.', '—'))))(upTo, k, c);
+  let at = from;
+  let head = headAt(from);
+  for (let k = from + 1; head === null && k < first.at; k++) if (said(k - 1, '.', 'then')) { at = k; head = headAt(k); }
   if (!head) return null;
-  const sides = head.v[0];
-  const steps: StepIR[] = [rollStep(sides)];
+  const roll = head.v[0];
+  if (roll.op !== 'roll') return null;
+  const sides = roll.sides;
+  const open = roll.add !== undefined || roll.subtract !== undefined;
+  let before = at;
+  while (before > from && said(before - 1, 'then', ',', '.')) before--;
+  const steps: StepIR[] = [...(before > from ? read(from, before) : []), roll];
+  // "Choose target creature, then roll a d20.": "that creature" of a row is that target (CR 608.2c).
+  const aims = steps.flatMap((s) => (s.op === 'aim' && s.what.t === 'target' ? [s.what] : []));
+  const aim = aims.length === 1 ? aims[0] : undefined;
+  const rows: ParseCtx = aim === undefined ? c : { ...c, aimed: { ref: aim, many: aim.req.max > 1 } };
   const taken = new Set<number>();
   for (const [k, m] of marks.entries()) {
-    const hi = m.to ?? sides;
-    if (m.from < 1 || hi > sides || hi < m.from) return null;
+    // With something added to the roll, "15+" has no end, and it may start past what the die shows.
+    const hi = m.to ?? Math.max(sides, open ? m.from : 0);
+    if (m.from < 1 || (hi > sides && !open) || hi < m.from) return null;
     for (let n = m.from; n <= hi; n++) { if (taken.has(n)) return null; taken.add(n); }
     const end = marks[k + 1]?.at ?? to;
-    const then = m.next < end ? read(m.next, end) : [];
+    const then = m.next < end ? read(m.next, end, rows) : [];
     if (then.length === 0) return null;
     const r: Quantity = { bound: ROLLED };
-    const cond: ConditionIR = m.from === hi ? { c: 'compare', a: r, cmp: '=', b: hi }
+    const cond: ConditionIR = m.from === hi && !(open && m.to === null) ? { c: 'compare', a: r, cmp: '=', b: hi }
       : m.from === 1 ? { c: 'compare', a: r, cmp: '<=', b: hi }
-        : hi === sides ? { c: 'compare', a: r, cmp: '>=', b: m.from }
+        : m.to === null || (hi === sides && !open) ? { c: 'compare', a: r, cmp: '>=', b: m.from }
           : { c: 'all', conds: [{ c: 'compare', a: r, cmp: '>=', b: m.from }, { c: 'compare', a: r, cmp: '<=', b: hi }] };
     steps.push({ op: 'if', cond, then: { steps: then } });
   }

@@ -5,7 +5,7 @@
 //  - "Each opponent exiles cards from the top of their library until they exile a nonland card. You
 //    may cast any number of spells from among those nonland cards without paying their mana costs."
 import type { StepIR } from '../../ir.js';
-import { alt, lit, map, opt, punct, seq, word, type P } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
 import { goes, stop, untilRest, untilStep, untilWhat } from './library.js';
 import { nameSaid } from './searchTheirs.js';
 import { amount } from './quantity.js';
@@ -26,4 +26,14 @@ const eachExiles: P<StepIR[]> = map(
     lit('you may cast any number of spells from among'), alt(lit('those nonland cards'), lit('the nonland cards exiled this way')), lit('without paying their mana costs')),
   ([who]): StepIR[] => [{ op: 'exileEach', until: { not: { types: ['land'] } }, ...(who ? { who } : {}) }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, any: true }]);
 
-export const untils: P<StepIR[]> = alt(named, eachExiles);
+/** "Each opponent exiles cards from the top of their library until that player has exiled cards with total mana value 20 or greater", and you yours (CR 202.3). */
+const orGreater = lit('or greater');
+const exilesWorth: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  map(seq(alt(map(lit('each player'), () => undefined), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('exiles cards from the top of their library until'), alt(lit('that player has'), lit('they have')),
+    lit('exiled cards with total mana value'), number, orGreater, opt(lit('this way'))), ([who, , , , total]): StepIR[] => [{ op: 'exileEach', until: {}, total, ...(who ? { who } : {}) }]),
+  map(seq(lit('exile cards from the top of your library until'), alt(lit('you exile'), lit("you've exiled"), lit('you have exiled')), lit('cards with total mana value'), number, orGreater,
+    opt(seq(punct('.'), lit('you may cast any number of spells from among them without paying their mana costs')))), ([, , , total, , cast]): StepIR[] =>
+    [{ op: 'exileEach', who: 'you', until: {}, total }, ...(cast ? [{ op: 'castNow' as const, what: { t: 'aside' as const }, free: true as const, optional: true as const, any: true as const }] : [])]),
+);
+
+export const untils: P<StepIR[]> = alt(named, eachExiles, exilesWorth);

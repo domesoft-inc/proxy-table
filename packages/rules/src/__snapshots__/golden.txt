@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state 57fa59b0baafd7b4 ====
+==== after 250 accepted actions: state ca85f9f1a886ad56 ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"

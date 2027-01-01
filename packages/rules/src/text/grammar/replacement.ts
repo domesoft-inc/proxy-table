@@ -161,6 +161,15 @@ const wouldDeal: P<Rep> = map(
   // "... while there are four or more card types among cards in your graveyard": asked as the damage would be dealt.
   ([, source, , combat, , to, held, , m]): Rep => ({ ...damageRep(source, combat, to?.[1], m), ...(held ? { unless: { c: 'not', cond: held[1] } } : {}) }));
 
+/** "If equipped creature would deal combat damage (to a player), it deals double that damage instead", "double all damage equipped creature would deal" (CR 614.1a, 701.10g). */
+const attachedDeals: P<Rep> = alt<P<Rep>[]>(
+  map(seq(lit('if (equipped|enchanted) creature would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([, combat, , to, , m]): Rep => {
+    const rep = damageRep(undefined, combat, to?.[1], m);
+    return { ...rep, match: { ...rep.match, byAttached: true } };
+  }),
+  map(seq(word('double'), word('all'), kindOfDamage, lit('damage (equipped|enchanted) creature would deal')), ([, , combat]): Rep => ({ event: 'damage', match: { byAttached: true, ...(combat !== undefined ? { combat } : {}) }, apply: { k: 'change', by: 0, times: 2 } })),
+);
+
 /** "If a source an opponent controls would deal damage to you, prevent 1 of that damage" (CR 615.1, 615.7). */
 const preventSome: P<Rep> = map(
   seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), number, lit('of that damage')),
@@ -178,7 +187,7 @@ const lifeGained: P<Rep> = map(
 const gainIsLoss: P<Rep> = map(seq(lit('if an opponent would gain life'), comma, lit('that player loses that much life instead')), (): Rep =>
   ({ event: 'life', match: { player: 'eachOpponent', life: 'gain' }, apply: { k: 'loseInstead' } }));
 
-const toEnchanted: P<Rep> = map(seq(lit('all damage that would be dealt to you is dealt to enchanted creature instead')), (): Rep =>
+const toEnchanted: P<Rep> = map(seq(lit('all damage that would be dealt to you is dealt to (enchanted|equipped) creature instead')), (): Rep =>
   ({ event: 'damage', match: { recipient: 'player', player: 'you' }, apply: { k: 'redirect' } }));
 const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, , , , n]): Rep | null =>
   // Each of those cards is a draw the other such effects still apply to (CR 614.5, 616.1e): n times as many, not n - 1 more.
@@ -276,7 +285,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, attachedDeals, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

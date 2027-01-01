@@ -20,7 +20,7 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
-const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+const NO_OBJECT: ReadonlySet<string> = new Set(['roll', 'gainLife', 'loseLife', 'setLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
 /** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
@@ -138,8 +138,33 @@ function targetOfIf(body: Body): Body {
   return { ...body, effect: { ...effect, steps: [first, swap(next) as StepIR, ...rest] } } as Body;
 }
 
+/**
+ * "You may sacrifice a Food. If you do, target creature gets +4/+4. If you don't, that creature gets +2/+2": the target is
+ * chosen whatever is done (CR 601.2c), and of an offer declined nothing else was spoken of.
+ */
+function targetOfOffer(body: Body): Body {
+  const { effect, when } = body as { effect?: EffectIR; when?: unknown };
+  if (!effect || when !== undefined) return body;
+  let changed = false;
+  const steps = effect.steps.map((s, at): StepIR => {
+    if (at > 0 || s.op !== 'may' || !s.ifYouDo || !s.ifYouDont) return s;
+    const aims = s.ifYouDo.steps.flatMap((x) => { const w = (x as unknown as Rec).what as Ref | undefined; return w?.t === 'target' ? [w] : []; });
+    const [aim] = aims;
+    if (aims.length !== 1 || !aim || (JSON.stringify(s).match(/"t":"target"/g) ?? []).length !== 1) return s;
+    const swap = (x: unknown): unknown => {
+      if (typeof x !== 'object' || x === null || isAbility(x)) return x;
+      if (Array.isArray(x)) return x.map(swap);
+      const r = x as Rec;
+      if (r.t === 'it' && typeof r.noun === 'string' && r.each !== true && fits(r.noun as ThatNoun, kindsOfRef(aim) ?? null) !== 'no') { changed = true; return aim; }
+      return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v)]));
+    };
+    return { ...s, ifYouDont: swap(s.ifYouDont) as EffectIR };
+  });
+  return changed ? { ...body, effect: { ...effect, steps } } as Body : body;
+}
+
 export function settleThat(said: Body): Settled {
-  const body = targetOfIf(said);
+  const body = targetOfOffer(targetOfIf(said));
   const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.

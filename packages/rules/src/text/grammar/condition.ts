@@ -56,12 +56,19 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   // "if that creature is ~": the card itself (CR 201.5).
   map(lit('~'), () => ({ nameIsSelf: true as const })),
   // "a land card", "an Equipment", "a legendary creature": the zone a noun implies is not part of what it is.
+  // "a Human or an Angel".
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) => (a.plural || b.plural ? null : { anyOf: [withoutZone(a.f), withoutZone(b.f)] })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => {
     if (f.plural) return null;
     const { zone: _z, ...rest } = f.f;
     return sortFilter(rest);
   }),
 );
+/** "As long as it's legendary", "... it's a creature", "... it isn't attacking or blocking": asked of each permanent a static ability changes (StaticIR fits). */
+export const asLongAsItIs: P<ObjectFilter> = map(seq(lit('as long as'), alt(map(alt(lit("it's not"), lit("it isn't"), lit('it is not')), () => true), map(alt(word("it's"), lit('it is')), () => false)), lazy(() => isA), many(map(seq(word('or'), lazy(() => isA)), ([, f]) => f))), ([, no, first, more]) => {
+  const what: ObjectFilter = more.length === 0 ? first : { anyOf: [first, ...more] };
+  return JSON.stringify(what).includes('nameIsSelf') ? null : no ? { not: what } : what;
+});
 const hasA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(keywordName, (kw) => ({ keyword: kw })),
   map(seq(word('power', 'toughness'), number, cmpWords), ([s, n, c]) => (s === 'power' ? { power: [c, n] } : { toughness: [c, n] }) as ObjectFilter),

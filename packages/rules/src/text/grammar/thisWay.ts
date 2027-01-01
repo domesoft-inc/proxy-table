@@ -87,7 +87,7 @@ const DIES_THIS_TURN = ' dies this turn';
 const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the discarded card", "the milled card": the one thing the instruction before, or the cost, did that to (CR 608.2h). (What was sacrificed is asked for in quantity.ts, what was exiled in namedTokens.ts.) */
-const givenKind: P<'discarded' | 'milled' | 'revealed'> = map(word('discarded', 'milled', 'revealed'), (w) => w as 'discarded' | 'milled' | 'revealed');
+const givenKind: P<'discarded' | 'milled' | 'revealed' | 'beheld'> = map(word('discarded', 'milled', 'revealed', 'beheld'), (w) => w as 'discarded' | 'milled' | 'revealed' | 'beheld');
 const givenStat: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(word('the'), givenKind, word("card's"), statWord), ([, of, , by]) => ({ result: of, by, filter: { name: THAT_ONE } })),
   map(seq(word('the'), statWord, lit('of the'), givenKind, word('card')), ([, by, , of]) => ({ result: of, by, filter: { name: THAT_ONE } })),
@@ -297,8 +297,9 @@ function leaves(s: StepIR): Kind[] {
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
     case 'cloak': return s.dread ? [] : ['entered'];
+    case 'exileEach': return s.reveals ? [] : ['exiled'];
     case 'impulse': return !s.faceDown ? ['exiled'] : [];
-    case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
+    case 'digTheirs': case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
     case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : [];
@@ -354,7 +355,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 }
 
 /** The kind of payment that does the same to something as an instruction would. */
-const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
+const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', beheld: 'reveal' };
 
 /** The event that is the same deed. */
 const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };

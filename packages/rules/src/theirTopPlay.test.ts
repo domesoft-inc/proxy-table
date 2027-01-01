@@ -78,7 +78,8 @@ describe('the other places', () => {
   it('any number of them exiled, none too', () => {
     const run = (...names: string[]): string[] => {
       const t = playedWhole({ hands: [[entering("look at the top three cards of target player's library. Exile any number of those cards, then put the rest back in any order.")], []], libraries: [wood('A'), wood('B')] });
-      t.cast(0, 'Test Host', both(aimAt([1]), pick(...names)));
+      // (Which are exiled, then, as a question of its own, the order of the others.)
+      t.cast(0, 'Test Host', both(aimAt([1]), (p, u) => (p.body.k === 'chooseObjects' && p.body.min > 0 ? undefined : pick(...names)(p, u))));
       return t.names(t.sc.state.zones.exile);
     };
     expect([run('B Wood 1', 'B Wood 3'), run()]).toEqual([['B Wood 1', 'B Wood 3'], []]);

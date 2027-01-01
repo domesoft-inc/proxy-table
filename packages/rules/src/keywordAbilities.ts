@@ -6,7 +6,7 @@
 // Riot's choice and vanishing's counters happen as the permanent enters (keywordEnters.ts);
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
-import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter, Quantity } from './ir.js';
 import { UNBLOCKED_BACK } from './dash.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
@@ -95,9 +95,11 @@ const MYRIAD: AbilityIR[] = [made('Myriad (when it attacks, for each opponent ot
  * CR 702.181a: n Warrior tokens, tapped and attacking, that are sacrificed at the beginning of the
  * next end step. They never were declared as attackers, so nothing that triggers on that sees them (CR 508.4).
  */
-function mobilize(n: number): AbilityIR[] {
+/** The number in the words of an ability: one worked out as it resolves is X. */
+const num = (n: Quantity): string => (typeof n === 'number' ? String(n) : 'X');
+function mobilize(n: Quantity): AbilityIR[] {
   const spec = { colors: ['R' as const], supertypes: [], types: ['creature' as const], subtypes: ['Warrior'], power: 1, toughness: 1, abilities: [] };
-  return [made('Mobilize ' + n + ' (when it attacks, create ' + n + ' tapped and attacking 1/1 red Warrior creature token' + (n === 1 ? '' : 's') + '; sacrifice ' + (n === 1 ? 'it' : 'them') + ' at the beginning of the next end step)', {
+  return [made('Mobilize ' + num(n) + ' (when it attacks, create ' + num(n) + ' tapped and attacking 1/1 red Warrior creature token' + (n === 1 ? '' : 's') + '; sacrifice ' + (n === 1 ? 'it' : 'them') + ' at the beginning of the next end step)', {
     kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
     effect: { steps: [
       { op: 'token', spec, n, tapped: true, attacking: true },
@@ -303,15 +305,15 @@ function backup(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
 
 const ATTACKS = { ev: 'attacks' as const, filter: SELF };
 /** CR 702.86a. */
-const annihilator = (n: number): AbilityIR[] => [made('Annihilator ' + n + ' (when it attacks, defending player sacrifices ' + n + ' permanent' + (n === 1 ? '' : 's') + ')', {
+const annihilator = (n: Quantity): AbilityIR[] => [made('Annihilator ' + num(n) + ' (when it attacks, defending player sacrifices ' + num(n) + ' permanent' + (n === 1 ? '' : 's') + ')', {
   kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'playerSacrifices', who: 'defendingPlayer', filter: { zone: 'battlefield' }, n }] },
 })];
 /** CR 702.130a. */
-const afflict = (n: number): AbilityIR[] => [made('Afflict ' + n + ' (when it becomes blocked, defending player loses ' + n + ' life)', {
+const afflict = (n: Quantity): AbilityIR[] => [made('Afflict ' + num(n) + ' (when it becomes blocked, defending player loses ' + num(n) + ' life)', {
   kind: 'triggered', when: { ev: 'becomesBlocked', filter: SELF }, optional: false, effect: { steps: [{ op: 'loseLife', who: 'defendingPlayer', n }] },
 })];
 /** CR 702.45a: blocking and becoming blocked never happen to one creature at once. */
-const bushido = (n: number): AbilityIR[] => (['blocks', 'becomesBlocked'] as const).map((ev) => made('Bushido ' + n + ' (when it blocks or becomes blocked, +' + n + '/+' + n + ' until end of turn)', {
+const bushido = (n: Quantity): AbilityIR[] => (['blocks', 'becomesBlocked'] as const).map((ev) => made('Bushido ' + num(n) + ' (when it blocks or becomes blocked, +' + num(n) + '/+' + num(n) + ' until end of turn)', {
   kind: 'triggered', when: { ev, filter: SELF }, optional: false, effect: { steps: [{ op: 'pump', what: ME, p: n, t: n, dur: 'untilEOT' }] },
 }));
 /** CR 702.91a. */
@@ -438,6 +440,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'saddle': return saddleAbilities(a);
     case 'suspend': return suspendAbilities(a);
     case 'annihilator': case 'afflict': case 'bushido': case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
+      if (a.x !== undefined) return a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido' || a.kw === 'mobilize' ? NUMBERED[a.kw](a.x) : NONE;
       // A number that was not read (data only: the reader always gives one) makes nothing rather than a guess.
       if (a.n === undefined || !Number.isInteger(a.n) || a.n < 1) return NONE;
       const key = a.kw + a.n;

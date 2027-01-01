@@ -54,15 +54,22 @@ const eitherCard = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyO
   && !(f.anyOf ?? []).some((g) => g.name !== undefined);
 
 /** A search with zones, "any number of", two places or the top of the library; null for one explain.ts words itself. */
+/** "A snow permanent card, a legendary card, or a Saga card": several kinds, one of them told by a word like "legendary" alone. */
+const kinds = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf' && (f.anyOf?.length ?? 0) > 2 && f.anyOf?.some((g) => Object.keys(g).join() === 'supertypes') === true;
+
 export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): string | null {
-  if (!s.zones && !s.anyNumber && !s.split && s.to !== 'library' && s.to !== 'exile' && !s.sameName && !s.counters && !s.oneOf && !eitherCard(s.filter)) return null;
+  if (s.to === 'library' && s.who !== 'you') {
+    const two = s.whoRef?.t === 'target' && s.whoRef.req.max === 2;
+    return (two ? 'two target players each search' : PLAYER_WORDS[s.who] + ' searches') + ' their library for ' + w.article((w.filterText(s.filter, false).replace(/ ?card$/, '') + ' card').trim()) + ', then ' + (two ? 'shuffle and put' : 'shuffles and puts') + ' that card on top';
+  }
+  if (!s.zones && !s.anyNumber && !s.split && s.to !== 'library' && s.to !== 'exile' && !s.sameName && !s.counters && !s.oneOf && !eitherCard(s.filter) && !kinds(s.filter)) return null;
   const many = s.anyNumber || s.n !== 1;
   // The name goes after the noun: "cards named ~".
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
   const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + s.atMost.n + ' or less' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
   // "A basic land card or a card named ...": descriptions side by side, one of them a name.
-  const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
+  const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || kinds(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
   const each = s.oneOf?.map((f) => w.article(w.filterText(f, false).replace(/( card)?$/, ' card')));
   const what = each ? (each.length === 2 ? each.join(' and ') : each.slice(0, -1).join(', ') + ', and ' + each[each.length - 1]) : either ? either.map(({ name: n, keyword, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (keyword === undefined ? '' : ' with ' + KEYWORDS[keyword].name.toLowerCase()) + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : s.upTo || Object.keys(s.filter).length > 0 || s.differentNames || s.shareLandType || s.notSelfName || s.sameName ? 'up to ' : '') + w.amountText(s.n) + ' ' + noun;
   const zones = s.zones ?? ['library'];
@@ -71,8 +78,8 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   const place = (to: string, tapped?: true): string => (to === 'battlefield' ? 'onto the battlefield' + (tapped ? ' tapped' : '') : to === 'graveyard' ? 'into your graveyard' : to === 'exile' ? 'into exile' : 'into your hand');
   const reveal = s.reveal ? ', reveal ' + it : '';
   let end: string;
-  if (s.to === 'library') end = reveal + ', then shuffle and put ' + (many ? 'those cards' : 'that card') + ' on top';
-  else if (s.to === 'exile') end = reveal + ', exile ' + it;
+  if (s.to === 'library') end = reveal + ', then shuffle and put ' + (many ? 'those cards' : 'that card') + (s.at === 2 ? ' third from the top' : ' on top');
+  else if (s.to === 'exile') end = reveal + ', exile ' + it + (s.faceDown ? ' face down' : '');
   else if (s.split && s.split[0]) end = reveal + ', put ' + (s.split[0].n === 1 ? 'one' : w.amountText(s.split[0].n)) + ' of them ' + place(s.split[0].to, s.split[0].tapped) + (typeof s.n === 'number' && s.n > s.split[0].n + 1 ? ' and the rest ' : ' and the other ') + place(s.to, s.tapped);
   else end = reveal + ', put ' + it + ' ' + place(s.to, s.tapped) + (s.counters ? ' with an additional +1/+1 counter on it' : '');
   return 'search ' + where + ' for ' + what + end;
