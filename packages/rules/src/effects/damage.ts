@@ -23,7 +23,7 @@ import { noteActed } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { holdsNow } from './flow.js';
 import { makePrompt } from '../agenda.js';
-import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, legalTargets, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
@@ -182,7 +182,11 @@ export function gather(run: Run, step: StepOf<'_gather'>, answers: Answer[] | nu
 
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
-  let n = whole(quantity(run, step.n));
+  // "Target player draws two cards", then "deals damage to target player equal to the number of cards in that player's hand": the one dealt the damage, not the first targeted (CR 608.2c).
+  const aimed = step.to.t === 'target' && run.st.bindings.player === undefined && JSON.stringify(step.n).includes('"thatPlayer"') ? legalTargets(run, step.to.i).find((t) => 'player' in t) : undefined;
+  const asking: Run = aimed ? { ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: aimed } } } : run;
+  let n = whole(quantity(asking, step.n));
+  if (asking.blind != null) run.blind = asking.blind;
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
   const group = step.from?.t === 'each' || (step.fromAll && step.from) || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).

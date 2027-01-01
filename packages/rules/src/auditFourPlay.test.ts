@@ -93,3 +93,10 @@ it('what returns itself from the graveyard at an upkeep or a later end step work
     expect(u.sc.find('Test Mould').zone).toBe('battlefield');
   }
 });
+
+it('"deals damage to target player equal to the number of cards in that player\'s hand": the one dealt it, with another player targeted before (CR 608.2c)', () => {
+  const both2 = readCard('Test Labor', 'Sorcery', '{0}', 'Choose one or both —\n• Target player gains 2 life.\n• Test Labor deals damage to target player equal to the number of cards in that player\'s hand.');
+  const t = playedWhole({ libraries: libraries(), hands: [[both2], [bear('Test A'), bear('Test B'), bear('Test C')]] });
+  t.cast(0, 'Test Labor', both((p) => (p.body.k === 'modes' ? { k: 'modes', modes: [0, 1] } : undefined), aimAt([0], [1])));
+  expect([t.life(0), t.life(1)]).toStrictEqual([42, 37]);
+});
