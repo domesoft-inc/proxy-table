@@ -41,3 +41,15 @@ describe('as it enters', () => {
     expect(there(t)).toEqual(['Cave']);
   });
 });
+
+it.each(['Equipment', 'Bobblehead', 'Attraction', 'Lander', 'Food'])('what is no artifact any more is no %s (CR 205.1a, 205.3g)', (kind) => {
+  const t = playedWhole({ hands: [[spell("Target artifact creature isn't an artifact until end of turn.")], []], battlefield: [[being('Golem', '', '2/2', '{2}', 'Artifact Creature — Test ' + kind)], []] });
+  t.cast(0, 'Test Spell', aimAt(['Golem']));
+  expect([shown(t, 'Golem').types, shown(t, 'Golem').subtypes]).toEqual([['creature'], ['Test']]);
+});
+
+it('a land type is given to a land on the battlefield only', () => {
+  expect(conf('Target land card in your graveyard becomes a Swamp until end of turn.')).toEqual(['none']);
+  expect(conf('Target land card in your graveyard becomes the basic land type of your choice until end of turn.')).toEqual(['none']);
+  expect(conf('Target land becomes a Swamp until end of turn.')).toEqual(['understood']);
+});
