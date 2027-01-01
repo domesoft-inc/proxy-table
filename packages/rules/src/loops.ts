@@ -28,6 +28,7 @@ import { emit, eventsSince } from './events.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { describe } from './log.js';
+import { amounts, fold, MAX_APPLIED, MAX_PILED, piled, shapeOf } from './folding.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Derived, GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
 import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
@@ -51,8 +52,8 @@ const MAX_TRIED = 400;
 const MAX_TRIALS = 3;
 /** Life everyone is given in a trial that would kill somebody, to see the whole round all the same. */
 const SPARE_LIFE = 1_000_000;
-/** The most rounds that are played one by one: all a loop may have that moves cards. In parts (WORK_AT_ONCE), between which a fix, an undo or somebody leaving ends it. */
-export const MAX_PLAYED = 2_000_000_000;
+/** The most rounds that are played one by one, where nothing of them can be counted. In parts (WORK_AT_ONCE), between which a fix, an undo or somebody leaving ends it. */
+export const MAX_PLAYED = 10_000;
 /** Of more repeats than this the engine counts what it can instead of playing it. */
 const COUNT_PAST = 500;
 /** The most repeats of a loop that only moves numbers: the last whole number that is exact here and in JSON (2^53 - 1). */
@@ -64,8 +65,11 @@ const MAX_TRIES = 60;
 const MIN_LEAP = 100;
 /** The same for rounds that make things, which get slower to play with every thing made. */
 const MIN_MAKING = 10;
-/** How much is played in one go, so that a server is never held up for long: actions, weighed by the size of the battlefield. */
+/** How much is played in one go, so that a server is never held up for long: actions, weighed by the size of the battlefield and by all that applies to it. */
 const WORK_AT_ONCE = 5000;
+
+/** About how many rounds it takes to find that a loop cannot be counted. */
+const TRIED = 3;
 
 /** What the player whose loop it is may be offered. */
 export interface LoopOffer {
@@ -74,7 +78,7 @@ export interface LoopOffer {
   /** Public log lines of one round, with players as "Seat 1", and what one round changes. */
   steps: string[];
   changes: string[];
-  /** MAX_LOOP_TIMES; until there are MAX_SWARM tokens or a full pool when it makes those; MAX_PLAYED when every round has to be played. */
+  /** MAX_LOOP_TIMES; until there are MAX_SWARM tokens or a full pool when it makes those; as often as a library has the cards when it moves those. */
   max: number;
 }
 
@@ -811,25 +815,26 @@ export const loopUnderWay = (state: GameState): boolean => readyToRun(state) || 
 // Counting rounds instead of playing them
 // ---------------------------------------------------------------------------------------------
 
-/** Whether a round changes only numbers, and tokens and mana that can be made many at once: rounds need not be played then. */
-const canLeap = (delta: Record<string, number>): boolean => {
-  const keys = Object.keys(delta);
-  // "Exile it at the beginning of the next end step": what speaks of each token is made with it (makeMore).
-  return keys.every((k) => /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k) || (k === '+effects' && keys.some((x) => x.startsWith('+token|'))));
-};
+/** Whether a round changes only numbers, tokens and mana that can be made many at once, and effects that may be the same each time (folding.ts): rounds need not be played then. */
+const canLeap = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => k === '+effects' || /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k));
 const makes = (delta: Record<string, number>): boolean => Object.keys(delta).some((k) => /^.(token|mana)\|/.test(k));
-
-/**
- * What resolved effects have left behind, besides what a board counts: shields, and rules for players, combat and damage. Counting
- * rounds does not make more of these, so a loop that changes them is played.
- */
-const leftBehind = (s: GameState): string => JSON.stringify([s.shields, s.redirects, s.replacements, s.usedReplacements, s.ruleEffects, s.playerRules, s.combatRules, s.untilMonarch,
-  s.zones.battlefield.flatMap((id) => { const r = (s.objects[id] as GameObject).regeneration; return r ? [[id, r]] : []; })]);
 
 /** How often a loop may be repeated from here. */
 function mostTimes(state: GameState, delta: Record<string, number>): number {
-  if (!canLeap(delta)) return MAX_PLAYED;
-  let most = MAX_LOOP_TIMES;
+  let most = canLeap(delta) ? MAX_LOOP_TIMES : MAX_PLAYED;
+  // A round that moves cards takes them out of a library, and does so for as long as there are any.
+  for (const p of state.players) {
+    const cards = -(delta['-library|' + p.seat] ?? 0);
+    if (cards > 0) most = Math.min(most, Math.max(1, Math.floor((state.zones.library[p.seat] ?? []).length / cards)));
+  }
+  // Effects that do not become one pile up, unless they are of the tokens a round makes: those are made with them (makeMore).
+  const left = delta['+effects'] ?? 0;
+  if (left > 0 && !Object.keys(delta).some((k) => k.startsWith('+token|'))) {
+    const folded = copyOf(state);
+    fold(folded);
+    // (Three rounds were played by hand: two of them are in the third.)
+    if (piled(state) - piled(folded) < (ROUNDS - 1) * left) most = Math.min(most, Math.max(1, Math.floor((MAX_PILED - piled(state)) / left)));
+  }
   const sum = (what: RegExp): number => Object.entries(delta).reduce((n, [k, d]) => n + (what.test(k) ? d : 0), 0);
   const tokens = sum(/^.token\|/);
   if (tokens > 0) most = Math.min(most, Math.floor((MAX_SWARM - tally(state.zones.battlefield.map((id) => state.objects[id] as GameObject))) / tokens));
@@ -934,6 +939,12 @@ function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Clim
     climbs(x.counters, y.counters, z.counters, o.counters, out);
     climbs({ damage: x.damage }, { damage: y.damage }, { damage: z.damage }, o, out);
   }
+  // Bonuses, shields and the like that are one each (leap folds them).
+  const [was, then, is] = [amounts(a), amounts(b), amounts(c)];
+  for (const [key, { on: place, keys }] of amounts(on)) for (const k of keys) {
+    const [x, y, z] = [was, then, is].map((m) => m.get(key)?.on[k]);
+    if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number' && z !== y && z - y === y - x) out.push({ on: place, key: k, from: z, by: z - y, life: false });
+  }
   // turn and noted are places in the game, not amounts; the lists of what happened stay as they are.
   const log = Object.fromEntries(Object.entries(c.turn.log ?? {}).filter(([k]) => k !== 'turn' && k !== 'noted'));
   climbs(a.turn.log, b.turn.log, log, on.turn.log, out);
@@ -979,7 +990,7 @@ function growPast(b: GameState, c: GameState, far: GameState, rounds: number): b
  */
 function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun, want: number): { state: GameState; rounds: number; full: boolean } | null {
   const making = makes(run.delta);
-  const least = making ? MIN_MAKING : MIN_LEAP;
+  const least = making || '+effects' in run.delta ? MIN_MAKING : MIN_LEAP;
   if (!canLeap(run.delta) || want < least) return null;
   const board = (s: GameState, exact = false): Board => JSON.parse(boardOf(s, lib, exact)) as Board;
   /** What each round changes, told apart exactly: known after the first. A loop whose tokens grow has a different one each round, and is played. */
@@ -987,19 +998,31 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   /** The table one ordinary round later, or null when the round was not like the ones before. */
   const next = (s: GameState): GameState | null => {
     const after = copyOf(s);
-    if (playRound(after, lib, perform, run, null) !== null || !sameDelta(run.delta, deltaOf(board(s), board(after))) || leftBehind(s) !== leftBehind(after)) return null;
+    if (playRound(after, lib, perform, run, null) !== null || !sameDelta(run.delta, deltaOf(board(s), board(after)))) return null;
+    fold(after);
+    if (shapeOf(s, !making) !== shapeOf(after, !making)) return null;
     const change = deltaOf(board(s, true), board(after, true));
     exactly ??= change;
     return change !== null && sameDelta(change, exactly) ? after : null;
   };
-  const b = next(start);
+  const first = copyOf(start);
+  fold(first);
+  const b = next(first);
   const c = b && next(b);
   if (!b || !c || !exactly) return null;
+  // Effects that are more each round all the same: they pile up, and are played.
+  if (!making && '+effects' in exactly) return null;
+  // Each amount has to move alike, or adding it up would come to something else ("double its power").
+  const [then, is] = [amounts(b), amounts(c)];
+  for (const [key, { on, keys }] of amounts(first)) for (const k of keys) {
+    const [x, y, z] = [on[k], then.get(key)?.on[k], is.get(key)?.on[k]] as (number | undefined)[];
+    if (x !== undefined && y !== undefined && z !== undefined && z - y !== y - x) return null;
+  }
   const made: Record<string, number> = exactly;
   /** The table so many rounds after c. */
   const goTo = (rounds: number): GameState | null => {
     const far = copyOf(c);
-    for (const m of climbsOf(start, b, c, far)) m.on[m.key] = m.from + m.by * rounds;
+    for (const m of climbsOf(first, b, c, far)) m.on[m.key] = m.from + m.by * rounds;
     return (making && !makeMore(far, lib, made, rounds)) || !growPast(b, c, far, rounds) ? null : far;
   };
   // All that a round changes has to be among what was found, or counting would leave it out.
@@ -1007,7 +1030,13 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   if (!one || !sameDelta(made, deltaOf(board(c, true), board(one, true)))) return null;
   let most = want - 2 - LANDING;
   let exact = Infinity;
-  for (const m of climbsOf(start, b, c, copyOf(c))) {
+  /** Power and toughness that a bonus moves: something may ask for them, and a creature with no toughness left dies. */
+  const sizes = !('+effects' in run.delta) ? [] : c.zones.battlefield.flatMap((id) => {
+    if (!b.objects[id]) return [];
+    const [y, z] = [chars(b, lib, id), chars(c, lib, id)];
+    return ([[y.power, z.power], [y.toughness, z.toughness]] as const).flatMap(([p, q]) => (p !== null && q !== null && p !== q ? [{ from: q, by: q - p }] : []));
+  });
+  for (const m of [...climbsOf(first, b, c, copyOf(c)), ...sizes]) {
     // Exact numbers only, and nobody's life is counted past zero: the round that ends it is played (CR 704.5a).
     exact = Math.min(exact, Math.floor((Number.MAX_SAFE_INTEGER - Math.abs(m.from)) / Math.abs(m.by)) - LANDING);
     // (Counters too: one permanent may lose what another of its name gets, which the counts of the table do not show.)
@@ -1018,7 +1047,7 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   most = Math.min(most, exact);
   // Something may happen only while a number is between two others: a landing past both would not show it. So the rounds
   // where a number passes one that the table asks for are tried out, and the counting ends before one that is different.
-  const moving = climbsOf(start, b, c, copyOf(c)).map(({ from, by }) => ({ from, by })).concat(pastOf(b, c));
+  const moving = climbsOf(first, b, c, copyOf(c)).map(({ from, by }) => ({ from, by })).concat(pastOf(b, c), sizes);
   if (making) {
     for (const seat of new Set(Object.keys(made).filter((k) => k.startsWith('+token|')).map((k) => Number(k.split('|')[1])))) {
       const by = Object.entries(made).reduce((n, [k, d]) => n + (k.startsWith('+token|' + seat + '|') ? d : 0), 0);
@@ -1113,9 +1142,9 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   let done = going.done;
   /** Rounds played one by one since the last that were counted. */
   let played = going.played ?? 0;
-  for (let work = 0; done < going.times && why === '' && work < WORK_AT_ONCE; work += going.round.length * (50 + state.zones.battlefield.length)) {
+  for (let work = 0; done < going.times && why === '' && work < WORK_AT_ONCE; work += going.round.length * weight(state)) {
     // Asked for more than are played one by one: count them as soon as that can be done, and look again now and then.
-    if ((going.times > COUNT_PAST || makes(going.delta)) && played % MIN_LEAP === 0) {
+    if ((going.times > COUNT_PAST || makes(going.delta) || '+effects' in going.delta) && played % MIN_LEAP === 0) {
       const far = leap(state, lib, perform, going, going.times - done);
       if (far) {
         state = far.state;
@@ -1124,12 +1153,17 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
         if (far.full) why = 'a number is as high as the game can count';
         continue;
       }
+      // Trying cost some rounds itself: the next is played in another part.
+      played += 1;
+      work += TRIED * going.round.length * weight(state);
+      continue;
     }
     if (played >= MAX_PLAYED) {
       why = 'the rest cannot be counted, only played one by one';
       break;
     }
     played += 1;
+    const pile = piled(state);
     const safe = copyOf(state);
     const before = JSON.parse(boardOf(state, lib)) as Board;
     const r = playRound(state, lib, perform, going, null);
@@ -1145,6 +1179,11 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
       done += 1;
       if (done < going.times && !sameDelta(going.delta, deltaOf(before, JSON.parse(boardOf(state, lib)) as Board))) why = 'that round did not come out like the ones before';
     }
+    if (why === '' && done < going.times) {
+      const now = piled(state);
+      if (now > pile && (now >= MAX_PILED || now * state.zones.battlefield.length >= MAX_APPLIED)) why = 'each leaves an effect that counts by itself, and the table holds no more of them (' + digits(now) + ')';
+      else if (state.effects.some((e) => e.modify.k === 'addPT' && [e.modify.power, e.modify.toughness].some((n) => typeof n === 'number' && Math.abs(n) > MAX_LOOP_TIMES / 4))) why = 'a number is as high as the game can count';
+    }
   }
   if (why === '' && done < going.times) {
     state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), run: { ...going, done, played } };
@@ -1157,6 +1196,12 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   letGo();
   return { state, events: told };
 }
+
+/** What one action costs about: everything on the battlefield is looked at, with everything that applies to it. */
+const weight = (state: GameState): number => {
+  const [things, effects] = [state.zones.battlefield.length, piled(state)];
+  return 50 + things + 2 * effects + (things * effects) / 10;
+};
 
 interface Cut { why: string; events: GameEvent[]; undone?: true; whole?: boolean }
 

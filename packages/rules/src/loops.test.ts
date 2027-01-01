@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { decide, newMemory } from './bot/index.js';
+import { allChars, chars } from './characteristics.js';
 import { findNonJson } from './clone.js';
 import { apply, goOn } from './engine.js';
 import { describe as logLine } from './log.js';
@@ -589,7 +590,11 @@ describe('more repeats than anyone could play', () => {
 
   it('are only as many as cards can be moved, where each round draws one', () => {
     const t = thrice(table({ battlefield: put(coin) }), 'Loud Page');
-    expect(t.offer()!.max).toBe(2_000_000_000);
+    expect(t.offer()!.max).toBe(t.sc.state.zones.library[0]!.length);
+    t.propose(t.offer()!.max);
+    t.reply(1, true);
+    expect(t.sc.state.zones.library[0]).toEqual([]);
+    expect(t.lines.at(-1)).toMatch(/^The loop was repeated \d+ times\.$/);
   });
 
   it('make tokens and mana in one step, like those that were made by hand', () => {
@@ -842,7 +847,7 @@ describe('what a loop tells', () => {
 
 describe('a loop that leaves something behind each round', () => {
   it.each([
-    ['prevention shields', '{0}: Prevent the next 1 damage that would be dealt to you this turn. You gain 1 life.', (s: { shields?: unknown[] }) => s.shields?.length],
+    ['prevention shields', '{0}: Prevent the next 1 damage that would be dealt to you this turn. You gain 1 life.', (s: { shields?: { left?: number }[] }) => s.shields?.reduce((n, x) => n + (x.left ?? 0), 0)],
     ['regeneration shields', '{0}: Regenerate target creature. You gain 1 life.', (s: { objects: Record<string, { regeneration?: { n: number } }> }) => Object.values(s.objects).reduce((n, o) => n + (o.regeneration?.n ?? 0), 0)],
   ] as const)('has all of its %s after many repeats, as by hand', (_name, text, count) => {
     const t = table({ battlefield: put(readCard('Ward Mite', 'Artifact', '{1}', text), creature('Test Cow', '{1}', 1, 1)) });
@@ -858,6 +863,108 @@ describe('a loop that leaves something behind each round', () => {
     t.reply(1, true);
     expect(t.lines.at(-1)).toBe('The loop was repeated 600 times.');
     expect([t.life()[0], count(t.sc.state as never)]).toEqual([643, 603]);
+  });
+});
+
+describe('a loop that leaves the same effect each round', () => {
+  const MANY = 1_000_000_000_000;
+  const loopOf = (text: string, ...more: CardSpec[]) => {
+    const t = table({ battlefield: put(readCard('Mirror Newt', 'Creature — Newt', '{1}', text, '1/1'), ...more) });
+    const at = (name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+    const use = (on = 'Mirror Newt'): void => {
+      const id = t.sc.id('Mirror Newt');
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action);
+      for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(on) }]] } : p.default });
+      t.settle(1);
+    };
+    return { ...t, at, use };
+  };
+  const size = (d: { power?: number | null; toughness?: number | null }): unknown[] => [d.power, d.toughness];
+
+  it('adds its bonuses up to one, which ends with the turn', () => {
+    const t = loopOf('{0}: This creature gets +1/+2 until end of turn.');
+    for (let i = 0; i < 3; i++) t.use();
+    t.propose(MANY);
+    t.reply(1, true);
+    expect(t.lines.at(-1)).toBe('The loop was repeated 1,000,000,000,000 times.');
+    expect(t.parts()).toBe(0);
+    expect(t.sc.state.effects.length).toBeLessThan(5);
+    expect(size(t.at('Mirror Newt'))).toEqual([MANY + 4, 2 * MANY + 7]);
+    // The table goes on as before.
+    t.use();
+    expect(size(t.at('Mirror Newt'))).toEqual([MANY + 5, 2 * MANY + 9]);
+    const turn = t.sc.state.turn.number;
+    for (let i = 0; i < 60 && t.sc.state.turn.number === turn; i++) { const p = t.sc.state.pending?.prompts[0]; if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.default }); else t.d.pass(t.sc.state.turn.priority!); }
+    expect(size(t.at('Mirror Newt'))).toEqual([1, 1]);
+  });
+
+  it('is the same as by hand, for bonuses to everyone and with a trigger for each', () => {
+    const font = readCard('Loud Font', 'Enchantment', '{1}', 'Whenever you gain life, creatures you control get +1/+1 until end of turn.');
+    const [hand, loop] = [0, 1].map(() => loopOf('{0}: You gain 1 life.', font, creature('Test Cow', '{1}', 1, 1))) as [ReturnType<typeof loopOf>, ReturnType<typeof loopOf>];
+    for (let i = 0; i < 43; i++) hand.use();
+    for (let i = 0; i < 3; i++) loop.use();
+    loop.propose(40);
+    loop.reply(1, true);
+    for (const name of ['Mirror Newt', 'Test Cow']) expect(size(loop.at(name))).toEqual(size(hand.at(name)));
+    expect(loop.life()).toEqual(hand.life());
+    expect(loop.sc.state.effects.length).toBeLessThan(hand.sc.state.effects.length);
+  });
+
+  it('stops at the round that kills the creature', () => {
+    const t = loopOf('{0}: Target creature gets -0/-1 until end of turn.', creature('Test Ox', '{1}', 0, 50_000));
+    for (let i = 0; i < 3; i++) t.use('Test Ox');
+    t.propose(MANY);
+    t.reply(1, true);
+    expect(t.sc.state.zones.graveyard[0]).toHaveLength(1);
+    expect(t.lines.at(-1)).toMatch(/^The loop stopped after 49,99[67] of/);
+  });
+
+  it('stops where a bonus sets something else off', () => {
+    const late = readCard('Late Horn', 'Enchantment', '{1}', 'Whenever you gain life, if you control a creature with power 1000 or greater, target opponent loses 1 life.');
+    const t = loopOf('{0}: This creature gets +1/+0 until end of turn. You gain 1 life.', late);
+    for (let i = 0; i < 3; i++) t.use();
+    t.propose(MANY);
+    t.reply(1, true);
+    expect(size(t.at('Mirror Newt'))).toEqual([1000, 1]);
+    expect(t.lines.at(-1)).toMatch(/^The loop stopped after 99[67] of/);
+  });
+
+  it.each([
+    ['flying', '{0}: This creature gains flying until end of turn.'],
+    ['a rule', "{0}: Target creature can't be blocked this turn. You gain 1 life."],
+    ['a colour', '{0}: This creature becomes blue until end of turn. You gain 1 life.'],
+    ['a size', '{0}: This creature has base power and toughness 5/5 until end of turn. You gain 1 life.'],
+  ])('keeps %s once', (_name, text) => {
+    const t = loopOf(text);
+    for (let i = 0; i < 3; i++) t.use();
+    t.propose(MANY);
+    t.reply(1, true);
+    expect(t.lines.at(-1)).toBe('The loop was repeated 1,000,000,000,000 times.');
+    expect(t.sc.state.effects.length + t.sc.state.ruleEffects.length).toBeLessThan(5);
+  });
+
+  it('does not add up what grows by more each time', () => {
+    const t = loopOf('{0}: Double the power of target creature until end of turn.');
+    for (let i = 0; i < 3; i++) t.use();
+    t.propose(30);
+    t.reply(1, true);
+    expect(size(t.at('Mirror Newt'))).toEqual([2 ** 33, 1]);
+  });
+
+  it('is offered no more often than effects that stay apart fit on the table', () => {
+    const t = loopOf('{0}: You gain 1 life at the beginning of the next end step.');
+    for (let i = 0; i < 3; i++) t.use();
+    expect(t.offer()!.max).toBe(497);
+  });
+
+  it('is played in short parts where every token comes out different', () => {
+    const t = loopOf('{0}: Create a 1/1 green Frog creature token. Creatures you control get +1/+0 until end of turn.');
+    for (let i = 0; i < 3; i++) t.use();
+    t.propose(60);
+    t.reply(1, true);
+    expect(t.parts()).toBeGreaterThan(5);
+    const powers = allChars(t.sc.state, t.sc.lib).filter((o) => o.name === 'Frog').map((o) => o.power).sort((a, b) => a! - b!);
+    expect(powers).toEqual(Array.from({ length: 63 }, (_, i) => i + 2));
   });
 });
 

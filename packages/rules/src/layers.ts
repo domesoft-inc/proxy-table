@@ -12,6 +12,7 @@
 // this"), as do the few orders the engine does not keep (a keyword counter against "loses all
 // abilities"). An effect that changes WHAT another does (an amount counted from the board) is
 // not looked for: statics.ts counts from copiable values.
+import { once } from './asking.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
@@ -254,6 +255,8 @@ interface Prepared {
   writes: number;
   /** From a static ability: which one of its source, and the first layer it works in (statics.ts). */
   from: StaticInfo | null;
+  /** The locked list for looking up, made when it is first asked of a long one. */
+  ids?: Set<ObjId>;
 }
 
 /** The active effects by layer (index in LAYERS), and what the layers must know to order them. */
@@ -447,7 +450,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
   const derived = staticEffects(state, lib);
-  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, lib, derived);
+  const plan = state.effects.length === 0 && derived.length === 0 ? null : once(state, lib, 'plan', () => planEffects(state, lib, derived));
   let among: Record<ObjId, Derived | undefined> = base;
   if (plan && plan.whole && rest) {
     const more = rest().filter((d) => d.zone === 'battlefield' && base[d.id] === undefined);
@@ -485,7 +488,7 @@ interface Pass {
 /** Whether effect p applies to d as d is now (CR 613.5), in the layer with that index. */
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
-  if ('locked' in affected) return affected.locked.includes(d.id);
+  if ('locked' in affected) return affected.locked.length < 8 ? affected.locked.includes(d.id) : (p.ids ??= new Set(affected.locked)).has(d.id);
   // CR 613.8: a filter that asks about power or toughness in a layer before they are worked
   // out is judged by what they come to (settled), not by the printed numbers.
   const s = pass.settled !== null && index < FIRST_PT_LAYER && (p.reads & (POWER | TOUGHNESS)) !== 0 ? pass.settled.get(d.id) : undefined;

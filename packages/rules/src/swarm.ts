@@ -45,7 +45,7 @@ export function setMany(obj: { many?: number }, n: number): void {
 }
 
 /** Keywords that say no more when a permanent has them several times (CR 702): what each of a swarm gives with any other counts for each. */
-const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstStrike', 'doubleStrike', 'vigilance', 'trample', 'haste', 'lifelink', 'deathtouch', 'menace', 'hexproof', 'shroud', 'indestructible', 'defender', 'flash', 'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'protection', 'changeling']);
+export const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstStrike', 'doubleStrike', 'vigilance', 'trample', 'haste', 'lifelink', 'deathtouch', 'menace', 'hexproof', 'shroud', 'indestructible', 'defender', 'flash', 'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'protection', 'changeling']);
 
 /** Keywords whose ability speaks of the others beside the one that has it (keywordAbilities.ts; swarmEqual.test.ts looks for any that is missing). */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['battleCry', 'evolve', 'soulbond', 'station']);

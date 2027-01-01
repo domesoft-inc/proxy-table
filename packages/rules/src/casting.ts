@@ -1573,7 +1573,10 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
 }
 
 /** Everything a requirement of the stack object could target right now, objects in zone order, then players. */
-export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
+// (One question: what is on the table is worked out once for all of them.)
+export const targetCandidates = (state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] => withOneBoard(state, lib, () => candidatesNow(state, lib, obj, req));
+
+function candidatesNow(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
   const out: Target[] = [];
   if (req.what !== 'player') {
     const zones_ = new Set([req.filter?.zone ?? 'battlefield', ...(req.or ? [req.or.zone ?? 'battlefield'] : []), ...(req.orToo ? [req.orToo.zone ?? 'battlefield'] : [])]);
