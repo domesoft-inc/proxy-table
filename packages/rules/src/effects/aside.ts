@@ -2,6 +2,7 @@
 // into your hand" speak of after a look, a reveal or an exile from the top of a library (CR 608.2c).
 // The instruction that showed them keeps them in the memo (Memo.aside, Memo.hits); a card that has
 // moved since is a new object (CR 400.7), so what is still found under its id is still where it was left.
+import { ordersOf, tuck } from './tuck.js';
 import { allChars, chars } from '../characteristics.js';
 import type { TotalStat } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
@@ -9,13 +10,14 @@ import { makePrompt } from '../agenda.js';
 import { enterForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
-import type { ObjId, Seat, Target, TokenDef } from '../state.js';
-import { findObject, getObject, makeObject } from '../state.js';
+import type { MoveRequest, ObjId, Seat, Target, TokenDef } from '../state.js';
+import { getDef, hasBack } from '../library.js';
+import { cardOf, findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
 import { attach } from './permanents.js';
-import { resultItems } from './results.js';
+import { resultItems, resultObjects } from './results.js';
 
 /** What each of these has of a stat, for a choice under a total (PromptBody chooseObjects atMost). */
 export function statsOf(run: Run, ids: readonly ObjId[], stat: TotalStat): Record<ObjId, number> {
@@ -33,11 +35,16 @@ export function recall(run: Run): Out {
 
 export function putRest(run: Run, step: StepOf<'putRest'>): Out {
   const { state, memo } = run;
-  const ids = (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
+  const ids = step.all ? [...new Set([...memo.hits ?? [], ...memo.aside ?? [], ...resultObjects(run, 'exiled')])].filter((id) => findObject(state, id)?.zone === 'exile') : (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   if (step.to === 'hand' || step.to === 'graveyard') {
     memo.them = moveAll(run, ids, step.to, 'effect');
     return 'next';
   }
+  const said = memo.tuck;
+  if (step.to === 'bottom' && said === undefined && ordersOf(run, ids).length > 0) return [{ op: '_order', ids, pos: 'bottom' }, step];
+  delete memo.tuck;
+  if (said) { memo.them = tuck(run, [...said.filter((id) => ids.includes(id)), ...ids.filter((id) => !said.includes(id))], 'bottom'); return 'next'; }
+  const found = step.itHit ? (memo.hits ?? []).flatMap((id) => findObject(state, id)?.card ?? []) : undefined;
   const moved: ObjId[] = [];
   const owners = new Map(ids.map((id) => [id, getObject(state, id).owner]));
   for (const seat of new Set(owners.values())) {
@@ -45,7 +52,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
     if (step.to === 'bottomRandom') randomizeBottom(state, seat, under);
     moved.push(...under);
   }
-  memo.them = moved;
+  memo.them = found ? found.flatMap((k) => { const now = state.cards[k]?.obj; return typeof now === 'string' && moved.includes(now) ? [now] : []; }) : moved;
   return 'next';
 }
 
@@ -66,10 +73,30 @@ function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []
     .filter((h) => h.id !== id && !beside.includes(h.id) && matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
 }
 
+/** The same table with this card on the battlefield with its other face up: what a card returned "transformed" enchants is what that face says (CR 712.14a, 303.4i). */
+export function asTurned(run: Run, id: ObjId, seat: Seat): Run {
+  const obj = getObject(run.state, id);
+  const card = cardOf(run.state, obj);
+  if (!card || !hasBack(getDef(run.lib, card.def))) return run;
+  const as = { ...obj, zone: 'battlefield' as const, controller: seat, face: 'back' as const };
+  return { ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } };
+}
+
+/** The card as what the instruction that puts it onto the battlefield makes of it ("It's an Aura enchantment with enchant ..."). */
+export function asMade(run: Run, id: ObjId, seat: Seat, effects: readonly MoveRequest['effect'][]): Run {
+  const { state } = run;
+  const as = { ...getObject(state, id), zone: 'battlefield' as const, controller: seat };
+  const of = effects.flatMap((e, i) => (e ? [{ ...e, id: 'entering' + String(i), timestamp: state.nextTimestamp + i, affected: { locked: [id] } }] : []));
+  return { ...run, state: { ...state, objects: { ...state.objects, [id]: as }, effects: [...state.effects, ...of] } };
+}
+
 /** Whether an Aura about to be put onto the battlefield attached to that permanent can enchant it (CR 303.4i); true of anything that is no Aura. */
 export function auraMayGoOn(run: Run, id: ObjId, seat: Seat, host: ObjId): boolean {
   return hostsFor(run, id, seat)?.some((h) => 'obj' in h && h.obj === host) ?? true;
 }
+
+/** Whether it is an Aura that can enchant that player (CR 303.4, 702.5d). */
+export const auraMayGoOnPlayer = (run: Run, id: ObjId, controller: Seat, player: Seat): boolean => hostsFor(run, id, controller)?.some((h) => 'player' in h && h.player === player) ?? false;
 
 /** Whether a token of that kind has something to enchant as it is created; true of any that is no Aura, and of one the engine cannot judge. One that has nothing is not created (CR 303.4g). */
 export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
@@ -113,7 +140,7 @@ export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answe
  * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
  * a question is open, and the answers so far are kept in the memo.
  */
-export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false): Map<ObjId, Target | null> | 'asked' {
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = [], creaturesOnly = false, as: (id: ObjId, seat: Seat) => Run = () => run): Map<ObjId, Target | null> | 'asked' {
   const { state, memo } = run;
   const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
   const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
@@ -121,7 +148,7 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
   for (const id of ids) {
     if (done.has(id)) continue;
     const seat = seatOf(id);
-    const all = hostsFor(run, id, seat, beside);
+    const all = hostsFor(as(id, seat), id, seat, beside);
     if (all === null) continue;
     const hosts = creaturesOnly ? all.filter((h) => 'obj' in h && chars(state, run.lib, h.obj).types.includes('creature')) : all;
     const a = given?.[0];

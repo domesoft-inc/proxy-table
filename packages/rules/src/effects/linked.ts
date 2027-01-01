@@ -1,16 +1,17 @@
 // Linked abilities carried out (CR 607, 610.3; linked.ts keeps what they link): an exile that lasts
 // until the source leaves the battlefield, an exile or a choice another ability of the same card
 // speaks of, and the references "the exiled card", "a card exiled with ~", "the chosen creature".
+import { withOthers } from '../merged.js';
 import { chars } from '../characteristics.js';
 import { emit } from '../events.js';
 import type { Comparison, Ref } from '../ir.js';
 import { matchBody } from '../layers.js';
-import { linkedIds, noteLinks } from '../linked.js';
+import { linkedIds, noteHidden, noteLinks } from '../linked.js';
 import type { ObjId, Seat, ZoneName } from '../state.js';
 import { canSee } from '../view.js';
 import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, filterEnv, moveAll, objectsOf, sourceDerived } from './context.js';
+import { MANUAL, filterEnv, moveAll, objectsOf, showTo, sourceDerived } from './context.js';
 import { began, moveNoted, resultItems, vanished } from './results.js';
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
@@ -29,7 +30,7 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     // It does not matter what becomes of the source (CR 610.3).
     const there = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
     memo.them = there;
-    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? [{ id: x.now, to: x.lki.zone }] : []));
+    const items = (resultItems(run, 'exiled') ?? []).flatMap((x) => (x.now !== null && there.includes(x.now) ? withOthers(state, [x.now]).map((id) => ({ id, to: x.lki.zone })) : []));
     if (items.length > 0) state.untilMonarch = [...(state.untilMonarch ?? []), { controller: run.you, held: items }];
     return 'next';
   }
@@ -45,14 +46,18 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     return 'next';
   }
   const what = objectsOf(run, step.what);
-  const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...lookers(run, what) } : {});
+  const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...(step.mayLook ? { onlyFor: [run.you] } : lookers(run, what)) } : {});
   memo.them = [...arrived, ...vanished(run)];
   if (arrived.length === 0 || before === null) return 'next';
   // Where each came from, as the record of what this instruction did has it (results.ts).
   const from = new Map<ObjId, ZoneName>();
   for (const x of resultItems(run, 'exiled') ?? []) if (x.now !== null) from.set(x.now, x.lki.zone);
   const held = step.until ? arrived.map((id) => ({ id, to: from.get(id) ?? ('battlefield' as ZoneName) })) : [];
-  if (noteLinks(state, before, 'exiled', arrived, held)) return 'next';
+  if (noteLinks(state, before, 'exiled', arrived, held)) {
+    // "You may look at cards exiled with ~" (CR 406.3): whoever controls it.
+    if (step.looked) { noteHidden(state, before, arrived); showTo(state, arrived, [run.you]); }
+    return 'next';
+  }
   // The source went with what it exiled ("exile all creatures until ..."): the duration ended as it began (CR 610.3).
   if (step.until) {
     for (const h of held) moveAll(run, [h.id], h.to, 'effect');
@@ -62,13 +67,13 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
 }
 
 /**
- * Who may look at cards of another player's library or hand once they are exiled face down: those who could
- * see them just before ("look at the top card of that player's library, then exile it face down"), nobody else, not their owner (CR 406.3).
+ * Who may look at cards of a library, or of another player's hand, once they are exiled face down: those who could
+ * see them just before ("look at the top card of that player's library, then exile it face down"), nobody else, not their owner, and nobody at all for a card taken unseen (CR 406.3).
  */
 function lookers(run: Run, ids: readonly ObjId[]): { onlyFor?: Seat[] } {
   const { state } = run;
   const objs = ids.flatMap((id) => { const o = findObject(state, id); return o && (o.zone === 'library' || o.zone === 'hand') ? [o] : []; });
-  if (objs.length < ids.length || objs.every((o) => o.owner === run.you)) return {};
+  if (objs.length < ids.length || objs.every((o) => o.owner === run.you && o.zone === 'hand')) return {};
   return { onlyFor: Array.from({ length: state.seats }, (_x, seat) => seat).filter((seat) => objs.every((o) => canSee(state, o, seat))) };
 }
 

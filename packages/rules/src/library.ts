@@ -4,14 +4,15 @@
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
 import { withExceptions } from './exceptions.js';
-import { dataSpan } from './ir.js';
+import { dataSpan, NONBASIC_LAND_TYPES } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
-import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, Seat, StatValue, Supertype } from './state.js';
+import type { CardType, CopiableValues, GameObject, GameState, InsetSpell, LowerHalf, MergedPart, Seat, StatValue, Supertype } from './state.js';
 import type { TwoPart } from './halves.js';
-import { halvesOf } from './halves.js';
+import { halvesOf, isFlipCard } from './halves.js';
 import { parseLoyalty, parsePT, parseTypeLine } from './typeLine.js';
+import { isPrototyped, prototypeValues } from './prototype.js';
 
 /**
  * The key of a card definition: defKey(owner, name). Each player brings their own definitions
@@ -64,6 +65,8 @@ export interface FaceDef {
   abilities: AbilityIR[];
   /** The prepare spell of a preparation card (CR 723.2): part of the copiable values of the card. */
   inset?: InsetSpell;
+  /** The lower half of a flip card, on its upper half (CR 710.1b): part of the copiable values too. */
+  lower?: LowerHalf;
 }
 
 /** Everything the engine knows about one card (or one token definition). Immutable. */
@@ -167,6 +170,7 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
   // CR 303.4, 702.5a: only an Aura has an enchant ability. An Enchantment written with one and
   // without the subtype is played as the Aura it describes, or it would never be attached to anything.
   const subtypes = [...typeLine.subtypes];
+  for (const s of ownLandTypes(extra)) if (!subtypes.includes(s)) subtypes.push(s);
   if (typeLine.types.includes('enchantment') && !typeLine.types.includes('creature') && !subtypes.includes('Aura') && extra.some((a) => a.kind === 'keyword' && a.kw === 'enchant')) {
     subtypes.push('Aura');
     warnings.push(card.name + ': has an enchant ability and no Aura subtype; it is played as an Aura');
@@ -187,7 +191,8 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     noManaCost: cost === null || card.manaCost.trim() === '',
     manaValue: manaValueOf(manaCost),
     // The database's colors and the cost's colors together: hand-written sets often leave the field out.
-    colors: sortColors([...card.colors, ...colorsOfCost(manaCost)]),
+    // "~ is all colors", "~ is colorless" defines them, wherever the card is (CR 604.3, 105.2).
+    colors: ownColors(extra) ?? sortColors([...card.colors, ...colorsOfCost(manaCost)]),
     supertypes: typeLine.supertypes,
     types: typeLine.types,
     subtypes,
@@ -197,6 +202,19 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     text: card.text,
     abilities: extra,
   };
+}
+
+/** "~ is every nonbasic land type": what the card is wherever it is (CR 604.3a). */
+function ownLandTypes(abilities: readonly AbilityIR[]): readonly string[] {
+  const every = (subtypes: readonly string[]): boolean => subtypes.length === NONBASIC_LAND_TYPES.length && NONBASIC_LAND_TYPES.every((s) => subtypes.includes(s));
+  const says = abilities.some((a) => a.kind === 'static' && a.cond === undefined && a.zone === undefined && a.mods.some((m) => !('rule' in m) && m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self' && every(m.modify.subtypes)));
+  return says ? NONBASIC_LAND_TYPES : [];
+}
+
+/** The colors a characteristic-defining ability of the card gives it, or null (CR 604.3a). */
+function ownColors(abilities: readonly AbilityIR[]): Color[] | null {
+  for (const a of abilities) if (a.kind === 'static' && a.cond === undefined && a.zone === undefined) for (const m of a.mods) if (!('rule' in m) && m.modify.k === 'setColors' && !m.modify.chosenColor && 't' in m.affected && m.affected.t === 'self') return sortColors(m.modify.colors);
+  return null;
 }
 
 /** The halves of a split card combined: both costs, and every color, type and ability of either (CR 709.4b-c). */
@@ -222,6 +240,10 @@ export function makeDef(input: DefInput): CardDef {
     normal.inset = { values: faceValues(spell), text: spell.text, noManaCost: spell.noManaCost };
   }
   if (input.back) faces.push(makeFace(input.back, input.extraBack ?? [], warnings));
+  const [upper, under] = faces;
+  if (input.back && upper && under && isFlipCard(input.card)) {
+    upper.lower = { name: under.name, supertypes: under.supertypes, types: under.types, subtypes: under.subtypes, power: under.power, toughness: under.toughness, loyalty: under.loyalty, abilities: under.abilities };
+  }
   const identity = [
     ...input.card.colorIdentity, ...(input.back?.colorIdentity ?? []),
     ...faces.flatMap((f) => f.colors),
@@ -303,7 +325,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableV
   const names = def.faces.map((f) => f.name);
   const doors = [0, 1].filter((i) => unlocked.includes(i));
   const base = faceValues(def.faces[0] as FaceDef);
-  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
+  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' && a.when.filter?.nameIsSelf ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
   for (const i of [0, 1] as const) {
     if (unlocked.includes(i)) continue;
     const text = 'Unlock ' + (names[i] ?? 'the door');
@@ -327,7 +349,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[]): CopiableV
 export const choosesFace = (def: Pick<CardDef, 'layout' | 'faces' | 'two'>): boolean => (def.two !== undefined ? def.two !== 'prepare' : isModalDfc(def));
 
 /** Whether the card has a back that can be turned up: no two-part card has one (CR 709.1). */
-export const hasBack = (def: Pick<CardDef, 'faces' | 'two'>): boolean => def.faces.length > 1 && def.two === undefined;
+export const hasBack = (def: Pick<CardDef, 'faces' | 'two' | 'layout'>): boolean => def.faces.length > 1 && def.two === undefined && !isFlipCard(def);
 
 /** A face of a def; a card without a back face gives its front for 'back'. */
 export function faceOf(def: CardDef, face: 'front' | 'back'): FaceDef {
@@ -339,17 +361,31 @@ export function faceValues(face: FaceDef): CopiableValues {
     name: face.name, manaCost: face.manaCost, colors: face.colors, supertypes: face.supertypes, types: face.types,
     subtypes: face.subtypes, power: face.power, toughness: face.toughness, loyalty: face.loyalty, abilities: face.abilities,
     ...(face.inset ? { inset: face.inset } : {}),
+    ...(face.lower ? { lower: face.lower } : {}),
   };
 }
 
-/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
+/** CR 710.2: of a flipped permanent the lower half counts, whatever flip card it is or has become a copy of (CR 110.5c); anything else is as it is. */
+function halfUp(obj: GameObject, values: CopiableValues): CopiableValues {
+  if (!obj.status.flipped || !values.lower) return values;
+  const turned: CopiableValues = { ...values, ...values.lower };
+  return values.except ? withExceptions(turned, values.except) ?? turned : turned;
+}
+
+/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2), and a copy of a flip card is flipped or not by itself. */
 export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
+  if (obj.status.flipped) return halfUp(obj, kept);
   if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
   const doors: CopiableValues = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
   if (kept.ownName !== undefined) { doors.name = kept.ownName; doors.ownName = kept.ownName; }
   if (!kept.except) return doors;
   return { ...(withExceptions(doors, kept.except) ?? doors), except: kept.except };
 }
+
+/** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
+export const NO_VALUES: CopiableValues = {
+  name: '', manaCost: [], colors: [], supertypes: [], types: [], subtypes: [], power: null, toughness: null, loyalty: null, abilities: [],
+};
 
 /**
  * The copiable values of an object before any layer (CR 707.2): its copy values if it is a
@@ -358,7 +394,14 @@ export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues
  * characteristics.chars() builds on this; the view and tests use it for names.
  */
 export function printedValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
-  if (obj.copyOf) return ownDoors(lib, obj, obj.copyOf);
+  const own = ownValues(state, lib, obj);
+  // CR 702.140e: a merged permanent has the abilities of every card and token it is made of.
+  return obj.pile && own ? mergedValues(obj, own, (part) => ownValues(state, lib, part)) : own;
+}
+
+/** The same of the card, copy or token that is on top. */
+function ownValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
+  if (obj.copyOf) return obj.zone === 'stack' && isPrototyped(obj) ? prototypeValues(obj.copyOf) : ownDoors(lib, obj, obj.copyOf);
   if (obj.tokenDef) return ownDoors(lib, obj, obj.tokenDef.values);
   if (obj.card === null) return null;
   const card = state.cards[obj.card];
@@ -366,7 +409,66 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   const def = getDef(lib, card.def);
   if (isRoom(def) && (obj.zone === 'battlefield' || obj.zone === 'phased')) return roomValues(def, obj.unlocked ?? []);
   // CR 709.3b, 709.4: one half as it is cast, both combined anywhere else.
-  return faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  const values = faceValues(def.whole && !obj.half ? def.whole : faceOf(def, obj.face));
+  return isPrototyped(obj) ? prototypeValues(values) : halfUp(obj, values);   // CR 719.3b
+}
+
+/** "~'s power is equal to ...": what gives the size of the card it stands on, so a part underneath gives none (CR 731.2a). */
+const sizesItself = (a: AbilityIR): boolean => a.kind === 'static' && a.mods.some((m) => !('rule' in m) && m.layer === '7a');
+
+/** The permanent as if this part were the whole of it: what one part is, by itself. */
+export function partAlone(obj: GameObject, part: MergedPart): GameObject {
+  const { pile: _pile, ...rest } = obj;
+  return {
+    ...rest, kind: part.kind, card: part.card, tokenDef: part.tokenDef, copyOf: part.copyOf, face: part.face,
+    status: { ...obj.status, faceDown: part.faceDown }, designations: part.marks ?? [],
+  };
+}
+
+/**
+ * The copiable values of the whole: the top's, with the abilities of every part (CR 702.140e). They are
+ * listed in the order the parts came, so an ability that was there keeps its place when another part
+ * comes on top. A part that lies face down in a face-up permanent has no abilities (CR 708.2a); in a
+ * permanent that is face down as a whole these are the values it would have face up (CR 731.2f).
+ */
+function mergedValues(obj: GameObject, top: CopiableValues, valuesOf: (part: GameObject) => CopiableValues | null): CopiableValues {
+  const from: { nth: number; abilities: readonly AbilityIR[] }[] = [{ nth: obj.nth ?? 0, abilities: top.abilities }];
+  for (const part of obj.pile ?? []) {
+    if (part.faceDown && !obj.status.faceDown) continue;
+    const v = valuesOf(partAlone(obj, part));
+    if (v) from.push({ nth: part.nth, abilities: v.abilities.filter((a) => !sizesItself(a)) });
+  }
+  return { ...top, abilities: from.sort((a, b) => a.nth - b.nth).flatMap((x) => x.abilities) };
+}
+
+/**
+ * What a copy effect makes of a permanent when parts merged with it after the effect began (CR 613.2,
+ * 731.2a, 731.2c): the parts that were there are what the effect says; the later ones lie on top of that
+ * or under it. For any other permanent, and for a later copy effect, just the values copied.
+ */
+export function copiedValues(state: GameState, lib: CardLibrary, obj: GameObject, effect: string, copied: CopiableValues): CopiableValues {
+  const shown = ownDoors(lib, obj, copied);
+  const since = obj.copiedAt?.[effect];
+  if (since === undefined || !obj.pile) return shown;
+  const top = (obj.nth ?? 0) > since ? ownValues(state, lib, obj) : null;
+  const later = [...(top ? [{ nth: obj.nth ?? 0, abilities: top.abilities }] : []), ...obj.pile.flatMap((part) => {
+    const v = part.nth > since && !part.faceDown ? ownValues(state, lib, partAlone(obj, part)) : null;
+    return v ? [{ nth: part.nth, abilities: v.abilities.filter((a) => !sizesItself(a)) }] : [];
+  })].sort((a, b) => a.nth - b.nth);
+  return { ...(top ?? shown), abilities: [...(top ? shown.abilities.filter((a) => !sizesItself(a)) : shown.abilities), ...later.flatMap((x) => x.abilities)] };
+}
+
+/** CR 202.3b: the back face of a transforming double-faced card has the mana value of its front; null for anything else, a copy of such a face too. */
+export function frontValue(state: GameState, lib: CardLibrary, obj: GameObject): number | null {
+  // The copy of such a card, itself double-faced (CR 707.8a, 707.10g).
+  const front = obj.tokenDef ? obj.tokenDef.back : obj.copyOf ? obj.copyBack : undefined;
+  const made = obj.tokenDef?.def ?? obj.stack?.copy?.def;
+  const from = made ? findDef(lib, made) : undefined;
+  if (obj.face === 'back' && front) return from && choosesFace(from) ? null : manaValueOf(front.manaCost);
+  if (obj.face !== 'back' || obj.card === null || obj.copyOf || obj.melded) return null;
+  const card = state.cards[obj.card];
+  const def = card ? getDef(lib, card.def) : null;
+  return def && hasBack(def) && !choosesFace(def) ? faceOf(def, 'front').manaValue : null;
 }
 
 /** A card's name as text says it: without the number that tells the two sides of a card apart in a card file ("Mask 1", "Mask 2"). */
@@ -382,15 +484,33 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; tapBonus: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; tapBonus: boolean } {
+interface LibraryFacts {
+  /** A card asks whether it is the first spell its caster has cast this game. */
+  firstSpell: boolean; cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean }
+const facts = new WeakMap<CardLibrary, LibraryFacts>();
+export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, tapBonus: false };
+    found = { firstSpell: false, cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
-      if (def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')))) found.tapBonus = true;
+      if (words.includes('"firstSpell":true')) found.firstSpell = true;
+      if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
+      if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
+      if (words.includes('"kw":"storied"')) found.storied = true;
+      if (words.includes('"k":"tapBonus"')) found.tapBonus = true;
+      if (words.includes('"k":"tapMade"')) found.tapMade = true;
+      if (words.includes('"inYard":true')) found.inYard = true;
+      if (words.includes('"elsewhere":') || (words.includes('"zone":"stack"') && words.includes('"k":"addTypes"'))) found.elsewhere = true;
+      if (words.includes('"diedThisTurn":"drawn"')) found.drawnCards = true;
+      if (words.includes('"unpaid":true')) found.unpaid = true;
+      if (words.includes('"ev":"prevented","whose"')) found.heedsPrevented = true;
+      if (words.includes('"k":"colorDealt"')) found.colorDealt = true;
+      // What the turn began with, who fought or was hurt since a turn before, who dealt combat damage to a creature (turnFacts.ts).
+      if (words.includes('"k":"began"') || words.includes('"began":')) found.began = true;
+      if (words.includes('"k":"foughtSince"') || words.includes('"k":"hurtSince"')) found.since = true;
+      if (/"k":"hitCreature","by":\{[^{}]*\},"combat":true/.test(words)) found.hitInCombat = true;
     }
     facts.set(lib, found);
   }

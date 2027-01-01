@@ -1,16 +1,22 @@
 // Copying spells (CR 707.10) and cascade (CR 702.85) as instructions. copies.ts makes the copy and
 // says what its new targets may be; casting.castDuringResolution casts the card cascade finds.
 import { makePrompt } from '../agenda.js';
-import { announceTargets, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
-import { chars } from '../characteristics.js';
-import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt } from '../copies.js';
+import { announceTargets, targetCandidates, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
+import { allChars, chars } from '../characteristics.js';
+import { withExceptions } from '../exceptions.js';
+import { announcedReqs } from '../division.js';
+import { findDef, isRoom, printedValues } from '../library.js';
+import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt, targetsAt } from '../copies.js';
+import { matchesObjectFilter } from '../layers.js';
+import { ruleBoard } from '../rules.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { GameObject, GameState, Json, ObjId, Seat } from '../state.js';
-import { findObject, makeMoveRequest, zoneList } from '../state.js';
+import type { GameObject, GameState, Json, ObjId, Seat, Target } from '../state.js';
+import { apnapOrder, cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
+import { emit } from '../events.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, bindingObj, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, bindingObj, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { randomizeBottom } from './looks.js';
 
 const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
@@ -22,16 +28,19 @@ const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) 
  * whoever's effect this is. With no other legal target it stays as it was.
  */
 export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: Answer[] | null): Out {
+  if (step.to) return changeTo(run, step, step.to, answers);
   const { state, lib } = run;
   const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
   const spell = id === undefined ? undefined : findObject(state, id);
+  // "You lose life equal to that spell's mana value" speaks of it afterwards, changed or not (CR 608.2c).
+  if (spell) run.memo.them = [spell.id];
   if (!spell?.stack || spell.stack.targets.flat().length !== 1) return 'next';
   const offer = newTargetsOffer(state, lib, spell);
   if (!offer) return 'next';
   const i = offer.now.findIndex((list) => list.length === 1);
   const now = offer.now[i]?.[0];
   if (now === undefined) return 'next';
-  const legal = offer.legal.map((list, j) => (j === i ? list.filter((t) => JSON.stringify(t) !== JSON.stringify(now)) : []));
+  const legal = offer.legal.map((list, j) => (j === i ? list.filter((t) => JSON.stringify(t) !== JSON.stringify(now) && (step.must === undefined || (step.must === 'player' ? 'player' in t : 'obj' in t && matchesObjectFilter(state, step.must, chars(state, lib, t.obj), run.you, run.self, filterEnv(run))))) : []));
   const others = legal[i] ?? [];
   if (others.length === 0) return 'next';
   const a = answers?.[0];
@@ -48,10 +57,63 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   return 'next';
 }
 
+/** "Change a target of target spell or ability to ~" (CR 115.7b): one it already has becomes this object, where this is a legal target in its place. */
+function changeTo(run: Run, step: StepOf<'changeTarget'>, to: Ref, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
+  const spell = id === undefined ? undefined : findObject(state, id);
+  const into = objectsOf(run, to)[0];
+  const st = spell?.stack;
+  if (!spell || !st || into === undefined) return 'next';
+  const it: Target = { obj: into };
+  const reqs = announcedReqs(state, lib, spell);
+  const has = (list: readonly Target[]): boolean => list.some((x) => 'obj' in x && x.obj === into);
+  // The same object is chosen once for each time the text says "target" (CR 115.3).
+  const places = reqs.flatMap((req, i) => {
+    const now = st.targets[i] ?? [];
+    return now.length === 0 || has(now) || !has(targetCandidates(state, lib, spell, { ...req, min: now.length, max: now.length })) ? [] : now.map((was, k) => ({ i, k, was }));
+  });
+  const [first] = places;
+  if (!first) return 'next';
+  const a = answers?.[0];
+  if (places.length > 1 && a?.k !== 'modes') {
+    const named = (x: Target): string => ('player' in x ? 'seat ' + (x.player + 1) : findObject(state, x.obj) ? chars(state, lib, x.obj).name || 'the face-down one' : 'the one that is gone');
+    return askFor(run, makePrompt(state, { seat: run.you, for: spell.id, title: 'choosing a new target for the spell', body: { k: 'modes', min: 1, max: 1, texts: places.map((p) => 'Change the target ' + named(p.was) + '.') }, default: { k: 'modes', modes: [0] } }));
+  }
+  const place = a?.k === 'modes' ? places[a.modes[0] ?? 0] ?? first : first;
+  (st.targets[place.i] as Target[])[place.k] = it;
+  announceTargets(state, spell);
+  return 'next';
+}
+
+// --- newTargets ------------------------------------------------------------------------------
+
+/**
+ * CR 115.7d: whoever's effect this is may choose new targets for a spell or an ability on the stack,
+ * legal ones for the player who controls that; each that is left as it is may be illegal by now. Only what was not a target already becomes one.
+ */
+export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
+  const spell = id === undefined ? undefined : findObject(state, id);
+  if (!spell?.stack) return 'next';
+  memo.them = [spell.id];
+  const a = answers?.[0];
+  if (a?.k !== 'targets') {
+    const prompt = newTargetsPrompt(state, lib, spell, { seat: run.you, title: 'choosing new targets' });
+    return prompt ? askFor(run, prompt) : 'next';
+  }
+  const was = spell.stack.targets.flat();
+  spell.stack.targets = a.chosen.map((list) => list.map((t) => ({ ...t })));
+  announceTargets(state, spell, was);
+  return 'next';
+}
+
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */
-interface CopyScr { orig: ObjId; seat: Seat; left: number; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'keep' | 'targets' | null }
+/** at: what the copies still to make are to target, one each (step aim). extra: how many of them, the last ones, a rule of the copier's adds (extraSpellCopy). */
+interface CopyScr { orig: ObjId; seat: Seat; left: number; extra?: number; at?: Target[]; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
 
 const isCopyScr = (v: unknown): v is CopyScr => typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { orig?: unknown }).orig === 'string' && Array.isArray((v as { made?: unknown }).made);
 
@@ -62,6 +124,28 @@ const spellAsItWas = (state: GameState, id: ObjId): GameObject | undefined => fi
 function wasSpell(run: Run, ref: Ref): ObjId | undefined {
   const id = ref.t === 'it' ? run.memo.them[0] ?? bindingObj(run.st.bindings.it) : ref.t === 'bound' ? bindingObj(run.st.bindings[ref.name]) : ref.t === 'self' ? run.st.source : null;
   return id !== null && id !== undefined && run.state.leftSpells?.[id] ? id : undefined;
+}
+
+/** Whether the spell is a Room, whose copy has the values of both doors (CR 709.5). */
+function twoDoored(run: Run, id: ObjId): boolean {
+  const o = spellAsItWas(run.state, id);
+  const card = o ? cardOf(run.state, o) : undefined;
+  const def = card ? findDef(run.lib, card.def) : undefined;
+  return def !== undefined && isRoom(def);
+}
+
+/** What the copies are to target, one each, in the order things lie (CR 707.10d-e): only what the spell could target, and nothing it targets now. */
+function aimedAt(run: Run, aim: NonNullable<StepOf<'copySpell'>['aim']>, id: ObjId, seat: Seat): Target[] | 'gone' {
+  const { state, lib } = run;
+  const spell = findObject(state, id);
+  if (!spell?.stack) return 'gone';
+  const fits = (t: Target): boolean => targetsAt(state, lib, spell, seat, t) !== null;
+  if ('at' in aim) return objectsOf(run, aim.at).slice(0, 1).map((obj): Target => ({ obj })).filter(fits);
+  const now = spell.stack.targets.flat();
+  const { controller, ...filter } = aim.each;
+  const things = allChars(state, lib, 'battlefield').filter((d) => (controller === undefined || d.controller === seat) && !now.some((t) => 'obj' in t && t.obj === d.id) && matchesObjectFilter(state, filter, d, run.you, run.self, {}));
+  const seats = aim.players ? apnapOrder(state).filter((s) => !now.some((t) => 'player' in t && t.player === s)) : [];
+  return [...things.map((d): Target => ({ obj: d.id })), ...seats.map((player): Target => ({ player }))].filter(fits);
 }
 
 /**
@@ -76,18 +160,32 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
   if (scr === null) {
     const seat = step.by === undefined ? run.you : players(run, step.by)[0];
     if (seat === undefined) { memo.them = []; return 'next'; }
-    const id = objectsOf(run, step.what).find((x) => step.what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, step.what);
+    // "Whenever you activate an ability ..., copy it": the ability, not the permanent it is of, which "it" is otherwise.
+    const setOff = step.what.t === 'it' && (memo.them.length === 0 || (memo.them.length === 1 && memo.them[0] === bindingObj(run.st.bindings.it))) ? bindingObj(run.st.bindings.setOff) : null;
+    const what: Ref = setOff === null ? step.what : { t: 'bound', name: 'setOff' };
+    const id = objectsOf(run, what).find((x) => what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, what);
     if (id === undefined) {
       memo.them = [];
       // A target that is gone leaves nothing to copy (CR 608.2b). Anything else named a spell that has left the stack.
       if (step.what.t === 'target') return 'next';
       return MANUAL('Copy that spell: it has left the stack, and the game does not keep what it last was. Put the copy on the stack by hand if it should be made (CR 707.10).');
     }
+    // "This spell can't be copied" (CR 101.2): the rest of the instructions go on.
+    const was = spellAsItWas(state, id);
+    if (was && printedValues(state, lib, was)?.abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCopied'))) { memo.them = []; return 'next'; }
+    if (was?.stack?.ability?.kind === 'activated' && was.stack.ability.noCopy) { memo.them = []; return 'next'; }
     const problem = copyProblem(state, lib, spellAsItWas(state, id));
     if (problem !== null) { memo.them = []; return MANUAL('Copy that spell by hand: ' + problem + '.'); }
-    const n = step.n === undefined ? 1 : whole(quantity(run, step.n));
+    const values = step.except ? printedValues(state, lib, spellAsItWas(state, id) as GameObject) : null;
+    if (step.except && (values === null || withExceptions(values, step.except) === null || twoDoored(run, id))) { memo.them = []; return MANUAL('Copy that spell by hand: the game cannot make a copy that differs in the way the text says.'); }
+    if (step.loyaltyX && spellAsItWas(state, id)?.stack?.casualtyX === undefined) { memo.them = []; return MANUAL('Copy that spell by hand: the game does not know any more what was chosen for X.'); }
+    const at = step.aim === undefined ? null : aimedAt(run, step.aim, id, seat);
+    if (at === 'gone') { memo.them = []; return MANUAL('Copy that spell by hand: it has left the stack, and the game cannot tell any more what it could target.'); }
+    const n = at ? at.length : step.n === undefined ? 1 : whole(quantity(run, step.n));
     if (n === null) { memo.them = []; return MANUAL('Copy that spell: the game could not work out how many times.'); }
-    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n)), made: [], cur: null, ph: null };
+    // "... copy it that many times plus an additional time" (CR 614.1a): of a spell, and only when it is copied at all.
+    const extra = n > 0 && was !== undefined && was.kind !== 'ability' ? ruleBoard(state, lib).mods.filter((m) => m.rule.k === 'extraSpellCopy' && m.src.controller === seat).length : 0;
+    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n + extra)), made: [], cur: null, ph: null, ...(extra > 0 ? { extra } : {}), ...(at ? { at } : {}) };
     if (step.optional && scr.left > 0) scr.ph = 'may';
   }
   const save = (): void => { memo.scr = scr as unknown as Json; };
@@ -102,12 +200,6 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
       }));
     }
     const copy = s.cur === null ? undefined : findObject(state, s.cur);
-    if (s.ph === 'keep' && copy) {
-      return askFor(run, makePrompt(state, {
-        seat: s.seat, for: copy.id, title: 'deciding about the targets of a copy',
-        body: { k: 'yesNo', text: 'One or more targets of the copy are no longer legal. Choose new targets for it? (No keeps every target as it is.)' }, default: { k: 'yesNo', yes: false },
-      }));
-    }
     const prompt = s.ph === 'targets' && copy ? newTargetsPrompt(state, lib, copy) : null;
     if (prompt) return askFor(run, prompt);
     s.ph = null;
@@ -129,11 +221,8 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
       if (scr.ph === 'may') {
         if (!(a?.k === 'yesNo' && a.yes)) { memo.them = []; return 'next'; }
         scr.ph = null;
-      } else if (scr.ph === 'keep') {
-        if (a?.k === 'yesNo' && a.yes && copy) { scr.ph = 'targets'; const out = ask(); if (out === 'asked') return out; }
-        settle();
       } else {
-        // CR 707.10c: the targets the controller named, each legal (casting.checkAnswer has checked).
+        // CR 707.10c: the targets the controller named, each legal or left as it was (casting.checkAnswer has checked).
         if (a?.k === 'targets' && copy && copy.stack) copy.stack.targets = a.chosen.map((list) => list.map((t) => ({ ...t })));
         settle();
       }
@@ -144,12 +233,16 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     // The spell went away between two copies (a fix): the rest is the players'.
     if (copyProblem(state, lib, orig) !== null || !orig) break;
     scr.left -= 1;
-    const made = copySpellOnStack(state, lib, orig, scr.seat);
+    const made = copySpellOnStack(state, lib, orig, scr.seat, step.except, step.loyaltyX ? orig.stack?.casualtyX ?? 0 : undefined);
     scr.made.push(made);
     scr.cur = made;
-    const offer = step.newTargets ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
+    const at = scr.at?.shift();
+    const copy = findObject(state, made);
+    const targets = at && copy?.stack ? targetsAt(state, lib, orig, scr.seat, at) : null;
+    if (copy?.stack && targets) copy.stack.targets = targets;
+    const offer = step.newTargets || scr.left < (scr.extra ?? 0) ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
     if (offer) {
-      scr.ph = offer.stale ? 'keep' : 'targets';
+      scr.ph = 'targets';
       const out = ask();
       if (out === 'asked') return out;
     }
@@ -205,7 +298,7 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
   const finds = step.op === 'discover' ? 'discover' : 'cascade';
   const Finds = step.op === 'discover' ? 'Discover' : 'Cascade';
   const { state, lib, memo } = run;
-  const you = run.you;
+  const you = step.op === 'discover' && step.who !== undefined ? players(run, step.who)[0] ?? run.you : run.you;
   const bottom = (ids: readonly ObjId[]): void => {
     const rest = ids.filter((id) => findObject(state, id)?.zone === 'exile');
     randomizeBottom(state, you, moveAll(run, rest, 'library', 'effect', { pos: 'bottom' }));
@@ -254,6 +347,7 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
     }
     const next: CascadeScr = { exiled, hit, limit };
     memo.scr = next as unknown as Json;
+    if (step.op === 'discover') emit(state, 'public', { k: 'did', act: 'discovers', seat: you, n: limit - 1 });
     // "If the discovered card's mana value is less than 10": with none found there is no difference to speak of.
     if (step.op === 'discover') run.st.bindings.discovered = { n: hit === null ? limit - 1 : chars(state, lib, hit).manaValue };
     // A card that cannot be cast (no legal target, a rule that forbids it) is not offered.

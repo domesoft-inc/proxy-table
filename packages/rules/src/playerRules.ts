@@ -11,21 +11,27 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
+import { enchantedPlayer, eventPlayerIs } from './enchantPlayer.js';
+import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
-import type { CostSymbol } from '@proxytable/shared';
-import { allChars, chars } from './characteristics.js';
-import { chosenFor } from './chosen.js';
+import { wasKicked } from './kicker.js';
+import type { Color, CostSymbol } from '@proxytable/shared';
+import { allChars, chars, countedChars } from './characteristics.js';
+import { chosenFits, chosenFor, chosenOf } from './chosen.js';
+import type { Chosen } from './chosen.js';
+import { landsMaking } from './couldProduce.js';
 import { clone } from './clone.js';
+import { countedSort, sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
-import type { AbilityIR, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
-import { mostOfOpponent, statFor } from './filterMore.js';
+import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
-import { condition, matchesFilter } from './triggers.js';
+import { sameTarget, findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
@@ -33,7 +39,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana', 'leastCost'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -62,19 +68,26 @@ export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
 }
 
 /** Whether a rule about players is about this seat. */
-function names(f: InForce, who: string, seat: Seat): boolean {
+function names(f: InForce, who: string, seat: Seat, state?: GameState): boolean {
   if (f.seats !== null) return f.seats.includes(seat);
   if (who === 'you') return f.controller === seat;
   if (who === 'eachOpponent') return f.controller !== seat;
+  if (who === 'defendingPlayer') return state?.turn.combat?.attackers.find((a) => a.id === f.source)?.defender === seat;   // CR 508.5
+  if (who === 'hostController') return state !== undefined && eventPlayerIs(state, 'attachedController', seat, f.source);   // CR 303.4m
+  if (who === 'enchantedPlayer') return state !== undefined && enchantedPlayer(state, f.source) === seat;
   return who === 'eachPlayer';
 }
 
 function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playerCant'>['what'], force: InForce[] = rulesInForce(state, lib)): { f: InForce; rule: Rule<'playerCant'> }[] {
   const out: { f: InForce; rule: Rule<'playerCant'> }[] = [];
   for (const f of force) {
-    if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat)) continue;
+    if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat, state)) continue;
     // "... during their main phases" (CR 505.1).
     if (f.rule.during === 'ownMain' && !(state.turn.active === seat && (state.turn.step === 'main1' || state.turn.step === 'main2'))) continue;
+    if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
+    if (f.rule.during === 'othersTurns' && state.turn.active === seat) continue;
+    if (f.rule.during === 'offSorcery' && sorceryNow(state, seat, state.casting?.obj ?? '')) continue;
+    if (f.rule.did && (f.rule.did === 'attackedYours' ? !(readTurnLog(state)?.attackedSeats?.[seat] ?? []).includes(f.controller) : happened(state, f.rule.did, 'you', seat) === 0)) continue;
     out.push({ f, rule: f.rule });
   }
   return out;
@@ -121,6 +134,12 @@ export function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter 
   return (log?.asCast ?? []).filter((d) => d.controller === seat && matchBody(state, { ...filter, controller: 'any' }, d, seat, null)).length;
 }
 
+/** Whether d is what a resolved "the next spell you cast this turn ..." is about: the spell of seat's that would be the nth of its kind (CR 611.2). */
+export function nextSpellGets(state: GameState, seat: Seat, d: Derived, gets: Rule<'nextSpell'>['gets']): boolean {
+  return (state.playerRules ?? []).some(({ rule, seats, source }) => rule.k === 'nextSpell' && rule.gets === gets && seats.includes(seat) && matchBody(state, { ...rule.spells, controller: 'any' }, d, seat, source)
+    && castThisTurn(state, seat, rule.spells) === (rule.nth ?? 0) - 1);
+}
+
 /**
  * Why nobody may cast a spell or activate an ability that is no mana ability while a spell with
  * split second is on the stack (CR 702.61a), or null. The spell being cast itself is not on it in
@@ -132,13 +151,36 @@ function splitSecond(state: GameState, lib: CardLibrary): string | null {
     const o = findObject(state, id);
     if (o?.stack?.kind !== 'spell') continue;
     const d = chars(state, lib, id);
-    if (hasKeyword(d, 'splitSecond')) return d.name + ' has split second: while it is on the stack only mana abilities can be activated, and no spell can be cast.';
+    // "If this spell was kicked, it has split second."
+    if (hasKeyword(d, 'splitSecond') && (wasKicked(o) || d.abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'splitSecond' && a.ir.arg !== 'kicked'))) return d.name + ' has split second: while it is on the stack only mana abilities can be activated, and no spell can be cast.';
   }
   return null;
 }
 
+/** Whether what a rule forbids turns on the mana value, which the X chosen for a spell is part of (CR 202.3e). */
+const asksValue = (f: ObjectFilter | undefined): boolean => f !== undefined && (f.manaValueIs !== undefined || f.manaValue !== undefined || asksValue(f.not) || (f.anyOf ?? []).some(asksValue));
+
+/**
+ * The values of X up to max that a rule about mana values leaves for this spell, or null when no such rule speaks of it
+ * ("can't cast spells with even mana values", CR 601.3a). d is the spell with no X counted in.
+ */
+export function xAllowed(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName, max: number): number[] | null {
+  const xs = d.manaCost.filter((s) => s.kind === 'x').length;
+  if (xs === 0 || !cants(state, lib, seat, 'cast').some(({ rule }) => asksValue(rule.filter) || rule.overLands)) return null;
+  return Array.from({ length: max + 1 }, (_, x) => x).filter((x) => forbiddenAs(state, lib, seat, { ...d, manaValue: d.manaValue + x * xs }, from) === null);
+}
+
+/** The X looked at before a spell is begun: enough to meet any parity and any number of lands. */
+const X_LOOKED_AT = 20;
+
 /** Why a rule stops the seat from casting this spell (d: the card as the face it would be cast as) from that zone, or null (CR 601.3, 101.2). */
 export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName): string | null {
+  const why = forbiddenAs(state, lib, seat, d, from);
+  // CR 601.3a: an X that takes it out of what the rule forbids may still be chosen.
+  return why !== null && (xAllowed(state, lib, seat, d, from, X_LOOKED_AT)?.length ?? 0) > 0 ? null : why;
+}
+
+function forbiddenAs(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName): string | null {
   const split = splitSecond(state, lib);
   if (split !== null) return split;
   for (const { f, rule } of cants(state, lib, seat, 'cast')) {
@@ -148,7 +190,7 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
       if (!fits(state, rule.filter, d, f) || n === null || n < rule.limitPerTurn) continue;
       return says(f) + ' says you can\'t cast more than ' + rule.limitPerTurn + (rule.limitPerTurn === 1 ? ' spell' : ' spells') + ' of that kind each turn.';
     }
-    if (!fits(state, rule.filter, d, f)) continue;
+    if (!fits(state, rule.filter, d, f, lib)) continue;
     if (rule.overLands && d.manaValue <= allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')).length) continue;
     return says(f) + ' says you can\'t cast that now.';
   }
@@ -161,24 +203,29 @@ function someCardForbids(lib: CardLibrary): boolean {
 }
 
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
-export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false): string | null {
+export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false, ir?: AbilityOf<'activated'>): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
   const split = mana ? null : splitSecond(state, lib);
   if (split !== null) return split;
   const board = someCardForbids(lib) ? ruleBoard(state, lib) : null;
-  if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
+  if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && !(m.rule.tapping && ir && ir.cost.tap !== true) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
+    if (loyalty && rule.exceptLoyalty) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
+    if (rule.cycling && !(ir && countedSort(ir) === 'cycling')) continue;   // CR 702.29a
+    if (rule.from && !rule.from.includes(source.zone)) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
   return null;
 }
 
 /** Why a rule stops the seat from playing a land from that zone, or null. */
-export function playLandForbidden(state: GameState, lib: CardLibrary, seat: Seat, from: ZoneName): string | null {
+export function playLandForbidden(state: GameState, lib: CardLibrary, seat: Seat, from: ZoneName, land?: Derived): string | null {
   for (const { f, rule } of cants(state, lib, seat, 'playLand')) {
+    // "Lands with the chosen name" (CR 201.4).
+    if (rule.filter && (land === undefined || !fits(state, rule.filter, land, f, lib))) continue;
     if (!rule.from || rule.from.includes(from)) return says(f) + (rule.from ? ' says you can\'t play a land from there.' : ' says you can\'t play lands.');
   }
   return null;
@@ -202,8 +249,8 @@ export function landDropsFromEffects(state: GameState, seat: Seat): number {
 export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 'gain' | 'lose', cause: 'combatDamage' | 'damage' | 'payment' | 'other' = 'other', force: InForce[] = rulesInForce(state, lib)): boolean {
   for (const f of force) {
     const r = f.rule;
-    if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat)) return true;
-    if (r.k !== 'lifeCantChange' || !names(f, r.who, seat)) continue;
+    if (r.k === 'playerCant' && r.what === 'gainLife' && dir === 'gain' && names(f, r.who, seat, state)) return true;
+    if (r.k !== 'lifeCantChange' || r.floor !== undefined || !names(f, r.who, seat, state)) continue;
     if (r.only !== undefined && r.only !== dir) continue;
     // "Can't be reduced by sources other than combat damage": combat damage gets through, and a
     // cost paid in life is its player's own doing, not a source's.
@@ -214,18 +261,31 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
   return false;
 }
 
+/** How much of n damage really comes off the seat's life total: none of it below what "reduces it to 1 instead" says. */
+export function lifeLostTo(force: InForce[], seat: Seat, life: number, n: number): number {
+  const floors = force.flatMap((f) => (f.rule.k === 'lifeCantChange' && f.rule.floor !== undefined && names(f, f.rule.who, seat) ? [f.rule.floor] : []));
+  const floor = Math.max(...floors);
+  return floors.length === 0 || life - n >= floor ? n : Math.max(0, life - floor);
+}
+
 /** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
-export const manaTurnsColorless = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'keepsMana' && f.rule.colorless === true && names(f, f.rule.who, seat));
+export const manaTurnsColorless = (force: InForce[], seat: Seat): Color | 'C' | null => {
+  for (const f of force) if (f.rule.k === 'keepsMana' && (f.rule.colorless || f.rule.into) && names(f, f.rule.who, seat)) return f.rule.into ?? 'C';
+  return null;
+};
 
 /** Whether mana of this type stays in the seat's pool as a step or phase ends (CR 500.5, 106.4). */
 export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
-  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
+  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && !f.rule.into && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
 export const damagedAsWither = (force: InForce[]): boolean => force.some((f) => f.rule.k === 'damageAsWither');
-/** Whether no damage can be prevented now (CR 615.12). */
-export const damageUnpreventable = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'damageUnpreventable');
+/** Which damage can't be prevented now (CR 615.12): asked of what would deal it, and whether it is combat damage. */
+export function damageUnpreventable(state: GameState, lib: CardLibrary, combat: boolean): (src: Derived) => boolean {
+  const said = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'damageUnpreventable' && (!f.rule.combat || combat) ? [{ f, source: f.rule.source }] : []));
+  return (src) => said.some(({ f, source }) => source === undefined || (source === 'self' ? f.source === src.id : matchBody(state, source, src, f.controller, f.source)));
+}
 export const damagedAsInfect = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'damageAsInfect' && names(f, f.rule.who, seat));
 
 /**
@@ -275,8 +335,16 @@ export function cantBecomeMonarch(state: GameState, lib: CardLibrary, seat: Seat
 }
 
 /** Whether a rule stops the seat from searching libraries (CR 701.23, 101.2). */
-export function searchForbidden(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'search').length > 0;
+export function searchForbidden(state: GameState, lib: CardLibrary, seat: Seat, /** Who controls the spell or ability that says so, where it is their own library. */ by?: Seat): boolean {
+  return cants(state, lib, seat, 'search').length > 0
+    || (by === seat && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSearch' && f.controller !== seat));
+}
+
+/** The cards of owner's library that seat looks through as they search it: all, or only the top ones where a rule says so (CR 701.23, 614.1a). */
+export function searchedCards(state: GameState, lib: CardLibrary, seat: Seat, owner: Seat): ObjId[] {
+  const all = zoneList(state, 'library', owner);
+  const tops = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'searchTop' && f.controller !== seat ? [f.rule.n] : []));
+  return tops.length === 0 ? [...all] : all.slice(-Math.min(...tops)).reverse();
 }
 
 /** Whether counters of that kind can't be put on the player or the object now (CR 614.17, 122.1). */
@@ -287,6 +355,12 @@ export function countersForbidden(state: GameState, lib: CardLibrary, on: Target
   const d = chars(state, lib, on.obj);
   return force.some((f) => f.rule.k === 'objectCant' && f.rule.what === 'getCounters'
     && (f.rule.counterKind === undefined || f.rule.counterKind === kind) && affects(state, f, f.rule, d));
+}
+
+/** How many more counters of that kind a permanent can have by what it says itself ("can't have more than seven dream counters on it", CR 101.2). */
+export function counterRoom(d: Derived, kind: string, has: number): number {
+  const caps = d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'counterCap' && m.rule.kind === kind ? [m.rule.n] : [])) : []));
+  return Math.max(0, Math.min(Infinity, ...caps) - has);
 }
 
 /**
@@ -308,13 +382,67 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 // Sacrificing, countering, targeting, control (CR 701.21, 701.6, 115, 702.11, 702.18)
 // ---------------------------------------------------------------------------------------------
 
+/** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
+export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles' | 'becomeSuspected', but?: ObjId): boolean {
+  // A stun counter that can't be removed keeps it tapped (CR 122.1d, 101.2).
+  if (what === 'becomeUntapped' && (findObject(state, id)?.counters.stun ?? 0) > 0 && counterStays(state, lib, id, 'stun')) return true;
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
+}
+
+/** Whether counters of that kind can't be removed from the permanent now (CR 122.1, 101.2). */
+export function counterStays(state: GameState, lib: CardLibrary, id: ObjId, kind: string): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'loseCounters' && (f.rule.counterKind ?? kind) === kind);
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
+}
+
 /** Whether a rule says this permanent can't be sacrificed (CR 701.21, 614.17b: nor as a cost). */
 export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId): boolean {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
+  if (state.ruleEffects.some((e) => e.rule === 'cantBeSacrificed' && e.objs.includes(id))) return true;
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
+
+/** Whether a rule keeps players from paying life to cast spells or activate abilities (CR 601.2h, 602.2b); no life at all can always be paid (CR 119.4b). */
+export const lifeBarred = (state: GameState, lib: CardLibrary, /** For a mana ability. */ mana = false): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'payBan' && !(mana && f.rule.notMana));
+
+/** Whether a rule keeps this permanent from being sacrificed to cast a spell or activate an ability. */
+export function sacrificeBarred(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'payBan');
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'payBan' && f.rule.sacrifice !== undefined && matchesObjectFilter(state, f.rule.sacrifice, d, f.controller, f.source));
+}
+
+/** The same for an effect that would have it sacrificed: also "spells and abilities your opponents control can't cause you to sacrifice permanents", said of what resolves now (CR 101.2). */
+export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  if (cantBeSacrificed(state, lib, id)) return true;
+  const by = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '')?.controller;
+  if (by === undefined || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return (by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && !f.rule.yourTriggers && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source)))
+    || keptFromOwnTriggers(state, lib, id);
+}
+
+/** "Triggered abilities you control can't cause you to sacrifice or exile creature tokens you control" (CR 101.2), said of the ability that resolves now. */
+export function keptFromOwnTriggers(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  const top = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '');
+  if (top?.stack?.kind !== 'triggered' || top.stack.atOnce !== undefined || findObject(state, id)?.zone !== 'battlefield') return false;
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'cantCauseSacrifice' && f.rule.yourTriggers && f.controller === top.controller);
+  if (force.length === 0) return false;
+  const d = chars(state, lib, id);
+  return d.controller === top.controller && force.some((f) => f.rule.k === 'cantCauseSacrifice' && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
+}
+
+/** "Spells and abilities your opponents control can't cause you to discard cards" (CR 101.2), of what this player controls and is carried out now. */
+export const keepsTheirHand = (state: GameState, lib: CardLibrary, seat: Seat, by: Seat): boolean =>
+  seat !== by && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseDiscard' && f.controller === seat);
 
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
 export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat, faceDown = false): boolean {
@@ -335,11 +463,20 @@ export function heldOn(state: GameState, lib: CardLibrary, obj: GameObject): boo
 }
 
 /** Whether a rule of another object says this spell can't be countered ("spells can't be countered", CR 101.2). */
-export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId, by: Derived | null = null): boolean {
   const obj = findObject(state, id);
   if (!obj) return false;
   const d = chars(state, lib, id);
-  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered' && affects(state, f, f.rule, d));
+  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beCountered'
+    && (f.rule.bySpells === undefined || (by !== null && by.zone === 'stack' && fits(state, f.rule.bySpells, by, f, lib)))
+    && (!('filter' in f.rule.affected) || kindOnStack(state, f.rule.affected.filter, d)) && affects(state, f, f.rule, d));
+}
+
+/** What a stack object is or comes from: a spell itself, the source of an ability as it is or last was (CR 113.7a, 608.2h). */
+function sourceOf(state: GameState, lib: CardLibrary, by: GameObject): Derived | null | undefined {
+  const st = by.stack;
+  if (!st || st.kind === 'spell') return chars(state, lib, by.id);
+  return st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
 }
 
 /**
@@ -352,9 +489,10 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     if (isProtected(state, target.player)) return true;
     // CR 702.16b: an ability is what its source is, as it is or last was.
     const source = by.stack && by.stack.kind !== 'spell' ? by.stack.source : by.id;
-    const types = (source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki)?.types ?? [];
-    if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => types.includes(type)))) return true;
-    return cants(state, lib, target.player, 'beTargeted').some(({ rule }) => rule.by !== 'opponents' || by.controller !== target.player);
+    const what = source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki ?? null;
+    if (cants(state, lib, target.player, 'protected').some(({ f, rule }) => qualityFits(rule.filter, what, f.controller, chosenFor(state, f.source)))) return true;
+    return cants(state, lib, target.player, 'beTargeted').some(({ rule }) =>
+      (rule.by !== 'opponents' || (by.controller !== target.player && !ignoresHexproof(state, lib, by.controller, target.player))) && (rule.colors === undefined || rule.colors.some((c) => sourceOf(state, lib, by)?.colors.includes(c))));
   }
   const it = findObject(state, target.obj);
   if (!it || it.zone !== 'battlefield') return false;
@@ -365,9 +503,13 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     if (r.by?.who !== 'anyone' && by.controller === d.controller) continue;
     if (r.by?.colors !== undefined) {
       // An ability has its source's colors, as it last was (CR 113.7a, 608.2h).
-      const st = by.stack;
-      const source = !st || st.kind === 'spell' ? chars(state, lib, by.id) : st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+      const source = sourceOf(state, lib, by);
       if (!r.by.colors.some((c) => source?.colors.includes(c))) continue;
+    }
+    if (r.by?.only === 'abilities' && (!by.stack || by.stack.kind === 'spell')) continue;
+    if (r.by?.sources !== undefined) {
+      const what = sourceOf(state, lib, by);
+      if (!what || !fits(state, r.by.sources, what, f)) continue;
     }
     if (r.by?.spells !== undefined) {
       if (by.stack?.kind !== 'spell' || !fits(state, r.by.spells, chars(state, lib, by.id), f)) continue;
@@ -377,15 +519,23 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
   return false;
 }
 
-/** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j). */
-export const isProtected = (state: GameState, seat: Seat): boolean => (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat));
+/** Whether a source is what a player has protection from: a card type, one player's or any opponent's (CR 702.16k), the card name chosen for what gives it. No filter: everything is asked by isProtected. */
+function qualityFits(f: ObjectFilter | undefined, src: Derived | null, you: Seat, chosen: Chosen): boolean {
+  if (f?.ofSeat !== undefined) return src?.controller === f.ofSeat;
+  if (!f || !src || !(f.types || f.controller === 'opponent' || f.chosenName)) return false;
+  return (f.types === undefined || f.types.some((type) => src.types.includes(type))) && (f.controller !== 'opponent' || src.controller !== you) && chosenFits({ ...(f.chosenName ? { chosenName: true as const } : {}) }, src, chosen);
+}
+
+/** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j), or from what src is ("from that player", CR 702.16k). */
+export const isProtected = (state: GameState, seat: Seat, src: Derived | null = null): boolean =>
+  (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat) && (e.rule.filter === undefined || qualityFits(e.rule.filter, src, e.controller, {})));
 
 /**
  * Whether an ability on the battlefield gives the player protection from what the source is (CR 702.16e). An ability with
  * a condition (a Class's level) counts only while holds says that it is true (conditionHolds).
  */
 export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: Derived | null, holds?: (cond: ConditionIR, d: Derived) => boolean): boolean => board.some((d) => d.controller === seat && d.abilities.some(({ ir }) =>
-  ir.kind === 'static' && (ir.cond === undefined || holds?.(ir.cond, d) === true) && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && (m.rule.filter?.types ?? []).some((type) => src?.types.includes(type)))));
+  ir.kind === 'static' && (ir.cond === undefined || holds?.(ir.cond, d) === true) && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && qualityFits(m.rule.filter, src, d.controller, chosenOf(d)))));
 
 /** Whether the condition of a permanent's static ability is true now (CR 611.3a). */
 export const conditionHolds = (state: GameState, lib: CardLibrary) => (cond: ConditionIR, d: Derived): boolean => condition(state, lib, cond, { controller: d.controller, source: d.id }) === true;
@@ -404,14 +554,14 @@ export function cantLose(state: GameState, lib: CardLibrary, seat: Seat): boolea
   return cants(state, lib, seat, 'loseGame').length > 0;
 }
 
-/** Whether a rule says the seat starts over in place of losing (CR 614.1a). */
-export function startsOver(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'startOver').length > 0;
+/** The names of what makes the seat start over in place of losing (CR 614.1a). */
+export function startsOver(state: GameState, lib: CardLibrary, seat: Seat): string[] {
+  return cants(state, lib, seat, 'startOver').map(({ f }) => f.name);
 }
 
 /** Whether the seat may target hexproof things as though they had none. */
-export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat): boolean {
-  return cants(state, lib, seat, 'ignoreHexproof').length > 0;
+export function ignoresHexproof(state: GameState, lib: CardLibrary, seat: Seat, whose: Derived | Seat): boolean {
+  return cants(state, lib, seat, 'ignoreHexproof').some(({ f, rule }) => (typeof whose === 'number' ? rule.players === true && whose !== f.controller : rule.filter === undefined || matchBody(state, rule.filter, whose, f.controller, f.source)));
 }
 
 /** Whether a rule says the seat doesn't lose for having 0 or less life (CR 704.5a); it still loses to everything else. */
@@ -437,34 +587,45 @@ export function cantWin(state: GameState, lib: CardLibrary, seat: Seat): boolean
 /** A number a cost change counts, worked out now; null when it cannot be. */
 export function counted(state: GameState, lib: CardLibrary, q: Quantity, controller: Seat, source: ObjId | null, targets: number): number | null {
   if (typeof q === 'number') return q;
-  if ('targets' in q) return Math.max(0, targets - 1);
+  if ('targets' in q) return q.targets === 'all' ? targets : Math.max(0, targets - 1);
   // CR 702.125a-b: the opponents still in the game.
   if ('players' in q) return q.players === 'opponents' ? opponentsOf(state, controller).length : null;
-  const ctx = { controller, source };
+  const ctx = { controller, source, lib };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';
-    return allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx)).length;
+    const found = countedChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));
+    // "Differently named lands you control": each name once (CR 201.2a).
+    return q.distinct ? new Set(found.map((d) => d.name.toLowerCase()).filter((n) => n !== '')).size : found.length;
   }
   if ('total' in q) {
     // "Among creatures you control and creature cards in your graveyard": of both groups.
-    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => allChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
+    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => countedChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
       .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
-  if ('colorsAmong' in q) return new Set(allChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
+  if ('landsMaking' in q) return landsMaking(state, lib, controller, q.landsMaking);
+  if ('allCounters' in q) return [...allChars(state, lib, 'battlefield').map((d) => d.counters), ...state.players.filter((p) => p.status === 'playing').map((p) => p.counters)]
+    .reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)), q.all, q.fewest);
+  if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
     return src ? src.counters[q.kind] ?? 0 : null;
   }
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, controller);
+  if ('turnEvents' in q) return null;
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, controller);
   if ('times' in q) {
     const n = counted(state, lib, q.of, controller, source, targets);
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][controller]?.length ?? 0 : null;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[controller]?.life ?? null : null;
-  return null;
+  if ('minus' in q) {
+    const [a, b] = q.minus.map((x) => counted(state, lib, x, controller, source, targets));
+    return a == null || b == null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
+  }
+  // The rest as a trigger's condition works it out: devotion, kinds, what entered this turn.
+  return quantity(state, lib, q, ctx);
 }
 
 /** Whether the player chosen for source (chosen.ts) is among the targets of the spell. No choice, or no targets yet: no. */
@@ -488,6 +649,9 @@ export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
   return out;
 }
 
+/** With how many creatures a player may block in one combat ("can't block with more than one creature"). */
+export const blockersAllowed = (state: GameState, lib: CardLibrary, seat: Seat): number => Math.min(Infinity, ...cants(state, lib, seat, 'blockMany').map(({ rule }) => rule.limitPerTurn ?? 0));
+
 /** What the reductions in force, and the spell's own, ask it to target on the battlefield: asked before the targets are chosen, to say how large X may be. */
 export function reductionTargets(state: GameState, lib: CardLibrary, spell: Derived, caster: Seat): ((x: Derived) => boolean)[] {
   const out: ((x: Derived) => boolean)[] = [];
@@ -500,12 +664,32 @@ export function reductionTargets(state: GameState, lib: CardLibrary, spell: Deri
   return out;
 }
 
+/** What a cost change counts of the spell itself, or of who casts it (Quantity ofSpell). */
+function ofSpell(state: GameState, lib: CardLibrary, q: Extract<Quantity, { ofSpell: unknown }>, d: Derived, caster: Seat, source: ObjId | null): number {
+  if (q.ofSpell === 'named') return (state.zones.graveyard[caster] ?? []).filter((id) => d.name !== '' && chars(state, lib, id).name === d.name).length;
+  if (q.ofSpell === 'casters') return allChars(state, lib, 'battlefield').filter((x) => x.controller === caster && matchesFilter(state, q.filter, x, { controller: caster, source })).length;
+  if (q.ofSpell === 'targets') {
+    const fit = (x: Derived): boolean => x.zone === 'battlefield' && matchesFilter(state, q.filter, x, { controller: caster, source });
+    const aims = findObject(state, d.id)?.stack?.targets;
+    if (aims) return new Set(aims.flat().flatMap((t) => ('obj' in t && findObject(state, t.obj) && fit(chars(state, lib, t.obj)) ? [t.obj] : []))).size;
+    // Before it is cast nobody knows what it will target: as many as it could, and there are (CR 601.2c, 601.2f).
+    const room = d.abilities.reduce((n, a) => n + (a.ir.kind === 'spell' ? [...JSON.stringify(a.ir.effect).matchAll(/"t":"target","i":(\d+)/g)].reduce((s, m) => s.add(m[1] as string), new Set<string>()).size : 0), 0);
+    return Math.min(room, allChars(state, lib, 'battlefield').filter(fit).length);
+  }
+  const seen = source === null ? [] : (linkedValues(state, lib, source, { linkedTo: 'exiled', zone: 'exile' }) ?? []).flatMap((v) => v.types);
+  return new Set(d.types.filter((t) => seen.includes(t))).size;
+}
+
 /** What changes the cost of a spell: the mana added, the mana taken off, and each change in words for the pay prompt. */
 export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: string[];
   /** Additional costs that are not mana ("cost an additional 3 life to cast"). */
   parts?: CostPart[];
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
-  colored?: CostSymbol[] }
+  colored?: CostSymbol[];
+  /** What its caster may still take for life, before saying so (lifeForLess.ts). */
+  offers?: { source: ObjId; name: string; life: number; less: string }[];
+  /** The least mana the spell costs, once everything else is counted. */
+  least?: number }
 
 const symbolWords = (s: CostSymbol): string =>
   s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : s.kind === 'colorless' ? '{C}' : s.kind === 'snow' ? '{S}' : s.kind === 'x' ? '{X}' : 'mana';
@@ -522,12 +706,22 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
     let times = 1;
     if (rule.per !== undefined) {
-      const n = counted(state, lib, rule.per, controller, source, targets);
+      const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster)
+        : typeof rule.per === 'object' && 'ofSpell' in rule.per ? ofSpell(state, lib, rule.per, d, caster, source) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
-      times = Math.max(0, Math.floor(n));
+      times = Math.min(rule.most ?? Infinity, Math.max(0, Math.floor(n)));
     }
     if (times === 0) return;
+    if (rule.forLife !== undefined) {
+      if (source === null) return;
+      const said = findObject(state, d.id)?.stack?.lifeFor;
+      if (said !== undefined && !said.includes(source)) return;
+      // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
+      if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment') || lifeBarred(state, lib))) return;
+      if (said === undefined) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
+      else (found.parts ??= []).push({ k: 'life', n: rule.forLife });
+    }
     if (rule.life !== undefined) {
       (found.parts ??= []).push({ k: 'life', n: rule.life * times });
       found.notes.push(rule.life * times + ' life more' + (name === '' ? '' : ' (' + name + ')'));
@@ -546,17 +740,21 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */
   const narrowed = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null): boolean => {
     const o = findObject(state, d.id);
+    if (rule.notOwnTurn && caster === state.turn.active) return false;
+    if (rule.by && o?.stack?.way?.tag !== rule.by) return false;
     if (rule.from && !(o && rule.from.includes(o.stack?.castFrom ?? o.zone))) return false;
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).
-    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, 'battlefield').some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
+    const zone = rule.targets.zone === 'stack' ? 'stack' : 'battlefield';
+    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib));
     return o.stack.targets.some((list) => list.some((t) => {
       const x = 'obj' in t && findObject(state, t.obj) ? chars(state, lib, t.obj) : null;
-      return x !== null && x.zone === 'battlefield' && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
+      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib);
     }));
   };
   for (const f of rulesInForce(state, lib)) {
     const rule = f.rule;
+    if (rule.k === 'leastCost' && rule.n > (found.least ?? 0)) { found.least = rule.n; found.notes.push('no less than {' + rule.n + '} (' + f.name + ')'); }
     if (rule.k !== 'costChange' || rule.self) continue;
     const who = f.seats !== null ? f.seats.includes(caster) : rule.who === 'you' ? caster === f.controller : rule.who === 'eachOpponent' ? caster !== f.controller : rule.who === 'eachPlayer';
     if (!who || !fits(state, rule.spells, { ...d, controller: caster }, f, lib)) continue;
@@ -564,6 +762,12 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.
     if (rule.targetsSelf && !(f.source !== null && (findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && t.obj === f.source)))) continue;
+    if (rule.targetsAttached) {
+      const on = f.source === null ? null : findObject(state, f.source)?.attachedTo ?? null;
+      if (!on || !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => sameTarget(t, on)))) continue;
+    }
+    if (rule.targetsYours && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => ('player' in t ? t.player === f.controller
+      : allChars(state, lib, 'battlefield').some((x) => x.id === t.obj && x.controller === f.controller))))) continue;
     if (!narrowed(rule, f.controller, f.source)) continue;
     if (rule.targetsA && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && fits(state, rule.targetsA, chars(state, lib, t.obj), f)))) continue;
     if (rule.nth !== undefined) {

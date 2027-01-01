@@ -23,6 +23,9 @@ export const alsoDeals: P<Steps> = (t, i, c) => {
 };
 
 
+/** Conditions that say something of the spell itself: how it was cast or what was paid for it (CR 702.33d, 702.194b). */
+const OF_THE_SPELL: readonly ConditionIR['c'][] = ['kicked', 'extraPaid', 'castFromZone', 'castHow'];
+
 /**
  * "If this spell was kicked, it [also] deals ...": "it" is the spell the condition spoke of, not
  * what an earlier instruction did something to, so the damage has the spell as its source.
@@ -32,7 +35,7 @@ export function spellDeals(cond: ConditionIR, t: readonly Token[], i: number, th
   const next = t[i + 1];
   const verb = next?.k === 'word' && next.w === 'also' ? t[i + 2] : next;
   const first = then.steps[0];
-  if (cond.c !== 'kicked' || it?.k !== 'word' || it.w !== 'it' || verb?.k !== 'word' || verb.w !== 'deals') return then;
+  if (!OF_THE_SPELL.includes(cond.c) || it?.k !== 'word' || it.w !== 'it' || verb?.k !== 'word' || verb.w !== 'deals') return then;
   if (first?.op !== 'damage' || first.from?.t !== 'it') return then;
   const { from: _from, ...rest } = first;
   return { steps: [rest, ...then.steps.slice(1)] };

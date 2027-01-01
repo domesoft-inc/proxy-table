@@ -1,0 +1,103 @@
+// The untap step's own action (CR 502.3): the active player settles which permanents untap, then they
+// untap all at once. A question is asked only where a permanent says "You may choose not to untap ~
+// during your untap step"; everybody else's untap step goes by without one.
+import { objectCant } from './playerRules.js';
+import { ask, makePrompt, takeAnswer } from './agenda.js';
+import { controlledBy } from './characteristics.js';
+import { emit } from './events.js';
+import { matchesObjectFilter } from './layers.js';
+import type { CardLibrary } from './library.js';
+import { STAY_TAPPED_TITLE, UNTAP_FEW_TITLE } from './promptTitles.js';
+import { changeCounters } from './effects/counters.js';
+import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
+import type { GameState, ObjId, Seat, Task } from './state.js';
+import { findObject, untapOrUnstun } from './state.js';
+
+export const UNTAP = 'untap';
+
+/** The tapped permanents this player may leave tapped, of those that would untap. */
+function mayStay(state: GameState, lib: CardLibrary, seat: Seat): ObjId[] {
+  const rb = ruleBoard(state, lib);
+  return controlledBy(state, lib, seat).filter((o) => {
+    const d = o.status.tapped ? rb.byId.get(o.id) : undefined;
+    return d !== undefined && !hasRule(state, rb, 'doesntUntap', d) && staticRulesOn(state, rb, 'mayStayTapped', d).length > 0;
+  }).map((o) => o.id);
+}
+
+/** Whether an effect lasts only while this stays tapped (CR 611.2b): then the answer proposed is to leave it so. */
+const holds = (state: GameState, id: ObjId): boolean =>
+  [...state.effects, ...state.ruleEffects, ...(state.combatRules ?? [])].some((e) => e.sourceTapped === true && e.source === id);
+
+export function untapStep(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const from = mayStay(state, lib, seat);
+  if (from.length === 0) { withinLimits(state, lib, seat, [], 0); return; }
+  ask(state, makePrompt(state, {
+    seat, for: null, title: STAY_TAPPED_TITLE,
+    body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose what stays tapped. Everything else you control untaps.' },
+    default: { k: 'chooseObjects', objs: from.filter((id) => holds(state, id)) },
+  }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat } });
+}
+
+/** The task: the answer is there, so the step's action is carried out. */
+export function runUntap(state: GameState, lib: CardLibrary, t: Task): void {
+  const answer = takeAnswer(state, 'chooseObjects');
+  if (typeof t.memo.seat !== 'number') return;
+  const m = t.memo as { seat: Seat; kept?: ObjId[]; pool?: ObjId[]; next?: number };
+  // The second kind of question: what untaps of those a limit speaks of; the rest of them stays tapped.
+  if (m.pool) withinLimits(state, lib, m.seat, [...(m.kept ?? []), ...m.pool.filter((id) => !answer.objs.includes(id))], m.next ?? 0);
+  else withinLimits(state, lib, m.seat, answer.objs, 0);
+}
+
+/** "Players can't untap more than one land during their untap steps" (CR 502.3): one limit after the other, each asked only where more would untap. */
+function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[], from: number): void {
+  const rb = ruleBoard(state, lib);
+  const limits = rb.mods.flatMap((m) => (m.rule.k === 'untapLimit' && (m.rule.who === undefined || (m.rule.who === 'you') === (m.src.controller === seat)) ? [{ rule: m.rule, src: m.src }] : [])).sort((a, b) => a.rule.n - b.rule.n);
+  for (let i = from; i < limits.length; i++) {
+    const { rule, src } = limits[i] as (typeof limits)[number];
+    const pool = controlledBy(state, lib, seat).flatMap((o) => {
+      const d = o.status.tapped && !kept.includes(o.id) ? rb.byId.get(o.id) : undefined;
+      return d && !hasRule(state, rb, 'doesntUntap', d) && matchesObjectFilter(state, rule.filter, d, src.controller, src.id, { all: rb.all }) ? [d] : [];
+    });
+    if (pool.length <= rule.n) continue;
+    const ids = pool.map((d) => d.id);
+    ask(state, makePrompt(state, {
+      seat, for: src.id, title: UNTAP_FEW_TITLE,
+      body: { k: 'chooseObjects', from: ids, min: rule.n, max: rule.n, text: src.name + ': choose ' + rule.n + ' of these to untap. The others stay tapped.' },
+      default: { k: 'chooseObjects', objs: [...pool].sort((a, b) => b.manaValue - a.manaValue).slice(0, rule.n).map((d) => d.id) },
+    }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat, kept: [...kept], pool: ids, next: i + 1 } });
+    return;
+  }
+  untapAll(state, lib, seat, kept);
+}
+
+/** CR 502.3: the active player's permanents untap, all at once. */
+function untapAll(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[]): void {
+  const rb = ruleBoard(state, lib);
+  const own = controlledBy(state, lib, seat);
+  // "Untap all artifacts you control during each other player's untap step": those untap with them.
+  // ("Doesn't untap during its controller's untap step" says nothing of this step.)
+  const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
+  const mine = [...own, ...others];
+  for (const obj of mine) {
+    if (!obj.status.tapped || objectCant(state, lib, obj.id, 'becomeUntapped')) continue;
+    // CR 502.3: "doesn't untap during its controller's untap step".
+    const d = rb.byId.get(obj.id);
+    if (d && d.controller === seat && (kept.includes(obj.id) || hasRule(state, rb, 'doesntUntap', d))) continue;
+    const price = d && d.controller === seat ? rb.mods.find((m) => m.rule.k === 'untapsForCounter' && (m.rule.who === 'self' ? m.src.id === d.id : (obj.counters[m.rule.counter] ?? 0) > 0))?.rule : undefined;
+    if (price?.k === 'untapsForCounter') {
+      const has = obj.counters[price.counter] ?? 0;
+      if (has > 0) changeCounters(state, { obj: obj.id }, price.counter, price.who === 'self' ? -1 : -has);
+      // "If you do, untap it."
+      if (price.who === 'any' || has === 0) continue;
+    }
+    // CR 122.1d: a stun counter is removed instead.
+    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
+    else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
+  }
+  // "... during its controller's next untap step": this was that step.
+  const ids = new Set(own.map((o) => o.id));
+  state.ruleEffects = state.ruleEffects
+    .map(({ untapsAfter, ...e }) => (untapsAfter ? { ...e, ...(e.objs.some((id) => ids.has(id)) ? untapsAfter > 1 ? { untapsAfter: untapsAfter - 1 } : {} : { untapsAfter }) } : e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
+    .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
+    .filter((e) => e.duration !== 'nextUntap' || e.match !== undefined || e.objs.some((id) => findObject(state, id) !== undefined));
+}

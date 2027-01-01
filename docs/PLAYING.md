@@ -104,9 +104,10 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. The box above the
-keywords narrows them to one card type. "In a rules
-game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+outside your commander's colours. It also says when a card of the deck can bring in a card from outside the
+game, and what our house rule allows then. It is advice only: you can save and play any deck. The box above
+the keywords narrows them to one card type. "In a rules game" counts how many of your cards the rules table
+plays for you, partly, or leaves to you.
 
 **Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
 different art on each token you make.
@@ -676,6 +677,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   question shows the cards as pictures, by type and then name, never in the order they lie. Click the
   ones you want, or press their number, and type in the box above to find a card. A card you cannot
   choose is faded.
+- **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
+  your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
+  the big button. By our house rule it may also be a card outside your commander's colours, or one with the
+  same name as a card in your deck. Cards outside your commander's colours are left out until you tick the
+  box under the pictures. To take nothing, press **Choose none**.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
@@ -748,7 +754,21 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   red note over the top of your hand says why. **Do it anyway** (when it is offered) does it anyway
   (everyone sees that in the log); **Fix by hand…** opens the fix window. The note goes away by itself
   after your next action that works, or with **Esc**.
-- **The monarch, the city's blessing and emblems** show next to a player's name; hold the pointer over
+- **Speed** ("Start your engines!") shows next to a player's name and goes up by itself. To set it by
+  hand, use *Set a player's speed* in the fix panel.
+- **Day and night**: once a card makes it day or night, the word stands next to the turn number, and the
+  game changes it by itself: after a turn in which its player cast no spell it becomes night, after one
+  with two spells or more it becomes day. Werewolves turn over with it. To set it by hand, use *Make it
+  day or night* in the fix panel.
+- **Mutate:** cast the card and choose its mutate cost, then the creature it joins; as it resolves you are
+  asked whether it goes on top. The two are one creature from then on. A label on it names the cards
+  underneath, and the enlarged card shows their text too. When it dies or goes to your library you
+  say in which order the cards lie there. To put it right, right-click the creature:
+  *Merge with…* or *Take the merged cards apart*.
+- **Dungeons and the initiative** show next to a player's name: the room they are in (hold the pointer over
+  it to read what it did and where it leads), the dungeons they have completed, and who has the initiative.
+  Where a dungeon parts, you are asked which way to go. To put any of it right, right-click the player.
+- **The monarch, the city's blessing, an enduring story and emblems** show next to a player's name; hold the pointer over
   one to read what it does. The game keeps track of them by itself: the monarch draws a card at the end
   of their turn, and a creature that deals combat damage to the monarch makes its controller the
   monarch. To give or take one by hand, right-click the player.

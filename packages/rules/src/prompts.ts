@@ -5,7 +5,7 @@
 // never deadlock on an absent player (CR 101.4 and docs/RULES-ENGINE.md sections 2.4, 7).
 // Whether an answer is LEGAL is decided by the module that asked (contracts.PROMPT_OWNER);
 // isAnswerShape below only checks that it is the right kind of answer and well formed.
-import type { CostIR, TargetReq } from './ir.js';
+import type { Alike, CostIR, ObjectFilter, TargetReq } from './ir.js';
 import type { ManaType, ObjId, Seat, Target, ZoneName } from './state.js';
 import type { Color } from '@proxytable/shared';
 
@@ -44,14 +44,16 @@ export type PromptBody =
   /** CR 103.5: put n cards from hand on the bottom of the library, in the order answered. */
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
-  | { k: 'targets'; reqs: TargetReq[]; legal: Target[][] }
+  /** now: new targets are being chosen (CR 115.7d), and these are the present ones: each may stay, legal or not. */
+  | { k: 'targets'; reqs: TargetReq[]; legal: Target[][]; now?: Target[][] }
   /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
-  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
+  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true; /** What each mode is worth: those chosen are worth no more than max together (CR 700.2i). */ worth?: number[] }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   /** min: "X can't be 0". */
-  | { k: 'x'; max: number | null; min?: number }
+  /** only: X is one of these, as the mana value of something given for it ("discard a card with mana value X"). */
+  | { k: 'x'; max: number | null; min?: number; only?: number[] }
   /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
-  | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
+  | { k: 'divide'; total: number; among: Target[]; min: number; /** Not all of it has to be given out. */ upTo?: true; most?: number[]; /** What of among[i] the share is taken from, when that has to be said (its shield counters, its charge counters). */ of?: string[] }
   /**
    * CR 601.2g-h: pay a cost. plan is the engine's proposal, null when it found none. While this
    * prompt is up the player may activate mana abilities (CR 605.3a) or cancel (CR 734.1).
@@ -69,7 +71,7 @@ export type PromptBody =
   /** CR 603.3b: order the triggers you control that are going on the stack; the first answered goes on first (resolves last). */
   | { k: 'orderTriggers'; items: TriggerOption[] }
   /** CR 508.1: declare attackers. must lists creatures required to attack if able (508.1d). */
-  | { k: 'attackers'; options: AttackOption[]; must: ObjId[] }
+  | { k: 'attackers'; options: AttackOption[]; must: ObjId[]; /** When one attacks, all that can must. */ together?: true }
   /** CR 509.1: declare blockers, for one defending player (802.4). */
   | { k: 'blockers'; options: BlockOption[];
       /** Attackers one creature alone can't block, and how many it takes (menace, "except by three or more creatures", CR 509.1b). */
@@ -91,12 +93,32 @@ export type PromptBody =
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
+      /** With totalPower: for teamwork (CR 702.194a), not to crew. */
+      team?: true;
+      /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
+      allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true;
+      differentNames?: true | 'power' | 'toughness' | 'manaValue';
+      /** "For each of those permanents, a card with the same name as that permanent": how many of each name, in lower case, an answer may have (answers.ts). */
+      perName?: Record<string, number>;
       /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
       atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
+      /** Collect evidence (CR 701.59a): what those chosen must have between them, or more; values as for atMost. */
+      atLeast?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
-      shareLandType?: true }
+      shareLandType?: true;
+      /** "Two that share a card type" (CR 205.2a), "three with different names": an answer whose cards do not go together is refused (answers.ts). */
+      alike?: Alike }
+  /**
+   * CR 400.11b: choose up to max cards you own from outside the game. The engine holds only the cards the
+   * game was given, so the client looks through the player's own card files with filter (outside.ts
+   * outsideFits) and its server adds the chosen cards' definitions to the library before the answer is applied.
+   */
+  | { k: 'outside'; filter: ObjectFilter; max: number; text: string;
+      /** The color identity of their commanders (CR 903.4): a client says which cards are outside it, nothing is refused for it. */
+      identity: Color[];
+      /** "... or choose a face-up card you own in exile": the ones that fit. */
+      exile?: ObjId[] }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }
@@ -136,6 +158,8 @@ export type Answer =
   | { k: 'commanderToCommand'; move: boolean }
   | { k: 'yesNo'; yes: boolean }
   | { k: 'chooseObjects'; objs: ObjId[] }
+  /** The definitions chosen (DefKey, of the player's own cards in the library), and what was chosen in exile; both empty: none. */
+  | { k: 'outside'; defs: string[]; objs: ObjId[] }
   | { k: 'choosePlayer'; seat: Seat }
   | { k: 'chooseColor'; color: Color }
   | { k: 'chooseNumber'; n: number }
@@ -236,6 +260,7 @@ export function isAnswerShape(body: PromptBody, answer: unknown): answer is Answ
     case 'commanderToCommand': return has('move') && isBool(a.move);
     case 'yesNo': return has('yes') && isBool(a.yes);
     case 'chooseObjects': return has('objs') && isArrayOf(a.objs, isString);
+    case 'outside': return has('defs', 'objs') && isArrayOf(a.defs, isString) && isArrayOf(a.objs, isString);
     case 'choosePlayer': return has('seat') && isCount(a.seat);
     case 'chooseColor': return has('color') && isString(a.color) && ['W', 'U', 'B', 'R', 'G'].includes(a.color);
     case 'chooseNumber': return has('n') && typeof a.n === 'number' && Number.isInteger(a.n);

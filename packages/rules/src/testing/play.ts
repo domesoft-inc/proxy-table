@@ -5,10 +5,10 @@ import type { Card } from '@proxytable/shared';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { GameEvent } from '../events.js';
 import type { AbilityIR, Confidence, StepIR } from '../ir.js';
-import { printedName } from '../library.js';
+import { extendLibrary, makeDef, printedName } from '../library.js';
 import { dataSpan } from '../ir.js';
 import type { Answer, Prompt } from '../prompts.js';
-import type { WireCard } from '../library.js';
+import type { DefKey, WireCard } from '../library.js';
 import type { ObjId, Seat } from '../state.js';
 import { stackTop } from '../state.js';
 import { isAutomatic } from '../effects/automatic.js';
@@ -22,7 +22,7 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'room' | 'split' | 'adventure' | 'prepare' } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'flip' | 'room' | 'split' | 'aftermath' | 'adventure' | 'prepare' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
     name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',
@@ -236,6 +236,8 @@ export function pick(...names: string[]): Chooser {
   };
 }
 
+/** Takes the option at that place wherever one of several is to be chosen ('modes'). */
+export const option = (i: number): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 /** Says yes (or no) to every yes/no question. */
 export const say = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 
@@ -247,3 +249,24 @@ export const both = (...choosers: Chooser[]): Chooser => (prompt, t) => {
   }
   return undefined;
 };
+
+/** The card as the host of a game hands it to the engine for a player who owns it outside the game: added to the library, and named by its key. */
+export function supply(t: PlayTable, seat: Seat, ...cards: CardSpec[]): DefKey[] {
+  const defs = cards.map((c) => makeDef({ owner: seat, card: c.card, extra: c.extra, ...(c.back ? { back: c.back.card, extraBack: c.back.extra } : c.extraBack ? { extraBack: c.extraBack } : {}) }));
+  t.sc.lib = extendLibrary(t.sc.lib, defs);
+  return defs.map((d) => d.key);
+}
+
+/** Brings in these cards, which the player has outside the game, when the 'outside' question comes. */
+export const bring = (...cards: CardSpec[]): Chooser => (prompt, t) =>
+  (prompt.body.k === 'outside' ? { k: 'outside', defs: supply(t, prompt.seat, ...cards), objs: [] } : undefined);
+
+/** A playTable that throws as soon as the engine leaves something to the players: for cards that are to be carried out whole. */
+export function playedWhole(opts: ScenarioOptions = {}): PlayTable {
+  const t = playTable(opts);
+  t.asked.push = (...prompts: Prompt[]): number => {
+    for (const p of prompts) if (p.body.k === 'resolveByHand') throw new Error('left to the players: ' + JSON.stringify(p.body));
+    return Array.prototype.push.apply(t.asked, prompts);
+  };
+  return t;
+}

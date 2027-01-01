@@ -18,7 +18,8 @@ export function encore(run: Run, _step: StepOf<'encore'>): Out {
   run.memo.them = [];
   if (tokens.length === 0) return 'next';
   return [
-    ...tokens,
+    // (All of them are made at the same time, CR 702.141a.)
+    { op: '_loop', at: 'start' }, ...tokens, { op: '_loop', at: 'end' },
     { op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' },
     { op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'sacrifice', what: { t: 'it' } }] } },
   ];

@@ -9,6 +9,7 @@ import type { Out, Run, StepOf } from './effects/context.js';
 import { moveAll } from './effects/context.js';
 import { isCopying } from './copyValues.js';
 import { emit } from './events.js';
+import type { CardType } from './state.js';
 import type { CardLibrary } from './library.js';
 import { getDef, printedName, sideless } from './library.js';
 import { allChars } from './characteristics.js';
@@ -19,14 +20,14 @@ import * as zones from './zones.js';
 const key = (name: string): string => sideless(name).toLowerCase();
 
 /** The source and a different card of each name, all owned and controlled by you (CR 712.4a), or null when one is missing. */
-export function ownedTogether(state: GameState, lib: CardLibrary, names: readonly string[], you: Seat, self: ObjId | null): ObjId[] | null {
+export function ownedTogether(state: GameState, lib: CardLibrary, names: readonly string[], you: Seat, self: ObjId | null, type?: CardType): ObjId[] | null {
   // A token or a copy with the name counts too, though it can't be melded (CR 701.42c): the real card first.
   const mine = allChars(state, lib, 'battlefield').filter((d) => d.owner === you && d.controller === you && !d.faceDown)
     .sort((a, b) => Number(meldable(state, b.id)) - Number(meldable(state, a.id)));
   if (self === null || !mine.some((d) => d.id === self)) return null;
   const out: ObjId[] = [self];
   for (const name of names) {
-    const found = mine.find((d) => !out.includes(d.id) && key(d.name) === key(name));
+    const found = mine.find((d) => !out.includes(d.id) && key(d.name) === key(name) && (type === undefined || d.types.includes(type)));
     if (!found) return null;
     out.push(found.id);
   }
@@ -42,7 +43,7 @@ function meldable(state: GameState, id: ObjId): boolean {
 export function meld(run: Run, step: StepOf<'meld'>): Out {
   const { state, lib, memo } = run;
   memo.them = [];
-  const ids = ownedTogether(state, lib, step.names, run.you, run.self);
+  const ids = ownedTogether(state, lib, step.names, run.you, run.self, step.type);
   if (!ids) return 'next';
   const cards = ids.map((id) => getObject(state, id).card);
   const can = ids.every((id) => meldable(state, id));

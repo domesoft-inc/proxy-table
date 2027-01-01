@@ -38,6 +38,8 @@ export const newGame: EngineModule['newGame'] = (lib, setup, seed) => {
   commander.setup(state, lib, setup);
   // CR 103.5: mulligans, then mulligan.ts queues 'beginGame' (CR 103.8).
   pushTask(state, task({ k: 'mulligan', round: 0, phase: 'declare' }));
+  // Before them, and before the hands: the colors of commanders that have one chosen (CR 903.4b).
+  if (commander.colorsToChoose(state, lib)) pushTask(state, task({ k: 'commanderColor' }));
   priority.advance(state, lib);
   return state;
 };
@@ -108,7 +110,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
       if (least?.kind === 'activated' && (least.xMin ?? 0) > 0) return no("X can't be 0 here, and there is not enough to pay for more, or there is no legal target.");
       return no(action.t === 'answer' ? 'With that choice there is no legal target, so it cannot be cast.' : 'There is no legal target for that.');
     }
-    const final = events.some(isFinal);
+    const final = events.some(isFinal) || showsTheOthers(state, action);
     keepVerdict(state, draft, action, final);
     if (final && action.t === 'fix' && draft.casting !== null) {
       // CR 734.1: a cast can be taken back only while nothing hidden was shown since it began.
@@ -165,6 +167,15 @@ function reaskStale(draft: GameState, lib: CardLibrary): void {
 function isFinal(event: GameEvent): boolean {
   const e = event.e;
   return e.k === 'draw' || e.k === 'shuffle' || e.k === 'reveal' || e.k === 'mulligan' || (e.k === 'zone' && e.from === 'library');
+}
+
+/**
+ * The last answer to a question several players were asked in secret (CR 101.4a): what the others chose is known now, so it
+ * cannot be taken back and given again.
+ */
+function showsTheOthers(state: GameState, action: Action): boolean {
+  const group = state.pending;
+  return action.t === 'answer' && group?.order === 'parallel' && group.prompts.length > 1 && group.answers.filter((a) => a === null).length === 1;
 }
 
 /** Validates the action for the seat and makes its own change to the draft; advance does the rest. */

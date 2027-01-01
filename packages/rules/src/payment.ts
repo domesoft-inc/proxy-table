@@ -36,6 +36,8 @@
 //    among the plans that tap no more and cost no more, one that spends the most colors.
 import type { CostSymbol } from '@proxytable/shared';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
+import { asPaid } from './anyMana.js';
+import { lifeBarred } from './playerRules.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
 import type { CardLibrary } from './library.js';
@@ -114,7 +116,8 @@ export function requirementsOf(symbols: readonly CostSymbol[], x: number): Requi
 // ---------------------------------------------------------------------------------------------
 
 /** What a unit of mana is for matching: its type and whether a snow source made it. */
-export interface Unit { type: ManaType; snow: boolean }
+export interface Unit { type: ManaType; snow: boolean; /** Mana that "can't be spent to pay generic mana costs" fills no generic slot. */ restriction?: ManaUnit['restriction'] }
+const notGeneric = (u: { restriction?: ManaUnit['restriction'] }): boolean => u.restriction?.k === 'notGeneric';
 
 /**
  * Whether the units can pay the requirement, and which ones do: the indexes of a smallest set
@@ -129,8 +132,11 @@ export function assignUnits(req: Requirement, units: readonly Unit[]): number[] 
   if (slots.length + generic > units.length) return null;
   const fits = (slot: 'snow' | number, u: Unit): boolean => (slot === 'snow' ? u.snow : TYPE_IX[u.type] === slot);
   const owner = new Array<number>(units.length).fill(-1);
+  // What can pay for nothing generic goes first to what asks for its type.
+  const order = units.map((_, i) => i);
+  if (units.some(notGeneric)) order.sort((a, b) => Number(notGeneric(units[b] as Unit)) - Number(notGeneric(units[a] as Unit)) || a - b);
   const tryFor = (slot: number, seen: boolean[]): boolean => {
-    for (let u = 0; u < units.length; u++) {
+    for (const u of order) {
       if (seen[u] || !fits(slots[slot] as 'snow' | number, units[u] as Unit)) continue;
       seen[u] = true;
       const other = owner[u] as number;
@@ -143,7 +149,7 @@ export function assignUnits(req: Requirement, units: readonly Unit[]): number[] 
   let spare = generic;
   for (let u = 0; u < units.length; u++) {
     if (owner[u] !== -1) used.push(u);
-    else if (spare > 0) { used.push(u); spare--; }
+    else if (spare > 0 && !notGeneric(units[u] as Unit)) { used.push(u); spare--; }
   }
   return spare === 0 ? used : null;
 }
@@ -175,6 +181,8 @@ interface Mode {
   /** What a search weighs it at: that life, or 1 for a rider that takes none. */
   toll: number;
   snow: boolean;
+  /** Its mana pays for no generic mana. */
+  typed?: true;
 }
 interface Src {
   /** The permanent to tap; null for a unit of the pool. */
@@ -217,11 +225,13 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
   const caps = suffixCaps(srcs);
   const picks: Pick[] = [];
   const rem = req.need.slice();
+  // Beside mana that pays for nothing generic, the rest may be needed for that though its own type is asked for too.
+  const anyTyped = srcs.some((s) => s.modes.some((m) => m.typed));
   const total = (): number => rem.reduce((a, b) => a + b, 0);
   let paid = 0;
   let hurt = 0;
 
-  const place = (i: number, mi: number, unitIx: number, units: readonly ManaType[], snow: boolean, used: number[], lifeLeft: number): boolean => {
+  const place = (i: number, mi: number, unitIx: number, units: readonly ManaType[], snow: boolean, used: number[], lifeLeft: number, typed: boolean): boolean => {
     if (unitIx === units.length) {
       if (used.length === 0) return false;
       picks.push({ src: i, mode: mi, used: used.slice() });
@@ -233,12 +243,12 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
     const tries: number[] = [];
     if ((rem[t] as number) > 0) tries.push(t);
     if (snow && (rem[SNOW] as number) > 0) tries.push(SNOW);
-    if ((rem[t] as number) === 0 && (rem[GEN] as number) > 0) tries.push(GEN);
-    if (tries.length === 0) return place(i, mi, unitIx + 1, units, snow, used, lifeLeft);
+    if (((rem[t] as number) === 0 || anyTyped) && (rem[GEN] as number) > 0 && !typed) tries.push(GEN);
+    if (tries.length === 0) return place(i, mi, unitIx + 1, units, snow, used, lifeLeft, typed);
     for (const slot of tries) {
       rem[slot] = (rem[slot] as number) - 1;
       used.push(unitIx);
-      if (place(i, mi, unitIx + 1, units, snow, used, lifeLeft)) return true;
+      if (place(i, mi, unitIx + 1, units, snow, used, lifeLeft, typed)) return true;
       used.pop();
       rem[slot] = (rem[slot] as number) + 1;
     }
@@ -258,7 +268,7 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
       const mode = src.modes[mi] as Mode;
       if (mode.toll > lifeLeft || !bearable(life, paid + mode.life, hurt + mode.hurt)) continue;
       paid += mode.life; hurt += mode.hurt;
-      if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.toll)) return true;
+      if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.toll, mode.typed === true)) return true;
       paid -= mode.life; hurt -= mode.hurt;
       if (budget.overflow) return false;
     }
@@ -284,13 +294,15 @@ export interface PlanExtra {
   reserveLife?: number;
   /** The colors of mana spent count for what is paid for: as many as the plan can have without costing more. */
   colors?: boolean;
+  /** Not a cost of casting or activating (CostIR free). */
+  free?: boolean;
   /** Filled in with how many search states the planner visited (for tests of the bound). */
   stats?: { nodes: number };
   /** What is being paid for, when it is not on the stack yet: an ability somebody could activate (CR 106.6). */
   target?: PayTarget;
 }
 
-const unitOf = (u: ManaUnit): Unit => ({ type: u.type, snow: u.snow });
+const unitOf = (u: ManaUnit): Unit => ({ type: u.type, snow: u.snow, ...(notGeneric(u) ? { restriction: u.restriction } : {}) });
 
 function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, extra: PlanExtra): Src[] {
   const pool = playerOf(state, seat).pool;
@@ -298,7 +310,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   const poolSrcs: Src[] = [];
   pool.forEach((u, i) => {
     if (!maySpend(u, target)) return;
-    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], level: 0, life: 0, hurt: 0, toll: 0, snow: u.snow }], rank: [-1, u.restriction === null ? 1 : 0] });
+    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], level: 0, life: 0, hurt: 0, toll: 0, snow: u.snow, ...(notGeneric(u) ? { typed: true as const } : {}) }], rank: [-1, u.restriction === null ? 1 : 0] });
   });
   // Restricted mana first (use it or lose it), then in pool order.
   poolSrcs.sort((a, b) => a.rank[1] - b.rank[1] || a.pool - b.pool);
@@ -309,7 +321,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     if (extra.exclude?.includes(detail.source)) continue;
     // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
     if (!detail.plain) continue;
-    const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, restriction: detail.restriction }, target);
+    const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, ...detail.made, restriction: detail.restriction }, target);
     if (!eligible) continue;
     let entry = byObj.get(detail.source);
     if (!entry) {
@@ -317,7 +329,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
       byObj.set(detail.source, entry);
     }
     entry.details.push(detail);
-    for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow });
+    for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow, ...(notGeneric(detail) ? { typed: true as const } : {}) });
   }
   const perms = [...byObj.values()].flatMap((e) => {
     // Abilities that take the same counters share what there is of them: together they are used as often as the counters allow.
@@ -388,12 +400,15 @@ function fewerDear(srcs: Src[], found: Pick[], req: Requirement, life: number): 
 
 /** What one try of planning returns. */
 function plan(
-  state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[], opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
+  state: GameState, lib: CardLibrary, seat: Seat, printed: readonly CostSymbol[], opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
 ): PaymentPlan | null {
   const x = opts.x ?? 0;
   const life = Math.max(0, playerOf(state, seat).life - (extra.reserveLife ?? 0));
   const target = extra.target ?? payTargetOf(state, lib, opts.forObj);
-  const reqs = requirementsOf(symbols, x);
+  const symbols = asPaid(state, lib, seat, target, printed);
+  // Where no life may be paid for spells and abilities, a Phyrexian symbol takes its mana (CR 107.4f, 601.2h).
+  const every = requirementsOf(symbols, x);
+  const reqs = !extra.free && every.some((r) => r.life > 0) && lifeBarred(state, lib) ? every.filter((r) => r.life === 0) : every;
   const all = buildSources(state, lib, seat, target, extra);
   const pool = playerOf(state, seat).pool;
   const poolOrder = all.filter((s) => s.pool >= 0).map((s) => s.pool);
@@ -481,7 +496,7 @@ function finish(
       if (src.obj === null) continue;
       const mode = src.modes[p.mode] as Mode;
       taps.push({ source: src.obj, ability: mode.ability, produce: mode.produce.slice() });
-      for (const t of mode.produce) cands.push({ u: { type: t, snow: mode.snow }, ix: next++ });
+      for (const t of mode.produce) cands.push({ u: { type: t, snow: mode.snow, ...(mode.typed ? { restriction: { k: 'notGeneric' as const } } : {}) }, ix: next++ });
     }
     return { taps, cands };
   };
@@ -519,13 +534,13 @@ function finish(
 }
 
 export const planPayment: PaymentModule['planPayment'] = (state, lib, seat, cost, opts) =>
-  plan(state, lib, seat, cost.mana ?? [], opts, {});
+  plan(state, lib, seat, cost.mana ?? [], opts, cost.free ? { free: true } : {});
 
 /** planPayment with the extras of PlanExtra. */
 export function planPaymentWith(
   state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
 ): PaymentPlan | null {
-  return plan(state, lib, seat, cost.mana ?? [], opts, extra);
+  return plan(state, lib, seat, cost.mana ?? [], opts, cost.free ? { ...extra, free: true } : extra);
 }
 
 /** The largest X the seat could pay for this mana cost, or null when the cost has no X. */

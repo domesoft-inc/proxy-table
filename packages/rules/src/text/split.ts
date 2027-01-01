@@ -47,7 +47,7 @@ export interface SplitOptions {
 }
 
 /** A line that ends by asking for a choice of modes: "Choose one —", "When ~ enters, choose two —", "Choose up to two —" (CR 700.2). */
-export const MODE_HEADER = /(?:^|[\s,.:])choose (?:(?:one|two|three|one or both|one or more|any number)\b[^.•]*|up to (?:one|two|three)(?: of them)?\s*)—\s*$/i;
+export const MODE_HEADER = /(?:^|[\s,.:])choose (?:(?:one|two|three|one or both|one or more|any number)\b[^.•]*|up to (?:one|two|three|that many)(?: of them)?\s*)—\s*$/i;
 /** A line about the number of modes itself: never a mode. */
 const MODE_RIDER = /\byou may choose (?:both|two|three|all three|more|any number|up to \w+)\b/i;
 const BACK_REFERENCE = /\b(?:that|those) (creature|player|permanent)s?\b/i;
@@ -63,13 +63,14 @@ export function continues(text: string): boolean {
   const before = text.slice(0, m.index).toLowerCase();
   const noun = (m[1] as string).toLowerCase();
   const said = noun === 'player' ? /\b(?:players?|opponents?|controllers?|owners?)\b/ : noun === 'creature' ? /\bcreatures?\b/ : /\b(?:permanents?|creatures?|artifacts?|enchantments?|lands?)\b/;
-  return !said.test(before);
+  // "~ deals 2 damage to any target. If ..., that creature can't be regenerated": the target says it.
+  return !said.test(before) && !/\bany target\b/.test(before);
 }
 
 export interface SplitResult { pieces: Piece[]; flavour: number[] }
 
 /** A line that rolls one die, and a row of the results table under it: "1-13 | ...", "20 | ...", "15+ | ...". */
-const ROLLS = /\broll (?:a|an|one) (?:d\d+|[\w-]+-sided die)\b/i;
+const ROLLS = /\broll (?:a|an|one|two) (?:d\d+|[\w-]+-sided die)\b/i;
 const TABLE_ROW = /^(\d+\s*(?:[-–—]\s*\d+|\+)?)\s*\|\s*(\S.*)$/;
 export const BULLET = /^\s*(?:•|\*|-(?=\s))\s*/;
 const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;
@@ -165,7 +166,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       last.notes.push(...l.notes);
       continue;
     }
-    if (last && /^[a-z]/.test(text) && last.modes.length === 0 && !/[.:"!]$/.test(last.text) && !/^(?:flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)) {
+    if (last && /^[a-z]/.test(text) && last.modes.length === 0 && !/[.:"!]$/.test(last.text) && !/^(?:at the beginning of each|flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)) {
       last.text += ' ' + text;
       last.raw += '\n' + l.raw;
       last.reminders.push(...l.reminders);

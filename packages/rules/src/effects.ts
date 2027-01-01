@@ -26,15 +26,18 @@ import { emit, eventsSince } from './events.js';
 import type { StepIR } from './ir.js';
 import { modesFor, modesSettled } from './modes.js';
 import type { CardLibrary } from './library.js';
+import { printedValues } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
-import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
-import { findObject, readTurnLog } from './state.js';
+import type { GameObject, GameState, Json, ObjId, StackData, TaskOf } from './state.js';
+import { cardOf, findObject, isPlaying, readTurnLog } from './state.js';
+import { newId } from './rng.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, goneHost, handedOn, objectsOf, sourceOver } from './effects/context.js';
+import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
+import { friendOrFoe, side } from './effects/friendOrFoe.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -42,47 +45,63 @@ import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, sacrificeTogether, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
 import { again, clash, process } from './effects/clash.js';
-import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep, unattachStep } from './effects/permanents.js';
+import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, flipOver, attachStep, unattachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
-import { behold } from './effects/behold.js';
+import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
+import { edgeCard } from './effects/edgeCard.js';
+import { windUp } from './effects/windUp.js';
+import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
-import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { unlock } from './effects/doors.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, lifeToCreatures, damage, fight, prevent, redirect } from './effects/damage.js';
+import { gather, life, lives, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
-import { ifStep, flip, reflexive, delayed, grantRebound } from './effects/flow.js';
+import { searchTheirs } from './effects/searchTheirs.js';
+import { chosenOf, pinChosen } from './chosen.js';
+import { ifStep, flip, reflexive, delayed, grantRebound, uncounterable } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
 import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
-import { chooseValue, roll } from './effects/chance.js';
+import { chooseValue, eachNames, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
-import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
+import { outside } from './effects/outside.js';
+import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
+import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
+import { atOnce, carry, holds, loop, speakAgain } from './effects/loop.js';
 import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
-import { acted } from './effects/acted.js';
+import { acted, did } from './effects/acted.js';
+import { order } from './effects/tuck.js';
 import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
+import { cipher } from './effects/cipher.js';
 import { hideaway } from './effects/hideaway.js';
-import { castSuspended, suspend } from './effects/suspend.js';
+import { haunt } from './effects/haunt.js';
+import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
+import { asideToo, backAfterwards, copyEvery, copyOfTargeted, flipEach, orWalker, randomCounter, copySummed, counterPerColor, exileUnlike, ownAndLesser, mirror, passAround, rollOff } from './effects/laterPlayed.js';
+import { adaptsFresh, doubleX, noteMana, exileUntilAlike, exileUpToTotal, hold, keptForLife, takeFromExile, tradeWithYard } from './effects/mostPlayed.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
+import { PILE_ORDER } from './pileOrder.js';
 import { vote } from './effects/vote.js';
+import { secretly } from './effects/secretly.js';
 import { auraInYard } from './auraYard.js';
-import { cloak } from './cloak.js';
+import { cloak, peek, turnFace } from './cloak.js';
 import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
 
@@ -91,11 +110,11 @@ import { meld } from './meld.js';
 // ---------------------------------------------------------------------------------------------
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
-const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
+const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot', PILE_ORDER]);
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
-function ownObject(state: GameState, id: ObjId, st: StackData): ObjId | null {
-  if (st.kind === 'spell') return id;
+function ownObject(state: GameState, id: ObjId, st: StackData, card?: ObjId | null): ObjId | null {
+  if (st.kind === 'spell') return card === undefined ? id : openly(state, card);
   return st.source !== null && findObject(state, st.source) ? st.source : auraInYard(state, st);
 }
 
@@ -142,16 +161,20 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   const st = obj.stack;
   const run: Run = {
     state, lib, t, memo, obj, st, you: obj.controller,
-    self: ownObject(state, obj.id, st),
+    self: ownObject(state, obj.id, st, memo.card),
   };
   for (;;) {
     const step = memo.q[0];
+    // Damage gathered for an instruction that did not come (a part left to the players) is dealt all the same.
+    if (!step && memo.gathered && memo.gathered.length > 0) { memo.q.push({ op: '_gather', on: false }); continue; }
     if (!step) break;
+    // An instruction of a loop that is done to all of them at once waits for the others (effects/loop.ts).
+    if (holds(run, step)) { memo.q.shift(); continue; }
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
     const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
     if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
-      memo.did = fingerprint(state, obj.id) !== memo.pre;
+      memo.did = fingerprint(state, run.obj.id) !== memo.pre;
       memo.pre = null;
     }
     const below = state.agenda.length;
@@ -159,24 +182,24 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // "If you can't, ..." next (ConditionIR couldNot): whether this instruction changes anything is kept for it.
     const next = memo.q[1];
     const watched = next !== undefined && next.op === 'if' && next.cond.c === 'couldNot';
-    if (watched && typeof memo.pre !== 'number') memo.pre = fingerprint(state, obj.id);
+    if (watched && typeof memo.pre !== 'number') memo.pre = fingerprint(state, run.obj.id);
     const before = state.eventSeq;
     const host = goneHost(run, step);
     let out = exec(run, step, answers);
     answers = null;
     if (host !== null && out === 'next') memo.them = [host];
     // Whatever this instruction did, this spell or ability's card did it.
-    const source = st.kind === 'spell' ? obj.id : st.source;
+    const source = run.st.kind === 'spell' ? run.obj.id : run.st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
     if (out === 'asked') return;
     if (FINDS.has(step.op) && run.blind === null) memo.none = memo.them.length === 0;
     if (watched) {
       // An instruction that became others (a choice, a part by hand) is not judged here: the controller says.
-      const judged = out === 'next' && run.blind === null && findObject(state, obj.id) !== undefined;
+      const judged = out === 'next' && run.blind === null && findObject(state, run.obj.id) !== undefined;
       // Its work may still wait for an answer (the order of two effects on the counters, CR 616.1):
       // memo.pre stays, and the "if" compares with it once that is done.
       const waits = judged && state.pending !== null;
-      memo.did = judged && !waits ? fingerprint(state, obj.id) !== memo.pre : null;
+      memo.did = judged && !waits ? fingerprint(state, run.obj.id) !== memo.pre : null;
       if (!waits) memo.pre = null;
     }
     // The instruction speaks of someone or something the engine could not find out (not: found
@@ -186,9 +209,11 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     }
     if (out === 'next') memo.q.shift();
     else memo.q.splice(0, 1, ...out);
+    // "{2}{W}: Choose a color. ...": an ability writes what was chosen into the instructions still to come (CR 608.2d).
+    if (step.op === 'chooseValue' && out === 'next') memo.q = pinChosen(memo.q, chosenOf(findObject(state, run.obj.id)), step.kind);
     memo.sub = 0;
     memo.scr = null;
-    if (!findObject(state, obj.id)) {
+    if (!findObject(state, run.obj.id) && !goesOn(run, before)) {
       endLooks(state, memo);
       givePriority(state, state.turn.active);
       return;
@@ -203,20 +228,52 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       state.agenda.splice(below, 0, { ...t, memo: memo as unknown as Record<string, Json> });
       return;
     }
+    // "Sacrifice ~. Return ~ to the battlefield": where this ability itself put its source, or put it after that (CR 400.7j).
+    if (run.st.kind !== 'spell' || memo.card !== undefined) {
+      const was = memo.card ?? run.st.source;
+      if (was !== null && !findObject(state, was)) for (const ev of eventsSince(state, before)) if (ev.e.k === 'zone' && ev.e.old === was) memo.card = ev.e.new;
+    }
     // The source may have gone meanwhile.
-    run.self = ownObject(state, obj.id, st);
+    run.self = ownObject(state, run.obj.id, run.st, memo.card);
   }
   // What the instructions showed of hidden cards stops being shown (CR 701.20a; effects/looks.ts).
   endLooks(state, memo);
   // Instructions that left the game exactly as it was: said in the log, so that a silent miss is seen.
-  if (typeof memo.mark === 'number' && memo.mark === fingerprint(state, obj.id)) emit(state, 'public', { k: 'noEffect', obj: obj.id });
-  pushTask(state, { ...t, phase: 'finish', stage: 0, memo: { obj: obj.id } });
+  if (typeof memo.mark === 'number' && memo.mark === fingerprint(state, run.obj.id)) emit(state, 'public', { k: 'noEffect', obj: run.obj.id });
+  pushTask(state, { ...t, phase: 'finish', stage: 0, memo: { obj: run.obj.id } });
 }
 
 setEffectsRunner(runEffects);
 
+/**
+ * A spell whose own card an instruction put elsewhere ("Exile ~. Draw a card", "Return ~ to its owner's
+ * hand, then discard a card") is still resolving, and does the rest (CR 608.2c). Its place on the stack is
+ * kept by an object with every decision made for the spell and no card, of the kind a copy of a spell is
+ * (it ceases to exist as the resolution ends), and "~" is the card where it went, if everyone can see it
+ * there (CR 400.7j). Nothing is created or cast, so nobody hears of it. False when there is nothing left to
+ * do, or when the spell is gone for good (its controller left the game).
+ */
+function goesOn(run: Run, since: number): boolean {
+  const { state, lib, memo, obj, st } = run;
+  if (memo.q.length === 0 || st.kind !== 'spell' || !isPlaying(state, obj.controller) || state.stage !== 'playing') return false;
+  const left = eventsSince(state, since).find((ev) => ev.e.k === 'zone' && ev.e.old === obj.id)?.e;
+  const values = printedValues(state, lib, obj);
+  if (left?.k !== 'zone' || left.from !== 'stack' || values === null) return false;
+  const id = newId(state, 'o', (x) => state.objects[x] !== undefined);
+  const stays: GameObject = { ...clone(obj), id, kind: 'spellCopy', card: null, copyOf: clone(values) };
+  stays.stack = { ...(stays.stack as StackData), copy: { def: cardOf(state, obj)?.def ?? st.copy?.def ?? null }, left: true };
+  state.objects[id] = stays;
+  state.zones.stack.push(id);
+  memo.obj = id;
+  memo.card = left.new;
+  run.obj = stays;
+  run.st = stays.stack;
+  run.self = ownObject(state, id, run.st, memo.card);
+  return true;
+}
+
 /** The instructions that say what "it" is by what they find, move or take: with nothing, there is no "it" (Memo none). */
-const FINDS: ReadonlySet<string> = new Set(['mill', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);
+const FINDS: ReadonlySet<string> = new Set(['mill', 'tap', 'untap', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);
 
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the
@@ -247,6 +304,11 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   manual: byHand,
   designate,
   becomeMonarch: becomeMonarchStep,
+  dayNight: dayNightStep,
+  speedUp: speedUpStep,
+  venture,
+  takeInitiative: takeInitiativeStep,
+  _drawn: drawn,
   emblem,
   link,
   draw,
@@ -257,10 +319,14 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   surveil: scry,
   gainLife: life,
   loseLife: life,
-  lifeToCreatures: (run) => lifeToCreatures(run),
+  lifeToCreatures: (run) => lifeToCreatures(run), setLife,
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
+  doubleMana,
+  loseMana,
+  anotherCounter,
+  unlock: (run, step, answers) => unlock(run, step, answers),
   moveCounters,
   takeCounters,
   spreadCounters,
@@ -286,6 +352,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   control,
   exchangeControl,
   exchangeLife,
+  exchangeZones, windUp, edgeCard,
   behold,
   become,
   fight,
@@ -297,37 +364,40 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   again,
   exileEach,
   keepOut,
-  phaseOut: phaseOutStep, ownerMayCast, wheel, unattach: unattachStep,
+  phaseOut: phaseOutStep, ownerMayCast, wheel, eachNames, unattach: unattachStep,
   search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
+  outside,
   shuffle,
   shuffleInto,
   ownerTucks,
+  friendOrFoe, side,
   redirect,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,
-  explore, acted, reselect, ringTempts,
+  explore, acted, did, reselect, ringTempts,
+  _order: order,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat, _auraTokens: auraTokens,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
-  choosePlayer, vote, enterWith,
+  choosePlayer, vote, secretly, enterWith,
   chooses: playerChooses,
   may,
   _reflexive: reflexive,
   _pick: pick,
   _whichToken: whichToken,
   _player: bindPlayer,
-  eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
+  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _carry: carry, _gather: gather, _lives: lives,
   delayed,
-  grantRebound,
+  grantRebound, uncounterable, searchTheirs,
   attach: attachStep,
   counter,
   pay,
   dig,
   impulse,
   rule,
-  transform,
+  transform, flipOver,
   if: ifStep,
   loseGame: gameEnd,
   winGame: gameEnd,
@@ -342,10 +412,12 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway, dealOut,
   replace,
   copySpell,
-  changeTarget,
+  changeTarget, newTargets, revealCards,
+  mirror, passAround, rollOff, counterPerColor, copySummed, copyEvery, exileUnlike, ownAndLesser, asideToo, backAfterwards, orWalker, flipEach, randomCounter, copyOfTargeted,
+  hold, adaptsFresh, doubleX, noteMana, exileUntilAlike, exileUpToTotal, keptForLife, tradeWithYard, takeFromExile,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,
-  suspend, castSuspended,
+  suspend, castSuspended, gainSuspend, timeTravel, haunt, cipher, turnFace, peek,
   cloak, meld,
 };
 
@@ -355,7 +427,7 @@ const TIED: ReadonlySet<string> = new Set(['become', 'grant', 'pump', 'shareKeyw
 function exec(run: Run, step: QStep, answers: Answer[] | null): Out {
   // CR 611.2b: an effect "for as long as ~ remains on the battlefield" does nothing at all when that is over before it
   // begins. What it was about stays "it" for what follows. (A change of control says so itself, effects/control.ts.)
-  if (TIED.has(step.op) && 'dur' in step && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') && sourceOver(run, step.dur)) {
+  if (TIED.has(step.op) && 'dur' in step && tiedDur(step.dur) && sourceOver(run, step.dur)) {
     if ('what' in step && step.what) run.memo.them = objectsOf(run, step.what);
     return 'next';
   }
@@ -366,5 +438,5 @@ export { MAX_BATTLEFIELD, MAX_TOKENS } from './effects/tokens.js';
 export { changeCounters } from './effects/counters.js';
 export { attach } from './effects/permanents.js';
 export { cantBeCountered } from './effects/counterspells.js';
-export { fullyAutomatic, isAutomatic } from './effects/automatic.js';
+export { cardIsAutomatic, fullyAutomatic, isAutomatic } from './effects/automatic.js';
 export type { ObjectFilter } from './ir.js';

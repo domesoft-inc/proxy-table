@@ -58,6 +58,8 @@ export function primaryLabel(names: Names, prompt: Prompt, answer: Answer, own: 
       return a.apply ? 'Apply this reading' : 'Resolve by hand';
     case 'chooseColor':
       return COLOR_WORD[a.color] ?? a.color;
+    case 'outside':
+      return answerText(names, a);
     case 'attackers':
       return a.attacks.length === 0 ? 'No attacks' : 'Attack with ' + a.attacks.length;
     case 'blockers':
@@ -280,6 +282,11 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
+  /** The names of the cards under a merged permanent (CR 731), the upper ones first; null for one that lies face down. */
+  under(obj: string): (string | null)[] {
+    return this.object(obj)?.under?.map((u) => u?.name ?? null) ?? [];
+  }
+
   /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
   printOf(id: string, name: string): Print {
     const print = this.link.rules.prints?.[id];
@@ -372,7 +379,7 @@ export class RulesController {
     // Noted before the send: the answer may come back at once, with the card already moved.
     const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
     if (fix) this.sentFixes.push(fix);
-    const sent = this.link.send({ t: 'rules', action, v: view.v });
+    const sent = this.link.send(this.outsidePick(action, view.v) ?? { t: 'rules', action, v: view.v });
     if (!sent && fix) {
       this.fixes = this.fixes.filter((f) => f !== fix);
       this.sentFixes = this.sentFixes.filter((f) => f !== fix);
@@ -385,6 +392,13 @@ export class RulesController {
     }
     this.changed();
     return sent;
+  }
+
+  /** The message for an answer that brings in cards from outside the game: the room needs their data with it. */
+  private outsidePick(action: Action, v: number): ClientOut | null {
+    if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
+    const brought = this.draft?.brought ?? [];
+    return { t: 'rulesOutside', prompt: action.prompt, picks: brought.map((b) => b.ref), cards: brought.flatMap((b) => b.cards), v };
   }
 
   /**

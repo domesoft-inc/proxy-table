@@ -9,14 +9,15 @@
 // names, or, when the line names none the engine can tell, every colour (every type), so that the
 // player picks rather than being told "none".
 //
-// Not done: an effect that changes what lands produce ("If a land is tapped for mana, it produces
-// ... instead", CR 106.7, 106.12b). The engine reads and carries out no such effect yet, so there
-// is none to apply here either.
+// An effect that changes what lands produce ("If a land is tapped for mana, it produces ... instead",
+// CR 106.7, 106.12b) is applied to what each of them would make (tapMade.ts).
+import { craftedWith } from './linked.js';
 import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
-import { identity } from './commander.js';
+import { identityInGame } from './commander.js';
 import { countersOf } from './filterMore.js';
+import { typesTapped } from './tapMade.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { AbilityIR, AmongMana, LandsMana, Quantity, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -27,9 +28,9 @@ import { condition } from './triggers.js';
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
 export const isAmongMana = (choices: unknown): choices is AmongMana => typeof choices === 'object' && choices !== null && 'colorsOf' in choices;
 
-/** The colours among the permanents spoken of (CR 105.2), as the board is now. source: the one that says it, which "other" leaves out. */
+/** The colours among the permanents, or the cards of the zone, spoken of (CR 105.2), as they are now. source: the one that says it, which "other" leaves out. */
 export function colorsOf(state: GameState, lib: CardLibrary, seat: Seat, spec: AmongMana, source: ObjId | null): ManaType[] {
-  const there = allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, source)).flatMap((d) => d.colors);
+  const there = allChars(state, lib, spec.colorsOf.zone ?? 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, source)).flatMap((d) => d.colors);
   return COLORS.filter((c) => there.includes(c));
 }
 
@@ -127,11 +128,12 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'devotionColor') { for (const m of COLORS) if (devotion(state, lib, d.controller, m) > 0) out.add(m); }
       else if (c === 'commanderIdentity') {
-        for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+        for (const m of identityInGame(state, lib, d.controller)) out.add(m);
       } else if (isAmongMana(c)) {
         for (const m of colorsOf(state, lib, d.controller, c, d.id)) out.add(m);
       } else if (typeof c === 'object' && 'eachColorAmong' in c) {
-        for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
+        if (c.eachColorAmong.linkedTo !== undefined) for (const m of craftedWith(state, lib, d.id, c.eachColorAmong).flatMap((v) => v.colors)) out.add(m);
+        else for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;
@@ -141,15 +143,12 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       } else for (const g of c) for (const m of g) out.add(m as ManaType);
     }
   }
-  return MANA_TYPES.filter((m) => out.has(m));
+  const made = typesTapped(state, lib, d, [...out], board);
+  return MANA_TYPES.filter((m) => made.includes(m));
 }
 
-/**
- * The mana a land that seat controls (lands 'you') or that an opponent of seat controls could
- * produce: colours only for of 'color' (colourless is a type, not a colour: CR 106.1b), every type
- * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
- */
-export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
+/** What each land on the battlefield could produce (CR 106.7). */
+function eachLand(state: GameState, lib: CardLibrary): { lands: Derived[]; known: Record<string, ManaType[]> } {
   const board = allChars(state, lib, 'battlefield');
   const lands = board.filter((d) => d.types.includes('land'));
   let known: Record<string, ManaType[]> = {};
@@ -164,9 +163,26 @@ export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat
     known = next;
     if (!changed) break;
   }
+  return { lands, known };
+}
+
+/** "Each land your opponents control that could produce {C}": how many there are. */
+export function landsMaking(state: GameState, lib: CardLibrary, seat: Seat, type: ManaType): number {
+  const { lands, known } = eachLand(state, lib);
+  return lands.filter((d) => d.controller !== seat && (known[d.id] ?? []).includes(type)).length;
+}
+
+/**
+ * The mana a land that seat controls (lands 'you') or that an opponent of seat controls could
+ * produce: colours only for of 'color' (colourless is a type, not a colour: CR 106.1b), every type
+ * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
+ */
+export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
+  const { lands, known } = eachLand(state, lib);
   const out = new Set<ManaType>();
   for (const d of lands) {
     if ((spec.lands === 'you') !== (d.controller === seat)) continue;
+    if (spec.basic && !d.supertypes.includes('basic')) continue;
     if (spec.subtype !== undefined && !d.subtypes.includes(spec.subtype)) continue;
     for (const m of known[d.id] ?? []) if (spec.of === 'type' || m !== 'C') out.add(m);
   }

@@ -16,24 +16,27 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
-import { askedTypes, creatureTypesOf, isOfSubtype } from './creatureTypes.js';
-import { worksIn } from './ir.js';
+import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
+import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
+import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
-import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
-import { chosenFor, chosenOf, wordHolds } from './chosen.js';
-import { countersOf } from './filterMore.js';
-import { linkedCount, linkedIds } from './linked.js';
+import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
+import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chosen.js';
+import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
+import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
-import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { paidExtra } from './kicker.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
-import { isPrime, turnFact } from './turnFacts.js';
-import { hasBlessing } from './blessing.js';
+import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
+import { paidExtra, wasKicked } from './kicker.js';
+import { LAYERS, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
+import { beganNumber, isPrime, turnFact, turnedObjects } from './turnFacts.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
+import { hasCompleted, initiativeOf } from './dungeons.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
+import { hasAdventure } from './traits.js';
 
 const cmp = (a: number, c: Comparison, b: number): boolean =>
   c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
@@ -50,7 +53,16 @@ export function quickController(state: GameState, obj: GameObject): Seat {
   return seat;
 }
 
-interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
+interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean; /** To know the cards that have an Adventure by (traits.ts). */ lib?: CardLibrary }
+
+/** The traits copiable values can tell (text/grammar/staticMore.ts SEEN_TRAITS); with any other nothing fits. */
+function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
+  const { transformed, nameless, colorsAll, symbol, notYours, adventure, ...others } = t;
+  if (Object.keys(others).length > 0) return false;
+  return (!transformed || p.obj.face === 'back') && (!nameless || p.v.name === '') && (colorsAll ?? []).every((c) => p.v.colors.includes(c)) && (!notYours || p.obj.owner !== you)
+    && (!adventure || (p.lib !== undefined && hasAdventure(p.lib, p.v.name)))
+    && (symbol === undefined || p.v.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"')));
+}
 
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
@@ -70,7 +82,9 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
+  if (f.namedAsSelf) { const me = all?.find((x) => x.obj.id === source)?.v.name; if (me ? v.name !== me : p.obj.id !== source) return false; }   // CR 201.2
   if (f.onSource && (p.obj.attachedTo === null || !('obj' in p.obj.attachedTo) || p.obj.attachedTo.obj !== source)) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && p.obj.owner !== you) return false;
   if (f.commander !== undefined && (p.commander === true) !== f.commander) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
@@ -79,6 +93,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.toughness && (v.toughness === null || !cmp(v.toughness.n, f.toughness[0], f.toughness[1]))) return false;
   // Copiable values are the base ones here (CR 613.4).
   if (f.baseEither !== undefined && v.power?.n !== f.baseEither && v.toughness?.n !== f.baseEither) return false;
+  if (f.plain && v.abilities.length > 0) return false;
   if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) return false;
   if (f.zone !== undefined && f.zone !== 'battlefield' && f.zone !== p.obj.zone) return false;
   if (f.not && matchesPrinted(f.not, p, you, source, that, all)) return false;
@@ -97,21 +112,31 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
   if (f.attachedTo) {
-    const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
-    if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+    const hostOf = (x: Printed | undefined): ObjId | null => (x && x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo ? x.obj.attachedTo.obj : null);
+    const host = hostOf(p);
+    // "Equipped creature gets +1/+0 for each Equipment attached to it".
+    if (f.attachedTo === 'host') { if (host === null || hostOf(all?.find((x) => x.obj.id === source)) !== host) return false; }
+    else if (f.attachedTo === 'yourCreature' || f.attachedTo === 'yourPermanent') {
+      // Said of what "you" control (CR 109.5), as it is controlled by then.
+      const on = host === null ? undefined : all?.find((x) => x.obj.id === host);
+      if (!on || you === undefined || on.controller !== you || (f.attachedTo === 'yourCreature' && !on.v.types.includes('creature'))) return false;
+    } else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
-  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
+  if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat || f.ofEnchanted) return false;
+  if (f.trait && !traitPrinted(f.trait, p, you)) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
 }
 
 /** The devotion of a player to a colour (CR 700.5): each mana symbol of it among the costs of their permanents. */
-function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
+function devotionIn(all: readonly Printed[], you: Seat, color: Color, also?: Color): number {
   let n = 0;
   for (const p of all) {
     if (p.controller !== you) continue;
-    for (const s of p.v.manaCost) if (('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))) n += 1;
+    for (const a of p.v.abilities) if (a.kind === 'static' && !a.cond) for (const m of a.mods) if ('rule' in m && m.rule.k === 'moreDevotion') n += m.rule.n;
+    for (const s of p.v.manaCost) if ([color, ...(also ? [also] : [])].some((c) => ('c' in s && s.c === c) || ('options' in s && s.options?.includes(c)))) n += 1;   // CR 700.5a: a symbol of both counts once.
   }
   return n;
 }
@@ -128,33 +153,49 @@ export function commanderCasts(state: GameState, you: Seat): number {
 }
 
 /** The greatest mana value among the commanders a player owns, in whichever zone each is (CR 903.3, 202.3b); 0 with none. */
-export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat): number {
-  let most = 0;
+export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat, here?: true): number {
+  return Math.max(0, ...commanderValues(state, lib, you, here));
+}
+
+/** The mana value of each commander the player owns, in no order that matters. */
+export function commanderValues(state: GameState, lib: CardLibrary, you: Seat, here?: true): number[] {
+  const all: number[] = [];
   for (const o of Object.values(state.objects)) {
-    if (o.owner !== you || !isCommander(state, o)) continue;
+    if (o.owner !== you || !isCommander(state, o) || (here && o.zone !== 'battlefield' && o.zone !== 'command')) continue;
     const v = printedValues(state, lib, o);
     // CR 202.3e: on the stack each {X} is the X announced.
     const x = o.zone === 'stack' && o.stack?.kind === 'spell' ? o.stack.x ?? 0 : 0;
-    if (v) most = Math.max(most, manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
+    if (v) all.push(manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
   }
-  return most;
+  return all;
 }
 
-export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId): number {
-  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color);
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color, without?: ObjId, also?: Color): number {
+  return devotionIn(everyoneOf(state, lib)().filter((p) => p.obj.id !== without), you, color, also);
 }
 
 /** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */
 function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat, source: ObjId | null, that?: Seat): Printed[] {
   const out: Printed[] = [];
   for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
-    const v = printedValues(state, lib, o);
+    // A card exiled face down has no characteristics to count by (CR 406.3a).
+    const v = o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
-    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
+    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o), lib };
     if (matchesPrinted(f, p, you, source, that)) out.push(p);
   }
   return out;
 }
+
+/** The top card of a player's library or graveyard, by its printed values (CR 109.3); the last of the zone's list. */
+function topCardOf(state: GameState, lib: CardLibrary | undefined, you: Seat, zone: 'library' | 'graveyard'): Printed | null {
+  const obj = state.objects[state.zones[zone][you]?.at(-1) ?? ''];
+  const v = obj && lib ? printedValues(state, lib, obj) : null;
+  return obj && v ? { obj, v, controller: obj.owner, commander: isCommander(state, obj) } : null;
+}
+
+/** The activated abilities of a card away from the battlefield; a land card has the mana ability of each of its basic land types too (CR 305.6). */
+const activatedOf = (v: CopiableValues): AbilityIR[] => [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated');
 
 /** How many those are, by name when that is what is counted ("differently named"). */
 const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Printed[]): number =>
@@ -163,31 +204,82 @@ const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Prin
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
+  if ('count' in q && q.of !== undefined) {
+    // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
+    // "Creature cards in its controller's graveyard", of an Aura: whoever controls what it is on.
+    const held = q.of.t === 'enchanted' ? state.objects[source]?.attachedTo : undefined;
+    if (q.of.t !== 'enchanted' && (q.of.t !== 'player' || q.of.p !== 'chosenPlayer')) return null;
+    const { of: _of, ...rest } = q;
+    const seat = held && 'obj' in held ? all.find((p) => p.obj.id === held.obj)?.controller : q.of.t === 'enchanted' ? undefined : chosenFor(state, source).player;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
+  // "The number of lands defending player controls" (CR 508.5): while the source attacks nobody there is none.
+  if ('count' in q && q.count.controller === 'defendingPlayer') {
+    const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
+    return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
+  }
+  if ('ofEach' in q || 'ofSpell' in q) return null;
+  if ('playersWho' in q) {
+    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== you)).map((seat) => conditionPrinted(state, q.playersWho, all, you, source, seat, undefined, lib));
+    return vs.includes(null) ? null : vs.filter((v) => v === true).length;
+  }
+  if ('opponentsLife' in q) return lifeAmong(state, you, q);
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
+  // "For each land on the battlefield with the same name as the exiled card" (CR 201.2a, 607.2a): a card with two names has either.
+  if ('count' in q && q.count.nameOfExiled) {
+    const { nameOfExiled: _n, ...rest } = q.count;
+    const names = (n: string): string[] => n.toLowerCase().split(' // ').filter((x) => x !== '');
+    const exiled = (linkedValues(state, lib, source, { linkedTo: 'exiled' }) ?? []).flatMap((v) => names(v.name));
+    return quantityPrinted(state, { ...q, count: rest }, all.filter((p) => names(p.v.name).some((x) => exiled.includes(x))), you, source, that, lib);
+  }
   // "If a creature is attacking you" (CR 508.1b): who attacks whom is no value the layers change.
   if ('count' in q && q.count.attackingYou) {
     const { attackingYou: _a, ...rest } = q.count;
     const mine = new Set((state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === you).map((a) => a.id));
     return all.filter((p) => mine.has(p.obj.id) && matchesPrinted(rest, p, you, source, that, all)).length;
   }
+  // "As long as it's blocking or blocked by a Goblin" (CR 509.1g): of the source or of what it is attached to.
+  if ('count' in q && q.count.inCombatWith) {
+    const { inCombatWith: w, ...rest } = q.count;
+    const me = all.find((x) => x.obj.id === source);
+    const id = w.t === 'self' ? source : (w.t === 'equipped' || w.t === 'enchanted') && me?.obj.attachedTo && 'obj' in me.obj.attachedTo ? me.obj.attachedTo.obj : null;
+    return id === null ? 0 : all.filter((p) => inCombatWith(state, p.obj.id, id) && matchesPrinted(rest, p, you, source, that, all)).length;
+  }
   if ('count' in q) {
     return countedAs(q, all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)));
   }
+  // Cards in exile have their printed values (CR 109.3).
+  if ('colorsAmong' in q && q.colorsAmong.linkedTo !== undefined) { const seen = linkedValues(state, lib, source, q.colorsAmong); return seen && new Set(seen.flatMap((v) => v.colors)).size; }
+  if ('total' in q && q.of.linkedTo !== undefined && !q.also && q.total !== 'counters') {
+    const each = linkedValues(state, lib, source, q.of)?.map((v) => (q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0));
+    return each === undefined ? null : q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+  }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
-  if ('devotion' in q) return devotionIn(all, you, q.devotion);
-  if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
+  if ('devotion' in q) return devotionIn(all, you, q.devotion, q.also);
+  if ('kindsAmong' in q) {
+    const zone = q.kindsAmong.zone;
+    const found = zone === 'graveyard' || zone === 'hand' || zone === 'exile' ? (lib ? cardsIn(state, lib, q.kindsAmong, you, source, that) : null) : all.filter((p) => matchesPrinted(q.kindsAmong, p, you, source, that, all));
+    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, abilities: p.v.abilities, colors: p.v.colors, manaCost: p.v.manaCost, manaValue: manaValueOf(p.v.manaCost) })));
+  }
+  if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
+  if ('playerCounters' in q && q.of === 'all') return countersOnPlayers(state, q.playerCounters);
+  if ('playerCounters' in q) return q.of === 'thatPlayer' && that === undefined ? null : state.players[q.of === 'you' ? you : that as Seat]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
-  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
+  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you, q.here) : null;
   if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
   if ('commanderCasts' in q) return q.commanderCasts !== 'you' ? null : commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
-  if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
+  if ('half' in q) {
+    const v = quantityPrinted(state, q.half, all, you, source, that, lib);
+    return v === null ? null : partOf(q, v);
+  }
+  if ('mostOfOpponent' in q) return (q.fewest ? Math.min : Math.max)(...(q.fewest ? [] : [0]), ...(q.all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q && q.also) {
     const { also, ...one } = q;
@@ -205,13 +297,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
       const each = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).map((p) => manaValueOf(p.v.manaCost));
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
     }
-    if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
+    if (!lib || (zone !== 'graveyard' && zone !== 'hand' && zone !== 'exile') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
     const each: number[] = [];
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
-      const v = printedValues(state, lib, o);
-      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
+      const v = zone === 'exile' && o.status.faceDown ? null : printedValues(state, lib, o);
+      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o), lib }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
@@ -219,34 +311,42 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('poison' in q) return q.poison === 'you' ? state.players[you]?.poison ?? null : q.poison === 'thatPlayer' && that !== undefined ? state.players[that]?.poison ?? null : null;
   if ('unspentMana' in q) return state.players[you]?.pool.length ?? null;
+  if ('devoured' in q) return howManyDevoured(source === null ? undefined : state.objects[source]?.devoured, q.devoured);
   if ('opponentsWhoCouldNot' in q) return null;
   if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
+  if ('othersMost' in q) {
+    const vs = that === undefined ? [null] : apnapOrder(state).filter((s) => isPlaying(state, s) && s !== that).map((s) => quantityPrinted(state, q.othersMost, all, you, source, s, lib));
+    return vs.includes(null) ? null : Math.max(-Infinity, ...(vs as number[]));
+  }
+  if ('began' in q) return beganNumber(state, q, q.of === 'you' ? you : that);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('distinctNames' in q) return differentNames(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name));
   if ('cardTypesIn' in q && lib) {
     const types = new Set<string>();
     for (const o of objectsIn(state, 'graveyard')) {
       if (q.cardTypesIn !== 'all' && (o.owner === you) !== (q.cardTypesIn === 'you')) continue;
-      for (const t of printedValues(state, lib, o)?.types ?? []) types.add(t);
+      for (const t of printedValues(state, lib, o)?.types ?? []) if (!q.permanent || PERMANENT_TYPES.includes(t)) types.add(t);
     }
     return types.size;
   }
-  if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
+  if ('countersAmong' in q) return countersAmong(all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).map((p) => p.obj.counters), q.kind);
+  // "The number of slime counters on" the permanent that made the token: none once it is gone.
+  if ('countersOn' in q && q.countersOn.t === 'giver') return countersOf(state.objects[q.countersOn.id ?? '']?.counters ?? {}, q.kind);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {
     const n = quantityPrinted(state, q.of, all, you, source, that, lib);
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
-  if ('startingLife' in q) return state.settings.startingLife;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
-  if ('turned' in q && q.turned !== 'cast') {
+  if ('turned' in q && q.who !== 'thatPlayer') {
     const log = readTurnLog(state);
-    return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
+    return turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
+  if ('turnEvents' in q) return null;
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, you);
   return null;
 }
 
@@ -285,8 +385,21 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       const n = quantityPrinted(state, c.of, all, you, source, that, lib);
       return n === null ? null : isPrime(n);
     }
+    case 'commonColor': {
+      const of = all.filter((p) => matchesPrinted(c.among, p, you, source, that, all));
+      const count = (color: Color): number => of.filter((p) => p.v.colors.includes(color)).length;
+      return count(c.color) > 0 && of.flatMap((p) => p.v.colors).every((other) => count(other) <= count(c.color));
+    }
+    case 'topCard': {
+      const top = topCardOf(state, lib, you, c.zone);
+      return top !== null && matchesPrinted(c.filter, top, you, source, that);
+    }
+    case 'startingPlayer': return state.turn.startingPlayer === you;
     case 'yourTurn': return state.turn.active === you;
-    case 'sparedYou': case 'sameNamed': return null;
+    case 'extraTurn': return state.turn.extra !== undefined;
+    case 'sparedYou': case 'attackedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'endStep': return state.turn.step === 'end' && (state.turn.active === you) === (c.whose === 'your');
+    case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
@@ -303,8 +416,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (c.what.t === 'enchanted' || c.what.t === 'equipped') {
         const to = attached();
         if (!to) return false;
-        const { zone: _zone, attacking: _a, blocking: _b, ...rest } = c.filter;
-        if (c.filter.attacking !== undefined || c.filter.blocking !== undefined) return null;
+        const { zone: _zone, attacking: _a, blocking: _b, blocked: _c, ...rest } = c.filter;
+        if (c.filter.attacking !== undefined || c.filter.blocking !== undefined || c.filter.blocked !== undefined) return null;
         return matchesPrinted(rest, to, you, source, that, all);
       }
       // "as long as ~ is tapped": only the source itself can be judged here.
@@ -318,6 +431,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (blocking !== undefined && (combat?.blockers.some((b) => b.id === source) ?? false) !== blocking) return false;
       return matchesPrinted(f, me, you, source, undefined, all);
     }
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, you, source) >= (c.n ?? 1);
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {
@@ -339,6 +453,12 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'attachedController') {
+        const host = attached();
+        if (!host) return null;
+        seats = [host.controller];
+      } else if (c.who === 'activePlayer') {
+        seats = [state.turn.active];
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
@@ -347,24 +467,28 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
-    case 'castHow': return castHow(state.objects[source], c);
-    case 'playerIs': return playerIs(state, that ?? you, c.as);
+    case 'castHow': return castHow(state, state.objects[source], c);
+    case 'playerIs': return playerIs(state, that ?? you, c.as, you);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
     case 'playerChosen': return null;
     case 'extraPaid': return paidExtra(state.objects[source]);
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
-    case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
+    case 'kicked': return wasKicked(state.objects[source], c.by);
+    case 'where': return lib === undefined ? null : whereIs(state, state.objects[source], c, (id) => { const card = state.objects[id]; return card !== undefined && (printedValues(state, lib, card)?.types.includes('creature') ?? false); });
     case 'sinceLastUpkeep': return sinceLastUpkeep(state, state.objects[source]);
     case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
-    case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
+    case 'youCast': case 'cameFrom': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
-    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
+    case 'completedDungeon': return hasCompleted(state, you, c.name);
+    case 'haveLost': return state.players.filter((_p, s) => !isPlaying(state, s as Seat)).length >= c.n;
+    case 'designated': return c.as === 'enduringStory' ? hasStory(state, you) : c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }
@@ -380,10 +504,15 @@ export interface StaticInfo { index: number | null; first: number }
 const INFO = new WeakMap<ContinuousEffect, StaticInfo>();
 export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e) ?? null;
 
-/** "For each time it has attacked this turn": how often each has (CR 508.1), for layers.ts to read of the permanent it changes. */
-function attackedTimes(state: GameState, q: Quantity): Quantity {
+/** "For each time it has attacked this turn", "for each +1/+1 counter on it": what each has (CR 508.1, 122.1), for layers.ts to read of the permanent it changes. */
+function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], you: Seat, source: ObjId): Quantity {
   if (typeof q === 'number') return q;
-  if ('times' in q) return { ...q, of: attackedTimes(state, q.of) };
+  if ('times' in q) return { ...q, of: eachOwn(state, q.of, all, you, source) };
+  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, countersOf(p.obj.counters, q.kind)])) };
+  if ('ofEach' in q && q.ofEach === 'named') {
+    const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
+    return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };
+  }
   if (!('timesAttacked' in q)) return q;
   const log = readTurnLog(state);
   return { ...q, now: Object.fromEntries((log?.attacked ?? []).map((id) => [id, log?.attackedAgain?.[id] ?? 1])) };
@@ -397,11 +526,23 @@ function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
       all = [];
       for (const o of objectsIn(state, 'battlefield')) {
         const v = printedValues(state, lib, o);
-        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o) });
+        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o), lib });
       }
     }
     return all;
   };
+}
+
+/** The fields the layers of types and colors settle, so that a change in a later layer may ask them. */
+const SETTLED_EARLY: ReadonlySet<string> = new Set(['types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'anyOf']);
+const settledEarly = (f: ObjectFilter): boolean => Object.keys(f).every((k) => SETTLED_EARLY.has(k)) && (f.not === undefined || settledEarly(f.not)) && (f.anyOf ?? []).every(settledEarly);
+/** What "as long as it is ..." asks of the one permanent the whole ability changes, where that is a type or color and the change comes in layer 6 or later. */
+function judgedLater(a: Extract<AbilityIR, { kind: 'static' }>): ObjectFilter | undefined {
+  // "Otherwise, ...": while it is not.
+  const no = a.cond?.c === 'not';
+  const c = a.cond?.c === 'not' ? a.cond.cond : a.cond;
+  if (c?.c !== 'is' || !settledEarly(c.filter)) return undefined;
+  return a.mods.every((m) => !('rule' in m) && 't' in m.affected && m.affected.t === c.what.t && (m.layer === '6' || m.layer.startsWith('7'))) && ['self', 'enchanted', 'equipped'].includes(c.what.t) ? (no ? { not: c.filter } : c.filter) : undefined;
 }
 
 /**
@@ -418,28 +559,54 @@ function abilityEffects(
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
+  // "As long as equipped creature is a Human, it has vigilance": asked of that creature in the layer of the change, as it is by then (CR 613.1).
+  const judged = judgedLater(a);
+  if (a.cond && !judged && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {
     const mod = a.mods[j] as StaticIR;
     if ('rule' in mod) continue;
     let affected: ContinuousEffect['affected'];
+    const fits = mod.fits ?? judged;
     if ('filter' in mod.affected) affected = { filter: mod.affected.filter };
     else if (mod.affected.t === 'self') affected = { locked: [obj.id] };
     else if (mod.affected.t === 'enchanted' || mod.affected.t === 'equipped') {
       if (!obj.attachedTo || !('obj' in obj.attachedTo)) continue;
       affected = { locked: [obj.attachedTo.obj] };
     } else continue;
+    if (fits) affected = { ...affected, fits };
     let modify = mod.modify;
     if (modify.k === 'addLinkedActivated') {
       const wanted = modify.cards ?? 'creature';
       const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
         const card = state.objects[id];
         const v = card && !card.status.faceDown ? printedValues(state, lib, card) : null;
-        // A land card has the mana ability of each of its basic land types too (CR 305.6).
-        return v?.types.includes(wanted) ? [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated') : [];
+        return v && (wanted === 'any' || v.types.includes(wanted)) ? activatedOf(v) : [];
       });
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'addKeywordsOf') {
+      const { of } = modify;
+      const wanted = keywordsOfKind(modify.kind);
+      const cards = of.linkedTo !== undefined
+        ? linkedIds(state, obj.id, of.linkedTo).flatMap((id) => { const o = state.objects[id]; const v = o && !o.status.faceDown ? printedValues(state, lib, o) : null; return v ? [v] : []; })
+        : cardsIn(state, lib, of, you, obj.id).filter((p) => !p.obj.status.faceDown).map((p) => p.v);
+      const found = new Map<string, AbilityIR>();
+      // A quality chosen as the card entered has not been chosen for a card that is not there.
+      for (const a of cards.flatMap((v) => v.abilities)) if (a.kind === 'keyword' && wanted.includes(a.kw) && !JSON.stringify(a.filter ?? null).includes('"chosen')) found.set(JSON.stringify([a.kw, a.filter ?? null]), a);
+      if (found.size === 0) continue;
+      modify = { k: 'addAbilities', abilities: [...found.values()] };
+    }
+    if (modify.k === 'addActivatedOf' && modify.of !== 'topCard' && (modify.of.zone === 'graveyard' || modify.of.zone === 'exile')) {
+      const theirs = cardsIn(state, lib, modify.of, you, obj.id).filter((p) => !p.obj.status.faceDown).flatMap((p) => activatedOf(p.v));
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'addActivatedOf' && modify.of === 'topCard') {
+      const top = topCardOf(state, lib, you, 'library');
+      const theirs = top ? activatedOf(top.v) : [];
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };
     }
@@ -469,11 +636,29 @@ function abilityEffects(
       const colour = chosenFor(state, obj.id).color;
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
     }
-    if (modify.k === 'control') modify = { k: 'control', to: you };
-    if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
+    // "Landwalk of the chosen type": the same, a land type (CR 702.14a).
+    if (modify.k === 'addAbilities' && modify.abilities.some(ofChosenLand)) modify = { k: 'addAbilities', abilities: landsNamed(modify.abilities, chosenFor(state, obj.id).types) };
+    // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
+    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && ('filter' in affected || ('t' in mod.affected && mod.affected.t === 'enchanted'))) {
+      const types = chosenFor(state, obj.id).types ?? [];
+      if (types.length === 0) continue;
+      const { chosen: _chosen, ...rest } = modify;
+      modify = rest.k === 'addTypes' ? { ...rest, subtypes: [...rest.subtypes, ...types] } : { ...rest, subtypes: types };
+    }
+    if ((modify.k === 'setColors' || modify.k === 'addColors') && modify.chosenColor) {
+      const color = chosenFor(state, obj.id).color;
+      if (color === undefined) continue;
+      modify = { k: modify.k, colors: [color] };
+    }
+    if (modify.k === 'control') {
+      const to = modify.who === 'monarch' ? monarchOf(state) : you;
+      if (to === null) continue;
+      modify = { k: 'control', to };
+    }
+    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
-    if (modify.k === 'addPT' && JSON.stringify(modify).includes('"timesAttacked"')) modify = { k: 'addPT', power: attackedTimes(state, modify.power), toughness: attackedTimes(state, modify.toughness) };
+    if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
     else if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);
@@ -541,11 +726,13 @@ export function grantedStaticEffects(
  * nothing entered, left, turned over or was fixed: every one of those takes a timestamp
  * (state.stamp) or emits an event. Only the list of sources is remembered, never an effect.
  */
-const SOURCES = new WeakMap<GameState, { ts: number; seq: number; n: number; ids: ObjId[] }>();
-function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
+interface Sources { ts: number; seq: number; n: number; ids: ObjId[]; lends: boolean }
+const SOURCES = new WeakMap<GameState, Sources>();
+const sourcesOf = (state: GameState, lib: CardLibrary): ObjId[] => sources(state, lib).ids;
+function sources(state: GameState, lib: CardLibrary): Sources {
   const known = SOURCES.get(state);
   const n = state.zones.battlefield.length;
-  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known.ids;
+  if (known && known.ts === state.nextTimestamp && known.seq === state.eventSeq && known.n === n) return known;
   // (And the emblems, whose abilities work from the command zone, CR 114.4.)
   const ids = [...state.zones.battlefield, ...emblemIds(state)].filter((id) => {
     const o = state.objects[id];
@@ -556,21 +743,45 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
     const o = state.objects[id];
     if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, o.zone) && a.mods.some((m) => !('rule' in m)))) ids.push(id);
   }
-  SOURCES.set(state, { ts: state.nextTimestamp, seq: state.eventSeq, n, ids });
-  return ids;
+  const lends = [...state.zones.battlefield, ...emblemIds(state), ...state.zones.command, ...state.zones.graveyard.flat()].some((id) => {
+    const o = state.objects[id];
+    return o !== undefined && lendsKeywords(abilitiesOf(state, lib, o));
+  });
+  const found = { ts: state.nextTimestamp, seq: state.eventSeq, n, ids, lends };
+  SOURCES.set(state, found);
+  return found;
+}
+
+/** Whether there may be a rule that gives abilities to spells or to cards in a hand or graveyard (spellKeywords.ts): asked for each such object, so without looking at the board where there is none. */
+export const mayLend = (state: GameState, lib: CardLibrary): boolean =>
+  sources(state, lib).lends || state.effects.some((e) => e.modify.k === 'addAbilities' && lendsKeywords(e.modify.abilities));
+
+/** Remembered as makesEffects is. An ability that gives a permanent such an ability counts too. */
+const LENDS = new WeakMap<readonly AbilityIR[], boolean>();
+function lendsKeywords(abilities: readonly AbilityIR[]): boolean {
+  if (abilities.length === 0) return false;
+  let known = LENDS.get(abilities);
+  if (known === undefined) {
+    known = abilities.some((a) => a.kind === 'static' && a.mods.some((m) => ('rule' in m ? m.rule.k === 'spellsHave' || m.rule.k === 'cardsHave' : m.modify.k === 'addAbilities' && lendsKeywords(m.modify.abilities))));
+    // (What an effect gives is in the state of a game, which may be changed: that is read each time.)
+    if (Object.isFrozen(abilities)) LENDS.set(abilities, known);
+  }
+  return known;
 }
 
 /** The abilities among an object's copiable values, without building anything. */
 function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonly AbilityIR[] {
+  if (o.pile) return printedValues(state, lib, o)?.abilities ?? NONE;
   // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
   const room = (o.copyOf ?? o.tokenDef?.values)?.room;
   if (room !== undefined) return doors(findDef(lib, room));
-  if (o.copyOf) return o.copyOf.abilities;
-  if (o.tokenDef) return ((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values).abilities;
+  const up = (values: { abilities: readonly AbilityIR[]; lower?: LowerHalf }): readonly AbilityIR[] => (o.status.flipped && values.lower ? values.lower : values).abilities;   // CR 710.2
+  if (o.copyOf) return up(o.copyOf);
+  if (o.tokenDef) return up(o.tokenDef.values);
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
   if (def && isRoom(def)) return doors(def);
-  return def ? faceOf(def, o.face).abilities : NONE;
+  return def ? up(faceOf(def, o.face)) : NONE;
 }
 
 const DOORS = new WeakMap<CardDef, readonly AbilityIR[]>();
@@ -600,18 +811,26 @@ export function staticControl(state: GameState, lib: CardLibrary): boolean {
   return staticEffects(state, lib).some((e) => e.layer === '2');
 }
 
+const naming = new WeakMap<object, boolean>();
+/** Abilities that call the permanent giving them by name (CR 201.5a), with which permanent that is. */
+export function byGiver<M extends object>(m: M, id: string): M {
+  let names = naming.get(m);
+  if (names === undefined) naming.set(m, (names = JSON.stringify(m).includes('"giver"')));
+  return names ? JSON.parse(JSON.stringify(m).split('{"t":"giver"}').join(JSON.stringify({ t: 'giver', id })).split('"giver":true').join('"giver":' + JSON.stringify(id))) as M : m;
+}
+
 /**
  * "Protection from the chosen color" (CR 614.12, 607.2d): the quality is the choice of the
  * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
  */
 function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
-  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true))) return m;
+  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true || a.sparesAll === 'yours'))) return m;
   const color = chosenOf(obj).color;
   return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
     if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
     const { spares, filter, ...rest } = a;
     if (filter?.chosenColor && color === undefined) return [];
-    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}) }];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(a.sparesAll === 'yours' ? { sparesOf: obj.controller } : {}) }];
   }) };
 }
 

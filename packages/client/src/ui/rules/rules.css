@@ -199,10 +199,12 @@
 .badge.r-auto { background: var(--pt-accent-2); color: #04222a; text-transform: uppercase; letter-spacing: 0.05em; }
 .badge.r-refund { background: var(--pt-surface-3); color: var(--pt-text); }
 .badge.r-pick { background: var(--pt-gold); color: #2a1f00; }
+.badge.r-mark { color: var(--muted); }
 .badge.r-sick { color: var(--muted); }
 .badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
 .badge.r-colors .pip { font-size: 10px; line-height: 1; }
 .fix-panel .check .pip { margin-right: 4px; }
+.badge.r-merged { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
 /* A permanent shown as the card it is a copy of for now. */
@@ -210,7 +212,7 @@
 .badge.r-loyalty, .badge.r-defense { font-weight: 700; }
 /* Opponents' cards are small: smaller labels, so the card still shows. */
 .bf.small .badge[class*='r-'] { font-size: 9px; line-height: 11px; padding: 0 2px; }
-.bf.small .badge.r-sick { display: none; }
+.bf.small .badge.r-sick, .bf.small .badge.r-mark { display: none; }
 /* The other face of the card under the pointer (F): over the ordinary enlarged copy. */
 .hover-preview.r-flip-preview { z-index: 91; }
 
@@ -233,6 +235,7 @@
 .r-pstat.out { color: var(--bad); }
 /* The monarch, the city's blessing, emblems: their words are in the tooltip. */
 .r-pstat.r-desig { cursor: help; }
+.r-pstat.r-desig.r-usable { cursor: pointer; text-decoration: underline; }
 .seat-plate.compact > .r-aim-tag { order: 1; }
 .r-aim-tag { padding: 1px 8px; border: 1px solid var(--pt-danger); border-radius: 10px; color: #ffc9c9; font-size: var(--pt-fs-xs); font-weight: 700; white-space: nowrap; }
 .r-aim-tag.on { background: var(--pt-danger); color: #fff; }

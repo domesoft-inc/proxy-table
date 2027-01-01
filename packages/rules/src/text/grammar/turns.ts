@@ -1,8 +1,9 @@
 // Extra turns and phases, skipping, ending the turn (CR 500.7, 500.8, 500.11, 614.10, 725), as
 // instructions of an effect and as static abilities. Each wording is read whole or not at all: a
 // turn or a phase too many, or one too few, is not something the table shrugs off.
-import type { ConditionIR, ObjectFilter, PlayerRef, SkipWhat, StaticIR, StepIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, SkipWhat, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
+import { filterPhrase } from './filter.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { asLongAs } from './condition.js';
 import { counterKind } from './counterWords.js';
@@ -11,7 +12,7 @@ import { player } from './player.js';
 import { objectRef } from './target.js';
 
 type Steps = StepIR[];
-type Phases = ('combat' | 'main')[];
+type Phases = Extract<StepIR, { op: 'extraPhase' }>['phases'];
 const one = (s: StepIR): Steps => [s];
 
 // ---------------------------------------------------------------------------------------------
@@ -45,10 +46,16 @@ const phases: P<Phases> = alt<P<Phases>[]>(
   map(lit('an additional combat phase followed by an additional main phase'), () => ['combat', 'main']),
   map(lit('an additional combat phase'), () => ['combat']),
   map(lit('an additional main phase'), () => ['main']),
+  map(lit('an additional beginning phase'), () => ['beginning']),
+  map(lit('an additional upkeep step'), () => ['upkeep']),
 );
 
 const extraPhase: P<Steps> = alt<P<Steps>[]>(
+  map(seq(thereIs, lit('an additional end step after this step')), () => one({ op: 'extraPhase', phases: ['end'] })),
+  map(seq(alt(thereIs, lit('that player gets'), lit('you get')), lit('an additional upkeep step after this step')), () => one({ op: 'extraPhase', phases: ['upkeep'], soon: true })),
+  map(seq(lit('you get'), alt(map(lit('that many'), (): Quantity => ({ bound: 'amount' })), number), lit('additional upkeep steps after this phase')), ([, n]) => one({ op: 'extraPhase', phases: ['upkeep'], n, yours: true })),
   map(seq(afterThis, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list })),
+  map(seq(thereIs, lit('an additional combat phase'), afterThis, opt(punct(',')), lit('followed by an additional main phase')), () => one({ op: 'extraPhase', phases: ['combat', 'main'] })),
   map(seq(thereIs, phases, afterThis), ([, list]) => one({ op: 'extraPhase', phases: list })),
   map(seq(secondMain, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list, after: 'secondMain' })),
   // "untap it after this phase and there is an additional combat phase after this one": it untaps as that phase begins.
@@ -70,14 +77,14 @@ const skipUnit: P<SkipWhat> = alt<P<SkipWhat>[]>(map(word('turn', 'turns'), () =
 
 /** "Skip your next turn", "target player skips their next two draw steps", "... skips their next combat phase this turn". */
 const skipNext: P<Steps> = map(
-  seq(opt(player), word('skip', 'skips'), word('your', 'their'), word('next'), opt(number), skipUnit, opt(lit('this turn'))),
+  seq(opt(player), word('skip', 'skips'), word('your', 'their'), word('next'), opt(alt<P<Quantity>[]>(number, map(word('x'), () => ({ x: true as const })))), skipUnit, opt(lit('this turn'))),
   ([p, , whose, , n, unit, thisTurn]) => {
     const who: PlayerRef = p ?? 'you';
     // "You skip their", "that player skips your": not a sentence about one player.
     if ((who === 'you') !== (whose === 'your')) return null;
-    if (n !== undefined && n < 1) return null;
+    if (typeof n === 'number' && n < 1) return null;
     if (thisTurn !== undefined && unit === 'turn') return null;
-    return one({ op: 'skip', who, unit, ...(n !== undefined && n > 1 ? { n } : {}), ...(thisTurn !== undefined ? { thisTurn: true as const } : {}) });
+    return one({ op: 'skip', who, unit, ...(n !== undefined && n !== 1 ? { n } : {}), ...(thisTurn !== undefined ? { thisTurn: true as const } : {}) });
   },
 );
 
@@ -107,13 +114,29 @@ const phaseWithUntap: P<Steps> = map(
   ([[extra], , , , filter]) => (extra?.op !== 'extraPhase' || extra.untap || extra.phases[0] !== 'combat' ? null : one({ ...extra, untapEach: filter })),
 );
 
+/** "... there is an additional combat phase. Only land creatures can attack during that combat phase" (CR 508.1c). */
+const phaseForSome: P<Steps> = map(
+  seq(extraPhase, punct('.'), word('only'), filterPhrase, lit('can attack during that combat phase')),
+  ([[extra], , , f]) => (extra?.op !== 'extraPhase' || extra.phases[0] !== 'combat' || !f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ ...extra, onlyAttack: f.f })),
+);
+
+/** "... there is an additional combat phase. Each of those creatures attacks that combat if able. They can't attack you or planeswalkers you control that combat" (CR 508.1c-d). */
+const phaseSent: P<Steps> = map(
+  seq(extraPhase, punct('.'), lit('each of those creatures attacks that combat if able'), punct('.'), lit("they can't attack you or planeswalkers you control that combat")),
+  ([[extra]]) => (extra?.op !== 'extraPhase' || extra.phases[0] !== 'combat' || extra.untap !== undefined ? null : one({ ...extra, sent: { t: 'it' } })),
+);
+
 const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from combat')), ([, what]) => one({ op: 'removeFromCombat', what }));
 
 /** The clauses of this file; effect.ts lists them. */
 export const turnClauses: P<Steps>[] = [map(extraTurn, one), extraPhase, skipNext, ending, leaveCombat, untapAttacked];
 
 /** Instructions of this file that run over a full stop. */
-export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, phaseWithUntap);
+/** "Take an extra turn after this one. Skip the untap step of that turn.": that step of that turn, and no other (CR 614.10). */
+const extraTurnWithout: P<Steps> = map(
+  seq(extraTurn, punct('.'), lit('skip the'), alt(map(lit('untap step'), () => 'untap' as const), map(lit('upkeep step'), () => 'upkeep' as const), map(lit('draw step'), () => 'draw' as const), map(lit('combat phase'), () => 'combat' as const)), lit('of that turn')),
+  ([turn, , , skip]) => (turn.n !== undefined || turn.who !== 'you' ? null : one({ ...turn, skip })));
+export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap, phaseForSome, phaseSent);
 
 // ---------------------------------------------------------------------------------------------
 // Static abilities (CR 614.10): "skip your draw step", "players skip their untap steps"
@@ -126,6 +149,8 @@ const others: P<Group> = alt<P<Group>[]>(
 );
 const skipRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(opt(word('you')), word('skip'), word('your'), stepOrPhase), ([, , , what]) => [{ rule: { k: 'skip' as const, who: 'you' as const, what } }]),
+  map(seq(word('if'), alt(map(lit('an opponent'), () => 'eachOpponent' as const), map(lit('a player'), () => 'eachPlayer' as const)), lit('would begin an extra turn'), punct(','), lit('that player skips that turn instead')),
+    ([, who]) => [{ rule: { k: 'skip' as const, who, what: 'extraTurn' as const } }]),
   map(seq(others, word('skip', 'skips'), word('their'), stepOrPhase), ([who, , , what]) => [{ rule: { k: 'skip' as const, who, what } }]),
 );
 

@@ -135,9 +135,14 @@ export class ZoomPanel {
     return held ? ui.rules.why(card.iid) : [];
   }
 
+  /** In a rules game: the cards under a merged permanent (CR 731), whose abilities it has too. */
+  private under(card: CardView, zone: Zone): (string | null)[] {
+    return zone === 'battlefield' ? this.ui().rules?.under(card.iid) ?? [] : [];
+  }
+
   /** Everything about the card's verdict, to tell when the panel has to be drawn again. */
   private reasonFor(card: CardView, zone: Zone): string {
-    return [this.ui().casts.get(card.iid)?.reason ?? '', ...this.blocked(card, zone)].join('\n');
+    return [this.ui().casts.get(card.iid)?.reason ?? '', ...this.blocked(card, zone), ...this.under(card, zone).map((n) => n ?? '?')].join('\n');
   }
 
   private draw(): void {
@@ -182,6 +187,10 @@ export class ZoomPanel {
       h('div.zoom-type', null, data?.typeLine ?? 'Not in your card database'),
       ...(data?.text ? [h('div.zoom-text', null, data.text)] : []),
       ...(stats ? [h('div.zoom-stats', null, stats)] : []),
+      ...this.under(card, zone).flatMap((name) => {
+        const part = name === null ? undefined : ui.index.byName.get(name);
+        return [h('div.zoom-note', null, 'Merged with ' + (name ?? 'a face-down card') + (name === null ? '' : ', and has its abilities:')), ...(part?.text ? [h('div.zoom-text.zoom-under', null, part.text)] : [])];
+      }),
       ...(card.faceDown ? [h('div.zoom-note', null, 'Face-down: others see only the back.')] : []),
       ...(card.tapped ? [h('div.zoom-note', null, 'Tapped')] : []),
       ...(counters.length > 0 ? [h('div.zoom-note', null, counters.map(([k, n]) => `${k}: ${n}`).join(' · '))] : []),

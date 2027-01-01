@@ -7,11 +7,11 @@ const BAD = new RegExp([
   "destroy (?:up to \\w+ )?(?:another )?target", "exile (?:up to \\w+ )?(?:another )?target", 'deals? (?:x|\\d+|that much|damage)[^.]*damage[^.]*to (?:any |up to \\w+ |each of |another )?(?:other )?target',
   'deals? (?:x|\\d+|that much) damage divided', "target [^.]*gets? -", "return (?:up to \\w+ )?(?:another )?target [^.]*to (?:its|their) owner", 'counter target', '(?<!un)tap (?:up to \\w+ )?(?:another )?target', 'gain control of (?:up to \\w+ )?target',
   "target (?:opponent|player|creature's controller)[^.]*(?:discards?|loses?|mills?|sacrifices?|exiles?)", 'goad', "target [^.]*(?:can't (?:attack|block)|doesn't untap|loses all|becomes a [01]\\/1)", '-\\d+\\/-\\d+ counters? on',
-  "put target [^.]*(?:into its owner's library|on (?:top|the bottom))",
+  'turn (?:up to \\w+ )?(?:another )?target [^.]*face down', "put target [^.]*(?:into its owner's library|on (?:top|the bottom))",
 ].join('|'));
 const GOOD = new RegExp([
   'target [^.]*gets? \\+', 'target [^.]*gains? (?!control)', '(?:\\+1\\/\\+1|shield|loyalty) counters? on', 'untap (?:up to \\w+ )?(?:another )?target', 'attach', 'equip', 'copy target', 'regenerate target', 'prevent',
-  'return (?:up to \\w+ )?target [^.]*(?:to your hand|to the battlefield)', 'target player (?:draws|gains)', 'target creature you control', 'phases? out',
+  'return (?:up to \\w+ )?target [^.]*(?:to your hand|to the battlefield)', 'target player (?:draws|gains)', 'target creature you control', 'phases? out', 'turn (?:up to \\w+ )?(?:another )?target [^.]*face up',
 ].join('|'));
 
 export type Aim = 'harm' | 'help' | 'either';

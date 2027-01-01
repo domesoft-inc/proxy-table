@@ -11,6 +11,8 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { craftedWith } from './linked.js';
+import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
 import { ownWords } from './ownWords.js';
 import { libraryFacts } from './library.js';
@@ -19,28 +21,34 @@ import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
-import { millCount } from './replace.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
+import { disturbCost } from './castWays.js';
 import { devotion } from './statics.js';
 import { clone } from './clone.js';
-import { identity } from './commander.js';
+import { identityInGame } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
+import { LIFE_BARRED, noteSource, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
+import { exert } from './exert.js';
+import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
-import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
-import type { CardLibrary, DefKey } from './library.js';
+import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, MadeOnly, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
+import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName, TaskOf } from './state.js';
 import type { Json } from './state.js';
 
 type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
-import { putCounters } from './replaceTasks.js';
-import { activationLimitProblem } from './restrictions.js';
+import { activateForbidden, cantBeSacrificed, counterStays, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
+import { millForCost, putCounters } from './replaceTasks.js';
+import { wasKicked } from './kicker.js';
+import { activationLimitProblem, asksHowOften } from './restrictions.js';
+import { asPaid, lifeColors } from './anyMana.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
+import { hasRuleOfOwn, ruleBoard } from './rules.js';
 import { moveObject, moveObjects } from './zones.js';
 
 export function refuse(reason: string): Refusal {
@@ -66,6 +74,10 @@ export interface ManaAbilityInfo {
   mana?: readonly CostSymbol[];
   /** Cards milled to pay for it (CR 701.17b). */
   mill?: number;
+  /** "Exert ~" (CR 701.43a). */
+  exert?: true;
+  /** Energy counters its controller pays (CR 107.14). */
+  energy?: number;
   /** "Put a -0/-1 counter on ~" as part of the cost. */
   putCounters: { kind: string; n: number }[];
   /** Each entry is one possible result of one activation, in the order a choice indexes. */
@@ -76,10 +88,8 @@ export interface ManaAbilityInfo {
   /** What the mana does when it is spent on a spell (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
-  /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
-  bonus?: number;
-  /** The permanent that produces each of those units, in order. */
-  bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
+  /** For each option, the permanents that produce the units at its end that are not the ability's own ("is tapped for mana"), in order. */
+  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[][];
   /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
   rider?: StepIR[];
   /** The life that takes from the ability's controller, as far as can be told before it happens. */
@@ -103,14 +113,13 @@ const num = (q: Quantity): number | null => (typeof q === 'number' && Number.isI
 
 /** The colors of the commander identity of a seat's commanders (the mana of "commander identity" abilities). */
 export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
-  const defs: DefKey[] = Object.values(state.cards).filter((c) => c.commander && c.owner === seat).map((c) => c.def);
-  return identity(lib, defs);
+  return identityInGame(state, lib, seat);
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
 function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
   if (typeof said === 'object' && 'eachColorAmong' in said) {
-    const seen = new Set(allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat })).flatMap((o) => o.colors));
+    const seen = new Set((said.eachColorAmong.linkedTo !== undefined ? craftedWith(state, lib, source, said.eachColorAmong) : allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat }))).flatMap((o) => o.colors));
     return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
   }
   if (said === 'devotionColor') {
@@ -164,16 +173,23 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
   // "{1}, {T}: Add {U}{B}": paid with mana already in the pool, never planned by a payment (CR 605.3a, 118.3).
   if ((ir.cost.mana?.length ?? 0) > 0) {
-    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = ir.cost.mana;
+    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];   // CR 601.2f, 602.2b
     else bad('its cost has mana the engine does not pay here');
   }
+  if (ir.asInstant) bad('it can be activated only as an instant');
   if (ir.who !== undefined) bad('other players may activate it');
+  // CR 106.4: the player who adds it says which.
+  if (ir.effect.steps.some((s) => s.op === 'addMana' && s.who === 'thatPlayer' && !Array.isArray(s.choices))) bad('another player says which mana it adds');
   for (const part of ir.cost.parts) {
-    if (part.k === 'removeCounters' && part.among) bad('its counters come from among several permanents');
+    if (part.k === 'removeCounters' && (part.all || part.some)) bad('how many counters it takes is found out as it is paid');
+    else if (part.k === 'mill' && part.exile) bad('it exiles cards from a library');
+    else if (part.k === 'removeCounters' && part.among) bad('its counters come from among several permanents');
     else if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
+    else if (part.k === 'energy' && num(part.n) !== null) info.energy = (info.energy ?? 0) + (num(part.n) as number);
+    else if (part.k === 'exert') info.exert = true;
     else if (part.k === 'mill' && num(part.n) !== null) info.mill = (info.mill ?? 0) + (num(part.n) as number);
     else if (part.k === 'putCounters' && num(part.n) !== null) info.putCounters.push({ kind: part.kind, n: num(part.n) as number });
     else bad('its cost has a part the engine cannot pay by itself');
@@ -203,7 +219,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as it resolves, once its cost is paid (CR 605.3b, 608.2h).
     const own = typeof step.n === 'object' && (('countersOn' in step.n && step.n.countersOn.t === 'self') || ('stat' in step.n && step.n.of.t === 'self'));
-    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
+    if (own && info.putCounters.some((c) => counterEffects(state, lib, d, c.kind, undefined, undefined, true).length > 0)) { bad('the counters its cost puts there change what it adds'); continue; }
     const paid = own ? costPaid(d, info) : d;
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(paid.counters, step.n.kind) : null;
     // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
@@ -242,7 +258,14 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
-  if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
+  if (info.tap && libraryFacts(lib).tapMade) {
+    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
+    if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
+    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
+    info.options = [...ways.values()].map((w) => w.made);
+    info.given = [...ways.values()].map((w) => w.given);
+  }
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
 
@@ -262,39 +285,40 @@ function hasTapBonus(lib: CardLibrary): boolean {
  * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
 function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
-  for (const src of field ?? allChars(state, lib, 'battlefield')) {
-    for (const a of src.abilities) {
-      if (a.ir.kind !== 'static') continue;
-      for (const m of a.ir.mods) {
-        if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
-        const rule = m.rule;
-        const host = findObject(state, src.id)?.attachedTo;
-        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
-        if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
-        if (rule.on === 'yoursForC') {
-          const made = info.options.filter((o) => o.length > 0);
-          const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
-          if (!inX && !made.some((o) => o.includes('C'))) continue;
-          // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
-          if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
-        }
-        if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
-        const next = new Map<string, { made: ManaType[]; given: number[] }>();
-        info.options.forEach((o, k) => {
-          if (o.length === 0) return;
-          const given = info.given[k] ?? [];
-          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
-          for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
-        });
-        if (next.size === 0) continue;
-        const added = typeof rule.add === 'string' ? 1 : rule.add.length;
-        info.bonus = (info.bonus ?? 0) + added;
-        const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
-        info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
-        info.options = [...next.values()].map((x) => x.made);
-        info.given = [...next.values()].map((x) => x.given);
-      }
+  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+    if (!info.tap && !rule.anyWay) continue;
+    const host = src ? findObject(state, src.id)?.attachedTo : undefined;
+    if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
+    if (rule.filter ? !matchesFilter(rule.filter, d, { controller, source }) : rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
+    const color = rule.chosenColor && src ? chosenOf(src).color : undefined;
+    if (rule.chosenColor && color === undefined) continue;
+    const only = rule.on === 'yoursForC' ? 'C' : rule.on === 'enchanted' ? undefined : color;
+    if (only !== undefined) {
+      const made = info.options.filter((o) => o.length > 0);
+      const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"' + only + '"') : false;
+      if (!inX && !made.some((o) => o.includes(only))) continue;
+      // How much of X is that mana is known too late for this.
+      if (inX) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
+    if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
+    const often = rule.each === undefined ? 1 : amountNow(state, lib, d, field ?? allChars(state, lib, 'battlefield'), { count: rule.each }) ?? 0;
+    if (often === 0) continue;
+    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
+    const next = new Map<string, { made: ManaType[]; given: number[]; from: NonNullable<ManaAbilityInfo['bonusFrom']>[number] }>();
+    info.options.forEach((o, k) => {
+      if (o.length === 0) return;
+      const given = info.given[k] ?? [];
+      const from = info.bonusFrom?.[k] ?? [];
+      // A way that makes none of that mana has nothing added to it.
+      if (only !== undefined && !o.slice(0, o.length - from.length).includes(only)) { next.set(o.join(',') + '/' + given.join(',') + '/' + from.length, { made: o, given, from }); return; }
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - from.length))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
+        : [Array.from({ length: often }, () => (color === undefined ? rule.add as ManaType[] : [color])).flat()];
+      for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(',') + '/' + (from.length + x.length), { made: [...o, ...x], given, from: [...from, ...x.map(() => producer)] });
+    });
+    if (next.size === 0) continue;
+    info.bonusFrom = [...next.values()].map((x) => x.from);
+    info.options = [...next.values()].map((x) => x.made);
+    info.given = [...next.values()].map((x) => x.given);
   }
 }
 
@@ -337,9 +361,11 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
   // "your commander" (CR 903.3): owned by the player who casts it.
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && d.owner !== (ctx.controller ?? d.controller)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
+  if (f.plain && d.abilities.length > 0) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
   if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
@@ -356,7 +382,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
  */
 const SPEND_FIELDS: ReadonlySet<string> = new Set([
   'types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'token', 'commander',
-  'keyword', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
+  'keyword', 'plain', 'power', 'toughness', 'manaValue', 'name', 'owner', 'xCost', 'anyOf',
 ]);
 
 /** Whether every field of f (and of what it excludes) is one maySpend can tell. */
@@ -375,7 +401,8 @@ function spendUnderstood(f: ObjectFilter): boolean {
  * such choice the field stays, and maySpend then lets the mana pay for nothing it describes.
  */
 export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
-  if (r.k === 'manual' || r.k === 'xCosts' || r.filter === undefined) return r;
+  if (r.k === 'oneOf') return { ...r, of: r.of.map((x) => restrictionWith(x, c)) };
+  if (r.k === 'manual' || r.k === 'xCosts' || r.k === 'notGeneric' || r.filter === undefined) return r;
   const fill = (f: ObjectFilter): ObjectFilter => {
     const out: ObjectFilter = { ...f };
     if (out.chosenType && out.subtypes === undefined && c.types !== undefined && c.types.length > 0) { delete out.chosenType; out.subtypes = [...c.types]; }
@@ -387,8 +414,42 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
   return { ...r, filter: fill(r.filter) };
 }
 
+/** Whether an ability is of the sort a cost change, or a spending restriction, names. */
+export function isOfSort(ir: AbilityOf<'activated'>, sort: AbilitySort | 'turnUp' | 'classLevel' | undefined): boolean {
+  switch (sort) {
+    // A special action is no ability, though it is written as one (CR 116.2): only a change that names it means it.
+    case undefined: return ir.special === undefined;
+    case 'unlock': case 'plot': case 'foretell': return ir.special?.k === sort;
+    // Turning a permanent face up for any cost (CR 116.2b), and gaining a level of a Class (CR 717.2).
+    case 'turnUp': return ir.special?.k === 'turnUp';
+    case 'classLevel': { const first = ir.effect.steps[0]; return first?.op === 'designate' && /^level\d/.test(first.as); }
+    // CR 702.37b: a megamorph cost is a morph cost; a disguise cost is not.
+    case 'morph': return ir.special?.k === 'turnUp' && /\((?:mega)?morph\b/.test(ir.span.text);
+    case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
+    case 'equip': return isEquip(ir);
+    case 'exhaust': return ir.exhaust === true;
+    case 'boast': return ir.called === 'boast';
+    case 'powerUp': return ir.powerUp === true;
+    case 'loyalty': return ir.loyalty !== undefined;
+    case 'ninjutsu': return (ir.shown === true || ir.zone === 'command') && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
+  }
+}
+
+/** What a permanent was as it made mana, kept on the mana (CR 106.3): it may be gone, or another thing, by the time it is spent. */
+export type MadeBy = Pick<ManaUnit, 'artifact' | 'treasure' | 'creature' | 'basicLand'>;
+export const madeBy = (d: Derived): MadeBy => ({
+  ...(d.types.includes('artifact') ? { artifact: true as const } : {}), ...(d.subtypes.includes('Treasure') ? { treasure: true as const } : {}),
+  ...(d.types.includes('creature') ? { creature: true as const } : {}), ...(d.types.includes('land') && d.supertypes.includes('basic') ? { basicLand: true as const } : {}),
+});
+
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** "Spend only mana produced by creatures to cast ~." */ madeOnly?: (MadeOnly | 'nothing')[]; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** The ability, or the special action written as one. */ ir?: AbilityOf<'activated'>; /** Cast for its disturb cost (CR 702.146a). */ disturb?: boolean }
+
+/** Whether it is an equip ability. */
+export const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
+
+/** Whether a spell was cast for its disturb cost: the back face of a card that has it, from a graveyard (CR 702.146a). */
+const isDisturbed = (state: GameState, lib: CardLibrary, obj: GameObject): boolean => obj.face === 'back' && obj.stack?.castFrom === 'graveyard' && disturbCost(state, lib, obj) !== null;
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
@@ -397,9 +458,12 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
   if (!obj) return null;
   if (obj.stack && obj.stack.kind !== 'spell') {
     const ir = obj.stack.ability;
-    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x') };
+    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x'), ...(ir?.kind === 'activated' ? { ir } : {}) };
   }
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null };
+  const d = obj.kind === 'ability' ? null : chars(state, lib, forObj);
+  const madeOnly = (d?.abilities ?? []).flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'paidWithManaOf' ? [m.rule.made] : [])) : []));
+  if (obj.stack?.way?.alt?.madeOnly) madeOnly.push(obj.stack.way.alt.madeOnly);
+  return { kind: 'spell', d, ...(madeOnly.length > 0 ? { madeOnly } : {}), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj), disturb: isDisturbed(state, lib, obj) };
 }
 
 /**
@@ -408,15 +472,21 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
  * target (a cost not tied to a stack object) only unrestricted and manual mana may be spent.
  */
 export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
+  // (Mana a fix added came from nothing: the players answer for it.)
+  if (target?.madeOnly?.some((k) => k === 'nothing' || (unit.source !== null && unit[k] !== true))) return false;
   const r = unit.restriction;
-  if (r === null || r.k === 'manual') return true;
-  if (target === null) return r.k === 'spellsOrAbilities' && r.anyCost === true;
+  if (r === null || r.k === 'manual' || r.k === 'notGeneric') return true;
+  if (r.k === 'oneOf') return r.of.some((x) => maySpend({ ...unit, restriction: x }, target));
+  if (target === null) return r.k === 'notSpells' || (r.k === 'spellsOrAbilities' && r.anyCost === true);
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
   if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
-  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
+  if (r.k === 'notSpells') return target.kind !== 'spell' || (r.from !== undefined && target.from !== r.from) || (target.d !== null && r.filter !== undefined && spendUnderstood(r.filter) && !matchesFilter(r.filter, target.d));
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.disturb || target.disturb === true) && (!r.faceDown || target.d?.faceDown === true) && (!r.elsewhere || (target.from !== undefined && target.from !== null && target.from !== 'hand')) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
+  // A special action is no ability (CR 116.2): only a restriction that names it lets its mana pay for it.
+  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter) && (target.ir === undefined ? r.sort === undefined : isOfSort(target.ir, r.sort));
+  if (target.ir?.special) return false;
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
   return fits(r.filter);
@@ -427,8 +497,10 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
 // ---------------------------------------------------------------------------------------------
 
 /** Whether the creature may use {T} or {Q} (CR 302.6). */
-export function sickForTap(state: GameState, obj: GameObject, d: Derived): boolean {
-  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj);
+export function sickForTap(state: GameState, obj: GameObject, d: Derived, lib: CardLibrary): boolean {
+  return d.types.includes('creature') && !hasKeyword(d, 'haste') && isSummoningSick(state, obj)
+    // "You may activate abilities of creatures you control as though those creatures had haste."
+    && !(libraryFacts(lib).activatesHasty && hasRuleOfOwn(state, ruleBoard(state, lib), 'activatesHasty', d));
 }
 
 /**
@@ -445,7 +517,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.unsupported) return refuse('This mana ability asks more than a payment can (' + info.unsupported + '): activate it when you have priority, before you pay.');
   if (info.tap && obj.status.tapped) return refuse(d.name + ' is already tapped.');
   if (info.untap && !obj.status.tapped) return refuse(d.name + ' is not tapped.');
-  if ((info.tap || info.untap) && sickForTap(state, obj, d)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
+  if ((info.tap || info.untap) && sickForTap(state, obj, d, lib)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
   if (info.oncePerTurn && obj.usedAbilities.includes(index)) return refuse('That ability was already used this turn.');
   // CR 602.5b: "Activate only during combat", "only twice each turn", "only if ..." hold for mana abilities too (CR 605.1a).
   const ir = d.abilities[index]?.ir;
@@ -456,25 +528,35 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   }
   if (info.life > 0 && info.life > playerOf(state, seat).life) return refuse('You do not have enough life.');
   // CR 602.5, 605.1a, 101.2: rules in force about activating, paying life (CR 119.8) and sacrificing (CR 614.17b).
-  const banned = activateForbidden(state, lib, seat, d, true);
+  const banned = activateForbidden(state, lib, seat, d, true, false, ir?.kind === 'activated' ? ir : undefined);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
-  if (info.mana && poolFor(state, seat, info.mana, d) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
+  if (info.life > 0 && lifeBarred(state, lib, true)) return refuse(LIFE_BARRED);
+  if (info.sacrificeSelf && sacrificeBarred(state, lib, id)) return refuse(d.name + " can't be sacrificed to activate an ability.");
+  if (info.mana && poolFor(state, lib, seat, info.mana, d, info.life) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
+  if (info.energy !== undefined && info.energy > energyOf(state, seat)) return refuse(NO_ENERGY);
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
+  // CR 118.3, 101.2: counters that can't be removed can't pay for anything.
+  for (const kind of [...info.removeCounters.map((c) => c.kind), ...(info.x?.counters ?? [])]) if (counterStays(state, lib, id, kind)) return refuse('The ' + kind + ' counters on ' + d.name + " can't be removed.");
   for (const c of info.putCounters) if (countersForbidden(state, lib, { obj: id }, c.kind)) return refuse('No ' + c.kind + ' counters can be put on ' + d.name + '.');
   if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
   return { ok: true, obj, d, info };
 }
 
 /** Which units of the pool pay this mana for an ability of d, those that may be spent on little else first, then colorless and then the most plentiful kind first; null when they cannot. Mana that may only be spent on something else is left alone (CR 106.6). */
-function poolFor(state: GameState, seat: Seat, cost: readonly CostSymbol[], d: Derived): number[] | null {
+function poolFor(state: GameState, lib: CardLibrary, seat: Seat, cost: readonly CostSymbol[], d: Derived, taken: number): { units: number[]; life: number } | null {
   const pool = playerOf(state, seat).pool;
   const many = (t: ManaType): number => (t === 'C' ? 99 : pool.filter((u) => u.type === t).length);
   const free = pool.map((u, i) => ({ u, i })).filter((x) => maySpend(x.u, { kind: 'ability', d })).sort((a, b) => Number(a.u.restriction === null) - Number(b.u.restriction === null) || many(b.u.type) - many(a.u.type) || a.i - b.i);
-  const used = requirementsOf(cost, 0).map((req) => assignUnits(req, free.map((x) => x.u))).find((u) => u !== null) ?? null;
-  return used === null ? null : used.map((k) => (free[k] as { i: number }).i);
+  // Life only where a rule lets a symbol be paid with it, and the mana is not there (CR 119.4).
+  for (const req of requirementsOf(asPaid(state, lib, seat, { kind: 'ability', d }, cost), 0)) {
+    if (req.life > 0 && (req.life + taken > playerOf(state, seat).life || lifeLocked(state, lib, seat, 'lose', 'payment') || lifeBarred(state, lib, true))) continue;
+    const used = assignUnits(req, free.map((x) => x.u));
+    if (used !== null) return { units: used.map((k) => (free[k] as { i: number }).i), life: req.life };
+  }
+  return null;
 }
 
 /** The most X can be for an ability whose cost removes X counters: the counters there are, less those the rest of the cost takes (CR 107.3, 118.3). */
@@ -503,10 +585,10 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const snow = d.supertypes.includes('snow');
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
-  const own = made.length - (info.bonus ?? 0);
-  const from = d.types.includes('artifact') ? { artifact: true as const } : {};
+  const own = made.length - (info.bonusFrom?.[option]?.length ?? 0);
+  const from = madeBy(d);
   const added = (type: ManaType, i: number): ManaUnit => {
-    const by = info.bonusFrom?.[i - own];
+    const by = info.bonusFrom?.[option]?.[i - own];
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
   };
   return made.map((type, i) => (i >= own ? added(type, i) : {
@@ -547,23 +629,29 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], given: readonly number[], x: number, paying = false): void {
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
-  if (info.mana) { const spent = new Set(poolFor(state, seat, info.mana, d) ?? []); const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spent.has(i)); }
+  const spending = info.mana ? poolFor(state, lib, seat, info.mana, d, info.life) : null;
+  noteSource(state, seat, d);
+  if (spending) { const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spending.units.includes(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
   // Once a turn, or so many times a turn (restrictions.ts counts the entries).
-  if (info.oncePerTurn || (ir?.kind === 'activated' && ir.perTurn !== undefined)) obj.usedAbilities.push(index);
-  if (info.life > 0) {
-    playerOf(state, seat).life -= info.life;
-    emit(state, 'public', { k: 'life', seat, delta: -info.life, cause: 'payment' });
+  if (info.oncePerTurn || (ir?.kind === 'activated' && (ir.perTurn !== undefined || asksHowOften(ir)))) obj.usedAbilities.push(index);
+  const life = info.life + (spending?.life ?? 0);
+  if (life > 0) {
+    playerOf(state, seat).life -= life;
+    emit(state, 'public', { k: 'life', seat, delta: -life, cause: 'payment' });
   }
+  payEnergy(state, seat, info.energy ?? 0);
   for (const c of [...info.removeCounters, ...(x > 0 ? (info.x?.counters ?? []).map((kind) => ({ kind, n: x })) : [])]) {
     const left = (obj.counters[c.kind] ?? 0) - c.n;
     if (left > 0) obj.counters[c.kind] = left; else delete obj.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
-  if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-millCount(state, lib, seat, info.mill)).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
-  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
+  if (info.exert) exert(state, seat, id);
+  const milled = millForCost(state, lib, seat, info.mill ?? 0);
+  if (milled > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-milled).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat, 0, undefined, true);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
   let mine = units;
@@ -691,11 +779,11 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
-    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonus ?? 0));
+    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
-  const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonus: 0, bonusFrom: [] };
-  if (full.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
+  const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonusFrom: [] };
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
   const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, full.given[0] ?? [], x);
 }
@@ -734,6 +822,7 @@ export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Se
 export interface ManaSourceDetail extends ManaSource {
   snow: boolean;
   creature: boolean;
+  made: MadeBy;
   restriction: SpendRestrictionIR | null;
   tap: boolean;
   life: number;
@@ -761,10 +850,11 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (!checked.ok) return;
       const { info } = checked;
       // An ability that asks for X or for mana is not something a payment can tap by itself (xManaSources, paidManaSources).
-      if (info.x || info.mana) return;
+      // Energy is one store for all of them, and whether to spend it is the player's to say: never planned either.
+      if (info.x || info.mana || info.energy) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
-      const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
+      const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined || info.exert === true;
       const { ir } = a;
       const again = (info.removeCounters.length > 0) !== (info.life > 0) && !(info.tap || info.untap || info.sacrificeSelf || info.oncePerTurn) && info.putCounters.length === 0 && info.mill === undefined
         && info.rider === undefined && !(ir.kind === 'activated' && ir.perTurn !== undefined);
@@ -774,7 +864,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
         source: d.id, ability: index, produces, takes: info.removeCounters,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
-        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
+        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'), made: madeBy(d),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
       });
     });
@@ -796,16 +886,16 @@ export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { 
   return found;
 }
 
-/** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a). */
+/** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a), or energy they have (CR 107.14). */
 export function paidManaSources(state: GameState, lib: CardLibrary, seat: Seat): { source: ObjId; ability: number; produces: ManaType[][] }[] {
-  if (playerOf(state, seat).pool.length === 0) return [];
+  if (playerOf(state, seat).pool.length === 0 && energyOf(state, seat) === 0 && lifeColors(state, lib, seat).length === 0) return [];
   const found: { source: ObjId; ability: number; produces: ManaType[][] }[] = [];
   for (const d of allChars(state, lib, 'battlefield')) {
     if (d.controller !== seat) continue;
     d.abilities.forEach((a, index) => {
-      if (a.ir.kind !== 'activated' || !a.ir.mana || !a.ir.cost.mana?.length) return;
+      if (a.ir.kind !== 'activated' || !a.ir.mana || (!a.ir.cost.mana?.length && !a.ir.cost.parts.some((p) => p.k === 'energy'))) return;
       const checked = checkActivation(state, lib, seat, d.id, index);
-      if (checked.ok && checked.info.mana && !checked.info.x && checked.info.options.some((o) => o.length > 0)) found.push({ source: d.id, ability: index, produces: checked.info.options });
+      if (checked.ok && (checked.info.mana || checked.info.energy) && !checked.info.x && checked.info.options.some((o) => o.length > 0)) found.push({ source: d.id, ability: index, produces: checked.info.options });
     });
   }
   return found;
@@ -821,7 +911,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */
@@ -829,6 +919,9 @@ export function emptyPools(state: GameState, all = true, lib: CardLibrary | null
   const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
   // What was kept for the combat alone is ordinary mana from its end on, also where another rule keeps it now.
   if (combatOver) for (const p of state.players) p.pool = p.pool.map((u) => { if (u.keep !== 'combat') return u; const { keep: _over, ...rest } = u; return rest; });
-  for (const p of state.players) p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : manaTurnsColorless(force, p.seat) ? [{ ...u, type: 'C' as const }] : []));
+  for (const p of state.players) {
+    const into = manaTurnsColorless(force, p.seat);
+    p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : into !== null ? [{ ...u, type: into }] : []));
+  }
 }
 
