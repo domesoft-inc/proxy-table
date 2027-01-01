@@ -71,6 +71,14 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^(Enchanted (?:land|permanent) is an? [^.\n]+ creature) that's still a land\./gm, "$1. It's still a land."],
   [/^Enchanted creature (gets [^ .\n]+|has [a-z ]+?) as long as it's ((?:blocking|attacking)[^.\n]* and [^.\n]+)\.$/gm, 'As long as enchanted creature is $2, enchanted creature $1.'],
   [/^Enchanted creature (gets [^ .\n]+) as long as it's (an? [^.\n]+)\. Otherwise, it (?!gets)([^.\n]+)\.$/gm, "As long as enchanted creature is $2, enchanted creature $1.\nAs long as enchanted creature isn't $2, enchanted creature $3."],
+  // Players kept from casting, and sentences that say two things (CR 601.3, 604.1).
+  [/^([A-Z][a-z]* spells with (?:mana value \d+ or (?:greater|less)|\{X\} in their mana costs)) can't be cast\./gm, (_all: string, what: string) => "Players can't cast " + what.charAt(0).toLowerCase() + what.slice(1) + '.'],
+  [/^Instant, sorcery, and (\w+) spells you control can't be countered\./gm, "Instant and sorcery spells you control can't be countered.\n$1 spells you control can't be countered."],
+  [/^All lands have ("[^"\n]+") and lose all other abilities\./gm, 'All lands lose all abilities and have $1.'],
+  [/^([A-Z][a-z]+ your opponents control) can't block, and they can't attack you or planeswalkers you control\./gm, "$1 can't block.\n$1 can't attack you or planeswalkers you control."],
+  [/^As long as you control enchanted creature, it ([^.\n]+)\. Otherwise, it ([^.\n]+)\./gm, "As long as enchanted creature is a creature you control, enchanted creature $1.\nAs long as enchanted creature isn't a creature you control, enchanted creature $2."],
+  [/^(Creatures you control) also get ([^.\n]+)\.$/gm, '$1 get $2.'],
+  [/ can't attack unless at least two other creatures attack\./g, " can't attack unless at least two other creatures are also attacking."],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],

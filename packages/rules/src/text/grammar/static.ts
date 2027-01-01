@@ -315,6 +315,8 @@ const whileAsIt: P<StaticRead> = (t, i, c) => {
   return r && !r.v.cond && !r.v.zone ? { v: { ...r.v, cond: cond.v }, i: r.i - (it.v === 'it' ? 0 : 1) } : null;
 };
 
+/** "Any number of lands" (CR 305.2): more than anybody holds. */
+export const ANY_NUMBER_OF_LANDS = 1000;
 const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = map(
   seq(filterPhrase, alt(map(lit('you cast'), () => 'you' as const), map(lit('your opponents cast'), () => 'eachOpponent' as const), map(lit('opponents cast'), () => 'eachOpponent' as const))),
   ([f, w]) => {
@@ -371,6 +373,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(seq(lit('if you would copy a spell one or more times'), punct(','), lit('instead copy it that many times plus an additional time'), punct('.'), lit('you may choose new targets for the additional copy')), () => ({ mods: [rule({ k: 'extraSpellCopy' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
+  map(lit('you may play any number of lands on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: ANY_NUMBER_OF_LANDS })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
   map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),

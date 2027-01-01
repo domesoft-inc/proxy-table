@@ -9,8 +9,8 @@ const aura = (text: string, enchant = 'creature') => readCard('Test Veil', 'Ench
 const cub = readCard('Cub', 'Creature — Bear', '{0}', '', '2/2');
 const mole = readCard('Mole', 'Creature — Mole', '{0}', '', '1/1');
 const wood = readCard('Wood', 'Land — Forest', '', '');
-const on = (text: string, enchant?: string) => {
-  const t = playedWhole({ hands: [[aura(text, enchant)], []], battlefield: [[mole], [enchant === 'land' ? wood : cub]], graveyards: [[], [readCard('Lost Cub', 'Creature — Bear', '{0}', '', '2/2'), readCard('Lost Word', 'Instant', '{0}', 'Draw a card.')]] });
+const on = (text: string, enchant?: string, more: ReturnType<typeof readCard>[] = []) => {
+  const t = playedWhole({ hands: [[aura(text, enchant), ...more.slice(1)], []], battlefield: [[mole, ...more.slice(0, 1)], [enchant === 'land' ? wood : cub]], graveyards: [[], [readCard('Lost Cub', 'Creature — Bear', '{0}', '', '2/2'), readCard('Lost Word', 'Instant', '{0}', 'Draw a card.')]] });
   t.cast(0, 'Test Veil', enchant === 'land' ? undefined : aimAt(['Cub']));
   return t;
 };
@@ -31,6 +31,33 @@ describe('what was chosen, and what the enchanted player controls', () => {
     const t = playedWhole({ hands: [[readCard('Test Curse', 'Enchantment — Aura Curse', '{0}', 'Enchant player\nCreatures enchanted player controls get -1/-1.')], []], battlefield: [[mole], [cub]] });
     t.cast(0, 'Test Curse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
     expect([of(t, 'Cub').power, of(t, 'Mole').power]).toStrictEqual([1, 1]);
+  });
+});
+
+describe('kept from casting, damage by some sources, and when a spell may be cast', () => {
+  it('spells with a high mana value, or with an X', () => {
+    const t = playedWhole({ hands: [[readCard('Big', 'Sorcery', '{4}', 'Draw a card.'), readCard('Small', 'Sorcery', '{1}', 'Draw a card.')], []], battlefield: [[readCard('Test Judge', 'Creature — Bear', '{0}', 'Noncreature spells with mana value 4 or greater can\'t be cast.\nNoncreature spells with {X} in their mana costs can\'t be cast.', '2/2')], []] });
+    expect(() => t.cast(0, 'Big')).toThrow();
+    t.cast(0, 'Small');
+  });
+  it('damage by sources of one kind is prevented', () => {
+    const t = on('Prevent all damage that would be dealt to enchanted creature by artifact sources.', undefined, [readCard('Dart', 'Artifact', '{0}', '{0}: Dart deals 1 damage to target creature.'), readCard('Spark', 'Instant', '{0}', 'Spark deals 1 damage to target creature.')]);
+    t.activate(0, 'Dart', 0, aimAt(['Cub']));
+    expect(t.sc.find('Cub').damage).toBe(0);
+    t.cast(0, 'Spark', aimAt(['Cub']));
+    expect(t.sc.find('Cub').damage).toBe(1);
+  });
+  it('before attackers are declared, and not after', () => {
+    const word = (when: string) => readCard('Test Word', 'Instant', '{0}', 'Cast this spell only ' + when + '.\nDraw a card.');
+    playedWhole({ hands: [[word('before attackers are declared')], []] }).cast(0, 'Test Word');
+    expect(() => playedWhole({ hands: [[word('after combat')], []] }).cast(0, 'Test Word')).toThrow();
+    expect(() => playedWhole({ hands: [[word("during an opponent's turn, before attackers are declared")], []] }).cast(0, 'Test Word')).toThrow();
+  });
+  it('any number of lands', () => {
+    const t = playedWhole({ hands: [[wood, readCard('Second Wood', 'Land — Forest', '', '')], []], battlefield: [[readCard('Test Bond', 'Enchantment', '{0}', 'You may play any number of lands on each of your turns.')], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Wood'), face: 'front' });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Second Wood'), face: 'front' });
+    expect(t.sc.state.zones.battlefield).toHaveLength(3);
   });
 });
 

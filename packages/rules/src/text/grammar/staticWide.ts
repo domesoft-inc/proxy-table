@@ -44,7 +44,7 @@ const asHasty: P<StaticRead> = map(seq(lit('you may activate abilities of'), fil
   (f.plural && f.f.controller === 'you' && (f.f.types ?? []).includes('creature') ? { mods: [rule({ k: 'activatesHasty', affected: { filter: f.f } })] } : null));
 
 /** "No more than two creatures can attack you each combat" (CR 508.1c). */
-const attackYouLimit: P<StaticRead> = map(seq(lit('no more than'), number, word('creature', 'creatures'), lit('can attack you each combat')), ([, n]) => ({ mods: [rule({ k: 'attackLimit', affected: { t: 'self' }, you: true, n })] }));
+const attackYouLimit: P<StaticRead> = map(seq(opt(whileFirst), lit('no more than'), number, word('creature', 'creatures'), lit('can attack you each combat')), ([cond, , n]) => ({ ...(cond ? { cond } : {}), mods: [rule({ k: 'attackLimit', affected: { t: 'self' }, you: true, n })] }));
 const attackOnce: P<StaticRead> = map(lit("~ can't attack a player it has already attacked this turn"), () => ({ mods: [rule({ k: 'cantAttack', affected: { t: 'self' }, defender: 'attackedThisTurn' })] }));
 
 /** "Activated abilities of sources with the chosen name can't be activated unless they're mana abilities": wherever the source is (CR 602.5, 614.12). */

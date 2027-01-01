@@ -99,6 +99,10 @@ const bySome: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(alt(lit("by sources you don't control"), lit('by sources your opponents control')), () => ({ controller: 'opponent' as const })),
   map(alt(lit("by creatures it's blocking"), lit('by creatures ~ is blocking'), lit('by creatures blocked by ~')), () => facing({ attacking: true })),
   map(alt(lit('by creatures blocking it'), lit('by creatures blocking ~')), () => facing({ blocking: true })),
+  // "By artifact sources", "by sources of the chosen color", "by sources with the chosen name" (CR 609.7, 607.2d).
+  map(seq(word('by'), lazy(() => eachKind), word('sources')), ([, f]) => f),
+  map(alt(lit('by sources of the chosen color'), lit('by sources of the last chosen color')), () => ({ chosenColor: true as const })),
+  map(lit('by sources with the chosen name'), () => ({ chosenName: true as const })),
   map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (there(f.f) && f.f.types?.length === 1)) ? f.f : null)),
 );
 const prevented = (match: EventFilter, combat: boolean | undefined): Rep => ({ event: 'damage', match: { ...inCombat(combat), ...match }, apply: { k: 'prevent', n: 'all' } });
