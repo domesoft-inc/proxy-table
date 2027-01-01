@@ -2,7 +2,7 @@
 // starts. A rules game settles them from what the server reports; at the free table, where the
 // server does not judge, someone says who won. Nothing is sent to the others.
 import './wagers.css';
-import { describeWager, hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
+import { describeWager, hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, wasPlayed, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { act, profile, profileState } from './profile.js';
 import { button, make } from './ui.js';
@@ -107,8 +107,7 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
   settling = settling.then(async () => {
     const before = betsIn(room);
     if (!before.length) return;
-    const { level, wagerXp: given } = profile();
-    const had = given?.room === room ? given.xp : 0;
+    const { level } = profile();
     const casino = hasCasino(profile());
     const came = await act({ k: 'wagerSettle', room, facts, final });
     const left = betsIn(room);
@@ -125,10 +124,10 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
       outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
       for (const fn of [...watchers]) fn();
     }
-    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0), had);
+    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0));
     const now = profile();
     const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
-    const note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
+    const note = !came.ok ? (came.reason ?? '') : !wasPlayed(facts.turns) ? `The game ended before one whole turn, so your wagers were called off. ${n(back)} Pizza Rolls came back.` : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
     const toast = make('div', 'wg-toast', note);
     toast.setAttribute('role', 'status');
     document.body.append(toast);

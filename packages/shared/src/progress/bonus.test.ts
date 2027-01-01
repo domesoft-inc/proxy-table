@@ -26,9 +26,12 @@ describe('bonus XP', () => {
   it('pays for coming through unharmed', () => {
     expect(total({ neverLostCreature: true, noCombatDamage: true })).toBe(6000);
   });
+  it('is not paid for a game that ended before one whole turn', () => {
+    for (const turns of [0, 1]) expect(finishGame({ ...freshProgress(), rolls: 0, level: 5 }, { ...noStats(), turns }, { won: true, advanced: counted({ noCombatDamage: true }) }).bonuses).toBeUndefined();
+  });
   it('is added once: a streak does not multiply it', () => {
     const p = { ...freshProgress(), rolls: 0, level: 5, streak: 3 };
-    const receipt = finishGame(p, noStats(), { won: true, advanced: counted({ hitEveryone: true }) });
+    const receipt = finishGame(p, { ...noStats(), turns: 2 }, { won: true, advanced: counted({ hitEveryone: true }) });
     expect(receipt.totalXp).toBe(receipt.matchXp + 100);
     expect(finishGame({ ...freshProgress(), rolls: 0, level: 5 }, noStats(), { won: true }).bonuses).toBeUndefined();
   });

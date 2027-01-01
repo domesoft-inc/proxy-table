@@ -1118,7 +1118,10 @@ before it is decided loses them. People watching can bet too, if they join befor
 
 Most bets need a rules table. A free table has fewer, because nothing there counts the plays.
 
-A winning bet also earns XP, a tenth of the Pizza Rolls it pays, up to 250 XP a game.
+A winning bet also earns XP, a tenth of the Pizza Rolls it pays, with no limit.
+
+At least one whole turn has to be played. If the game ends before that, every bet is called off: your
+Pizza Rolls come back and no bet gives XP. Bonus XP needs that one turn too.
 
 Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
 from everyone's earlier games and from what is in the decks, so early on they are mostly a plain guess.

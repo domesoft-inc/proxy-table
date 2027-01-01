@@ -12,8 +12,6 @@ export const WAGERS_OPEN = 20;
 export const PARLAY_LEGS = 10;
 export const MOST_TIMES = 200;
 export const MOST_PARLAY_TIMES = 500;
-/** The most XP the bets on one game give. */
-export const WAGER_XP_CAP = 250;
 /** The kind of a bet made of several picks. */
 export const PARLAY = 'parlay';
 
@@ -332,8 +330,15 @@ function cameIn(leg: Leg, facts: GameFacts): boolean | null {
   return kind === 'exact' ? value === pick : (rangesFor(kind, leg.startingLife, leg.players)[pick]?.holds(value) ?? false);
 }
 
-/** Whether the bet came in; null while the facts do not say. */
+/**
+ * Whether a game that ended on this turn was played at all: one whole turn has to be over, so a game
+ * given up before that settles no bets and gives no bonus XP. Turns are counted from 1, one player's at a time.
+ */
+export const wasPlayed = (turns: number | null): boolean => turns === null || turns > 1;
+
+/** Whether the bet came in; null while the facts do not say, and for a game that was never played. */
 export function won(wager: Wager, facts: GameFacts): boolean | null {
+  if (!wasPlayed(facts.turns)) return null;
   if (!wager.legs) return cameIn(wager, facts);
   const came = wager.legs.map((leg) => cameIn(leg, facts));
   return came.includes(false) ? false : came.includes(null) ? null : true;
@@ -366,8 +371,8 @@ export function legOf({ kind, seat, foe, pick }: Pick, { names, startingLife }: 
 /** A winning bet's pay, the stake included. In hundredths, as 1.15 as a fraction would pay a roll short. */
 export const wagerPays = (w: { amount: number; times: number }): number => Number((BigInt(w.amount) * BigInt(Math.round(w.times * 100))) / 100n);
 
-/** The XP that comes with winnings: a tenth of what the winning bets pay, up to the most one game gives. `had`: what it has given already. */
-export const wagerXp = (paid: number, had = 0): number => Math.max(0, Math.min(WAGER_XP_CAP - had, Math.floor(paid / 10)));
+/** The XP that comes with winnings: a tenth of what the winning bets pay. */
+export const wagerXp = (paid: number): number => Math.floor(paid / 10);
 
 /* ------------------------------------------------------------------ the bookie's suggestions */
 

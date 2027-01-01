@@ -5,6 +5,7 @@ import { advance, boardSize, capFor, deal, fits, templateOf, textOf, type Challe
 import { costOf } from './levels.js';
 import type { AdvancedStats } from './advanced.js';
 import { bonusesFor, type Bonus } from './bonus.js';
+import { wasPlayed } from './wagers.js';
 import { baseXpFor, factorsOf, placementOf, rollsFor, scoreOf, type Factor, type MatchStats, type Placement } from './stats.js';
 
 export const BOARD_LEVEL = 2;
@@ -191,7 +192,7 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   });
   for (const slot of finished) p.board[slot] = deal(slot, p.board, p.deck, random, p.level);
 
-  const bonuses = result.advanced ? bonusesFor(result.advanced, { won }) : [];
+  const bonuses = result.advanced && wasPlayed(stats.turns) ? bonusesFor(result.advanced, { won }) : [];
   const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
   const welcomeXp = p.level === 0 ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const levels = addXp(p, earned + welcomeXp, random);

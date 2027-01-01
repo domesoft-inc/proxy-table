@@ -7,7 +7,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { MOST_PARLAY_TIMES, MOST_TIMES, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
+import { MOST_PARLAY_TIMES, MOST_TIMES, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, wasPlayed, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
 import { marketOf } from './markets.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
@@ -61,8 +61,6 @@ export interface Profile extends Progress {
   wagers?: Wager[];
   /** The number of the last wager placed, so that none is ever used twice. */
   wagerNo?: number;
-  /** The XP the bets on a room's game have given, which has a limit. */
-  wagerXp?: { room: string; xp: number };
   /** When the featured item last won was due to give way. */
   featuredWon?: number;
   /** The marble race being run, or the last one. */
@@ -283,8 +281,6 @@ export function normalizeProfile(raw: unknown): Profile {
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
-  const betXp = record(r.wagerXp);
-  if (typeof betXp.room === 'string') out.wagerXp = { room: betXp.room, xp: count(betXp.xp) };
   if (count(r.featuredWon)) out.featuredWon = count(r.featuredWon);
   const unlocked = UNLOCKS.flatMap((u) => (Array.isArray(r.unlocked) && r.unlocked.includes(u.id) ? [u.id] : []));
   if (unlocked.length) out.unlocked = unlocked;
@@ -739,8 +735,6 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       if (p.wagers?.some((w) => w.id === action.id && w.locked)) return no('The game has started: that wager is locked in.');
       return wagerEnd(p, (w) => (w.id === action.id ? w.amount : null));
     case 'wagerLock':
-      // Another game begins: its bets have their own limit of XP.
-      delete p.wagerXp;
       for (const w of p.wagers ?? []) if (w.room === action.room) w.locked ??= now;
       return { ok: true };
     case 'wagerSweep':
@@ -753,16 +747,13 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
         if (w.room !== action.room) return null;
         const came = wagerWon(w, action.facts);
         // What nobody can judge waits for more, and at the last gives the stake back.
-        if (came === null) return action.final ? w.amount : null;
+        if (came === null) return action.final || !wasPlayed(action.facts.turns) ? w.amount : null;
         if (!came) return 0;
         paid += wagerPays(w);
         return wagerPays(w);
       });
       // Winning bets teach too, so someone who only watches can still level up.
-      const had = p.wagerXp?.room === action.room ? p.wagerXp.xp : 0;
-      const xp = wagerXp(paid, had);
-      if (xp) p.wagerXp = { room: action.room, xp: had + xp };
-      grantXp(p, xp, random);
+      grantXp(p, wagerXp(paid), random);
       return ended;
     }
     case 'ttt':

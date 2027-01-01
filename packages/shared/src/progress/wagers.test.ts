@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile, type ProfileAction } from './profile.js';
 import type { AdvancedStats } from './advanced.js';
 import { MARKETS } from './markets.js';
+import { grantXp } from './state.js';
 import { noForm, normalizeScout, scoutDeck, scoutForm, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
 import { chance, clash, describeWager, legOf, quoteParlay, rangesFor, specials, timesFor, unhinged, wagerPays, won, type GameFacts, type OddsAsk, type Pick, type TableAsk, type Wager } from './wagers.js';
 
@@ -212,13 +213,25 @@ describe('parlays', () => {
     applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: facts({}) }, 0, random);
     expect(p.rolls).toBe(60 + wagerPays({ amount: 40, times }));
   });
-  it('gives no more than 250 XP for the bets on one game', () => {
+  it('is called off when the game ends before one whole turn: the stake comes back and there is no XP', () => {
+    for (const turns of [0, 1]) {
+      const p = { ...freshProfile(), rolls: 100 };
+      applyAction(p, { k: 'wagerPlace', room: 'r', kind: 'winner', seat: 0, pick: 0, amount: 100, ...four }, 0, random);
+      applyAction(p, { k: 'wagerSettle', room: 'r', final: false, facts: facts({ turns }) }, 0, random);
+      expect([p.rolls, p.xp, p.wagers]).toEqual([100, 0, undefined]);
+    }
+  });
+  it('gives a tenth of all it pays as XP, however much that is', () => {
     const p = { ...freshProfile(), rolls: 100_000, level: 50 };
     const bet = (kind: string): void => void applyAction(p, { k: 'wagerPlace', room: 'r', kind, seat: 0, pick: 0, amount: 5000, ...four }, 0, random);
     bet('winner');
     bet('mostlife');
     applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: facts({}) }, 0, random);
-    expect(p.xp).toBe(250);
+    const paid = p.rolls - 90_000;
+    expect(paid).toBeGreaterThan(10_000);
+    const all = { ...freshProfile(), level: 50 };
+    grantXp(all, Math.floor(paid / 10), random);
+    expect([p.level, p.xp]).toEqual([all.level, all.xp]);
   });
   it('offers ready-made ones that can all be bet on', () => {
     for (const s of specials(four, [], true)) expect(quoteParlay(s.picks, four, []).reason, s.name).toBeUndefined();
