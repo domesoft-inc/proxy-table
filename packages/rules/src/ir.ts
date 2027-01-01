@@ -870,7 +870,9 @@ export type StepIR =
       perPoison?: true }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
-      oneOf?: true }
+      oneOf?: true;
+      /** With oneOf: "of its controller's choice": whoever controls the one object chooses. */
+      chooser?: 'itsController' }
   /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
   | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
@@ -2082,6 +2084,8 @@ export type TurnFactIR =
   | { k: 'enlisted'; what: Ref }
   /** also: "the first or second time": either of the two. */
   | { k: 'resolved'; nth: number; also?: number }
+  /** "If this ability has been activated four or more times this turn": so many times of this object, whoever did it (CR 602.2). */
+  | { k: 'activated'; n: number }
   /**
    * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
    * a permanent of one of these types, controlled so as the damage was dealt, was dealt more than
@@ -3253,6 +3257,9 @@ export interface TargetReq {
   sameOwner?: true;
   /** "Target opponent whose turn it is": only the active player (CR 102.1). */
   onTurn?: true;
+  /** "Target opponent who has more life than you": what must be true of the player, as 'thatPlayer' (CR 115.1, 608.2b). asChosen: "as you activate this ability": asked as the target is chosen and not again. */
+  is?: ConditionIR;
+  asChosen?: true;
   min: number;
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */

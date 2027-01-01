@@ -485,7 +485,7 @@ export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {
  */
 export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' }> = alt(map(
   seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
-    alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
+    alt(map(word('dies'), () => 'dies' as const), map(lit('leaves the battlefield'), () => 'leaves' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on })),
   // "Whenever either of those creatures deals combat damage to a player this combat": of a group, whichever did.
   map(seq(word('whenever'), lit('(any|either|one) of those creatures deals combat damage to a player this'), word('turn', 'combat')),

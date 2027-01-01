@@ -8,6 +8,8 @@ import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { saidOfPlayer } from './otherPlayers.js';
+import { wereDealtBy } from './turnFacts.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -168,6 +170,8 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
   map(seq(fixed, word('target'), lit('permanent or player')), ([n]) => (n.max === 1 ? { ...req('any', n.min, n.max), permanent: true as const } : null)),
+  // "Target opponent who has more life than you do as you activate this ability" (CR 115.1): asked as it is chosen, and again as it resolves where nothing else is said (CR 608.2b).
+  map(seq(word('target'), playerNoun, word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer)), opt(lit('as you activate this ability'))), ([, p, , is, once]) => ({ ...req('player', 1, 1, { players: p }), is, ...(once ? { asChosen: true as const } : {}) })),
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),

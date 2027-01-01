@@ -84,6 +84,7 @@ export const laterClauses: P<Steps>[] = [
   map(seq(word('return'), lit('~'), lit('from your graveyard'), lit('to the battlefield'), how), ([, , , , h]) => fromGraveyard(arrive(SELF, h))),
   map(seq(word('return'), lit('~'), lit('to the battlefield'), how, lit('from your graveyard')), ([, , , h]) => fromGraveyard(arrive(SELF, h))),
   map(seq(word('put'), lit('~'), lit('from your graveyard'), lit('onto the battlefield'), how), ([, , , , h]) => fromGraveyard(arrive(SELF, h))),
+  map(seq(lit('put ~ from your graveyard'), alt(map(lit('on top of your library'), () => 'top' as const), map(lit('on the bottom of your library'), () => 'bottom' as const), map(seq(lit('into your library'), word('second', 'third'), lit('from the top')), ([, n]) => (n === 'second' ? 1 : 2)))), ([, pos]) => fromGraveyard({ op: 'move', what: SELF, to: 'library', pos })),
   map(lit('exile ~ from your graveyard'), () => fromGraveyard({ op: 'move', what: SELF, to: 'exile' })),
   map(seq(word('return'), lit('~'), lit('from your graveyard'), alt(lit('to your hand'), lit("to its owner's hand"))), () => fromGraveyard({ op: 'move', what: SELF, to: 'hand' })),
 ];

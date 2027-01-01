@@ -225,6 +225,8 @@ const chosenProtection: P<AbilityIR[]> = map(seq(lit('protection from'), opt(seq
   ([, or]) => [...(or ? [kwAbility({ kw: 'protection', filter: or[0] })] : []), ...anyProtection()]);
 const gainsProtection: P<Steps> = alt<P<Steps>[]>(
   map(seq(objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection, duration), ([what, , , abilities, dur]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
+  // "... of its controller's choice": whoever controls it says which.
+  map(seq(objectRef, word('gains'), lit("protection from the color of its controller's choice"), duration), ([what, , , dur]): Steps | null => (what.t !== 'target' || what.req.max !== 1 ? null : [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true, chooser: 'itsController' }])),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), chosenProtection), ([dur, , what, , , abilities]): Steps => [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 

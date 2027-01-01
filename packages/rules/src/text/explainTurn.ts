@@ -125,6 +125,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';
     case 'exerted': return name(fact.what) + ' has been exerted this turn';
+    case 'activated': return 'this ability has been activated ' + fact.n + ' or more times this turn';
     case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + (fact.also === undefined ? '' : ' or ' + ordinalWord(fact.also)) + ' time this ability has resolved this turn';
     case 'excessDamage':
       if (fact.of) return name(fact.of) + ' was dealt excess damage this turn';

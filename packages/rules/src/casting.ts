@@ -48,7 +48,7 @@ import {
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
 import { syncTurnLog, collect, condition, itOf, quantity as amountOf } from './triggers.js';
-import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
+import { chosenModes, noModeLeft, noteActivated, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
@@ -1042,6 +1042,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
+        if (st.ability) noteActivated(state, st);
         const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined);
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
         // "If you didn't activate a loyalty ability of a planeswalker this turn."
@@ -1690,7 +1691,9 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
     const who = req.players ?? 'any';
-    return who === 'any' || (who === 'you') === (target.player === you);
+    if (who !== 'any' && (who === 'you') !== (target.player === you)) return false;
+    if (!req.is || (req.asChosen && (obj.stack?.targets ?? []).flat().some((x) => 'player' in x && x.player === target.player))) return true;
+    return condition(state, lib, req.is, { controller: you, source: sourceOf(obj), lki: obj.stack?.sourceLki ?? null, player: target.player, that: target.player }) === true;
   }
   const it = findObject(state, target.obj);
   // CR 115.5: a spell or ability cannot target itself.

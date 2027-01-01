@@ -397,6 +397,14 @@ export function noteResolving(state: GameState, st: StackData): void {
   bump(state, st.source, 'r' + st.abilityIndex);
 }
 
+/** Called once an ability is activated: one that asks how often it has been activated this turn is counted for its source. */
+export function noteActivated(state: GameState, st: StackData): void {
+  if (st.ability && st.abilityIndex !== null && st.source !== null && JSON.stringify(st.ability).includes('"k":"activated"')) bump(state, st.source, 'a' + st.abilityIndex);
+}
+export function activatedTimes(state: GameState, st: StackData): number | null {
+  return st.abilityIndex === null || st.source === null ? null : countOf(state, st.source, 'a' + st.abilityIndex);
+}
+
 /** Which resolution of the turn this one is, for the ability on the stack; null when it cannot be told (no source, no place among its abilities). */
 export function resolvedTimes(state: GameState, st: StackData): number | null {
   if (st.abilityIndex === null || st.source === null) return null;
@@ -588,7 +596,7 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       if (by === undefined || what === undefined) return null;
       return by !== null && what !== null && (readTurnLog(state)?.damagedBy[what] ?? []).includes(by);
     }
-    case 'resolved': return null;
+    case 'resolved': case 'activated': return null;
     // CR 120.10: noted by damage.ts as the damage was dealt, with who controlled the permanent then.
     case 'excessDamage':
       if (fact.of) { const id = env.idOf(fact.of); return id === undefined ? null : (readTurnLog(state)?.excess ?? []).some((x) => x.obj === id); }
