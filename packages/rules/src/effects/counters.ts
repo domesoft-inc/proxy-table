@@ -98,7 +98,7 @@ export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers
   const { state, lib } = run;
   const from = objectsOf(run, step.from)[0];
   if (from === undefined || findObject(state, from)?.zone !== 'battlefield') return 'next';
-  const total = getObject(state, from).counters[step.kind] ?? 0;
+  const total = counterStays(state, lib, from, step.kind) ? 0 : getObject(state, from).counters[step.kind] ?? 0;
   const force = rulesInForce(state, lib);
   const onto = allChars(state, lib, 'battlefield').filter((d) => d.id !== from && matchesObjectFilter(state, step.onto, d, run.you, run.self, filterEnv(run)) && !countersForbidden(state, lib, { obj: d.id }, step.kind, force)).map((d) => d.id);
   if (total <= 0 || onto.length === 0) return 'next';

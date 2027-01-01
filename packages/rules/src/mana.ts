@@ -41,7 +41,7 @@ import type { Json } from './state.js';
 type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, counterStays, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem, asksHowOften } from './restrictions.js';
@@ -538,6 +538,8 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
+  // CR 118.3, 101.2: counters that can't be removed can't pay for anything.
+  for (const kind of [...info.removeCounters.map((c) => c.kind), ...(info.x?.counters ?? [])]) if (counterStays(state, lib, id, kind)) return refuse('The ' + kind + ' counters on ' + d.name + " can't be removed.");
   for (const c of info.putCounters) if (countersForbidden(state, lib, { obj: id }, c.kind)) return refuse('No ' + c.kind + ' counters can be put on ' + d.name + '.');
   if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
   return { ok: true, obj, d, info };

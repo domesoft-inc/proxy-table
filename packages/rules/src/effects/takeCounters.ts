@@ -23,7 +23,7 @@ export function takeCounters(run: Run, said: StepOf<'takeCounters'>, answers: An
   const on = objectsOf(run, step.from).filter((id) => findObject(state, id)?.zone === 'battlefield');
   const done = step.asked ?? [];
   if (step.asked === undefined && !answers) began(run, 'countersRemoved');
-  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k)).map(([kind, n]) => ({ id, kind, n })))
+  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k) && !counterStays(state, lib, id, k)).map(([kind, n]) => ({ id, kind, n })))
     .sort((a, b) => on.indexOf(a.id) - on.indexOf(b.id) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   memo.them = on;
   if (piles.length === 0 || step.n === 0) return 'next';
