@@ -722,6 +722,8 @@ export type StepIR =
       pick?: { n: number; filter?: ObjectFilter };
       /** With maker 'you': "a face-down pile and a face-up pile". The other player sees the cards of the second and only how many are in the first (CR 701.33). */
       secret?: true;
+      /** With pick: the others are the cards set aside afterwards (Ref aside), or are what "it" is. */
+      others?: 'aside' | 'it';
       /** What becomes of the pile chosen, and of the other one. */
       one: PileFate; other: PileFate }
   /**
@@ -1730,6 +1732,8 @@ export interface Trait {
   nthCast?: number;
   /** "It shares a color with a creature you control" (CR 105.2): with one of those there. */
   colorWith?: ObjectFilter;
+  /** "If it has the same name as a permanent", "nonland cards with the same name as another card in their hand" (CR 201.2a): as another object of this description, in whatever zone that names. */
+  nameWith?: ObjectFilter;
   /** "Creatures the monarch controls" (CR 726.1). */
   monarchs?: true;
   /** "That don't have a name" (CR 201.2). */
