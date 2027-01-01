@@ -152,3 +152,23 @@ describe('cast converted, a Vehicle that is a creature in its own turn (CR 702.1
     expect(at()).toMatchObject({ name: 'Test Robot', power: 3, toughness: 4 });
   });
 });
+
+describe('paradigm (CR 702.192)', () => {
+  it('is exiled, and a copy may be cast at the beginning of each later precombat main phase; once for a name', () => {
+    const lesson = readCard('Test Lesson', 'Sorcery', '{1}{W}', 'You gain 2 life.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)');
+    const t = playedWhole({ hands: [[lesson, lesson], []], libraries: [Array.from({ length: 9 }, (_, i) => being('Card ' + i)), Array.from({ length: 9 }, (_, i) => being('Other ' + i))] });
+    t.d.act(0, { t: 'cast', obj: t.hand(0)[0]! } as never);
+    t.settle();
+    expect(t.sc.state.zones.exile).toHaveLength(1);
+    t.d.act(0, { t: 'cast', obj: t.hand(0)[0]! } as never);
+    t.settle();
+    expect([t.life(0), t.sc.state.zones.exile.length, t.sc.state.delayed.length]).toEqual([44, 2, 1]);
+    for (const turn of [1, 2]) {
+      const now = t.sc.state.turn.number;
+      t.d.run((s) => s.turn.number > now && s.turn.active === 0 && s.pending?.prompts[0]?.seat === 0 && s.turn.step === 'main1');
+      t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+      expect(t.life(0)).toBe(44 + 2 * turn);
+    }
+    expect(t.sc.state.zones.exile).toHaveLength(2);
+  });
+});

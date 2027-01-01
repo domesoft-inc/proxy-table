@@ -1495,6 +1495,8 @@ export interface DelayedTrigger {
   duration: EffectDuration;
   confidence: Confidence;
   text: string;
+  /** Made by paradigm: the name of the spell, for which its controller has only one (CR 702.192a). */
+  paradigm?: string;
 }
 
 /** An ability that has triggered and waits to be put on the stack (CR 603.3). */

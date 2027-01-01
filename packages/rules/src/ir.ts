@@ -111,7 +111,7 @@ export const MORE_KEYWORDS = [
   // CR 702.26: a rule of the untap step (phasing.ts).
   'phasing',
   // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
-  'rebound', 'retrace',
+  'rebound', 'paradigm', 'retrace',
   // While the spell is on the stack nobody casts spells or activates abilities, mana abilities aside (playerRules.ts, CR 702.61).
   'splitSecond',
   // Cast from the graveyard for its cost with a creature's power taken off it (castWays.ts, convoke.ts, CR 702.180): takes a cost.

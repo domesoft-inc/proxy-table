@@ -73,6 +73,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('dredge', 'tribute'), atLeastOne), ([kw, n]) => ({ kw: kw as 'dredge' | 'tribute', n })),
   map(word('haunt'), () => ({ kw: 'haunt' as const })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
+  map(word('paradigm'), () => ({ kw: 'paradigm' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
   map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
   map(word('conspire'), () => ({ kw: 'conspire' as const })),
