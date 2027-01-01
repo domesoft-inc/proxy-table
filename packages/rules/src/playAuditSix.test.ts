@@ -1,6 +1,6 @@
 // What an audit by play found wrong in wordings that read as understood: one game for each, with invented cards.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countNamed, fight, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, countNamed, fight, pick, playedWhole, readCard } from './testing/play.js';
 import { chars } from './characteristics.js';
 import { basic, creature } from './testing/scenario.js';
 
@@ -137,5 +137,16 @@ describe('what happens at one time', () => {
     const t = playedWhole({ battlefield: [[], [bear('Test Elk')]], hands: [[readCard('Test Gift', 'Instant', '{W}', 'The owner of target nonland permanent shuffles it into their library, then draws two cards.')], []], libraries: [wood(5), wood(5)] });
     t.cast(0, 'Test Gift', aimAt(['Test Elk']));
     expect([t.hand(0).length, t.hand(1).length]).toStrictEqual([0, 2]);
+  });
+  it('"as an additional cost to cast this spell, waterbend {X}": X is asked for, and tapped creatures help (CR 601.2b, 701.67a)', () => {
+    const wave = readCard('Test Swell', 'Sorcery', '{U}', 'As an additional cost to cast this spell, waterbend {X}.\nTap up to X target creatures.');
+    const t = playedWhole({ battlefield: [[bear('Test Ox')], [bear('Test Elk'), bear('Test Cow')]], hands: [[wave], []], libraries: [wood(5), wood(5)], pools: ['UU', ''] });
+    const most: unknown[] = [];
+    t.cast(0, 'Test Swell', (p, table) => {
+      if (p.body.k === 'x') { most.push(p.body.max); return { k: 'x', x: 2 }; }
+      if (p.body.k === 'chooseObjects') return pick('Test Ox')(p, table);
+      return aimAt(['Test Elk', 'Test Cow'])(p, table);
+    });
+    expect([most, ...['Test Ox', 'Test Elk', 'Test Cow'].map((n) => t.sc.find(n).status.tapped)]).toStrictEqual([[2], true, true, true]);
   });
 });
