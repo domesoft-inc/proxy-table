@@ -45,3 +45,17 @@ it('"you may have it deal damage equal to its power to target creature. If you d
   fight(t, [['Test Cub', 1]], [['Test Guard', 'Test Cub']], both(say(true), aimAt(['Test Bystander'])));
   expect(t.names(t.sc.state.zones.battlefield).sort()).toStrictEqual(['Test Cub', 'Test Guard', 'Test Rig']);
 });
+
+it('"when a legendary creature you control attacks and isn\'t blocked, if this card is exiled, put it onto the battlefield attacking": heard from exile with nothing on the battlefield listening (CR 113.6, 509.3g)', () => {
+  for (const blocked of [true, false]) {
+    const t = playedWhole({
+      libraries: libraries(), hands: [[readCard('Test Banish', 'Sorcery', '{W}', 'Exile target creature.')], []],
+      battlefield: [[readCard('Test Chief', 'Legendary Creature — Bear', '{1}', '', '2/2'),
+        readCard('Test Hawk', 'Creature — Bird', '{1}', "When a legendary creature you control attacks and isn't blocked, if this card is exiled, put it onto the battlefield attacking.", '3/1')], [bear('Test Guard', '0/4')]],
+    });
+    const before = t.life(1);
+    t.cast(0, 'Test Banish', aimAt(['Test Hawk']));
+    fight(t, [['Test Chief', 1]], blocked ? [['Test Guard', 'Test Chief']] : []);
+    expect([before - t.life(1), t.sc.find('Test Hawk').zone]).toStrictEqual(blocked ? [0, 'exile'] : [5, 'battlefield']);
+  }
+});
