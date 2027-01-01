@@ -38,7 +38,7 @@ import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, opponentsOf,
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid, lifeSymbols } from './anyMana.js';
+import { asPaid, phyrexianPaid } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -267,8 +267,7 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana ?? [], 0);
   sum.generic += all.more;
-  for (const s of fresh) reduceBy(sum, s);
-  takeOff(sum, off + all.off, all.floored);
+  takeOff(sum, fresh, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
 
@@ -403,11 +402,12 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
   return out;
 }
 
-/** Takes generic mana off: first what may not bring the cost below one mana, then the rest (CR 601.2f: reductions in any order, and this one takes off the most). */
-function takeOff(sum: { generic: number; rest: CostSymbol[] }, off: number, floored: number): void {
+/** Takes mana off: first what may not bring the cost below one mana, then the rest, with its colored mana (CR 601.2f: reductions in any order, and this one takes off the most). */
+function takeOff(sum: { generic: number; rest: CostSymbol[] }, colored: readonly CostSymbol[], off: number, floored: number): void {
   const spare = sum.rest.length > 0 ? sum.generic : Math.max(0, sum.generic - 1);
   const n = Math.min(floored, spare);
   if (n > 0) reduceBy(sum, { kind: 'generic', n });
+  for (const s of colored) reduceBy(sum, s);
   if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
 }
 
@@ -510,8 +510,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const off = (less?.more ? 0 : said) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
   sum.generic += all.more + (less?.more ? said : 0);
-  if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of [...powerUpLess(state, lib, sourceOf(state, id), sd.ability), ...activationColored(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat())]) reduceBy(sum, s);
-  takeOff(sum, off + all.off, all.floored);
+  const colored = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? [...powerUpLess(state, lib, sourceOf(state, id), sd.ability), ...activationColored(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat())] : [];
+  takeOff(sum, colored, off + all.off, all.floored);
   const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
@@ -965,6 +965,11 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
   if (lifeTotal > 0 && !cost.free && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
 
+  // Asked before anything is paid: a tap may sacrifice what lets life be paid for a color.
+  const spending = checked.spend.map((i) => checked.virtual[i] as ManaUnit);
+  const phyrexian = checked.life === 0 ? 0 : phyrexianPaid(state, lib, seat, payTargetOf(state, lib, forObj), symbols, checked.life / PHYREXIAN_LIFE,
+    (left, lives) => exactlyPays(left, x ?? 0, spending, lives * PHYREXIAN_LIFE));
+
   // 2. Doing it.
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
@@ -981,7 +986,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   paid.life = pay(state, seat, lifeTotal);
   for (const p of cost.parts) if (p.k === 'givesLife') for (const s of givenLife(state, lib, seat, p) ?? []) gainLife(state, lib, s, quantity(p.n, x, { state, lib, seat }) ?? 0);
   payEnergy(state, seat, parts.energy);
-  if (checked.life > 0) { const n = checked.life / PHYREXIAN_LIFE - lifeSymbols(state, lib, seat, symbols); if (n > 0) paid.phyrexian = n; }
+  if (phyrexian > 0) paid.phyrexian = phyrexian;
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
@@ -1004,6 +1009,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   const named = parts.objects.flatMap((o) => (o.part.random ? [] : o.objs));
   for (const { part, objs: said } of parts.objects) {
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
+    // A card taken at random for one part is not there for the next.
+    if (part.random) named.push(...objs);
     if (part.k === 'tapOther') {
       // Crew asks for a total power (CR 702.122a); its own line says who tapped for what. Teamwork does too, and crews nothing (CR 702.194a).
       if (part.totalPower !== undefined && !part.team && source !== null) { emit(state, 'public', { k: 'crew', seat, obj: source, crew: [...objs], ...(part.saddle ? { saddle: true as const } : {}) }); const by = (turnLog(state).crewedBy ??= {}); by[source] = [...(by[source] ?? []), ...objs]; }
