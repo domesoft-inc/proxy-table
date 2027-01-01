@@ -64,7 +64,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { SNEAK_TAG } from './dash.js';
-import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, yardOnly, zonePermits } from './castWays.js';
 import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -277,6 +277,7 @@ function castUpProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   // CR 305.9: a land is played, never cast.
   if (info.types.includes('land')) return 'A land is played, not cast.';
   const { d, abilities } = faceChars(state, lib, obj, face, info);
+  if (obj.zone !== 'graveyard' && yardOnly(abilities)) return info.name + ' can be cast only from a graveyard.';   // CR 702.127a
   // CR 601.2a-b, 118.9: with what it may be cast from there. No mana cost is a cost nobody can
   // pay, not a cost of nothing (CR 118.6, 202.1b; {0} is CR 118.5): only another cost a rule
   // gives the spell lets it be cast then (flashback, "without paying its mana cost").
@@ -623,6 +624,7 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (info.types.length === 0) return noCardType(info.name);
   if (info.types.includes('land')) return 'A land is played, not cast.';
   const { d, abilities } = faceChars(state, lib, obj, face, info);
+  if (obj.zone !== 'graveyard' && yardOnly(abilities)) return info.name + ' can be cast only from a graveyard.';   // CR 702.127a
   const banned = castForbidden(state, lib, seat, d, obj.zone);
   if (banned !== null) return banned;
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);

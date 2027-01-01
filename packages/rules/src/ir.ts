@@ -87,7 +87,7 @@ export const MORE_KEYWORDS = [
   // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
   'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
-  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'castConverted', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'levelUp', 'jumpStart', 'casualty', 'conspire', 'splice', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
+  'foretell', 'plot', 'madness', 'entwine', 'disturb', 'castConverted', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'levelUp', 'jumpStart', 'aftermath', 'casualty', 'conspire', 'splice', 'miracle', 'saddle', 'prototype', 'startEngines', 'daybound', 'nightbound',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
   'dethrone',
   // Through keywordAbilities.ts: annihilator N (CR 702.86), afflict N (702.130), bushido N (702.45), battle cry (702.91), training (702.149), decayed (702.147).
@@ -158,7 +158,7 @@ export type KeywordId = Stage1Keyword | Stage4Keyword | (typeof MORE_KEYWORDS)[n
 /** A cost that is the object's own mana cost, less so much generic mana, with more to pay on top, or {X} for its mana value (RuleModIR spellsHave, cardsHave). */
 export interface OwnCost { less?: number; plus?: CostPart[]; value?: true }
 /** Keywords that let a card be cast from its owner's graveyard (castWays.ts yardCost). */
-export const YARD_WAYS = ['beamMeUp', 'flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
+export const YARD_WAYS = ['aftermath', 'beamMeUp', 'flashback', 'escape', 'harmonize', 'jumpStart', 'mayhem', 'retrace'] as const satisfies readonly KeywordId[];
 /** Alternative costs a rule may give to spells as they are cast (castWays.ts waysGiven). */
 export const GIVEN_WAYS = ['blitz', 'emerge', 'prowl', 'freerunning', 'dash'] as const satisfies readonly KeywordId[];
 

@@ -23,13 +23,13 @@ const inTwo = (s: string): [string, string] | null => {
  * The two parts of such a card, each as a card of its own, or null for any other card. Each keeps
  * the lines of the other empty, so that a line has the number it has on the card (the override file
  * and the notes speak of lines by it). A split card with fuse is read as one spell with two modes
- * instead (compile.ts, CR 702.102), and a card with aftermath is not read here. A Room's halves are the
+ * instead (compile.ts, CR 702.102). A Room's halves are the
  * doors of a permanent (CR 709.5).
  */
 export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [C, C] } | null {
   const lines = card.text.split(/\r?\n/);
   const at = lines.findIndex((l) => RULE.test(l));
-  if (lines.some((l, i) => i > at && at >= 0 && RULE.test(l)) || /^\s*(?:fuse|aftermath)\b/im.test(card.text)) return null;
+  if (lines.some((l, i) => i > at && at >= 0 && RULE.test(l)) || /^\s*fuse\b/im.test(card.text)) return null;
   const written = inTwo(card.typeLine);
   const types = written ?? [card.typeLine, card.typeLine];
   // The second part of all of them but a Room is an instant or sorcery; so is the first of a split card.

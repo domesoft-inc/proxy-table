@@ -27,10 +27,9 @@ describe('the two parts of a card', () => {
   it('are told apart by the type line, and nothing else is cut in two', () => {
     const of = (over: Partial<CardSpec['card']>) => halvesOf({ ...twin.card, ...over })?.kind ?? null;
     expect([of({}), halvesOf(sprite.card)?.kind, halvesOf(wyrm.card)?.kind, halvesOf(adept.card)?.kind]).toEqual(['split', 'adventure', 'omen', 'prepare']);
-    // A Room, fuse and aftermath are other things (CR 709.5, 702.102, 702.127), and so is any card of one part.
+    // A Room and fuse are other things (CR 709.5, 702.102), and so is any card of one part.
     expect(of({ typeLine: 'Enchantment — Room // Enchantment — Room' })).toBeNull();
     expect(of({ text: twin.card.text + '\nFuse' })).toBeNull();
-    expect(of({ text: twin.card.text + '\nAftermath (Cast this spell only from your graveyard.)' })).toBeNull();
     // One cost is that of both parts where the layout says there are two; without that nobody can tell what the second costs.
     expect(halvesOf({ ...twin.card, manaCost: '{1}{R}' })?.halves.map((h) => h.manaCost)).toEqual(['{1}{R}', '{1}{R}']);
     expect(of({ typeLine: 'Creature — Faerie // Instant — Adventure', layout: 'normal', manaCost: '{1}{R}' })).toBeNull();

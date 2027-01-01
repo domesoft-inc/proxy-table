@@ -273,7 +273,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'outlast', 'poisonous', 'reconfigure', 'scavenge',
   'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
 ];
 
