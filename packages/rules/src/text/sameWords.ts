@@ -613,7 +613,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // "They" is the player chosen in the sentence before.
   [/^(Choose target (?:opponent|player)\. [^\n]*?\b(?:permanents|creatures|artifacts|enchantments|lands)) they control\b/gm, '$1 that player controls'],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
-  [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
+  [/^(.*?)([Tt]arget creature(?: [^.:,]*)?) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, that creature gets $4 until end of turn$5."],
+  [/^(.*?)(~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature it's blocking\./gm, '$1~ deals $2 damage to target creature blocked by ~.'],
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
@@ -762,7 +763,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^Counters can't be put on ([a-z]+s(?:, [a-z]+s)*), or ([a-z]+s)\.$/gm, (_all: string, first: string, last: string) => cap(first) + ', and ' + last + " can't have counters put on them."],
   // Two protections in one line, of any two kinds (CR 702.16g).
   [/^Protection from ([^\n,."]+?) and from ([^\n,."]+)$/gm, 'Protection from $1\nProtection from $2'],
-  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. If you don't, enchanted creature gets $3 until end of turn."],
+  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. Or else, enchanted creature gets $3 until end of turn."],
   [/\b([Ee])xile all the cards from your hand\b/g, '$1xile all cards from your hand'],
   [/\byou may play cards exiled this way\b/g, 'you may play the cards exiled this way'],
   [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],

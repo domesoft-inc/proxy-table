@@ -1294,6 +1294,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const [put, back] = [s.body.steps[0], s.ifYouDont.steps[0]];
         if (s.body.steps.length === 1 && put?.op === 'move' && put.to === 'battlefield' && put.what.t === 'it' && back?.op === 'putRest' && back.hits) return one('you may put it onto the battlefield' + (put.tapped ? ' tapped' : '') + ". If you don't, " + chainText(s.ifYouDont.steps));
       }
+      if (s.either && s.ifYouDont && !s.once) return one((s.who === 'you' ? '' : PLAYER_WORDS[s.who] + ' chooses one: ') + chainText(s.body.steps) + ', or ' + chainText(s.ifYouDont.steps));
       if (s.who !== 'you' && s.body.steps.every((b) => 'who' in b && b.who === s.who) && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont) {
         const asYou = s.body.steps.map((b) => ({ ...b, who: 'you' }) as StepIR);
         return one(PLAYER_WORDS[s.who] + ' may ' + bareVerb(chainText(asYou)).replace(/^you /, '').replace(/\byour\b/g, 'their'));

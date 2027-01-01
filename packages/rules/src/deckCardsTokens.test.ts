@@ -177,7 +177,7 @@ describe('tokens', () => {
       const card = () => read(written('Test Farmer', 'Enchantment', '{0}', 'When Test Farmer enters, create a Food token or a Treasure token.'));
       it.each([[0, 'Food'], [1, 'Treasure']])('choosing %s', (mode, name) => {
         const t = playTable({ hands: [[card()], []] });
-        t.cast(0, 'Test Farmer', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: mode === 0 } : undefined));
+        t.cast(0, 'Test Farmer', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode as number] } : undefined));
         expect(tokens(t, name as string).length).toBe(1);
       });
     });

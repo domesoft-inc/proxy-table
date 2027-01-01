@@ -1640,6 +1640,8 @@ const joinForces: P<Extract<StepIR, { op: 'pay' }>> = map(alt(seq(lit('starting 
 const ONE_OTHER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer', 'thatOrController'];
 const ifTheyDo = seq(alt(lit('if you do'), lit('if you pay'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')), not(lit('put it onto the battlefield , put')));
+/** "Do A or B", as the lists of words write it (sameWords.ts): the other of two things, one of which is done (CR 608.2d). */
+const orElse = seq(lit('or else'), punct(','));
 /** "You may discard one or more land cards. When you do, return up to that many ...": as many as were (CR 603.12, 608.2c). After "discard a card" the number is that of the event before. */
 const tallied = (l: Extract<StepIR, { op: 'may' }>): StepIR => {
   // "You may sacrifice X Foods. When you do, up to X target ...": X is how many were (library.ts maySacrificeSome).
@@ -2405,6 +2407,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps.push({ op: 'if', cond: { c: 'is', what: { t: 'self' }, filter: { controller: 'opponent' } }, then: body(theyTook) });
       return;
     }
+    const other = last?.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont ? at(t, s, orElse, c) : null;
+    if (other !== null && last?.op === 'may') { out.steps[out.steps.length - 1] = { ...last, either: true, ifYouDont: later(other) }; return; }
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => afterEither(l, { otherwise: body(didNot) }))) return;
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
