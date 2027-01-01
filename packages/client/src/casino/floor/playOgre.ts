@@ -7,7 +7,7 @@ import { n } from '../room.js';
 import { flat } from './flat.js';
 import { bezier, spray } from './motion.js';
 import { fitText } from './paint.js';
-import { isNumbers, live, straightOn, type Stand } from './play.js';
+import { isNumbers, live, num, straightOn, text, type Stand } from './play.js';
 import { art, screenOn, smeared } from './screen.js';
 
 const W = 2048;
@@ -21,16 +21,16 @@ function readLook(raw: object | null): OgreLook | null {
   const words = Array.isArray(l.words) ? l.words : null;
   return {
     grid: l.grid,
-    roll: Number(l.roll) || 0,
-    pace: Number(l.pace) || 0,
+    roll: num(l.roll),
+    pace: Math.max(0, num(l.pace)),
     hits: isNumbers(l.hits) ? l.hits : [],
     levels: isNumbers(l.levels) ? l.levels : [],
     prizes: Array.isArray(l.prizes) ? l.prizes.filter((p): p is [number, number] => isNumbers(p, 2)).slice(0, 40) : [],
-    words: words ? [String(words[0]).slice(0, 40), String(words[1]).slice(0, 80)] : null,
+    words: words ? [text(words[0], 40), text(words[1], 80)] : null,
     wheel: typeof l.wheel === 'number' && WHEEL[l.wheel] ? l.wheel : null,
-    bonus: String(l.bonus ?? '').slice(0, 40),
-    bet: Number(l.bet) || 0,
-    total: Number(l.total) || 0,
+    bonus: text(l.bonus, 40),
+    bet: num(l.bet),
+    total: num(l.total),
   };
 }
 

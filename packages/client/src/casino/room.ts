@@ -12,6 +12,8 @@ export const n = (x: number): string => x.toLocaleString('en-US');
 export interface Room {
   /** Closes the room: what the way back does. */
   leave(): void;
+  /** It was left: what was still on its way is not shown any more. */
+  readonly closed: boolean;
   /** Where the game goes. */
   play: HTMLElement;
   /** A line the game says things in, read out to screen readers. */
@@ -56,7 +58,11 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
     play,
     said,
     hidden: 0,
+    get closed() {
+      return closed;
+    },
     draw() {
+      if (closed) return;
       purse.textContent = `${n(profile().rolls - room.hidden)} Pizza Rolls`;
       if (!room.hidden && !room.hold) stats.draw();
       const { problem } = profileState();

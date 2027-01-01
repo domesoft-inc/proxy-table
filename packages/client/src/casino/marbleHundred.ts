@@ -479,7 +479,7 @@ export const HUNDRED: Record<string, Contraption> = {
     for (const [x, y] of [[0.22, 110], [0.76, 170], [0.4, 290]] as const) for (const way of [-1, 1]) k.arc(x, y, 62, DOWN + way * 0.95, 0.4);
   }),
   sandwich: made('THE PRESS', 10, 420, (k) => {
-    for (const i of each(3)) for (const way of [-1, 1]) k.bar(0.18 + i * 0.32, 190 + way * 52, 46, 0.3 * (i % 2 ? 1 : -1), { bob: { reach: 32 * way, rate: 2, phase: i * 1.3 } }, 'slider');
+    for (const i of each(3)) for (const way of [-1, 1]) k.bar(0.18 + i * 0.32, 190 + way * 52, 46, 0.3 * (i % 2 ? 1 : -1), { bob: { reach: 32, rate: 2, phase: i * 1.3 + (way < 0 ? Math.PI : 0) } }, 'slider');
     k.scatter(355, 90);
   }),
   knight: made('SWORD AND SHIELD', 218, 440, (k) => {

@@ -7,7 +7,7 @@ import { motionLevel } from '../../ui/motion.js';
 import { mineGame, type MineGame } from '../mineGame.js';
 import { n } from '../room.js';
 import { fitText, painted } from './paint.js';
-import { straightOn, type Host, type Played, type Stand } from './play.js';
+import { num, straightOn, type Host, type Played, type Stand } from './play.js';
 
 /** The screen's dots. The field is a square in the middle, its buttons at both sides. */
 const W = 2048;
@@ -38,8 +38,8 @@ function lookOf(game: MineGame): MineLook {
 
 function readLook(raw: object | null): MineLook | null {
   const { side, cells, left, flagging } = (raw ?? {}) as Partial<MineLook>;
-  if (!MINE_SIZES.some((s) => s.side === side) || typeof cells !== 'string' || cells.length !== side! * side!) return null;
-  return { side: side!, cells, left: Number(left) || 0, flagging: !!flagging };
+  if (!MINE_SIZES.some((s) => s.side === side) || typeof cells !== 'string' || cells.length !== side! * side! || /[^.F0-8X*]/.test(cells)) return null;
+  return { side: side!, cells, left: num(left), flagging: !!flagging };
 }
 
 interface Key {

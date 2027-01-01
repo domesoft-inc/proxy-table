@@ -55,6 +55,29 @@ describe('an open table', () => {
     expect(dee.at()).toMatchObject({ seat: 1, phase: 'playing' });
   });
 
+  it('keeps the table and the chair for a player who comes back on a new line', () => {
+    const { clock, hall, sit } = hallWith();
+    const ann = sit('Ann', 'connect4');
+    ann.say({ a: 'set', bots: 1 });
+    ann.say({ a: 'start' });
+    const again = sit('Ann', 'connect4');
+    expect(again.at()).toMatchObject({ seat: 0, phase: 'playing' });
+    hall.close(ann.conn);
+    clock.advance(TABLE_KEPT_MS + 1000);
+    // Still the same table for whoever walks up.
+    expect(sit('Bo', 'connect4').at()).toMatchObject({ seat: 1, phase: 'playing' });
+  });
+
+  it('gives a free chair at a game for chips to who waits, with what they brought', () => {
+    const { sit } = hallWith();
+    const six = ['Ann', 'Bo', 'Cy', 'Dee', 'Eve', 'Flo'].map((name) => sit(name, 'holdem', 500));
+    const gus = sit('Gus', 'holdem', 700);
+    expect(gus.at().seat).toBeNull();
+    six[2]!.say({ a: 'leave' });
+    expect(gus.at().seat).toBe(2);
+    expect((gus.at().view as any).p[2].chips).toBe(700);
+  });
+
   it('plays against computers when a player adds them', () => {
     const { clock, sit } = hallWith();
     const ann = sit('Ann', 'uno');

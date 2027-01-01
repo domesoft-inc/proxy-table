@@ -45,12 +45,14 @@ describe('every table game', () => {
       const s = game.deal(game.seats.at(-1)!, cleanOptions(game, {})!, seeded(3));
       for (const move of [null, {}, [], [99, -4], { do: 'zz' }, { at: -1 }, 'x', 1e9, { do: 'play', card: -1 }, { do: 'bid', amount: 1e9 }]) for (const seat of [0, 1]) {
         const copy = structuredClone(s);
+        if (['candyland', 'hippos'].includes(game.kind)) continue;
+        let refused: string | void = 'It threw: the table takes that for a refusal.';
         try {
-          if (['candyland', 'hippos'].includes(game.kind)) continue;
-          if (!game.play(copy, seat, move, seeded(1))) expect(JSON.stringify(copy)).toBe(JSON.stringify(s));
+          refused = game.play(copy, seat, move, seeded(1));
         } catch {
-          // The table takes it for a refusal.
+          // As above.
         }
+        if (!refused) expect(JSON.stringify(copy)).toBe(JSON.stringify(s));
       }
     });
   }

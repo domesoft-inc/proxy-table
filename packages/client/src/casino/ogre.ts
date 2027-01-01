@@ -441,6 +441,7 @@ export function openOgre(root: HTMLElement, onClose: () => void, machine?: Machi
     if (busy) return;
     begin();
     const came = await act({ k: 'ogre', bet });
+    if (closed) return;
     const round = came.ogre;
     if (!round) return end(came.reason ?? 'That spin did not go through.', false);
     // The stake is gone at once; the win shows when the round has played out.

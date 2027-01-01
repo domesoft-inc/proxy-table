@@ -65,6 +65,7 @@ export const CONNECT4: TableGame<FourState & Level> = {
   turn: (s) => [s.turn],
   play(s, seat, m) {
     if (s.turn !== seat) return 'It is not your turn.';
+    if (s.won !== null) return 'The game is over.';
     if (!whole(m, 0, 6)) return 'Pick a column.';
     if (s.cells[35 + m]) return 'That column is full.';
     Object.assign(s, dropIn(s, m));
@@ -221,7 +222,7 @@ export const CHECKERS: TableGame<CheckersState & Level> = {
   },
   see: ({ level: _, ...s }, seat) => ({ ...s, can: seat === s.turn ? checkersMoves(s) : [] }),
   // Forty moves of kings with nothing taken is a draw.
-  over: (s) => (!checkersMoves(s).length ? [1 - s.turn] : s.quiet > 80 ? [] : null),
+  over: (s) => (!checkersMoves(s).length ? [1 - s.turn] : s.quiet >= 80 ? [] : null),
   clock: 120,
 };
 

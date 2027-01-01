@@ -53,8 +53,9 @@ export const JENGA: TableGame<JengaState> = {
   seats: [1, 2, 3, 4, 5, 6],
   options: [LEVEL],
   deal: (players, o, random) => ({ layers: range(18).map(() => range(3).map(() => random() * 0.1 - 0.05)), turn: players > 1 ? int(random, players) : 0, moves: 0, lean: 0, last: null, fell: null, said: '', level: Number(o.level), players }) as JengaState & { players: number },
-  turn: (s) => [s.turn],
+  turn: (s) => (s.fell === null ? [s.turn] : []),
   play(s, seat, m, random) {
+    if (s.fell !== null) return 'The game is over.';
     if (s.turn !== seat) return 'It is not your turn.';
     const { players } = s as JengaState & { players: number };
     if (!jengaFree(s).some((b) => b.layer === m?.layer && b.place === m?.place)) return 'That block cannot be taken.';
@@ -126,8 +127,9 @@ export const ICEBREAK: TableGame<IceState> = {
   seats: [2, 3, 4],
   options: [],
   deal: (players, _, random) => ({ ice: range(ICE * ICE).map(() => true), cracks: range(ICE * ICE).map(() => 0), turn: int(random, players), players, last: null, fell: null, taps: 0, out: [], said: '' }),
-  turn: (s) => [s.turn],
+  turn: (s) => (s.fell === null ? [s.turn] : []),
   play(s, seat, m, random) {
+    if (s.fell !== null) return 'The game is over.';
     if (s.turn !== seat) return 'It is not your turn.';
     if (!whole(m?.at, 0, ICE * ICE - 1) || !s.ice[m.at]) return 'Tap a block of ice.';
     if (BEAR.includes(m.at)) return 'Not under the bear!';

@@ -40,6 +40,15 @@ describe('the casino floor', () => {
   it('stops at walls and machines, however large the step', () => {
     expect(walk({ x: 0, z: 14 }, 500, 0).x).toBeLessThan(HALL.width / 2);
     // Straight ahead from the door is the statue.
+    // Pushed out of something at the wall, nobody lands beyond it.
+    for (let x = -43; x <= 43; x += 0.25) for (const z of [-18, 18]) {
+      let to = { x, z };
+      for (let i = 0; i < 6; i++) to = walk(to, 0, 0);
+      const still = walk(to, 0, 0);
+      expect(Math.hypot(still.x - to.x, still.z - to.z), `from ${x}, ${z}`).toBeLessThan(0.001);
+      // Free to go somewhere: nobody is stuck inside a machine.
+      expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => { const went = walk(to, dx! * 0.3, dz! * 0.3); return Math.hypot(went.x - to.x, went.z - to.z) > 0.2; }), `from ${x}, ${z}`).toBe(true);
+    }
     expect(walk(DOORWAY, 0, -100).z).toBeGreaterThan(2);
   });
 

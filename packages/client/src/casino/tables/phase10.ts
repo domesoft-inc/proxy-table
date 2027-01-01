@@ -106,6 +106,7 @@ function things(s: Seen<View> | null): Thing[] {
           press: my && v.drew ? () => {
             s.ui.card = card === c.id ? undefined : c.id;
             s.ui.skip = false;
+            s.ui.end = undefined;
             s.again();
           } : undefined,
         });

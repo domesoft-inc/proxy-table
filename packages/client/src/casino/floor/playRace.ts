@@ -7,7 +7,7 @@ import { MOST_SHOWN, STEP, makeRace, step, type Race } from '../marbleSim.js';
 import { openMarbles, type RaceLook } from '../marbles.js';
 import { flat } from './flat.js';
 import { ownColours, quick } from './screen.js';
-import { live, straightOn, type Offer } from './play.js';
+import { live, straightOn, text, type Offer } from './play.js';
 
 /** Someone further off than this sees the picture stand still. */
 const FAR = 18;
@@ -21,7 +21,7 @@ function readLook(raw: object | null): RaceLook | null {
   const backers = (Array.isArray(it.backers) ? it.backers : []).slice(0, 8).filter((b) => Number.isInteger(b?.marble) && b.marble >= 0 && b.marble < it.count!);
   return {
     seed: it.seed, count: Math.floor(it.count), seconds: it.seconds, time: it.time, idle: !!it.idle, banner: typeof it.banner === 'string' ? it.banner.slice(0, 40) : '',
-    backers: backers.map((b) => ({ marble: b.marble, label: String(b.label).slice(0, 24), colour: /^#[0-9a-f]{6}$/i.test(b.colour) ? b.colour : '#ffffff' })),
+    backers: backers.map((b) => ({ marble: b.marble, label: text(b.label, 24), colour: /^#[0-9a-f]{6}$/i.test(text(b.colour, 9)) ? b.colour : '#ffffff' })),
   };
 }
 
@@ -82,7 +82,7 @@ export function raceStand(group: THREE.Group, h: number, y: number, still: (on: 
       const until = performance.now() + BUDGET_MS;
       // As fast as time goes by, faster to catch up, and not past what is known.
       let steps = race.time < look.time - 0.4 ? 400 : Math.round((race.time < look.time ? dt * 1.05 : 0) / STEP);
-      while (steps-- > 0 && race.winner === null && performance.now() < until) step(race);
+      while (steps-- > 0 && race.time < look.time && race.winner === null && performance.now() < until) step(race);
       watched.paint(race, look);
       race.hits.length = 0;
       put(watched.canvas);

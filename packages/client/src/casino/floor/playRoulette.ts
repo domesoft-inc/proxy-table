@@ -7,7 +7,7 @@ import { CHROME, DARK, GOLD, WOOD, make3d, paint, type Kit } from './kit.js';
 import { label } from './label.js';
 import { figure } from './people.js';
 import { fitText, painted } from './paint.js';
-import { corners, frame, isNumbers, live, type Offer } from './play.js';
+import { corners, frame, isNumbers, live, num, type Offer } from './play.js';
 
 const TOP = 0.96;
 /** The side of a square on the cloth, and the cloth's top left corner. */
@@ -36,7 +36,7 @@ function readLook(raw: object | null): RouletteLook | null {
   const it = raw as Partial<RouletteLook> | null;
   if (!it || !Array.isArray(it.bets)) return null;
   const bets = it.bets.filter((b): b is RouletteBet => isNumbers(b, 2) && !!ROULETTE_SPOTS[b[0]!] && b[1]! > 0).slice(0, ROULETTE_SPOTS.length);
-  return { bets, spin: Number(it.spin) || 0, at: isPocket(it.at) ? it.at : null, still: !!it.still, won: Number(it.won) || 0 };
+  return { bets, spin: num(it.spin), at: isPocket(it.at) ? it.at : null, still: !!it.still, won: num(it.won) };
 }
 
 export function roulette(kit: Kit, group: THREE.Group, offer: Offer): (t: number) => void {
@@ -215,7 +215,7 @@ export function roulette(kit: Kit, group: THREE.Group, offer: Offer): (t: number
     sit: (host) => {
       // Round the ends and the far side, so that nobody stands before another's view.
       const place = PLACES[(others.length + (look ? 1 : 0)) % PLACES.length]!;
-      return flat(host, openRoulette, (machine) => {
+      const played = flat(host, openRoulette, (machine) => {
         const under = (): number | null => {
           const uv = host.on(places)?.uv;
           if (!uv) return null;
@@ -242,6 +242,13 @@ export function roulette(kit: Kit, group: THREE.Group, offer: Offer): (t: number
           },
         };
       });
+      return {
+        ...played,
+        close() {
+          hint.visible = false;
+          played.close();
+        },
+      };
     },
   });
   kit.box(0.5, 0.05, 0.24, DARK, 1.72, TOP + 0.02, -0.6);

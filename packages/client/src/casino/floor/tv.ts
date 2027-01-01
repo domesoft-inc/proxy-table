@@ -3,7 +3,7 @@
 // the screen is; so whatever stands before the TV hides it, as it should.
 import * as THREE from 'three';
 import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
-import type { FloorVideo } from '@proxytable/shared';
+import { VIDEO_ID, type FloorVideo } from '@proxytable/shared';
 import { duckMusic } from '../../audio/musicPlayer.js';
 import { getPref, setPref } from '../../prefs.js';
 import { button, make } from '../../progress/ui.js';
@@ -96,6 +96,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
   /** Redraws the panel of whoever stands at it. */
   let changed = (): void => {};
   let loud = -1;
+  let hushed = false;
   let size = '';
   const done = new AbortController();
 
@@ -126,7 +127,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
       player.style.height = `${(DOTS * 9) / 16}px`;
       object = new CSS3DObject(player);
       scene.add(object);
-    } else duckMusic(false, key);
+    } else duckMusic((hushed = false), key);
     changed();
   }
 
@@ -193,8 +194,9 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
         loud = want;
         order('unMute');
         order('setVolume', want);
-        duckMusic(away < HUSH && volume() > 0, key);
       }
+      const hush = away < HUSH && volume() > 0;
+      if (hush !== hushed) duckMusic((hushed = hush), key);
     },
     close() {
       put(null);
@@ -212,11 +214,14 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
       field.setAttribute('aria-label', field.placeholder);
       field.maxLength = 200;
       const list = make('div', 'cs-3d-videos');
+      let asked = 0;
       const go = button('st-btn', canSearch() ? 'Search' : 'Play', () => void find());
       const off = button('st-btn', 'Turn it off', () => {
         if (on && !tell(null, on.v)) put(null);
       });
       const play = (v: string, name: string): void => {
+        // A search still on its way has nothing more to say.
+        asked++;
         if (!tell({ v, title: name })) put({ v, title: name, by: 'you', s: 0 });
         list.replaceChildren();
         field.value = said.textContent = '';
@@ -232,10 +237,10 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
         b.append(image, text);
         return b;
       };
-      let asked = 0;
       async function find(): Promise<void> {
         const text = field.value.trim();
-        const v = linked(text);
+        // Where words can be searched for, eleven letters are words.
+        const v = linked(text) ?? (!canSearch() && VIDEO_ID.test(text) ? text : null);
         if (v) return play(v, UNTITLED);
         if (!text) return field.focus();
         if (!canSearch()) return void (said.textContent = 'That is not a link to a YouTube video. Searching works in the desktop app.');

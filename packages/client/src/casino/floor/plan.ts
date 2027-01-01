@@ -201,8 +201,12 @@ export function walk(from: { x: number; z: number }, dx: number, dz: number): { 
       const ox = b.hx + GIRTH - Math.abs(x - b.x);
       const oz = b.hz + GIRTH - Math.abs(z - b.z);
       if (ox <= 0 || oz <= 0) continue;
-      if (ox < oz) x = b.x + Math.sign(x - b.x || 1) * (b.hx + GIRTH);
-      else z = b.z + Math.sign(z - b.z || 1) * (b.hz + GIRTH);
+      const aside = b.x + Math.sign(x - b.x || 1) * (b.hx + GIRTH);
+      const along = b.z + Math.sign(z - b.z || 1) * (b.hz + GIRTH);
+      // The short way out, unless that is through the wall behind.
+      const [okX, okZ] = [Math.abs(aside) <= HALL.width / 2 - GIRTH, Math.abs(along) <= HALL.depth / 2 - GIRTH];
+      if (okX === okZ ? ox < oz : okX) x = aside;
+      else z = along;
     }
     x = Math.min(HALL.width / 2 - GIRTH, Math.max(-HALL.width / 2 + GIRTH, x));
     z = Math.min(HALL.depth / 2 - GIRTH, Math.max(-HALL.depth / 2 + GIRTH, z));

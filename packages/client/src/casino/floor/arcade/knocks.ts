@@ -70,6 +70,7 @@ export function bonk(kit: Kit, group: THREE.Group, offer: Offer): void {
   let was = '';
   offer(arcadeStand<Bonk>('bonk', 'Goblin Bonk', {
     how: 'Click the goblins as they pop up. Golden ones are worth 30. Leave the cook alone: the one with the white hat costs you 25.',
+    whole: (s) => s.up.length === PITS.length,
     fresh: () => ({ score: 0, left: 40, over: false, say: 'Here they come', up: PITS.map(() => [0, 0, 0.5, 0]), mallet: [0, 0.3], swing: 0, streak: 0 }),
     place: { x: 0, z: 1.25, yaw: 0 },
     view: (host: Host) => frame(corners(-0.95, 0.95, 0.85, 1.35, -0.5, 0.55), new THREE.Vector3(0, 1.05, 1), host.aspect(), host.below()),
@@ -602,6 +603,7 @@ export function pusher(kit: Kit, group: THREE.Group, offer: Offer): void {
       if ((hand.press || hand.tapped('Space')) && s.stock > 0 && s.wait <= 0 && s.coins.length < COINS) {
         s.stock -= 1;
         s.wait = 0.28;
+        s.still = 0;
         s.coins.push([s.x + (Math.random() - 0.5) * 0.02, -0.45, 1, 0, 0.6]);
         s.say = `${s.stock} coin${s.stock === 1 ? '' : 's'} left`;
         clink();

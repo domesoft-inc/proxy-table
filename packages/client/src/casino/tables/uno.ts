@@ -134,7 +134,8 @@ function choose(s: Seen<View>, card: number): void {
   const swaps = s.v.swap && kind === 7 && s.v.hand.length > 1;
   if (colour >= 0 && !swaps) return s.play({ do: 'play', card });
   if (swaps && s.n === 2) return s.play({ do: 'play', card, with: 1 - s.seat! });
-  s.ui.card = card;
+  // Clicked again, it goes back.
+  s.ui.card = s.ui.card === card ? undefined : card;
   s.again();
 }
 function bar(s: Seen<View>): Part[] {
@@ -143,14 +144,14 @@ function bar(s: Seen<View>): Part[] {
   const out: Part[] = [];
   const card = s.ui.card as number | undefined;
   if (card !== undefined && v.hand.includes(card)) {
-    if (UNO_CARDS[card]!.kind >= WILD) return [make('span', '', 'Which colour?'), ...NAMES.map((name, i) => {
+    if (UNO_CARDS[card]!.kind >= WILD) out.push(make('span', '', 'Which colour?'), ...NAMES.map((name, i) => {
       const it = button('ct-dot', '', () => s.play({ do: 'play', card, colour: i }));
       it.setAttribute('style', `background: ${INKS[i]}`);
       it.setAttribute('aria-label', name);
       it.title = name;
       return it;
-    })];
-    return [make('span', '', 'Swap hands with'), ...v.counts.flatMap((count, i) => (i === s.seat ? [] : [button('st-btn', `${s.name(i)} (${count})`, () => s.play({ do: 'play', card, with: i }))]))];
+    }));
+    else out.push(make('span', '', 'Swap hands with'), ...v.counts.flatMap((count, i) => (i === s.seat ? [] : [button('st-btn', `${s.name(i)} (${count})`, () => s.play({ do: 'play', card, with: i }))])));
   }
   if (v.silent !== null && v.silent !== s.seat) out.push(button('ct-go', `Catch ${s.name(v.silent)}!`, () => s.play({ do: 'catch' })));
   if ((s.mine && v.hand.length === 2 && !v.calls[s.seat]) || v.silent === s.seat) out.push(button('ct-go', 'Uno!', () => s.play({ do: 'uno' })));

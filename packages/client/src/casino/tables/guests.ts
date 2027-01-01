@@ -67,7 +67,7 @@ const shapeOf = (v: View, i: number): string => `guest:${v.party}:${v.guests[i]!
 
 function ask(s: Seen<View>): Part[] {
   const { traits } = PARTIES[s.v.party];
-  const list = make('select') as HTMLSelectElement;
+  const list = make('select', 'ct-question') as HTMLSelectElement;
   list.setAttribute('aria-label', 'Question');
   const asked = new Set(s.v.asked.filter((a) => a.seat === s.seat).map((a) => `${a.trait}:${a.value}`));
   traits.forEach((t, trait) => t.values.forEach((q, value) => {
@@ -100,7 +100,8 @@ function ask(s: Seen<View>): Part[] {
   return [
     list,
     button('ct-go', 'Ask', () => {
-      const words = (s.ui.words as string | undefined)?.trim();
+      // What is on the screen may be older than these buttons, and is what the player means.
+      const words = (document.querySelector<HTMLInputElement>('.ct-bar .ct-words') ?? own).value.trim();
       if (words) {
         const q = understand(s.v.party, words);
         if (!q) {
@@ -109,8 +110,8 @@ function ask(s: Seen<View>): Part[] {
         }
         return go(q);
       }
-      const first = list.options[0]?.value;
-      const [trait, value] = String(s.ui.q && !asked.has(s.ui.q) ? s.ui.q : first).split(':').map(Number);
+      const q = (document.querySelector<HTMLSelectElement>('.ct-bar .ct-question') ?? list).value;
+      const [trait, value] = String(q && !asked.has(q) ? q : list.options[0]?.value).split(':').map(Number);
       go({ trait: trait!, value: value! });
     }),
     own,

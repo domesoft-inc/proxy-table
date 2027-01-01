@@ -11,7 +11,7 @@ import { n } from '../room.js';
 import { nameOf, pileOf, scratchGame, testDrops } from '../scratchGame.js';
 import { GOLD } from './kit.js';
 import { fitText, painted } from './paint.js';
-import { isNumbers, straightOn, type Host, type Played, type Stand } from './play.js';
+import { isNumbers, straightOn, text, type Host, type Played, type Stand } from './play.js';
 
 /** The card in metres and in dots, and its nine places in dots. */
 const CARD = { w: 0.42, h: 0.56 };
@@ -45,12 +45,12 @@ interface CardLook {
 
 function readLook(raw: object | null): CardLook | null {
   const l = (raw ?? {}) as Partial<CardLook>;
-  if (typeof l.id !== 'string' || !SCRATCH_TIERS[l.tier!] || !Array.isArray(l.icons) || !isNumbers(l.strokes) || !isNumbers(l.cleared) || !isNumbers(l.winning)) return null;
+  if (typeof l.id !== 'string' || !Number.isInteger(l.tier) || !SCRATCH_TIERS[l.tier!] || !Array.isArray(l.icons) || !isNumbers(l.strokes) || !isNumbers(l.cleared) || !isNumbers(l.winning)) return null;
   return {
     id: l.id,
     tier: l.tier!,
-    theme: l.theme && Object.hasOwn(SCRATCH_THEMES, l.theme) ? l.theme : null,
-    icons: l.icons.map(String),
+    theme: typeof l.theme === 'string' && Object.hasOwn(SCRATCH_THEMES, l.theme) ? l.theme : null,
+    icons: l.icons.map((i) => text(i, 80)),
     strokes: l.strokes,
     cleared: l.cleared,
     winning: l.winning,

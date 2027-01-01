@@ -118,8 +118,11 @@ export const CHECKERS_SET: TableSet<CheckersView> = {
 };
 /** Pieces keep their names as they move, so that they are seen to go. */
 const names = new WeakMap<readonly number[], string[]>();
-let lastCells: readonly number[] = [];
+/** What each game's board showed last. */
+const lastOf: Record<'chess' | 'checkers', readonly number[]> = { chess: [], checkers: [] };
 function pieceThings(cells: readonly number[], last: readonly number[], ui: Record<string, any>, shape: (c: number) => string, turn?: (c: number) => V3): Thing[] {
+  const game = turn ? 'chess' : 'checkers';
+  const lastCells = lastOf[game];
   let ids = names.get(cells);
   if (!ids) {
     const old = names.get(lastCells) ?? [];
@@ -135,7 +138,7 @@ function pieceThings(cells: readonly number[], last: readonly number[], ui: Reco
       } else ids![i] = `p${i} ${Math.random()}`;
     });
     names.set(cells, ids);
-    lastCells = cells;
+    lastOf[game] = cells;
   }
   return cells.flatMap((c, i) => (c ? [{ id: ids![i]!, shape: shape(c), at: at8(i, DECK + (ui.from === i ? 0.05 : 0)), ...(turn ? { turn: turn(c) } : {}), hop: 0.07 }] : []));
 }

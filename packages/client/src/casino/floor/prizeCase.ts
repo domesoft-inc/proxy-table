@@ -74,7 +74,11 @@ export function prizeCase(): PrizeCase {
       else fitText(g, '🎨', mid, middle, size, 300);
     }
     else {
-      view ??= preview(item, SHOWN, SHOWN);
+      if (!view) {
+        view = preview(item, SHOWN, SHOWN);
+        // Something to see even where nothing moves.
+        view.frame?.(Date.now(), motionLevel() === 'full' ? 16 : 400);
+      }
       const by = size / SHOWN;
       for (const child of Array.from(view.element.children) as HTMLElement[]) {
         if (child instanceof HTMLCanvasElement) g.drawImage(child, x, top, size, size);
@@ -98,6 +102,8 @@ export function prizeCase(): PrizeCase {
     }
   }
 
+  /** Whether it can be won still. */
+  let open = true;
   function draw(turning: boolean): void {
     const now = Date.now();
     const item = featuredItem(now);
@@ -105,7 +111,11 @@ export function prizeCase(): PrizeCase {
       shown = item.id;
       view = null;
     }
-    if (!turning) gone = wonFeatured(profile(), now);
+    // The wheel has the last word: nothing here gives the end away.
+    if (!turning) {
+      gone = wonFeatured(profile(), now);
+      open = canWin(profile(), item, now);
+    }
     const tier = TIERS.find((t) => t.id === item.rarity)!;
     const night = g.createRadialGradient(WIDE / 2, AT.y + AT.size / 2, 40, WIDE / 2, HIGH / 2, 640);
     night.addColorStop(0, tier.color);
@@ -138,7 +148,7 @@ export function prizeCase(): PrizeCase {
       g.fillStyle = tier.color;
       fitText(g, tier.label, WIDE / 2, 826, WIDE - 60, 52);
       g.fillStyle = '#ffe9b8';
-      fitText(g, canWin(profile(), item, now) ? `1 spin in ${FEATURED_ODDS[item.rarity]} wins it` : 'Yours already', WIDE / 2, 892, WIDE - 60, 44);
+      fitText(g, open ? `1 spin in ${FEATURED_ODDS[item.rarity]} wins it` : 'Yours already', WIDE / 2, 892, WIDE - 60, 44);
     }
     g.fillStyle = '#d9c9ee';
     fitText(g, `${gone ? 'Next prize' : 'Changes'} in ${clock(featuredEnds(now) - now)}`, WIDE / 2, 958, WIDE - 60, 40);
@@ -151,7 +161,7 @@ export function prizeCase(): PrizeCase {
       since += dt;
       const moves = view?.frame && motionLevel() === 'full' && away < FAR;
       if (since < (moves ? EVERY : 1)) return;
-      if (moves) view!.frame!(Date.now(), Math.min(0.1, since));
+      if (moves) view!.frame!(Date.now(), Math.min(100, since * 1000));
       since = 0;
       draw(turning);
     },

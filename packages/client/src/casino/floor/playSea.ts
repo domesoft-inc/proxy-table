@@ -139,19 +139,29 @@ function warship(ship: Ship, sunk: boolean): THREE.Group {
   return group;
 }
 
+const cell = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SQUARES;
+const readShips = (raw: unknown): Ship[] => (Array.isArray(raw) ? (raw as Partial<Ship>[]).filter((s) => cell(s?.at) && Number.isInteger(s.length)).slice(0, 5).map((s) => ({ at: s.at!, length: Math.max(1, Math.min(5, s.length!)), down: !!s.down })) : []);
+
 function readSea(raw: unknown): SeaLook {
   const { shots, sunk } = (raw ?? {}) as Partial<SeaLook>;
-  const cell = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SQUARES;
   return {
     shots: Array.isArray(shots) ? shots.filter((s) => cell(s?.cell)).slice(0, SQUARES).map((s) => ({ cell: s.cell, hit: !!s.hit })) : [],
-    sunk: Array.isArray(sunk) ? sunk.filter((s) => cell(s?.at) && Number.isInteger(s.length)).slice(0, 5).map((s) => ({ at: s.at, length: Math.min(5, s.length), down: !!s.down })) : [],
+    sunk: readShips(sunk),
   };
 }
 
 function readLook(raw: object | null): BattleLook | null {
   const look = raw as Partial<BattleLook> | null;
   if (!look || !Array.isArray(look.seas)) return null;
-  return { ...look, seat: look.seat === 1 ? 1 : 0, seas: [readSea(look.seas[0]), readSea(look.seas[1])] };
+  const { ghost } = look;
+  return {
+    ...(typeof look.table === 'string' ? { table: look.table } : {}),
+    foe: look.foe === true,
+    seat: look.seat === 1 ? 1 : 0,
+    seas: [readSea(look.seas[0]), readSea(look.seas[1])],
+    ships: readShips(look.ships),
+    ...(Array.isArray(ghost?.cells) ? { ghost: { cells: ghost.cells.filter(cell).slice(0, 5), fits: !!ghost.fits } } : {}),
+  };
 }
 
 export function battleship(kit: Kit, group: THREE.Group, offer: Offer): undefined {

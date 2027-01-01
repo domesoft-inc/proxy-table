@@ -143,7 +143,7 @@ function bar(s: Seen<View>): Part[] {
       slide.addEventListener('input', () => {
         // The last step may not be a whole five.
         s.ui.to = Number(slide.value) + 5 > most ? most : Number(slide.value);
-        go.textContent = `${v.high ? 'Raise to' : 'Bet'} ${s.ui.to}${s.ui.to === me.bet + me.chips ? ' (all in)' : ''}`;
+        s.again();
       });
       out.push(slide);
     }

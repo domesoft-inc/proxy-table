@@ -149,9 +149,14 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       if (table) s.play({ do: 'more', chips: amount });
       else open();
     }
+    /** Waits for the move before it, and looks only then at what the profile holds. */
+    const after = (next: () => Promise<unknown> | undefined): void => void (paying = paying.then(next));
     function keepChips(): void {
       const mine = seat() as PokerSeat | null;
-      if (mine && profile().pokerChips && profile().pokerChips!.chips !== mine.chips) void pay({ k: 'pokerStack', chips: mine.chips });
+      if (mine) after(() => {
+        const kept = profile().pokerChips;
+        return kept && kept.chips !== mine.chips ? act({ k: 'pokerStack', chips: mine.chips }) : undefined;
+      });
     }
     const seat = (): PokerSeat | null => (game.cash && state?.seat !== null && state ? ((state.view as { p: (PokerSeat | null)[] } | null)?.p[state.seat!] ?? null) : null);
 
@@ -183,6 +188,8 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       // Something picked up is put down when the game has moved on.
       if (before && JSON.stringify(before.view) !== JSON.stringify(msg.view)) {
         if (!set.hand && !set.keeps) s.ui = {};
+        // A new game: only how the hand is sorted stays.
+        else if (before.phase === 'lobby' && msg.phase === 'playing') s.ui = s.ui.byColour ? { byColour: true } : {};
         if (was.v && s.v) set.sound ? set.sound(was, s) : clink();
       }
       if (s.mine && !was.mine && before) bell();
@@ -399,7 +406,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         hand.style.cursor = '';
         table?.say({ t: 'table', a: 'leave' });
         table?.close();
-        if (game.cash && profile().pokerChips) void pay({ k: 'pokerCash' });
+        if (game.cash) after(() => (profile().pokerChips ? act({ k: 'pokerCash' }) : undefined));
         playing = false;
         seen = bare();
         draw();

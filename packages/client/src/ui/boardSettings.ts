@@ -86,8 +86,13 @@ registerSettingsSection({
     });
     button.textContent = 'Fill the screen';
     document.addEventListener('fullscreenchange', show);
+    // The app's own window says nothing but that its size is another.
+    window.addEventListener('resize', show);
     void show();
     body.append(h('div.settings-row', null, button), h('p.muted', null, app ? 'F11 does the same, anywhere in the app.' : 'Hides the browser\'s bars and tabs. Press Esc to come back.'));
-    return () => document.removeEventListener('fullscreenchange', show);
+    return () => {
+      document.removeEventListener('fullscreenchange', show);
+      window.removeEventListener('resize', show);
+    };
   },
 });

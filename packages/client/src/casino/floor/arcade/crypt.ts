@@ -246,7 +246,7 @@ export function crypt(kit: Kit, group: THREE.Group, offer: Offer): void {
         s.shout = 0;
         explosion();
         for (const f of s.foes) {
-          if (f[0] === 4) continue;
+          if (f[0] === 4 || f[4]! <= 0) continue;
           f[3] = Math.max(0.05, f[3]! - 0.6);
           f[4]! -= 1;
           f[6] = 0.25;

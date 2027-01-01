@@ -14,7 +14,7 @@ export interface Video {
 export const canSearch = isDesktopApp;
 export const pictureOf = (v: string): string => `https://i.ytimg.com/vi/${v}/mqdefault.jpg`;
 
-/** The video a link leads to, or a bare id; null for anything else. */
+/** The video a link leads to; null for anything else. */
 export function linked(text: string): string | null {
   const words = text.trim();
   let url: URL;

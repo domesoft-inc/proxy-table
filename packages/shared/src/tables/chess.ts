@@ -158,8 +158,8 @@ function search(s: Board, deep: number, low: number, high: number, left: { n: nu
   if (!any && !quiet) return inCheck(s) ? -100_000 + ply : 0;
   return low;
 }
-function botMove(s: ChessState & { level: number }, random: Random): unknown {
-  if (s.offer === 1 - s.turn) return { do: worth(s) < -150 ? 'accept' : 'decline' };
+function botMove(s: ChessState & { level: number }, seat: number, random: Random): unknown {
+  if (s.offer === 1 - seat) return { do: worth(s) * (s.turn === seat ? 1 : -1) < -150 ? 'accept' : 'decline' };
   const moves = chessMoves(s);
   if (s.level === 1 && random() < 0.3) return pick(moves, random);
   const left = { n: [3000, 14_000, 60_000][s.level - 1]! };
@@ -182,7 +182,8 @@ function botMove(s: ChessState & { level: number }, random: Random): unknown {
   }
   return found;
 }
-const keyOf = (s: Board): string => `${s.cells.map((c) => String.fromCharCode(65 + c)).join('')}${s.turn}${s.castle.map(Number).join('')}${s.passing ?? ''}`;
+/** The same position only if the same moves are open: a square to take in passing counts when a pawn can take there. */
+const keyOf = (s: Board): string => `${s.cells.map((c) => String.fromCharCode(65 + c)).join('')}${s.turn}${s.castle.map(Number).join('')}${s.passing !== null && chessMoves(s).some(([from, to]) => to === s.passing && (s.cells[from]! & 7) === 1) ? s.passing : ''}`;
 const square = (i: number): string => `${'abcdefgh'[i & 7]}${8 - (i >> 3)}`;
 const LETTER = ['', '', 'N', 'B', 'R', 'Q', 'K'];
 function written(s: ChessState, m: ChessMove): string {
@@ -243,7 +244,7 @@ export const CHESS: TableGame<ChessState & { level: number }> = {
     else if (s.quiet >= 100) s.end = { winners: [], why: 'Fifty moves without a capture' };
     else if (s.past.filter((k) => k === key).length > 2) s.end = { winners: [], why: 'The same position three times' };
   },
-  bot: (s, _, random) => botMove(s, random),
+  bot: botMove,
   see: ({ level: _, past: _past, ...s }, seat) => ({ ...s, log: s.log.slice(-60), check: inCheck(s as ChessState), can: seat === s.turn && !s.end ? chessMoves(s as ChessState) : [] }),
   over: (s) => s.end?.winners ?? null,
   clock: 300,

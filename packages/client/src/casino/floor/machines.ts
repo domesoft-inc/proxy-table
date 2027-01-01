@@ -129,7 +129,8 @@ function slotMachine(kit: Kit, s: Station, at: number, group: THREE.Group, offer
   kit.plane(w * 0.78, 0.46, lit(payTable(o.reels), 0.9), 0, 0.5, 0.468);
   for (const side of [-1, 1]) kit.box(0.05, 2.05, 0.05, GOLD, side * (w / 2 - 0.02), 1.05, -0.5);
   // The lever.
-  const lever = new THREE.Group();
+  // It moves whoever plays: never joined to the building, even where it happens to hang still.
+  const lever = live(new THREE.Group());
   lever.position.set(w / 2 + 0.06, 1.1, 0);
   const arm = make3d(lever);
   arm.cylinder(0.022, 0.022, 0.55, CHROME, 0, 0.28, 0, 10);

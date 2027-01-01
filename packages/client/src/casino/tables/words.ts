@@ -90,6 +90,8 @@ function hand(s: Seen<WordsView>): Required<Pick<Ui, 'put' | 'order'>> {
   const u = ui(s);
   const now = s.v.rack.join('');
   if (u.rackWas !== now) Object.assign(u, { rackWas: now, put: [], at: undefined, swap: null, spell: undefined, conjure: false, order: s.v.rack.map((_, i) => i) });
+  // A spell that is spent is not picked any more, even where the new tiles are the same letters.
+  if (u.spell && !s.v.spells[s.seat!]?.includes(u.spell)) u.spell = undefined;
   // Somebody has laid where a word was being tried.
   if (u.put!.some((p) => s.v.cells[p.at] !== '.')) u.put = [];
   return { put: u.put!, order: u.order! };

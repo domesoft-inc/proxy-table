@@ -140,7 +140,7 @@ describe('a real course', () => {
     expect(held).toBeLessThan(40);
   });
   it('has the tumblers once and the big squeeze once, whatever its length', () => {
-    for (const count of [5, 150, 1000, 3000]) for (const seconds of [15, 60]) for (const seed of [3, 4, 5]) {
+    for (const count of [5, 150, 1000, 3000]) for (const seconds of [15, 60]) for (let seed = 1; seed <= 25; seed++) {
       const kinds = makeRace(count, seconds, seeded(seed * 991)).sections.map((s) => s.kind);
       for (const kind of [SQUEEZE, TUMBLERS]) expect(kinds.filter((k) => k === kind), `${count} marbles, ${seconds} s, seed ${seed}`).toHaveLength(1);
     }

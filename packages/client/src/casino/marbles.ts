@@ -404,8 +404,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
     mine.value = String(me.marble);
     const taken = await stakeRace(me.bet, count);
     // Every screen draws the same numbers in the same order, so all see one race and one finish.
-    const random = seededRandom(msg.seed);
-    const race = makeRace(count, seconds(), random);
+    // The lots are drawn from numbers of their own: who only looks on draws none, and must see the same race.
+    const random = seededRandom(msg.seed + 1);
+    const race = makeRace(count, seconds(), seededRandom(msg.seed));
     const packed = count > race.count;
     const slots: number[] = [];
     for (const p of msg.players) {

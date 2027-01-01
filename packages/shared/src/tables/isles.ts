@@ -140,6 +140,7 @@ export const openGround = (s: Pick<IslesState, 'map' | 'large' | 'land' | 'towns
   const { corners } = shape(s);
   return !!corners[v] && !s.towns[v] && !s.guards.some((g) => g.at === v) && corners[v]!.near.every((n) => !s.towns[n]) && corners[v]!.hexes.some((h) => isLand(s.land[h]!));
 };
+export const wallsLeft = (s: Pick<Seen, 'towns'>, seat: number): number => LIMIT.wall - s.towns.filter((t) => t?.seat === seat && t.wall).length;
 export const mayHouse = (s: Seen, seat: number, v: number): boolean => openGround(s, v) && shape(s).corners[v]!.edges.some((e) => s.ways[e]?.seat === seat) && s.towns.filter((t) => t?.seat === seat && t.size === 1).length < LIMIT.house;
 export const mayStart = (s: Seen, v: number): boolean => openGround(s, v) && shape(s).corners[v]!.hexes.some((h) => shape(s).hexes[h]!.code === 'm');
 export const mayCity = (s: Seen, seat: number, v: number): boolean => s.towns[v]?.seat === seat && s.towns[v]!.size === 1 && s.towns.filter((t) => t?.seat === seat && t.size === 2).length < LIMIT.city;
@@ -612,7 +613,7 @@ function act(s: IslesState, seat: number, m: any, random: Random): string | void
     case 'wall': {
       const t = s.towns[m.v];
       if (!whole(m.v, 0, s.towns.length - 1) || t?.seat !== seat || t.size !== 2 || t.wall) return 'A wall goes round a city of yours.';
-      if (s.towns.filter((o) => o?.seat === seat && o.wall).length >= LIMIT.wall) return 'You have no wall left.';
+      if (!wallsLeft(s, seat)) return 'You have no wall left.';
       const not = buy('wall');
       if (not) return not;
       t.wall = true;
@@ -763,6 +764,7 @@ function deed(s: IslesState, seat: number, m: any, random: Random): string | voi
     case 'mason': {
       const t = s.towns[m.v];
       if (!mine.includes(m.v) || t?.size !== 2 || t.wall) return 'Pick a city of yours without a wall.';
+      if (!wallsLeft(s, seat)) return 'You have no wall left.';
       t.wall = true;
       break;
     }
@@ -847,7 +849,7 @@ export const ISLES: TableGame<IslesState> = {
     const seats = range(players);
     const stock = large ? 24 : 19;
     return {
-      ...ground, map, large, add, goal: ISLES_MAPS[map].goal + (add === 'cities' || add === 'both' ? 3 : 0) + (add === 'harbour' ? 1 : 0), towns: corners.map(() => null), ways: edges.map(() => null),
+      ...ground, map, large, add, goal: ISLES_MAPS[map].goal + (add === 'cities' || add === 'both' ? 3 : 0) + (hasFish({ add }) ? 1 : 0), towns: corners.map(() => null), ways: edges.map(() => null),
       robber: ground.land.findIndex((t) => t === 'D' || t === 'L'), pirate: ISLES_MAPS[map].sea ? hexes.findIndex((h) => h.code === '.') : -1, hands: seats.map(no), bank: [stock, stock, stock, stock, stock, 12, 12, 12], phase: 'setup', turn: first, round: 0,
       setup: { order: [...order, ...[...order].reverse()], house: null }, todo: [], dice: [3, 4], gate: 0, rolls: 0, rolled: o.dice === 'even' ? shuffle(range(36), random) : null,
       deck: shuffle((Object.keys(CARDS) as Card[]).flatMap((c) => range(CARDS[c].many + (large ? (c === 'captain' ? 6 : 1) : 0)).map(() => c)), random), cards: seats.map(() => []), played: false, captains: seats.map(() => 0), longest: null, army: null,
@@ -906,7 +908,9 @@ export const ISLES: TableGame<IslesState> = {
       // A captain may ride before the dice are thrown.
       if (m?.do === 'card' && m.kind === 'captain') return act(s, seat, m, random);
       if (m?.do !== 'roll') return 'Roll the dice first.';
-      return roll(s, random);
+      roll(s, random);
+      // A roll can bring a point too: a raid beaten off, or a card.
+      return judge(s);
     }
     const not = act(s, seat, m, random);
     if (!not && s.winners === null) judge(s);

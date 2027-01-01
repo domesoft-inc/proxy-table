@@ -47,10 +47,10 @@ export function starMoves(cells: readonly number[], from: number): Map<number, n
   });
   return out;
 }
-/** Everyone home, or the last hole kept by another's marble. */
+/** Everyone home, or all but one and the last hole kept by another's marble. */
 const starHome = (s: StarState, i: number): boolean => {
   const goal = CORNERS[(s.corners[i]! + 3) % 6]!;
-  return goal.every((h) => s.cells[h]) && goal.some((h) => s.cells[h] === i + 1);
+  return goal.every((h) => s.cells[h]) && goal.filter((h) => s.cells[h] === i + 1).length >= goal.length - 1;
 };
 export const CHINESE: TableGame<StarState> = {
   kind: 'chinese',

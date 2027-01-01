@@ -544,7 +544,7 @@ export const MONOPOLY: TableGame<MonopolyState> = {
   turn: (s) => (s.trade ? [s.trade.to] : s.auction ? [s.auction.turn] : s.debts.length ? [s.debts[0]!.seat] : [s.turn]),
   play: act,
   bot: botMove,
-  late: (s, seat) => (s.trade ? { do: 'decline' } : s.auction || s.phase === 'buy' ? { do: 'pass' } : s.debts.length ? botMove(s, seat, Math.random) : { do: s.phase === 'roll' ? 'roll' : 'end' }),
+  late: (s, seat) => (s.trade ? { do: 'decline' } : s.auction ? { do: 'pass' } : s.debts.length ? botMove(s, seat, Math.random) : s.phase === 'buy' ? { do: 'pass' } : { do: s.phase === 'roll' ? 'roll' : 'end' }),
   see: ({ decks: _, refusedLots: _r, ...s }) => ({ ...s, wealth: range(s.cash.length).map((i) => (s.out[i] ? 0 : wealth(s, i))), stock: [housesLeft(s), hotelsLeft(s)] }),
   over: (s) => (s.won === null ? null : [s.won]),
   pace: 1400,

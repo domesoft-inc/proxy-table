@@ -16,6 +16,8 @@ export const LOAN = 50;
 export const OWED = 60;
 const NUMBER_PRICE = 30;
 const NUMBER_PAYS = 10;
+/** For the number of your job, when you spin it yourself. */
+const LUCKY_PAYS = 20;
 const RETIRED = [100, 60, 40, 20, 0, 0];
 
 export interface Driver {
@@ -113,9 +115,13 @@ function takeJob(s: LifeState, seat: number, name: string, random: Random): void
   const job = all.find((j) => j.name === name)!;
   s.drivers[seat]!.job = { ...job, lucky: 1 + int(random, 10) };
 }
-const spin = (s: LifeState, random: Random): number => {
+/** Every spin pays whoever has its number, whatever it is spun for. */
+const spin = (s: LifeState, seat: number, random: Random): number => {
   s.spins += 1;
-  return (s.spun = 1 + int(random, 10));
+  const n = (s.spun = 1 + int(random, 10));
+  if (s.drivers[seat]!.job?.lucky === n) gain(s, seat, LUCKY_PAYS);
+  s.drivers.forEach((d, i) => d.numbers.includes(n) && gain(s, i, NUMBER_PAYS));
+  return n;
 };
 function event(s: LifeState, seat: number, wild: boolean, random: Random): void {
   const lines = book(s)[wild ? 'wild' : 'events'].split('\n');
@@ -143,11 +149,11 @@ function event(s: LifeState, seat: number, wild: boolean, random: Random): void 
     d.memories.push(20 + int(random, 5) * 10);
     words = 'You keep the memory';
   } else if (effect[0] === 'k') {
-    much = n * Math.max(1, d.kids);
+    much = n * d.kids;
   } else if (effect[0] === 'K') much = -n * d.kids;
   else if (d.home) much = -n;
   gain(s, seat, much);
-  words ||= much ? `${much > 0 ? 'You get' : 'You pay'} ${money(Math.abs(much))}` : effect[0] === 'h' ? 'Good thing it is not your house' : 'No children, no cost';
+  words ||= much ? `${much > 0 ? 'You get' : 'You pay'} ${money(Math.abs(much))}` : effect[0] === 'h' ? 'Good thing it is not your house' : effect[0] === 'k' ? 'But you have no children' : 'No children, no cost';
   show(s, text, words, much >= 0);
 }
 /** What a place does to whoever comes to rest on it. */
@@ -190,7 +196,7 @@ function land(s: LifeState, seat: number, random: Random): void {
     case 'A': {
       if (!has(s, 'pets')) return event(s, seat, false, random);
       if (d.pets.length) {
-        const n = spin(s, random);
+        const n = spin(s, seat, random);
         const much = n >= 5 ? 20 * d.pets.length : 10;
         gain(s, seat, much);
         return show(s, `${d.pets.at(-1)} enters the pet show`, `${n >= 5 ? 'First prize' : 'Nice try'}: ${money(much)}`);
@@ -200,7 +206,7 @@ function land(s: LifeState, seat: number, random: Random): void {
     }
     case 'G': {
       if (!has(s, 'fame')) return event(s, seat, false, random);
-      const n = spin(s, random);
+      const n = spin(s, seat, random);
       const was = d.stars;
       d.stars = Math.max(0, Math.min(5, was + (n >= 8 ? 2 : n >= 4 ? 1 : -1)));
       return show(s, n >= 4 ? 'Everybody talks about you' : 'Yesterday’s news', `You spin ${n}: ${d.stars} ${d.stars === 1 ? 'star' : 'stars'} of five`, n >= 4);
@@ -294,7 +300,7 @@ function choose(s: LifeState, seat: number, i: number, random: Random): void {
         s.phase = 'spin';
         return;
       }
-      return show(s, label, `${money(d.job!.salary)} every payday, and ${money(20)} when you spin ${d.job!.lucky}`);
+      return show(s, label, `${money(d.job!.salary)} every payday, and ${money(LUCKY_PAYS)} when you spin ${d.job!.lucky}`);
     }
     case 'marry': {
       if (i === 0) {
@@ -328,14 +334,14 @@ function choose(s: LifeState, seat: number, i: number, random: Random): void {
     case 'luck': {
       const bet = [0, 20, 50, 100][i]!;
       if (!bet) return show(s, 'Not today', 'Your money stays where it is');
-      const n = spin(s, random);
+      const n = spin(s, seat, random);
       gain(s, seat, n >= 6 ? bet : -bet);
       return show(s, n >= 6 ? 'It pays off!' : 'Gone', `You spin ${n}: ${n >= 6 ? 'you win' : 'you lose'} ${money(bet)}`, n >= 6);
     }
     case 'duel': {
       const rival = range(s.drivers.length).filter((o) => o !== seat)[i]!;
-      const theirs = 1 + int(random, 10);
-      const mine = spin(s, random);
+      const theirs = spin(s, rival, random);
+      const mine = spin(s, seat, random);
       const sign = Math.sign(mine - theirs);
       gain(s, seat, sign * 40);
       gain(s, rival, -sign * 40);
@@ -383,15 +389,11 @@ export const LIFE: TableGame<LifeState> = {
     if (!this.turn(s).includes(seat)) return 'It is not your turn.';
     if (s.phase === 'spin') {
       if (m?.do !== 'spin') return 'Spin the wheel.';
-      const n = spin(s, random);
+      const n = spin(s, seat, random);
       s.phase = 'roll';
       s.said = `${who(seat)} spins ${n}`;
       const d = s.drivers[seat]!;
-      if (d.job?.lucky === n) {
-        gain(s, seat, 20);
-        s.said += `, the lucky number: ${money(20)}`;
-      }
-      s.drivers.forEach((o, i) => o.numbers.includes(n) && gain(s, i, NUMBER_PAYS));
+      if (d.job?.lucky === n) s.said += `, the lucky number: ${money(LUCKY_PAYS)}`;
       return;
     }
     if (m?.do !== 'pick' || !whole(m.i, 0, s.ask!.picks.length - 1)) return 'Pick one of these.';

@@ -141,7 +141,7 @@ export function swarm(kit: Kit, group: THREE.Group, offer: Offer): void {
           hurt();
           return false;
         }
-        const f = s.foes.find((e) => Math.hypot(e[1]! - b[0]!, (e[2]! - b[1]!) * (e[0] === 2 ? 1.8 : 1)) < (e[0] === 2 ? 88 : 32));
+        const f = s.foes.find((e) => e[3]! > 0 && Math.hypot(e[1]! - b[0]!, (e[2]! - b[1]!) * (e[0] === 2 ? 1.8 : 1)) < (e[0] === 2 ? 88 : 32));
         if (!f) return true;
         f[3]! -= 1;
         if (f[3]! <= 0) {

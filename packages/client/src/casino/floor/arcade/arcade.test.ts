@@ -78,7 +78,7 @@ describe('what the others are shown', () => {
   it('takes only what has the shape of the game', () => {
     const like = { score: 0, say: '', cars: [[0, 0]] };
     expect(sameShape({ score: 4, say: 'Go', cars: [[1, 2], [3, 4]] }, like)).toBe(true);
-    for (const bad of [null, 4, {}, { ...like, score: 'x' }, { ...like, score: NaN }, { ...like, cars: [['x']] }, { ...like, cars: Array(601).fill([0]) }]) expect(sameShape(bad, like)).toBe(false);
+    for (const bad of [null, 4, {}, { ...like, score: 'x' }, { ...like, score: NaN }, { ...like, cars: [['x']] }, { ...like, cars: [[1]] }, { ...like, cars: Array(601).fill([0]) }]) expect(sameShape(bad, like)).toBe(false);
   });
   it('moves smoothly, but jumps in whole numbers', () => {
     expect(ease({ x: 0.5, lap: 1 }, { x: 1.5, lap: 2 }, 0.5)).toEqual({ x: 1, lap: 2 });

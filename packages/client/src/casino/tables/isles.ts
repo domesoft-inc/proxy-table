@@ -1,7 +1,7 @@
 // Hearth & Harbour: the isles in the middle of the table, what you hold and what it costs at their sides.
 import * as THREE from 'three';
 import {
-  CARDS, CATCH, COST, DEEDS, GOODS, ISLAND, ISLES_MAPS, LIMIT, RAID_AT, WORKS, YIELDS, afford, hasCities, hasFish, layIsles, loose, marches, marks, mayCity, mayHouse, mayRoad, mayRob, mayStart, points, posts, rates, shape, strength, sum, victims,
+  CARDS, CATCH, COST, DEEDS, GOODS, ISLAND, ISLES_MAPS, LIMIT, RAID_AT, WORKS, YIELDS, afford, hasCities, hasFish, layIsles, loose, marches, marks, mayCity, mayHouse, mayRoad, mayRob, mayStart, points, posts, rates, shape, strength, sum, victims, wallsLeft,
   type Card, type Deed, type Goods, type IslesView,
 } from '@proxytable/shared/tables';
 import { button, make } from '../../progress/ui.js';
@@ -115,7 +115,7 @@ function spots(s: Seen<IslesView>): Spot[] {
       const play = (more: object): void => s.play({ do: 'deed', kind: u.card, ...more });
       if (u.card === 'stall') return list(v.land.length, (h) => YIELDS.includes(v.land[h]!) && shape(v).hexes[h]!.corners.some((c) => v.towns[c]?.seat === seat)).map((h) => ({ kind: 'h', i: h, act: () => play({ hex: h }) }));
       if (u.card === 'turncoat') return vs((i) => v.guards.some((g) => g.at === i && g.seat !== seat), (i) => play({ v: i }));
-      return vs((i) => !!cs[i] && v.towns[i]?.seat === seat && v.towns[i]!.size === 2 && !v.towns[i]!.wall, (i) => play({ v: i }));
+      return vs((i) => !!cs[i] && wallsLeft(v, seat) > 0 && v.towns[i]?.seat === seat && v.towns[i]!.size === 2 && !v.towns[i]!.wall, (i) => play({ v: i }));
     }
     default:
       return [];

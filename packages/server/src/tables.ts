@@ -44,7 +44,7 @@ interface Table {
 
 export class TableHall {
   private readonly tables = new Map<string, Table>();
-  private readonly at = new Map<TableSocket, { table: Table; seat: number | null; name: string; playerId: string }>();
+  private readonly at = new Map<TableSocket, { table: Table; seat: number | null; name: string; playerId: string; /** What they bring to a game for Pizza Rolls. */ chips: number }>();
 
   constructor(private readonly timers: Timers, private readonly random: () => number = Math.random, private readonly now: () => number = Date.now) {}
 
@@ -92,6 +92,7 @@ export class TableHall {
     }
     if (m.a !== 'move') return false;
     if (!table.state) return refuse('The game has not started.');
+    if (game.over(table.state)) return refuse('The game is over.');
     const waited = game.turn(table.state).includes(seat);
     const refused = this.play(table, seat, m.move);
     if (refused) return refuse(refused);
@@ -117,16 +118,17 @@ export class TableHall {
     }
     this.timers.clearTimeout(table.idle as never);
     table.idle = undefined;
-    // The same player on a new line: the old one is let go.
-    for (const [other, was] of this.at) if (was.table === table && was.playerId === playerId) this.close(other);
-    this.at.set(conn, { table, seat: null, name, playerId });
-    this.chair(table, conn, m.chips as number);
+    // The same player on a new line: the old one is let go, and the table and the chair are kept.
+    for (const [other, was] of this.at) if (was.table === table && was.playerId === playerId) this.letGo(other);
+    this.at.set(conn, { table, seat: null, name, playerId, chips: game.cash ? (m.chips as number) : 0 });
+    this.chair(table, conn);
+    this.promote(table);
     this.go(table);
     return true;
   }
 
   /** Gives `conn` a chair if there is one: their own from before, an open one, or the computer's. */
-  private chair(table: Table, conn: TableSocket, chips = 0): void {
+  private chair(table: Table, conn: TableSocket): void {
     const me = this.at.get(conn)!;
     const { seats, game, state } = table;
     const free = (test: (s: Seat | null, i: number) => boolean): number => seats.findIndex((s, i) => !s?.conn && test(s, i));
@@ -141,7 +143,12 @@ export class TableHall {
     if (seat < 0) return;
     seats[seat] = { name: me.name, playerId: me.playerId, conn, bot: false };
     me.seat = seat;
-    game.cash?.join(state, seat, chips);
+    game.cash?.join(state, seat, me.chips);
+  }
+
+  /** Those who wait get what chairs there are. */
+  private promote(table: Table): void {
+    for (const [conn, me] of this.at) if (me.table === table && me.seat === null) this.chair(table, conn);
   }
 
   private botName(table: Table): string {
@@ -176,7 +183,7 @@ export class TableHall {
     table.again.clear();
     table.seats = [...people, ...Array<null>(table.game.seats.at(-1)! - people.length).fill(null)];
     for (const [i, s] of people.entries()) this.at.get(s.conn!)!.seat = i;
-    for (const [conn, me] of this.at) if (me.table === table && me.seat === null) this.chair(table, conn);
+    this.promote(table);
   }
 
   /** On a copy, so that a refused move leaves no trace. */
@@ -192,10 +199,10 @@ export class TableHall {
     return null;
   }
 
-  /** The connection is gone, or its player got up. */
-  close(conn: TableSocket): void {
+  /** Takes `conn` from its table, and says which that was. */
+  private letGo(conn: TableSocket): Table | null {
     const me = this.at.get(conn);
-    if (!me) return;
+    if (!me) return null;
     this.at.delete(conn);
     const { table, seat } = me;
     table.again.delete(conn);
@@ -206,8 +213,15 @@ export class TableHall {
         table.game.cash.quit(table.state, seat);
         table.seats[seat] = null;
       } else if (!table.state) table.seats[seat] = null;
-      for (const [other, waiting] of this.at) if (waiting.table === table && waiting.seat === null && !table.game.cash) this.chair(table, other);
     }
+    return table;
+  }
+
+  /** The connection is gone, or its player got up. */
+  close(conn: TableSocket): void {
+    const table = this.letGo(conn);
+    if (!table) return;
+    this.promote(table);
     if (![...this.at.values()].some((v) => v.table === table)) {
       this.stop(table);
       const over = !table.state || table.game.cash || table.game.over(table.state);

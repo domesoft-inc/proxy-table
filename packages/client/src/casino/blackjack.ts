@@ -117,6 +117,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void, machine?: 
   }
 
   function draw(): void {
+    if (closed) return;
     const p = profile();
     mySeats.hidden = !!friends;
     const { problem } = profileState();
@@ -158,6 +159,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void, machine?: 
     const [had, house] = [before?.player.length ?? 0, before?.dealer.length ?? 0];
     const came = await act(action);
     busy = false;
+    if (closed) return;
     draw();
     if (!came.ok) {
       said.textContent = came.reason ?? 'That did not go through.';

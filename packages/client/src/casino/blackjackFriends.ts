@@ -228,6 +228,8 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     };
     ws.onclose = () => {
       if (ws !== socket || gone) return;
+      // Never got in, and nothing is staked there: you play the dealer by yourself.
+      if (!table && held === null && full) return full();
       tell('The connection dropped. Reconnecting…');
       retry = setTimeout(() => void connect(url), RETRY_MS);
     };

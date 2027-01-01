@@ -155,7 +155,8 @@ export const GIZMO: TableGame<GizmoState> = {
     if (s.phase === 'call' && next) {
       s.plan = s.plan.slice(1);
       s.gone = next.ms;
-      return void work(s, next.seat, next.part, random);
+      // Somebody may have taken the computer's chair since it was planned.
+      return s.bots.includes(next.seat) && this.turn(s).includes(next.seat) ? void work(s, next.seat, next.part, random) : undefined;
     }
     if (s.phase === 'call') return s.mode === 'all' ? judge(s) : after2(s, s.turn);
     if (s.phase === 'show') {

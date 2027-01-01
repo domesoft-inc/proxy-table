@@ -90,7 +90,7 @@ function file(race: Race): void {
   }
   for (const bar of race.bars) {
     const now: BarNow = { of: bar, time: -1, gone: false, x: 0, y: 0, x1: 0, y1: 0, dx: 0, dy: 0, long: 0, top: 0, bottom: 0, left: 0, right: 0, moving: false, turning: 0, slid: 0, lift: 0 };
-    const tall = (bar.spin || bar.flap ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half) + (bar.bob?.reach ?? 0);
+    const tall = (bar.spin || bar.flap ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half) + Math.abs(bar.bob?.reach ?? 0);
     put(bar.y - tall, bar.y + tall, (b) => b.bars.push(now));
   }
   for (const arc of race.arcs) {
@@ -514,9 +514,9 @@ export function step(race: Race): void {
         }
       }
     }
-    if (x[i]! < r) bounce(race, i, 0, y[i]!, r, 0, 0);
-    else if (x[i]! > width - r) bounce(race, i, width, y[i]!, r, 0, 0);
-    // Shoved right through by a heap.
+    // Shoved into a wall by a heap, or right through it: the wall always pushes back into the course.
+    if (x[i]! < r) bounce(race, i, Math.min(0, x[i]! - 0.01), y[i]!, r, 0, 0);
+    else if (x[i]! > width - r) bounce(race, i, Math.max(width, x[i]! + 0.01), y[i]!, r, 0, 0);
     if (x[i]! < r) x[i] = r;
     else if (x[i]! > width - r) x[i] = width - r;
   }

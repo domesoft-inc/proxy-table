@@ -94,10 +94,11 @@ export function solve(faces: readonly Face[], phase: readonly Part[], spare = 0)
     const wilds = free.filter((i) => faces[i]!.n === 0);
     if (t === 's') {
       for (let n = 1; n <= 12; n++) {
-        const own = free.filter((i) => faces[i]!.n === n).slice(0, size);
-        const need = size - own.length;
-        if (!own.length || need > wilds.length + more) continue;
-        yield { cards: [...own, ...wilds.slice(0, need)], spare: Math.max(0, need - wilds.length), n, low: 0, high: 0, colour: -1 };
+        const all = free.filter((i) => faces[i]!.n === n);
+        const need = Math.max(0, size - all.length);
+        if (!all.length || need > wilds.length + more) continue;
+        // Which of too many is taken matters to a group of one colour that follows.
+        for (const own of last || all.length <= size ? [all.slice(0, size)] : choose2(all, size, 60)) yield { cards: [...own, ...wilds.slice(0, need)], spare: Math.max(0, need - wilds.length), n, low: 0, high: 0, colour: -1 };
       }
     } else if (t === 'c') {
       for (let c = 0; c < 4; c++) {

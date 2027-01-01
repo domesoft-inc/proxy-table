@@ -65,6 +65,8 @@ export class Pieces {
     // What was painted for this one thing goes with it; the rest is shared.
     if (shape.startsWith('tag:') || shape.startsWith('~')) object.traverse((o) => {
       if (!(o instanceof THREE.Sprite || o.userData.own)) return;
+      // Every sprite shares one shape; a sheet of paper has its own.
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
       const material = (o as THREE.Sprite).material;
       material.map?.dispose();
       material.dispose();
@@ -72,7 +74,7 @@ export class Pieces {
   }
 
   show(things: readonly Thing[]): void {
-    const still = motionLevel() === 'off';
+    const still = motionLevel() !== 'full';
     const named = new Set(things.map((t) => t.id));
     for (const [id, piece] of this.pieces) if (!named.has(id)) {
       if (still || piece.thing.quick || piece.thing.shape.startsWith('tag:')) {
@@ -127,6 +129,7 @@ export class Pieces {
   }
 
   move(dt: number): void {
+    const off = motionLevel() === 'off';
     for (const [id, p] of this.pieces) {
       if (p.leaving) {
         p.object.scale.multiplyScalar(Math.exp(-dt * 14));
@@ -155,7 +158,7 @@ export class Pieces {
         if (t === 1) p.path = [];
       }
       // What the pointer is on rises a little.
-      const lift = this.over === id && p.thing.press ? 0.025 : 0;
+      const lift = !off && this.over === id && p.thing.press ? 0.025 : 0;
       if (p.lift !== lift && !p.path.length) {
         p.lift += (lift - p.lift) * Math.min(1, dt * 18);
         if (Math.abs(p.lift - lift) < 0.0005) p.lift = lift;

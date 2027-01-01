@@ -13,7 +13,8 @@ export async function toggleFullScreen(): Promise<void> {
 }
 
 export function listenForF11(): void {
-  document.addEventListener('keydown', (e) => {
+  // On the window, ahead of screens that keep the keys to themselves.
+  window.addEventListener('keydown', (e) => {
     if (e.key !== 'F11') return;
     e.preventDefault();
     e.stopPropagation();

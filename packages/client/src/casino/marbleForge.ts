@@ -234,7 +234,12 @@ export function layFork(t: Tools, random: () => number): void {
   const quick = random() < 0.5 ? 0 : 1;
   const pad = random() < 0.75;
   for (const side of [0, 1]) {
-    const lane: Tools = { ...t, left: t.left + side * half, wide: half, mid: t.left + side * half + half / 2, y: top };
+    const left = t.left + side * half;
+    const lane: Tools = {
+      ...t, left, wide: half, mid: left + half / 2, y: top,
+      // Off the lane's own walls.
+      shelf: (from, at, long, slope, what = 'ramp', more = {}) => t.bar(what, from < 0 ? left + long / 2 : left + half - long / 2, at, long / 2, from < 0 ? slope : -slope, more),
+    };
     const middle = lane.mid;
     if (pad && side === quick) {
       // A blade and two bumpers stand before the pad: reaching it is luck.

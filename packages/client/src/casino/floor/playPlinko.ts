@@ -53,7 +53,7 @@ export function plinkoStand(kit: Kit, group: THREE.Group, offer: Offer): (t: num
       const it = raw as Partial<PlinkoLook> | null;
       look = it && Array.isArray(it.balls) ? { balls: it.balls.filter((b) => isNumbers(b, 3)).slice(0, MOST), hits: isNumbers(it.hits, 2) ? it.hits : [0, 0] } : null;
       if (!look) return;
-      if (look.hits[0]! > hit) lit[look.hits[1]!] = 1;
+      if (look.hits[0]! > hit && look.hits[1]! in lit) lit[look.hits[1]!] = 1;
       hit = look.hits[0]!;
     },
     move(dt) {

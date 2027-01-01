@@ -67,6 +67,7 @@ export function openHiLo(root: HTMLElement, onClose: () => void, machine?: Machi
     busy = true;
     const came = await act({ k: 'hilodeal', bet: bets.bet });
     busy = false;
+    if (room.closed) return;
     room.said.textContent = came.ok ? 'Higher or lower?' : (came.reason ?? 'That did not go through.');
     if (came.ok) {
       trail = [profile().hilo!.card];
@@ -82,6 +83,7 @@ export function openHiLo(root: HTMLElement, onClose: () => void, machine?: Machi
     busy = true;
     const came = await act({ k: 'hilo', move, run: profile().casinoStats?.hilo?.plays ?? 0, step: run.step });
     busy = false;
+    if (room.closed) return;
     const now = profile().hilo;
     if (came.ok && now && move !== 'cash') trail = [...trail, now.card];
     if (!came.ok || !now) room.said.textContent = came.reason ?? 'That did not go through.';

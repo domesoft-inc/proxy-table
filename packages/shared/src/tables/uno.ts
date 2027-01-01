@@ -96,8 +96,10 @@ function act(s: UnoState, seat: number, m: UnoMove, random: Random): string | vo
   if (m?.do === 'doubt') {
     if (!s.doubt) return 'There is nothing to challenge.';
     const { by, guilty } = s.doubt;
-    take(s, guilty ? by : seat, guilty ? 4 : 6, random);
-    s.said = guilty ? `${who(by)} had the colour and takes four` : `${who(by)} played fair: ${who(seat)} takes six`;
+    // What was stacked before it goes along: the one caught had to take that instead.
+    const n = guilty ? s.owed : s.owed + 2;
+    take(s, guilty ? by : seat, n, random);
+    s.said = guilty ? `${who(by)} had the colour and takes ${n}` : `${who(by)} played fair: ${who(seat)} takes ${n}`;
     Object.assign(s, { doubt: null, owed: 0, silent: null });
     if (!guilty) s.turn = on(s, seat);
     return;

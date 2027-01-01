@@ -193,10 +193,18 @@ export function openRoulette(root: HTMLElement, onClose: () => void, machine?: M
     if (alone || !machine?.spin?.()) return void fall();
     state = 'asked';
     silence = setTimeout(() => {
-      alone = true;
-      state = 'bets';
-      ask();
+      // Spun here only when asked again: the shared wheel may still be about to turn for these bets.
+      quiet();
     }, SILENT_MS);
+  }
+
+  /** The shared wheel said nothing in time: the bets stay, and the next press spins this one. */
+  function quiet(): void {
+    clearInterval(countdown);
+    alone = true;
+    state = 'bets';
+    room.draw();
+    room.said.textContent = 'The wheel did not answer. Press Spin again.';
   }
 
   /** `number` is that of a shared wheel. */
@@ -217,6 +225,7 @@ export function openRoulette(root: HTMLElement, onClose: () => void, machine?: M
         bets.clear();
       }
     }
+    if (room.closed) return;
     if (number === undefined) {
       state = 'bets';
       room.draw();
@@ -260,6 +269,7 @@ export function openRoulette(root: HTMLElement, onClose: () => void, machine?: M
     machine.press = (place, second) => void (ROULETTE_SPOTS[place] && put(place, second));
     machine.heard = (msg) => {
       clearTimeout(silence);
+      alone = false;
       if (msg.at !== undefined) {
         if (state !== 'spinning') void fall(msg.at);
         return;
@@ -276,6 +286,7 @@ export function openRoulette(root: HTMLElement, onClose: () => void, machine?: M
       room.draw();
       tick();
       countdown = setInterval(tick, 1000);
+      silence = setTimeout(quiet, (msg.ms ?? 0) + SILENT_MS);
     };
   }
   return () => {

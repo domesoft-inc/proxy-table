@@ -174,10 +174,12 @@ export function openSlots(root: HTMLElement, onClose: () => void, machine?: Mach
     draw();
   }
 
+  let closed = false;
   async function spin(): Promise<void> {
     if (spinning) return;
     start();
     const came = await act({ k: 'spin', bet });
+    if (closed) return;
     const result = came.spin;
     if (!result) {
       spinning = false;
@@ -202,6 +204,7 @@ export function openSlots(root: HTMLElement, onClose: () => void, machine?: Mach
 
   const off = onProfile(() => draw());
   const leave = (): void => {
+    closed = true;
     off();
     for (const t of timers) clearTimeout(t);
     page.remove();

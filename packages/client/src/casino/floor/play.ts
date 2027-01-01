@@ -89,6 +89,10 @@ export type Offer = (stand: Stand) => void;
 /** For reading a look that came from another player. */
 export const isNumbers = (v: unknown, least = 0): v is number[] => Array.isArray(v) && v.length >= least && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
+/** A number or some words that another player sent, whatever it really is. */
+export const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+export const text = (v: unknown, most: number): string => (typeof v === 'string' ? v.slice(0, most) : '');
+
 /** Marks what moves only while someone plays, so that it is not joined to the building (still.ts). */
 export function live<T extends THREE.Object3D>(thing: T): T {
   thing.traverse((o) => void (o.userData.live = true));
@@ -123,7 +127,8 @@ export function frame(points: readonly THREE.Vector3[], way: THREE.Vector3, aspe
   const high = 2 - 2 * below - 0.1;
   let to = middle;
   let away = 0.6;
-  for (let i = 0; i < 60; i++, away *= 1.05) {
+  // Far enough for the narrowest window; it nearly always fits long before that.
+  for (let i = 0; i < 160; i++, away *= 1.05) {
     // Aimed anew at each step: near things fill more of the picture than far ones.
     let fits = true;
     to = middle.clone();

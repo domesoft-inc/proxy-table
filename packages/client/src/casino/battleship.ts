@@ -271,6 +271,12 @@ function placing(changed: () => void, machine?: Machine, drawn?: (ships: Ship[],
   };
 }
 
+/** The machine no longer hears this game. */
+function letGo(machine: Machine | undefined): void {
+  delete machine?.press;
+  delete machine?.over;
+}
+
 const screen: DuelGameScreen = {
   computer(level: Level, stage, said, won, again, machine) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -346,7 +352,10 @@ const screen: DuelGameScreen = {
       said.textContent = 'Your shot.';
       draw();
     }
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      letGo(machine);
+    };
   },
 
   friend(friend, stage, said, machine) {
@@ -428,7 +437,7 @@ const screen: DuelGameScreen = {
           stage.append(renew);
         }
       },
-      stop() {},
+      stop: () => letGo(machine),
     };
   },
 };

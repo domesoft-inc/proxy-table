@@ -26,15 +26,17 @@ const wood = ['#d9a866', '#cf9a58', '#e0b478', '#c98f4c'];
 let blockNames = new Map<string, string>();
 let blockMoves = -1;
 function namesOf(v: JengaState): Map<string, string> {
-  if (v.moves === blockMoves) return blockNames;
   const all = v.layers.flatMap((l, layer) => l.flatMap((b, place) => (b === null ? [] : [`${layer},${place}`])));
+  // Another game may have come as far: then other blocks are in the tower.
+  const known = all.every((k) => blockNames.has(k));
+  if (v.moves === blockMoves && known) return blockNames;
   const { last } = v;
   if (v.moves === blockMoves + 1 && last && !last.fell) {
     const was = `${last.layer},${last.place}`;
     const now = all.find((k) => !blockNames.has(k));
     if (now) blockNames.set(now, blockNames.get(was) ?? was);
     blockNames.delete(was);
-  } else if (!last?.fell) blockNames = new Map(all.map((k) => [k, k]));
+  } else if (!last?.fell || !known) blockNames = new Map(all.map((k) => [k, k]));
   blockMoves = v.moves;
   return blockNames;
 }

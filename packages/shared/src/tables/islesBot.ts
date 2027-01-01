@@ -1,7 +1,7 @@
 // How the computer settles the isles: it looks for the corners that yield most, saves for the best thing it
 // can build next, and trades for what it lacks.
 import { best, pick, range, type Random } from './game.js';
-import { CATCH, COST, GOODS, RAID_AT, WORKS, afford, hasCities, hasFish, longestWay, marks, mayCity, mayHouse, mayRoad, mayRob, mayStart, openGround, points, posts, rates, shape, strength, sum, victims, type Deed, type Goods, type IslesState } from './isles.js';
+import { CATCH, COST, GOODS, RAID_AT, WORKS, afford, hasCities, hasFish, longestWay, marks, mayCity, mayHouse, mayRoad, mayRob, mayStart, openGround, points, posts, rates, shape, strength, sum, victims, wallsLeft, type Deed, type Goods, type IslesState } from './isles.js';
 import { ISLES_MAPS, PIPS, YIELDS } from './islesMap.js';
 
 const none = (): Goods => GOODS.map(() => 0);
@@ -165,7 +165,7 @@ function playDeed(s: IslesState, seat: number, random: Random): object | null {
     } else if (kind === 'herald') {
       if (s.guards.some((g) => g.seat === seat && !g.awake) && s.raid >= 3) return asks;
     } else if (kind === 'mason') {
-      const v = mine.find((o) => s.towns[o]!.size === 2 && !s.towns[o]!.wall);
+      const v = !wallsLeft(s, seat) ? undefined : mine.find((o) => s.towns[o]!.size === 2 && !s.towns[o]!.wall);
       if (v !== undefined) return { ...asks, v };
     } else if (kind === 'plough' ? by('G') : kind === 'mine' ? by('O') : kind === 'physician' ? hand[4]! >= 2 && hand[3]! >= 1 && mine.some((v) => mayCity(s, seat, v)) : kind === 'crane' ? [0, 1, 2].some((w) => hand[WORKS[w]!.good]! >= s.works[seat]![w]! && s.works[seat]![w]! < 5) && mine.some((v) => s.towns[v]!.size === 2) : kind === 'smith' ? s.guards.some((g) => g.seat === seat && g.rank < 2) : kind === 'uprising' ? range(s.hands.length).some((i) => i !== seat && points(s, i) >= points(s, seat) && sum(s.hands[i]!) > 5) : kind === 'wedding' ? range(s.hands.length).some((i) => points(s, i) > points(s, seat)) : kind === 'tithe' ? s.raids > 0 : true) return asks;
   }

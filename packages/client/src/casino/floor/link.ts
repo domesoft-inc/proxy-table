@@ -1,7 +1,7 @@
 // The casino floor's own line to the game server: says where you are and what
 // your machine shows, and hears it of the others.
 // With no server, or one from before there was a floor, you walk alone.
-import { versionProtocol, FLOOR_LOOK_MAX, type FloorClientMsg, type FloorServerMsg, type FloorVideo } from '@proxytable/shared';
+import { versionProtocol, FLOOR_LOOK_MAX, FLOOR_TVS, type FloorClientMsg, type FloorServerMsg, type FloorVideo } from '@proxytable/shared';
 import { findServer } from '../../net/serverAddress.js';
 import type { Crowd } from './people.js';
 import type { Shows } from './shows.js';
@@ -86,6 +86,7 @@ export function joinFloor(name: string, where: () => Spot, crowd: Crowd, shows: 
       inside = false;
       crowd.empty();
       shows.empty();
+      for (let i = 0; i < FLOOR_TVS; i++) video(null, i);
       changed();
       if (!refused) again();
     };

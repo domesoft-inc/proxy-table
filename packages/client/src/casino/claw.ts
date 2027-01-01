@@ -102,7 +102,10 @@ export function openClaw(root: HTMLElement, onClose: () => void, machine?: Machi
   const aimed = make('div', 'cs-claw-aim');
   let shownItem = '';
 
-  const room: Room = openRoom(root, onClose, {
+  const room: Room = openRoom(root, () => {
+    halt();
+    onClose();
+  }, {
     game: 'claw',
     title: 'Claw Machine',
     pays: [['Generic to Uncommon', `1 good grab in ${clawOdds('common')}`], ...TIERS.filter((t) => clawOdds(t.id) > 100).map((t) => [t.label, `1 in ${clawOdds(t.id)}`] as const)],
@@ -307,13 +310,13 @@ export function openClaw(root: HTMLElement, onClose: () => void, machine?: Machi
   }, 16);
   tell();
 
-  return stop;
-  function stop(): void {
+  return () => room.leave();
+  /** Run by every way out, the room's own included. */
+  function halt(): void {
     clearInterval(timer);
     document.removeEventListener('keydown', key);
     document.removeEventListener('keyup', up);
     window.removeEventListener('blur', lose);
-    room.leave();
   }
 }
 

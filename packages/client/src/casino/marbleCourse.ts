@@ -127,7 +127,7 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
   const mid = left + wide / 2;
   const side = sign();
   /** A ramp off one wall of the strip, falling away from it. */
-  const shelf = (from: number, at: number, long: number, slope: number, what: Bar['kind'] = 'ramp', more: Partial<Bar> = {}): void =>
+  const shelf: Tools['shelf'] = (from, at, long, slope, what = 'ramp', more = {}) =>
     bar(what, from < 0 ? left + long / 2 : left + wide - long / 2, at, long / 2, from < 0 ? slope : -slope, more);
 
   /** A little two-bladed wheel to liven up an open stretch. */
@@ -349,6 +349,8 @@ export function makeCourse(width: number, finish: number, random: () => number, 
     // Every fourth section or so the course splits. Not in a course made for a test.
     else if (real && course.sections.length % 4 === 2 && y + FORK_HEIGHT < finish - 140 && course.sections.at(-1)!.kind !== FORK) kind = FORK;
     else do kind = draw(); while (real && (kind === SQUEEZE || kind === TUMBLERS));
+    // Never so long that no room is left for what every course has.
+    if (sure.length && y + tall(kind) + sure.reduce((sum, s) => sum + tall(s.kind), 0) > finish) kind = sure.shift()!.kind;
     const height = tall(kind);
     if (kind === SQUEEZE) lay(course, kind, 0, width, y, random);
     else for (let u = 0; u < units; u++) lay(course, kind, u * unit, unit, y, random);

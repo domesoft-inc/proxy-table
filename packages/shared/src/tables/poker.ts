@@ -48,6 +48,8 @@ export interface PokerState {
   bots: number;
   /** Put in by those whose chairs others have taken since. */
   dead: number;
+  /** The same, by who put it in: a side pot takes no more of it than the others put in. */
+  deadPuts: number[];
   said: string;
 }
 export type PokerMove = { do: 'fold' | 'call' } | { do: 'raise'; to: number } | { do: 'draw'; cards: number[] } | { do: 'more'; chips: number };
@@ -102,6 +104,7 @@ function startHand(s: PokerState, random: Random): void {
   s.board = [];
   s.gone = [];
   s.dead = 0;
+  s.deadPuts = [];
   s.shown = false;
   s.street = 0;
   s.turn = null;
@@ -173,12 +176,10 @@ function finish(s: PokerState): void {
     }
   }
   // Each layer of the pot goes to the best hand that paid for all of it.
-  const puts = s.p.map((p) => p?.put ?? 0);
+  const puts = [...s.p.map((p) => p?.put ?? 0), ...s.deadPuts];
   let floor = 0;
-  let dead = s.dead;
   for (const level of [...new Set(left.map((i) => puts[i]!))].sort((a, b) => a - b)) {
-    const layer = puts.reduce((sum, v) => sum + Math.max(0, Math.min(v, level) - floor), dead);
-    dead = 0;
+    const layer = puts.reduce((sum, v) => sum + Math.max(0, Math.min(v, level) - floor), 0);
     const able = left.filter((i) => puts[i]! >= level);
     const most = Math.max(...able.map((i) => worth.get(i) ?? 0));
     const share = able.filter((i) => (worth.get(i) ?? 0) === most);
@@ -369,7 +370,7 @@ const poker = (kind: PokerKind, name: string): TableGame<PokerState> => ({
   seats: [POKER_CHAIRS],
   options: [{ id: 'bots', label: 'Computer players', choices: [0, 1, 2, 3, 4, 5].map((n) => ({ value: n, label: n ? String(n) : 'None' })) }],
   deal: (_, options) => ({
-    kind, hand: 0, phase: 'wait', street: 0, deck: [], gone: [], board: [], p: Array<null>(POKER_CHAIRS).fill(null), button: 0, turn: null, high: 0, raise: BIG, dead: 0, shown: false, bots: Number(options.bots), said: '',
+    kind, hand: 0, phase: 'wait', street: 0, deck: [], gone: [], board: [], p: Array<null>(POKER_CHAIRS).fill(null), button: 0, turn: null, high: 0, raise: BIG, dead: 0, deadPuts: [], shown: false, bots: Number(options.bots), said: '',
   }),
   turn: (s) => (s.turn === null ? [] : [s.turn]),
   play: act,
@@ -396,7 +397,9 @@ const poker = (kind: PokerKind, name: string): TableGame<PokerState> => ({
     join(s, seat, chips) {
       // Whatever the computer had there is out of the hand.
       if (s.p[seat]) this.quit(s, seat);
-      if (s.phase !== 'show' && s.phase !== 'wait') s.dead += s.p[seat]?.put ?? 0;
+      const put = s.phase !== 'show' && s.phase !== 'wait' ? s.p[seat]?.put ?? 0 : 0;
+      if (put) s.deadPuts.push(put);
+      s.dead += put;
       s.p[seat] = fresh(chips, false);
     },
     quit(s, seat) {

@@ -86,7 +86,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   const you: Spot & { pitch: number } = { ...DOORWAY, pitch: 0 };
   let playing: string | null = null;
   /** The machine you play at where it stands. */
-  let seated: { game: Played; group: THREE.Group; station: Station; stand: Stand } | null = null;
+  let seated: { game: Played; group: THREE.Group; station: Station; stand: Stand; left(): void } | null = null;
   let rising = 0;
   const held = new Set<string>();
   const speed = { x: 0, z: 0 };
@@ -328,6 +328,8 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     group.updateMatrixWorld(true);
     const back = group.matrixWorld.clone().invert();
     const at = STATIONS.indexOf(station);
+    // What is still on its way when you get up changes the machine no more.
+    let here = true;
     const host: Host = {
       on: (mesh) => aimed().intersectObject(mesh, false)[0] ?? null,
       pick: (things) => aimed().intersectObjects(things, true)[0] ?? null,
@@ -335,17 +337,18 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
       aspect: () => camera.aspect,
       below: () => covered,
       show(look, mine) {
+        if (!here) return;
         stand.show(mine ?? look);
         link.show(at, look);
       },
-      spin: () => link.spin(at),
+      spin: () => here && link.spin(at),
       here: () => shows.at(at),
       purse: say,
       turned: () => peek.yaw,
     };
     const game = stand.sit(host);
     game.panel.classList.add('cs-3d-game');
-    seated = { game, group, station, stand };
+    seated = { game, group, station, stand, left: () => void (here = false) };
     speed.x = speed.z = 0;
     page.classList.add('seated');
     hint.textContent = `E to leave · ${game.key ? 'V for another view · ' : ''}hold right-click to ${game.orbit ? 'look all around it' : 'turn the view'} · Esc for the menu`;
@@ -355,7 +358,8 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
 
   function standUp(): void {
     if (!seated) return;
-    const { game, station } = seated;
+    const { game, station, left } = seated;
+    left();
     seated = null;
     playing = null;
     rising = RISE;
@@ -525,6 +529,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   }
 
   function close(then: () => void): void {
+    seated?.left();
     seated?.game.close();
     seated = null;
     cancelAnimationFrame(frame);

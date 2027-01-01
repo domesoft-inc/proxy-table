@@ -44,6 +44,8 @@ export interface Arcade<S extends Round> {
   draw(s: S | null, dt: number, away: number): void;
   view(host: Host, s: S | null): View;
   place: { x: number; z: number; yaw: number };
+  /** Whether what another player sent is whole, where its shape alone does not say so. */
+  whole?(s: S): boolean;
   /** Called when a round starts and when the player leaves: for music. */
   play?(on: boolean): void;
 }
@@ -62,7 +64,7 @@ export function short(v: unknown): unknown {
 export function sameShape(v: unknown, like: unknown): boolean {
   if (typeof like === 'number') return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
   if (typeof like === 'string') return typeof v === 'string' && v.length <= 80;
-  if (Array.isArray(like)) return Array.isArray(v) && v.length <= 600 && v.every((x) => (like.length ? sameShape(x, like[0]) : numbers(x)));
+  if (Array.isArray(like)) return Array.isArray(v) && v.length <= 600 && (typeof like[0] !== 'number' || v.length >= like.length) && v.every((x) => (like.length ? sameShape(x, like[0]) : numbers(x)));
   if (like && typeof like === 'object') return !!v && typeof v === 'object' && Object.entries(like).every(([k, x]) => sameShape((v as Record<string, unknown>)[k], x));
   return typeof v === typeof like;
 }
@@ -96,14 +98,20 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
   return {
     show(raw) {
       if (sitting) return;
-      heard = raw && sameShape(raw, sample) ? (raw as S) : null;
+      heard = raw && sameShape(raw, sample) && (it.whole?.(raw as S) ?? true) ? (raw as S) : null;
       seen = heard && seen ? seen : heard;
     },
     move(dt, away) {
       if (sitting) return;
       if (heard && seen) seen = ease(seen, heard, 1 - Math.exp(-dt * 11));
       // A machine nobody plays need not be painted sixty times a second.
-      it.draw(seen, dt, seen ? away : Math.max(away, 15));
+      try {
+        it.draw(seen, dt, seen ? away : Math.max(away, 15));
+      } catch (error) {
+        // What another player sent cannot be drawn: the machine stands as if nobody played.
+        if (!seen) throw error;
+        heard = seen = null;
+      }
     },
     sit(host): Played {
       sitting = true;
@@ -178,8 +186,13 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
         else if (stars) blip();
         else womp();
         last = s;
-        void act({ k: 'arcadeEnd', game, run, score }).then(() => {
+        void act({ k: 'arcadeEnd', game, run, score }).then((came) => {
           if (gone) return;
+          // Only what was really paid is said to be won.
+          if (!came.ok) {
+            ended = { score, stars: 0, prize: 0, best: false };
+            why.textContent = came.reason ?? 'That did not go through.';
+          }
           menu();
           host.purse();
         });

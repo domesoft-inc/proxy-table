@@ -31,6 +31,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
     clearTimeout(thinking);
     socket?.close();
     socket = null;
+    delete machine?.press;
   }
 
   const close = (): void => {

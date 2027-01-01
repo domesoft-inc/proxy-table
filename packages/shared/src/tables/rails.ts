@@ -154,7 +154,7 @@ function fill(s: RailsState, random: Random): void {
       if (c === null) break;
       s.open.push(c);
     }
-    if (s.open.filter((c) => c === ENGINE).length < 3 || [...s.deck, ...s.thrown].filter((c) => c !== ENGINE).length < 3) return;
+    if (s.open.filter((c) => c === ENGINE).length < 3 || [...s.open, ...s.deck, ...s.thrown].filter((c) => c !== ENGINE).length < 3) return;
     s.thrown.push(...s.open);
     s.open = [];
   }

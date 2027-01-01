@@ -643,7 +643,7 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
     const me = s.cars[0]!;
     caption(g, ordinal(s.place), 34, 66, 82, s.place === 1 ? '#ffd23f' : '#ffffff', 'left');
     caption(g, `LAP ${clamp(Math.floor(me[0]! / c.length) + 1, 1, LAPS)}/${LAPS}`, 512, 38, 36, '#ffffff');
-    caption(g, `${Math.round(me[2]! * 4.4)}`, 990, 520, 70, '#7ff3ff', 'right');
+    caption(g, `${Math.round(me[2]! * 3.6)}`, 990, 520, 70, '#7ff3ff', 'right');
     caption(g, 'KM/H', 990, 560, 22, '#7ff3ff', 'right');
     g.lineWidth = 9;
     g.strokeStyle = 'rgba(8, 4, 20, 0.7)';
@@ -690,6 +690,7 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
   offer(arcadeStand<Race>(kind, { cars: 'Redline Harbor', bikes: 'Canyon Howl', karts: 'Crust Cup' }[kind], {
     how: `Three laps against seven rivals. A and D steer, S brakes, the throttle stays open. ${kind === 'karts' ? 'Drive through a pizza box for something useful, and press Space to use it.' : 'Hold Space for nitro. Following close behind a rival fills the tank.'} Fourth place wins Bronze. First wins Gold, and a point more for every metre you win by.`,
     fresh: startRace,
+    whole: (s) => s.cars.length === RACERS,
     place: { x: 0, z: 0.75, yaw: 0 },
     view: (host) => straightOn(screen, W, H, host.aspect(), host.below(), 1.03),
     play(on) {

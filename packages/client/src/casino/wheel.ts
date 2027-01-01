@@ -79,6 +79,7 @@ export function openWheel(root: HTMLElement, onClose: () => void, machine?: Mach
       changeLocal((p) => winFeatured(p, now));
       came = { wheel: WHEEL_PRIZES.indexOf('featured'), featured: id };
     } else came = await act({ k: 'wheel', bet });
+    if (room.closed) return;
     const at = came.wheel;
     if (at === undefined) {
       spinning = false;
