@@ -7,7 +7,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { PARLAY_LEGS, WAGERS_OPEN, WAGER_KINDS, chance, legResult, parlayBack, parlayTimes, sameQuestion, timesFor, wagerXp, type GameFacts, type Wager, type WagerLeg } from './wagers.js';
+import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
@@ -262,16 +262,9 @@ export function normalizeProfile(raw: unknown): Profile {
   }
   const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
     const w = record(raw);
-    // A wager saved before parlays was one leg, written straight on it.
-    const saved = Array.isArray(w.legs) ? w.legs : [w];
-    const legs = saved.flatMap((l): WagerLeg[] => {
-      const leg = record(l);
-      const kind = WAGER_KINDS.find((k) => k === leg.kind);
-      if (!kind || typeof leg.times !== 'number' || !(leg.times >= 1.01 && leg.times <= 200)) return [];
-      return [{ kind, seat: count(leg.seat), name: typeof leg.name === 'string' ? leg.name : '', pick: count(leg.pick), times: leg.times }];
-    });
-    if (typeof w.room !== 'string' || legs.length === 0 || legs.length !== saved.length || legs.length > PARLAY_LEGS) return [];
-    return [{ id: count(w.id), room: w.room, legs, amount: count(w.amount), times: parlayTimes(legs), startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
+    const kind = WAGER_KINDS.find((k) => k === w.kind);
+    if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && w.times <= 200)) return [];
+    return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
@@ -353,7 +346,7 @@ export type ProfileAction =
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
   | { k: 'ttt'; beat: NoughtsFoe }
-  | { k: 'wagerPlace'; room: string; amount: number; legs: readonly Pick<WagerLeg, 'kind' | 'seat' | 'pick'>[]; names: readonly string[]; mine: number; startingLife: number }
+  | ({ k: 'wagerPlace'; room: string; amount: number } & OddsAsk)
   | { k: 'wagerCancel'; id: number }
   /** The game has started: its bets can no longer be taken back. */
   | { k: 'wagerLock'; room: string }
@@ -517,22 +510,16 @@ function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace'
   const open = p.wagers ?? [];
   if (open.some((w) => w.room === action.room && w.locked)) return no('The game has started: betting is closed.');
   if (open.length >= WAGERS_OPEN) return no('That is as many wagers as can be open at once.');
-  const { room, amount, names, mine, startingLife } = action;
-  if (action.legs.length < 1 || action.legs.length > PARLAY_LEGS) return no(`A parlay takes 1 to ${PARLAY_LEGS} legs.`);
-  if (action.legs.some((a, i) => action.legs.some((b, j) => j < i && sameQuestion(a, b)))) return no('Two of those legs answer the same question.');
-  const legs: WagerLeg[] = [];
-  for (const { kind, seat, pick } of action.legs) {
-    const odd = chance({ kind, seat, pick, names, mine, startingLife }, p.matches);
-    if (!odd) return no('That wager cannot be made.');
-    legs.push({ kind, seat, name: names[seat] ?? '', pick, times: timesFor(odd) });
-  }
+  const odd = chance(action, p.matches);
+  if (!odd) return no('That wager cannot be made.');
+  const { room, kind, seat, pick, amount, names, startingLife } = action;
   // Any whole number of Pizza Rolls, up to all of them.
   if (!Number.isInteger(amount) || amount < 1) return no('That is not a bet.');
   if (p.rolls < amount) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= amount;
   const id = Math.max(p.wagerNo ?? 0, ...open.map((w) => w.id)) + 1;
   p.wagerNo = id;
-  p.wagers = [...open, { id, room, legs, amount, times: parlayTimes(legs), startingLife }];
+  p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
   return { ok: true };
 }
 
@@ -730,10 +717,12 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       let paid = 0;
       const ended = wagerEnd(p, (w) => {
         if (w.room !== action.room) return null;
-        const came = parlayBack(w, action.facts, action.final);
-        // A stake that only comes back, every leg having dropped out, is not winnings.
-        if (came && w.legs.some((leg) => legResult(leg, w.startingLife, action.facts) === 'won')) paid += came;
-        return came;
+        const came = wagerWon(w, action.facts);
+        // What nobody can judge waits for more, and at the last gives the stake back.
+        if (came === null) return action.final ? w.amount : null;
+        if (!came) return 0;
+        paid += wagerPays(w);
+        return wagerPays(w);
       });
       // Winning bets teach too, so someone who only watches can still level up.
       grantXp(p, wagerXp(paid), random);

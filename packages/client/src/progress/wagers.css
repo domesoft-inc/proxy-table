@@ -58,10 +58,3 @@
 .wg-ledger-body p { margin: 0; }
 .wg-ledger-body input { width: 70px; }
 .wg-toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 2000; padding: 12px 22px; border-radius: 999px; border: 2px solid #e8b64a; background: #1d1230; color: #ffd75e; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
-
-.wg-leg { display: block; color: #b9acc9; font-size: 12px; }
-.wg-builder { border-style: solid; }
-.wg-pays { display: block; margin: 6px 0; color: #ffd75e; font-size: 16px; }
-.wg-place { width: 100%; }
-.wg-place:disabled { opacity: 0.45; cursor: default; }
-.wg-option[aria-pressed='true'] { border-color: #ffd75e; background: rgba(232, 182, 74, 0.22); }
