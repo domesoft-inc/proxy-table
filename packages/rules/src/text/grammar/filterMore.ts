@@ -43,6 +43,7 @@ export const thatIsMore: P<Part> = alt<P<Part>[]>(
   map(word('enchanted'), (): Part => ({ attached: 'enchanted' })),
   map(word('damaged'), (): Part => ({ damaged: true })),
   map(word('multicolored'), (): Part => ({ colorCount: ['>=', 2] })),
+  map(lit('all colors'), (): Part => ({ colorCount: ['>=', 5] })),
 );
 
 const onIt = seq(word('on'), word('it', 'them'));

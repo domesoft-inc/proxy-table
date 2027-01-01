@@ -534,6 +534,8 @@ export type StepIR =
   | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true }
+  /** "Unlock a locked door of a Room you control": one door, chosen as this resolves (CR 709.5, 608.2d). of: of that Room only. lock: or a door that is unlocked is locked instead. */
+  | { op: 'unlock'; of?: Ref; lock?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
   /**
    * "Remove up to three counters from target permanent", "remove any number of counters from among permanents on the
@@ -626,6 +628,8 @@ export type StepIR =
       anyMana?: true | 'color'; castOnly?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
+      /** "During any turn you attacked with a token (with three or more creatures)": only on turns its player attacked with so many different ones of them, each as it was when it was declared (CR 508.1). */
+      attackTurns?: { with: ObjectFilter; n: number };
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
       faceDown?: true;
       /** "Each opponent who has three or more poison counters": only their libraries. */
@@ -727,7 +731,9 @@ export type StepIR =
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
-  | { op: 'animate' }
+  | { op: 'animate'; tapped?: true;
+      /** "It becomes an Aura with 'enchant creature put onto the battlefield with ~'. Put target creature card from a graveyard onto the battlefield ... and attach ~ to it": this card, and the source is an Aura from then on. */
+      what?: Ref }
   /** Charge counters equal to the power of the creature tapped to station (CR 702.184a). */
   | { op: 'stationCharge' }
   /** Soulbond: pair the source with an unpaired creature, "it" or one chosen (CR 702.95b-c). */
@@ -2054,7 +2060,7 @@ export type Quantity =
    * game, the total power of the creatures you declared as attackers this combat (CR 508.1), and how
    * many players attacked you during their last turn.
    */
-  | { yours: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | /** Differently named dungeons completed (CR 309.7). */ 'dungeons' }
+  | { yours: 'turnsTaken' | /** How often the Ring has tempted them (CR 701.54c). */ 'ringTimes' | 'attackedPower' | 'attackedYouLast' | 'speed' | /** Differently named dungeons completed (CR 309.7). */ 'dungeons' }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
@@ -2330,6 +2336,11 @@ export type ConditionIR =
   | { c: 'kicked'; /** "with its {1}{G} kicker" (CR 702.33f): that cost, as costText says it. */ by?: string }
   /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
   | { c: 'sinceLastUpkeep' }
+  /**
+   * Of the source itself. battlefield: "if ~ is on the battlefield". cameUnder: "it came under your control this turn".
+   * above: "with a creature card directly above it" in its graveyard (directly), or with this many of them anywhere above it (CR 404.2).
+   */
+  | { c: 'where'; is: 'battlefield' | 'cameUnder' | 'above'; n?: number; directly?: true }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
   /** "This spell's additional cost was paid": the one its caster could have left unpaid (CR 601.2b, 118.8). */
@@ -3488,6 +3499,17 @@ export interface TargetReq {
    * it": the controller of what the ability is about chooses, among what others control (CR 115.1, 601.2c).
    */
   ofItsController?: true;
+  /**
+   * "Target creature of their choice", "... of defending player's choice": that player chooses it as the triggered
+   * ability is put on the stack (CR 601.2c, 603.3d). Whether it is legal is still judged for the ability's controller.
+   */
+  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt';
+  /**
+   * "That player chooses target player who controls more creatures than they do and is their opponent": with chosenBy
+   * 'thatPlayer', an opponent of the one who chooses, of whom this amount (said of "that player") is more, or less, than it
+   * is of the one who chooses. Asked as the target is chosen and again as the ability resolves (CR 601.2c, 608.2b).
+   */
+  beside?: { of: Quantity; cmp: '>' | '<' };
   /** "target spell or ability": abilities on the stack too (CR 115.1, 113.1). */
   orAbility?: true;
   /** The phrase as written, for the prompt. */
@@ -3525,7 +3547,7 @@ export interface TokenSpec {
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */
-export type Duration = 'untilEOT' | /** CR 511.2. */ 'untilEndOfCombat' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
+export type Duration = 'untilEOT' | /** "Until end of combat", "this combat": through this turn's end of combat step (CR 511.3). */ 'untilEndOfCombat' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
   /**
    * Until a moment of a later turn of the controller's (CR 611.2a-b): through their next turn (it
    * ends with that turn's "until end of turn" effects, CR 514.2), or until their next end step or

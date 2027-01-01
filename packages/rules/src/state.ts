@@ -797,9 +797,10 @@ export function attackedLastTurn(state: GameState, id: ObjId): boolean {
 }
 
 /** The amounts of Quantity yours. */
-export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'ringTimes' | 'attackedPower' | 'attackedYouLast' | 'speed' | 'dungeons'): number {
   if (what === 'dungeons') return new Set(state.players[seat]?.dungeons ?? []).size;   // CR 309.7
   if (what === 'speed') return state.players[seat]?.speed ?? 0;   // CR 702.179f
+  if (what === 'ringTimes') return state.players[seat]?.ring ?? 0;
   if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
   if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
   return attackersLastTurn(state, seat).length;
@@ -1398,7 +1399,7 @@ export interface RuleEffect {
     /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
     only?: ObjectFilter; uses?: number;
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
-    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
@@ -2154,6 +2155,17 @@ export function isSummoningSick(state: GameState, obj: GameObject): boolean {
   if (obj.controlSinceTurn < 0) return false;
   // The player who controls it now, also by a control-changing effect (heldBy, CR 613.1b).
   return obj.controlSinceTurn >= playerOf(state, obj.heldBy ?? obj.controller).lastTurn;
+}
+
+/** What a condition says of where the source is, or since when it is controlled (ir.ts ConditionIR where). The top card of a graveyard is the last of its list (CR 404.2). */
+export function whereIs(state: GameState, obj: GameObject | undefined, c: { is: 'battlefield' | 'cameUnder' | 'above'; n?: number; directly?: true }, isCreature: (id: ObjId) => boolean): boolean {
+  if (!obj) return false;
+  if (c.is === 'battlefield') return obj.zone === 'battlefield';
+  if (c.is === 'cameUnder') return obj.zone === 'battlefield' && obj.controlSinceTurn === state.turn.number;
+  if (obj.zone !== 'graveyard') return false;
+  const pile = objectsIn(state, 'graveyard', obj.owner).map((o) => o.id);
+  const above = pile.slice(pile.indexOf(obj.id) + 1);
+  return c.directly ? above[0] !== undefined && isCreature(above[0]) : above.filter(isCreature).length >= (c.n ?? 1);
 }
 
 /** CR 702.30a: whether the permanent came under its controller's control since the beginning of their last upkeep; asked in their upkeep (turn.ts notes it as the turn begins). */

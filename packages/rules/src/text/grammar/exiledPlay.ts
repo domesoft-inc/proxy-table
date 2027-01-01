@@ -7,6 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import type { Narrow } from './leaveForKind.js';
 import { castAmong, soMany } from './leaveForKind.js';
+import { filterPhrase } from './filter.js';
 import { amount, forEach, thatMany, whereX } from './quantity.js';
 
 type Impulse = Extract<StepIR, { op: 'impulse' }>;
@@ -41,9 +42,16 @@ const anyKind: P<true | 'color'> = alt<P<true | 'color'>[]>(
   map(seq(opt(word('you')), lit('may spend mana as though it were mana of any'), word('color', 'type'), lit('to cast'), spell), ([, , kind]) => (kind === 'color' ? 'color' as const : true as const)),
   map(seq(lit('mana of any type can be spent to cast'), spell), () => true as const),
 );
-const leave: P<Pick<Impulse, 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
+/** "During any turn you attacked with a token (with three or more creatures, with ~)". */
+const attackTurns: P<NonNullable<Impulse['attackTurns']>> = map(seq(lit('during any turn you attacked with'), alt<P<NonNullable<Impulse['attackTurns']>>[]>(
+  map(lit('~'), () => ({ with: { nameIsSelf: true as const }, n: 1 })),
+  map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : { with: f.f, n: 1 })),
+  map(seq(amount, lit('or more'), filterPhrase), ([n, , f]) => (typeof n === 'number' ? { with: f.f, n } : null)),
+)), ([, k]) => k);
+const leave: P<Pick<Impulse, 'attackTurns' | 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
   map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
   map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
+  map(seq(attackTurns, punct(','), lit('you may'), verb), ([k, , , v]) => ({ dur: 'permanent' as const, attackTurns: k, ...v })),
 ), opt(lit('without paying (their|its) mana (costs|cost)')), opt(anyMana)), ([said, free, any]) =>
   // (Without paying: only as spells of a kind or so many. Of the very cards that is read as they are exiled, by casts.ts.)
   ((free && !said.castOnly && said.uses === undefined) || (free && any) || (free && said.uses === undefined && said.only === undefined) ? null : { ...said, ...(free ? { free: true as const } : {}), ...(any ? { anyMana: any } : {}) }));
@@ -53,6 +61,7 @@ const library: P<{ of?: Ref }> = alt<P<{ of?: Ref }>[]>(
   map(lit('your library'), () => ({})),
   ...(['opponent', 'player'] as const).map((w) => map(lit('target ' + w + "'s library"), (): { of?: Ref } => ({ of: { t: 'target', i: 0, req: { what: 'player', players: w === 'player' ? 'any' : 'opponent', min: 1, max: 1, text: 'target ' + w } } }))),
   map(lit("each of those (opponents'|players') libraries"), () => ({ of: { t: 'player' as const, p: 'thosePlayers' as const } })),
+  map(lit("defending player's library"), () => ({ of: { t: 'player' as const, p: 'defendingPlayer' as const } })),
   ...(['eachPlayer', 'eachOpponent', 'thatPlayer'] as PlayerRef[]).map((p) => map(lit(p === 'eachPlayer' ? "each player's library" : p === 'eachOpponent' ? "each opponent's library" : "that player's library"), (): { of?: Ref } => ({ of: { t: 'player', p } }))),
 );
 const top: P<Quantity> = alt<P<Quantity>[]>(map(lit('the top card'), () => 1), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n));
