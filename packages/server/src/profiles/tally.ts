@@ -147,6 +147,8 @@ export interface Tally {
   startingLife: number | null;
   /** What fixes did: by the seat that made them, how much of each seat's whole life they took (or gave back). */
   hands: number[][];
+  /** Commander damage by seat and commander: as it stands, and how much of it each seat's fixes put there. */
+  commanders: { dealt: Record<string, number>; byHand: Record<string, number>[] }[];
   /** Someone ended the game with a fix. */
   endedByHand: boolean;
 }
@@ -156,7 +158,8 @@ export const newTally = (seats: number): Tally => ({
   turn: 0, round: 0, active: -1, first: -1, step: '', turnAt: 0, heardAt: null, waiting: [], thinking: Array.from({ length: seats }, () => 0), extraSeen: 0,
   acts: 0, hurt: false, quiet: 0, stack: 0, leads: null, leader: null, monarch: null, batch: null, shown: [], out: [], firstBlood: null,
   lastHit: Array.from({ length: seats }, () => null), blow: null, startingLife: null,
-  hands: Array.from({ length: seats }, () => Array.from({ length: seats }, () => 0)), endedByHand: false,
+  hands: Array.from({ length: seats }, () => Array.from({ length: seats }, () => 0)),
+  commanders: Array.from({ length: seats }, () => ({ dealt: {}, byHand: Array.from({ length: seats }, () => ({})) })), endedByHand: false,
 });
 
 const add = (c: Counts, key: AdvancedKey, n = 1): void => void (c[key] = (c[key] ?? 0) + n);
@@ -436,7 +439,18 @@ function fixed(t: Tally, by: number, op: Extract<GameEvent['e'], { k: 'fix' }>['
   if (op.op === 'endGame') t.endedByHand = true;
   else if (op.op === 'life') took(op.seat, ((t.seats[op.seat]?.n.finalLife ?? op.set) - op.set) / (t.startingLife || 20));
   else if (op.op === 'counters' && 'player' in op.on && op.kind === 'poison') took(op.on.player, op.delta / 10);
-  else if (op.op === 'commanderDamage' && op.set > 10) took(op.seat, op.set / 21);
+  else if (op.op === 'commanderDamage') {
+    const at = t.commanders[op.seat];
+    const byHand = at?.byHand[by];
+    if (!at || !byHand) return;
+    const before = byHand[op.card] ?? 0;
+    const after = before + op.set - (at.dealt[op.card] ?? 0);
+    at.dealt[op.card] = op.set;
+    byHand[op.card] = after;
+    // A few points put right along with the life they cost are not to count twice.
+    const share = (n: number): number => (n > 10 ? n / 21 : 0);
+    took(op.seat, share(after) - share(before));
+  }
 }
 
 /**
@@ -780,6 +794,7 @@ export function tallyView(t: Tally, view: SeatView, now = 0): void {
   for (const p of view.players) {
     const s = t.seats[p.seat];
     if (!s) continue;
+    t.commanders[p.seat]!.dealt = { ...p.commanderDamage };
     // Somebody who left took their cards along: what they ended with stays as it was.
     if (p.status !== 'playing') {
       s.n.finalLife = p.life;

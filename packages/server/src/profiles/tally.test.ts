@@ -20,6 +20,8 @@ class Table {
   field: Perm[] = [];
   waiting = 0;
   monarch: number | null = null;
+  /** Commander damage dealt to the second seat. */
+  commander = 0;
   hands: number[];
   status: string[];
   turn = 0;
@@ -32,7 +34,7 @@ class Table {
   }
   look(extra = {}): void {
     tallyView(this.t, {
-      players: this.life.map((life, seat) => ({ seat, life, handCount: this.hands[seat], libraryCount: 80, status: this.status[seat], ...(this.monarch === seat ? { monarch: true } : {}) })),
+      players: this.life.map((life, seat) => ({ seat, life, handCount: this.hands[seat], libraryCount: 80, status: this.status[seat], commanderDamage: seat === 1 && this.commander ? { boss: this.commander } : {}, ...(this.monarch === seat ? { monarch: true } : {}) })),
       battlefield: this.field.map((p) => ({
         id: p.id, kind: p.token ? 'token' : 'card', controller: p.seat, owner: p.owner ?? p.seat, counters: p.counters ?? {},
         rules: { name: p.name ?? p.id, types: p.types ?? ['creature'], subtypes: p.subs ?? [], supertypes: [], colors: [], pt: p.pt ?? null, commander: p.commander ?? false, keywords: p.keywords ?? [], attachedTo: p.on ? { obj: p.on } : null },
@@ -338,6 +340,22 @@ describe('a game decided by a fix', () => {
     g.look();
     g.does(life(0, 0, 40));
     expect(decidedByHand(g.t, 0, [1], [])).toBe(false);
+  });
+  it('knows commander damage put there by hand from what was dealt, and forgives it once it is put right', () => {
+    const damage = (set: number) => ({ k: 'fix', seat: 0, op: { op: 'commanderDamage', seat: 1, card: 'boss', set } });
+    const won = (...sets: number[]): boolean => {
+      const g = new Table().next(0);
+      for (const set of sets) {
+        g.does(damage(set));
+        g.commander = set;
+        g.look();
+      }
+      return decidedByHand(g.t, 0, [0], [1]);
+    };
+    expect([won(11), won(21), won(6, 12), won(11, 0), won(11, 5), won(7)]).toEqual([true, true, true, false, false, false]);
+    const g = new Table();
+    g.commander = 10;
+    expect(decidedByHand(g.next(0).does(damage(12)).t, 0, [0], [1])).toBe(false);
   });
   it('takes the win from whoever did it to a computer player, not from who did it to a person', () => {
     const g = new Table(3).next(0).does(life(2, 0, 0));
