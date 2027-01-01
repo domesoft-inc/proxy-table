@@ -1,0 +1,45 @@
+// "As ~ enters, <what is done>" (CR 614.1c, 614.12), read as "When ~ enters, ..." is and then told as the replacement effect it is
+// (enterDeed.ts carries it out). What it enters with is put on it by the same instructions.
+import type { AbilityIR } from '../ir.js';
+import { isAutomatic } from '../effects/automatic.js';
+
+const AS = /^as ~ enters(,| or is turned face up,) (.+)$/i;
+
+/** "It becomes your choice of a 3/3 creature, a 2/2 creature with flying, or a 1/6 creature with defender": one of them, as it enters. */
+function formsOf(said: string): string[] | null {
+  const m = /^it becomes your choice of (.+?)(?: in addition to its other types)?\.?$/i.exec(said);
+  if (!m) return null;
+  const forms = (m[1] as string).split(/, or |, | or /).map((x) => /^(?:an? )?(\d+\/\d+)((?: [A-Za-z]+)*?)(?: creature)?(?: with ([a-z ]+))?$/.exec(x));
+  if (forms.length < 2 || forms.some((f) => f === null)) return null;
+  return forms.map((f) => {
+    const [, size, kind, kw] = f as RegExpExecArray;
+    // "A 1/6 Wall artifact creature in addition to its other types": what it is not yet.
+    const more = (kind ?? '').trim().split(' ').filter((w) => /^[A-Z]/.test(w)).join(' ');
+    return '~ has base power and toughness ' + size + (kw ? ' and gains ' + kw : '') + '.' + (more ? ' It becomes a ' + more + ' in addition to its other types.' : '');
+  });
+}
+
+/** What the words are in the trigger's own: the modes as well when it is a choice of forms. */
+export function asWhenItEnters(text: string): { text: string; modes: string[]; orTurnedUp: boolean } | null {
+  const m = AS.exec(text);
+  if (!m) return null;
+  const orTurnedUp = (m[1] as string).length > 1;
+  const said = m[2] as string;
+  const forms = formsOf(said);
+  if (forms) return { text: 'When ~ enters, choose one —', modes: forms, orTurnedUp };
+  const told = said
+    // What is given up for it is never the permanent itself, which is not there yet (CR 614.12).
+    .replace(/\b(sacrifice (?:any number of|all|an?)|return an?|exile an?) (?=(?:non[a-z]+ )?(?:permanents?|creatures?|lands?|artifacts?|enchantments?)\b)/g, '$1 other ').replace(/\ban? other /g, 'another ')
+    .replace(/(?<![\w~])(?:~|it) enters with (that many|an?|two|three|X) (\S+ counters?) on it\b/gi, 'put $1 $2 on ~')
+    .replace(/(?<![\w~])(?:~|it) enters with a number of (\S+ counters) on it equal to\b/gi, 'put a number of $1 on ~ equal to')
+    .replace(/(^|\. )([a-z])/g, (_all: string, dot: string, ch: string) => dot + (dot === '' ? ch : ch.toUpperCase()));
+  return { text: 'When ~ enters, ' + told, modes: [], orTurnedUp };
+}
+
+/** The replacement the trigger's instructions stand for; null for what only an ability on the stack could do. */
+export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean): AbilityIR | null {
+  const [a] = read;
+  if (read.length !== 1 || a?.kind !== 'triggered' || a.conf !== 'understood' || !isAutomatic(a) || a.optional || a.when.ev !== 'enters' || a.when.filter?.nameIsSelf !== true || a.when.or) return null;
+  if (/"t":"target"|"op":"(?:delayed|whenYouDo)"|"whenYouDo":\{/.test(JSON.stringify(a.effect))) return null;
+  return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: a.effect }] } : a.effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}) } } };
+}

@@ -25,6 +25,8 @@ import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
 import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
+import { asWhenItEnters, deedOf } from './enterDeed.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
@@ -2172,9 +2174,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const read = readAbility(piece.text, piece.modes, f, c);
   const shown = piece.modes.length > 0 ? [piece.text, ...piece.modes.map((m) => '• ' + m), ...(piece.rider !== undefined ? [piece.rider] : [])].join('\n') : piece.text;
-  if (!read) return [unread(shown, span)];
+  const asItEnters = piece.modes.length === 0 ? asWhenItEnters(piece.text) : null;
+  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp);
+  if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
-  return read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const deed = asItEnters && !found.every((a) => isAutomatic(a)) ? done() : null;
+  return deed ? [deed] : found;
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */

@@ -16,6 +16,7 @@ export const SAME_TAIL: readonly Pair[] = [
   // What lands become, its color said by itself (CR 205.1b, 105.3).
   [/^(All [A-Z][a-z]+|[A-Z][a-z]+ you control) are (\d+\/\d+) (white|blue|black|red|green) ((?:[A-Z][a-z]+ )?)creatures that are still lands\./gm, '$1 are $2 $4creatures that are still lands.\n$1 are $3.'],
   [/^Each creature you control is the chosen type in addition to its other types\./gm, 'Creatures you control are the chosen type in addition to their other types.'],
+  [/\b([Ss]acrifice all ([a-z]+)s you control), then create that many ([^.\n"]*? tokens?)\./g, (_all: string, sac: string, kind: string, token: string) => sac + '. Create a ' + token.replace(/ tokens$/, ' token') + ' for each ' + kind + ' sacrificed this way.'],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],

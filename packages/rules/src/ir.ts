@@ -3146,6 +3146,8 @@ export type ReplacementOutcome =
   | { k: 'otherTokens'; tokens: TokenSpec[] }
   /** "would scry, that player instead loses 2 life", "would draw a card, return a card from your graveyard to your hand instead": these instructions take the event's place; "that player" is the player of the event. */
   | { k: 'instead'; effect: EffectIR }
+  /** "As ~ enters, discard your hand" (CR 614.1c, 614.12; enterDeed.ts): done as part of its entering. orTurnedUp: or as it is turned face up. */
+  | { k: 'asEnters'; effect: EffectIR; orTurnedUp?: true }
   /** "As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12): its controller chooses as it enters (control.ts). */
   | { k: 'entersUnder'; who: 'chosenOpponent' }
   | { k: 'manual'; text: string };

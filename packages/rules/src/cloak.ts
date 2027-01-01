@@ -6,6 +6,7 @@
 // Turning it face up is a special action (CR 116.2b): it is offered and paid like suspend's
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
+import { deedAfterEntering } from './enterDeed.js';
 import { objectCant } from './playerRules.js';
 import type { Out, Run, StepOf } from './effects/context.js';
 import { MANUAL, askFor, chosenOf, moveAll, objectsOf, players, quantity, showTo, topOf, whole } from './effects/context.js';
@@ -156,6 +157,7 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
   for (const a of chars(state, lib, obj.id).abilities) {
     if (a.ir.kind === 'static') for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'asTurnedUp') putCounters(state, lib, obj.id, m.rule.kind, m.rule.n, obj.controller);
   }
+  deedAfterEntering(state, lib, obj.id, true);
   emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);

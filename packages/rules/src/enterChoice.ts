@@ -23,6 +23,7 @@ import type { Prompt } from './prompts.js';
 import type { Derived, GameState, ObjId, Seat, Task } from './state.js';
 import { COLORS, apnapOrder, findObject, opponentsOf } from './state.js';
 import { enteringAfterChoice } from './replace.js';
+import { deedAfterEntering } from './enterDeed.js';
 import { putCounters } from './replaceTasks.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
@@ -50,6 +51,7 @@ function queue(state: GameState, t: Task): void {
 export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, group: readonly ObjId[]): void {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield' || obj.status.faceDown) return;
+  deedAfterEntering(state, lib, id);
   if (enterChoices(chars(state, lib, id)).length === 0) return;
   // What waits for its own choice entered together with this one: neither's effects are there for the other (CR 614.12).
   const beside: ObjId[] = group.filter((x) => x !== id);
