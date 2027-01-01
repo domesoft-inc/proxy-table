@@ -79,8 +79,7 @@ export function runMiracle(state: GameState, lib: CardLibrary, t: Task): void {
   }
   if (answer?.k !== 'yesNo' || !answer.yes) return;
   if (by) { showDrawn(state, id, by); return; }
-  obj.revealedTo = 'all';
-  obj.shownFor = 'miracle';
+  showInHand(state, id, 'all', 'miracle');
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [id] });
   emit(state, 'public', { k: 'miracle', obj: id });
 }

@@ -1016,7 +1016,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       if (part.orYours) paid.beheld = [...objs];
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
       if (shown.length > 0) paid.revealed = [...paid.revealed ?? [], ...shown.map((id) => clone(chars(state, lib, id)))];
-      for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
+      for (const id of shown) showInHand(state, id, 'all', state.casting ? { stack: state.casting.obj } : undefined);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
     }
