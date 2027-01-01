@@ -7,7 +7,7 @@ import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../cas
 import { ENLISTED } from '../enlist.js';
 import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
-import { allChars, chars, controllerOf } from '../characteristics.js';
+import { allChars, chars, controllerOf, countedChars } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
@@ -692,7 +692,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
-    const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    const found = countedChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
@@ -721,7 +721,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('total' in q) {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
-    const of = allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    const of = countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     const each = of.map((d) => statFor(d, q.total));
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
@@ -754,7 +754,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     if (q.cast) syncTurnLog(run.state, run.lib);
     const cast = q.cast ? (readTurnLog(run.state)?.asCast ?? []).filter((d) => d.controller === run.you) : [];
-    return new Set([...cast, ...allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+    return new Set([...cast, ...countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
       .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)))].flatMap((d) => d.colors)).size;
   }
   if ('colorsOf' in q) {

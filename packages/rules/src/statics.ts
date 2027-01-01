@@ -20,7 +20,7 @@ import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Static
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
-import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
+import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
@@ -155,7 +155,8 @@ export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: C
 function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat, source: ObjId | null, that?: Seat): Printed[] {
   const out: Printed[] = [];
   for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
-    const v = printedValues(state, lib, o);
+    // A card exiled face down has no characteristics to count by (CR 406.3a).
+    const v = o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
     const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
     if (matchesPrinted(f, p, you, source, that)) out.push(p);

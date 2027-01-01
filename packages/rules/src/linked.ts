@@ -23,7 +23,7 @@ import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { NO_VALUES, printedValues } from './library.js';
 import type { CopiableValues, GameObject, GameState, LinkedObjects, MoveRequest, ObjId, Seat, ZoneName } from './state.js';
 import { makeMoveRequest } from './state.js';
 
@@ -142,7 +142,8 @@ export function linkedValues(state: GameState, lib: CardLibrary | undefined, sou
   const out: CopiableValues[] = [];
   for (const id of linkedIds(state, source, f.linkedTo)) {
     const o = state.objects[id];
-    const v = o ? printedValues(state, lib, o) : null;
+    // One exiled face down is counted, but nothing is known of it (CR 406.3a).
+    const v = !o ? null : o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
     const subs = v.subtypes.map((s) => s.toLowerCase());
     if (f.types && !f.types.some((t) => v.types.includes(t))) continue;
