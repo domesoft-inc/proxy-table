@@ -153,7 +153,7 @@ describe('class 3: a linked sentence is no ability of its own', () => {
   });
 
   it('a pump with a rider: the cost is paid and the line is shown whole', () => {
-    const TEXT = '{R}: This creature gets +1/+0 until end of turn. When its power becomes 3 this way, it deals 3 damage to any target.';
+    const TEXT = '{R}: This creature gets +1/+0 until end of turn. When its toughness becomes 3 this way, it deals 3 damage to any target.';
     const whelp = written('Test Whelp', 'Creature — Lizard', '{1}{R}', TEXT, { pt: '2/2' });
     const t = playTable({ players: 2, battlefield: [[whelp], []] });
     t.activate(0, 'Test Whelp', 0);
