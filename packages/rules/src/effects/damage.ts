@@ -15,14 +15,14 @@ import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import { allChars } from '../characteristics.js';
 import { isPlaying } from '../state.js';
-import { gainLife } from '../replaceTasks.js';
+import { drawsLater, gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
-import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js';
+import type { Derived, ObjId, Target, PreventionShield, Seat, Task } from '../state.js';
 import { hasType } from '../state.js';
 import { noteActed } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { holdsNow } from './flow.js';
-import { makePrompt } from '../agenda.js';
+import { makePrompt, pushTasks } from '../agenda.js';
 import { MANUAL, askFor, chosenOf, derivedOf, legalTargets, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
@@ -63,6 +63,7 @@ function changeLives(run: Run, gain: boolean, of: readonly { seat: Seat; n: numb
     if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
     const p = { picks, used: 0 };
     const applied: Applicable[] = [];
+    const cards: Task[] = [];
     for (const [i, seat] of seats.entries()) {
       const n = amounts[i] ?? 0;
       const plan = lifeGainPlan(state, run.lib, seat, n, p);
@@ -70,11 +71,14 @@ function changeLives(run: Run, gain: boolean, of: readonly { seat: Seat; n: numb
         run.memo.scr = picks;
         return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }));
       }
-      amounts[i] = plan.n;
+      amounts[i] = plan.draws ? 0 : plan.n;
+      // "Draw that many cards instead": once this instruction is done.
+      if (plan.draws) cards.push(drawsLater(seat, plan.n, 0, []));
       if (plan.lost) turned.add(seat);
       applied.push(...plan.applied);
     }
     for (const c of applied) markUsed(state, c);
+    pushTasks(state, cards);
   }
   for (const [i, seat] of seats.entries()) {
     const p = state.players[seat];

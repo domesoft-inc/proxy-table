@@ -53,7 +53,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
   // "That player" is settled as an effect begins (effects/replace.ts); a static ability has nobody behind the words.
   if (rep.match.sideOf !== undefined && !lasting) return false;
   if (rep.optional && a.k === 'entersWithCounters') return rep.match.what === 'self';
-  if (rep.optional && a.k === 'moveInstead') return rep.match.anywhere === 'yours' && rep.match.discardedBy === 'effect';
+  if (rep.optional && a.k === 'moveInstead') return (rep.match.anywhere === 'yours' && rep.match.discardedBy !== undefined) || (rep.match.anywhere === 'self' && a.to === 'library');
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {

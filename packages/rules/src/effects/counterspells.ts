@@ -257,6 +257,9 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   const low = step.to === 'bottom' || (step.to === 'either' && answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1);
   removeFromStack(state, lib, id, 'countered', !sent ? 'graveyard' : step.exiles ? 'exile' : step.to === 'bottom' || step.to === 'either' ? 'library' : step.to ?? 'graveyard',
     { by: run.you, ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
+  // The permanent an ability came from, still the one it was then (CR 113.7a, 400.7).
+  const from = step.itsSource && (target.stack?.kind === 'activated' || target.stack?.kind === 'triggered') && target.stack.source !== null ? findObject(state, target.stack.source) : undefined;
+  const itsSource: StepIR[] = from?.zone !== 'battlefield' ? [] : [step.itsSource === 'destroyed' ? { op: 'destroy', what: { t: 'it' } } : { op: 'rule', what: { t: 'it' }, rule: 'cantActivate', dur: 'untilEOT' }];
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
@@ -265,6 +268,7 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   if (step.exiles) memo.hits = [...memo.them];
   // "Its controller" afterwards is whoever controlled the spell as it was countered (CR 608.2h).
   run.st.bindings.itLki = { lki };
+  if (from && itsSource.length > 0) { memo.them = [from.id]; return itsSource; }
   return 'next';
 }
 

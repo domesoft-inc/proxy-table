@@ -16,7 +16,7 @@ import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordRead, type KeywordRead } from './keyword.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { objectRef } from './target.js';
 
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR }
@@ -85,6 +85,7 @@ const spellsCast: P<Omit<Extract<RuleModIR, { k: 'spellsHave' }>, 'k' | 'ability
     (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), from, nth: 1 })),
   map(seq(lit('the first'), filterPhrase, lit('you cast each turn that mana from a treasure was spent to cast')), ([, f]) =>
     (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), manaFrom: 'Treasure' as const, nth: 1 })),
+  map(seq(word('each'), filterPhrase, lit("you cast that's exactly"), number, word('colors')), ([, f, , n]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || f.f.colorCount !== undefined ? null : { spells: bare({ ...f.f, colorCount: ['=', n] }) })),
   map(seq(lit('the first'), filterPhrase, lit('you cast each turn')), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), nth: 1 })),
   map(lit('commander spells you cast'), () => ({ spells: { commander: true as const } })),
   map(seq(opt(word('each')), filterPhrase, lit('you cast'), opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from exile'), () => 'exile' as const))), opt(seq(lit('with mana value'), number, lit('or greater')))), ([each, f, , from, mv]) =>
@@ -94,7 +95,23 @@ const spellsCast: P<Omit<Extract<RuleModIR, { k: 'spellsHave' }>, 'k' | 'ability
   map(filterPhrase, (f) => { const { controller, ...rest } = f.f; return f.plural && rest.zone === 'stack' && controller === 'you' ? { spells: bare(rest) } : null; }),
 );
 
+/** "Slivercycling {3}" (CR 702.29e), of the kind the sentence has named. */
+const kindCycling: P<Given & { kind: string }> = map(seq(tok((tk) => (tk.k === 'word' && /.cycling$/.test(tk.w) ? tk.w.slice(0, -'cycling'.length) : null)), cost), ([kind, c]) =>
+  (c.parts.length > 0 ? null : { kind, ability: keywordAbility('cycling', { cost: c, arg: kind }) }));
+
 export const givenStatics: P<StaticRead>[] = [
+  // "Each spell you cast has split second if mana from an artifact was spent to cast it" (CR 106.4, 702.61).
+  map(seq(spellsCast, has, ofSpells, lit('if mana from an artifact was spent to cast it')), ([s, , g]): StaticRead | null =>
+    (s.nth !== undefined || s.manaFrom !== undefined ? null : { mods: [{ rule: { k: 'spellsHave', ...s, manaFrom: 'artifact', ...given(g) } }] })),
+  // "Each Sliver card in each player's hand has slivercycling {3}".
+  map(seq(opt(word('each')), filterPhrase, lit("in each player's hand"), has, alt(said(IN_HAND), kindCycling), over), ([each, f, , , g]): StaticRead | null =>
+    (f.plural === (each !== undefined) || f.f.zone !== undefined || f.f.controller !== undefined || ('kind' in g && g.kind !== f.f.subtypes?.[0]?.toLowerCase()) ? null : { mods: [{ rule: { k: 'cardsHave', zone: 'hand', cards: bare(f.f), ...given(g), everyone: true } }] })),
+  // "Each Vampire creature card you own that isn't on the battlefield has madness. The madness cost is equal to its mana cost" (CR 702.35a): discarded from a hand, cast from exile.
+  map(seq(word('each'), filterPhrase, lit("you own that isn't on the battlefield has madness"), punct('.'), lit('(the|its) madness cost is equal to its mana cost')), ([, f]): StaticRead | null => {
+    const madness = { ability: keywordAbility('madness', { cost: { parts: [] } }), own: {} };
+    return f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+      : { mods: (['hand', 'exile'] as const).map((zone): StaticIR => ({ rule: { k: 'cardsHave', zone, cards: bare(f.f), ...given(madness) } })) };
+  }),
   // "The first spell you cast during each of your turns with mana value 2 or greater has cascade": the same as "during your turn, the first such spell you cast each turn".
   map(seq(lit('the first'), filterPhrase, lit('you cast during each of your turns'), opt(seq(lit('with mana value'), number, lit('or greater'))), has, ofSpells, over), ([, f, , mv, , g]): StaticRead | null =>
     (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || (mv !== undefined && f.f.manaValue !== undefined) ? null

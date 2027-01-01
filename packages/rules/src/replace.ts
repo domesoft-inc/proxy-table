@@ -179,7 +179,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
-    case 'loseInstead': return 'that much life is lost instead';
+    case 'loseInstead': return a.draws ? 'that many cards are drawn instead' : 'that much life is lost instead';
     case 'instead':
       if (rep.event === 'explore') return 'scry 1, then it explores';
       if (rep.event === 'scry' && a.effect.steps[0]?.op === 'draw') return 'draw that many cards instead';
@@ -312,15 +312,18 @@ const turnedToLoss = (state: GameState, lib: CardLibrary, seat: Seat): Applicabl
  * What becomes of n life this player would gain, in the order they chose (CR 616.1): amountPlan with the effects that
  * turn it into a loss beside those that change how much it is. lost: it is a loss of that much, which nothing about gaining life applies to any more (CR 616.1f).
  */
-export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: number, p: Picker): ReturnType<typeof amountPlan> & { lost: boolean } {
+export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: number, p: Picker): ReturnType<typeof amountPlan> & { lost: boolean; draws?: true } {
   // (Two that turn it into a loss do the same: one of them is asked about.)
-  let left = [...lifeGainEffects(state, lib, seat), ...turnedToLoss(state, lib, seat).slice(0, 1)];
+  const turned = turnedToLoss(state, lib, seat);
+  const draws = (c: Applicable): boolean => c.rep.apply.k === 'loseInstead' && c.rep.apply.draws === true;
+  let left = [...lifeGainEffects(state, lib, seat), ...turned.filter((c) => !draws(c)).slice(0, 1), ...turned.filter(draws).slice(0, 1)];
   const applied: Applicable[] = [];
   while (n > 0 && left.length > 0) {
     const next = chooseNext(left, p, () => moreIsBetter(state, lib, seat, { k: 'life' }));
     if (!next) break;
     if ('ask' in next) return { n, applied, ask: next.ask, lost: false };
     applied.push(next.one);
+    if (draws(next.one)) return { n, applied, ask: null, lost: false, draws: true };
     if (next.one.rep.apply.k === 'loseInstead') return { n, applied, ask: null, lost: true };
     n = changed(n, next.one.rep);
     left = left.filter((c) => c !== next.one);
@@ -586,6 +589,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
   }
   if (c.objs) { if (!target || !c.objs.includes(target.id)) return false; }
   else if (m.orYou && 'player' in hit.to) { if (hit.to.player !== c.controller) return false; }
+  else if (m.orThem && 'player' in hit.to) { if (hit.to.player === c.controller) return false; }
   else if (m.what !== undefined) {
     if (!target) return false;
     if (m.what === 'self' ? c.source !== target.id : !matchBody(state, m.what, target, c.controller, c.source)) return false;
@@ -1015,7 +1019,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
     if (m.anywhere === 'enchanted') return obj.kind === 'card' && obj.owner === enchantedPlayer(state, c.source);
-    if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
+    if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller && (m.what === undefined || (m.what !== 'self' && matchBody(state, m.what, me, c.controller, c.source, { lib })));
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
@@ -1043,7 +1047,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     // is no order to choose; its owner chooses between any others (CR 616.1): exile, a library, a card that enters, madness.
     const alike = (c: Applicable): string => (c.rep.apply.k === 'moveInstead' && !c.rep.apply.linked && !c.rep.apply.token && !c.rep.apply.then && !c.rep.apply.life && !c.rep.match.discardedBy && !c.madness && c.rep.limit === undefined ? JSON.stringify(c.rep.apply) : c.key);
     // "... but you may put it on top of your library instead": its owner may also leave it as it is, which is asked with the order.
-    if (elsewhere && cands.some((c) => c.rep.optional)) {
+    if (cands.some((c) => c.rep.optional)) {
       const how = cands.find((c) => c.rep.optional) as Applicable;
       const pick = p.picks[p.used];
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: { seat: me.controller, options: [describeEffect(how), 'Nothing: it goes to the graveyard' + (cands.length > 1 ? ', or where another effect sends it' : '')] } };

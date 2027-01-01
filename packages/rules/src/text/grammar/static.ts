@@ -11,7 +11,7 @@ import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { givenStatics } from './givenKeywords.js';
-import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
+import { gerundCost, castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.js';
 import { castFromAmong } from './castFromAmong.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
@@ -641,6 +641,9 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(word('if'), condition, punct(','), alt(lit("~ can't be countered"), lit("this spell can't be countered"))), ([, cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), word('if'), condition), ([, , cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),
+  // "... if you behold a Dragon as an additional cost to cast it", "... by tapping three untapped creatures you control with flying in addition to paying its other costs" (CR 601.3c, 118.8).
+  map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you'), cost, lit('as an additional cost to cast it')), ([, , , c]) => (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'additionalCost', cost: c, forFlash: true })] })),
+  map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash by'), lazy(() => gerundCost), lit('in addition to paying its other costs')), ([, , , c]) => (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'additionalCost', cost: c, forFlash: true })] })),
   // "Sacrifice a creature, discard a card, or pay 4 life", "exile three cards from your graveyard or sacrifice a Food or pay {B}": one of three.
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), eachWay, alt(punct(','), word('or')), eachWay, opt(punct(',')), word('or'), alt(eachWay, map(seq(word('pay'), manaRun), ([, mana]) => ({ parts: [], mana })))), ([, , , a, , b, , , c]) =>
     ({ mods: [rule({ k: 'additionalCost', cost: a, or: b, orToo: c })] })),
@@ -744,6 +747,8 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('if an effect causes you to discard a card'), punct(','), lit('discard it'), punct(','), lit('but you may put it on top of your library instead of into your graveyard')), () =>
     [{ event: 'zoneChange' as const, match: { anywhere: 'yours' as const, discardedBy: 'effect' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'library' as const, pos: 'top' as const }, optional: true as const }]),
   // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
+  map(seq(lit('~ escapes with your choice of'), word('a', 'an'), counterKind, lit('counter or'), word('a', 'an'), counterKind, lit('counter on it')), ([, , a, , , b]) =>
+    (a === b ? null : [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind: a, n: 1, choice: [a, b] }, escaped: true as const }])),
   map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).

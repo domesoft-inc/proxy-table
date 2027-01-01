@@ -17,6 +17,9 @@ import { enchantedPlayer } from './enchantPlayer.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
+/** Whether a card of this name has an Adventure (CR 716.1). */
+export const hasAdventure = (lib: CardLibrary, name: string): boolean => name !== '' && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === name);
+
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null): boolean {
   if (t.twoFaces && !(lib && state.objects[d.id] && twoSided(state, lib, state.objects[d.id] as GameObject))) return false;
@@ -101,7 +104,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   }
   if (t.base && (d.basePower !== t.base[0] || d.baseToughness !== t.base[1])) return false;
   // Its name is that of an adventurer card's own half: also a copy's (CR 707.2), and never a face-down permanent's (708.2).
-  if (t.adventure && !(lib && d.name && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === d.name))) return false;
+  if (t.adventure && !(lib && hasAdventure(lib, d.name))) return false;
   if (t.taps && !d.abilities.some((a) => a.ir.kind === 'activated' && a.ir.cost.tap === true)) return false;
   if (t.manaCosts) {
     const plain = (c: readonly CostSymbol[]): string => JSON.stringify(c.filter((s) => !(s.kind === 'generic' && s.n === 0)));

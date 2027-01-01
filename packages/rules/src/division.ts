@@ -18,7 +18,7 @@ import type { Prompt } from './prompts.js';
 import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
-import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
+import type { Derived, GameObject, GameState, Seat, StackData, Target } from './state.js';
 import { findObject, opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
@@ -108,7 +108,10 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req.apartBy) {
       const by = req.apartBy;
       const kinds = new Map<string, string[]>();
-      for (const c of board) { const k = by === 'name' ? c.name.toLowerCase() : String(c[by] ?? 0); kinds.set(k, [...(kinds.get(k) ?? []), c.id]); }
+      // (Of creature types one may have several, and a changeling has every one.)
+      const every = by === 'creatureType' ? [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'] : [];
+      const keys = (c: Derived): string[] => (by === 'creatureType' ? (everyCreatureType(c) ? every : creatureTypesOf(c)) : [by === 'name' ? c.name.toLowerCase() : String(c[by] ?? 0)]);
+      for (const c of board) for (const k of keys(c)) kinds.set(k, [...(kinds.get(k) ?? []), c.id]);
       req = { ...req, groups: [...kinds.values()] };
     }
     if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };

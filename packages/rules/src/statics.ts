@@ -36,6 +36,7 @@ import { commanderColors } from './commander.js';
 import { hasCompleted, initiativeOf } from './dungeons.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
+import { hasAdventure } from './traits.js';
 
 const cmp = (a: number, c: Comparison, b: number): boolean =>
   c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
@@ -52,13 +53,14 @@ export function quickController(state: GameState, obj: GameObject): Seat {
   return seat;
 }
 
-interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
+interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean; /** To know the cards that have an Adventure by (traits.ts). */ lib?: CardLibrary }
 
 /** The traits copiable values can tell (text/grammar/staticMore.ts SEEN_TRAITS); with any other nothing fits. */
 function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
-  const { transformed, nameless, colorsAll, symbol, notYours, ...others } = t;
+  const { transformed, nameless, colorsAll, symbol, notYours, adventure, ...others } = t;
   if (Object.keys(others).length > 0) return false;
   return (!transformed || p.obj.face === 'back') && (!nameless || p.v.name === '') && (colorsAll ?? []).every((c) => p.v.colors.includes(c)) && (!notYours || p.obj.owner !== you)
+    && (!adventure || (p.lib !== undefined && hasAdventure(p.lib, p.v.name)))
     && (symbol === undefined || p.v.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"')));
 }
 
@@ -179,7 +181,7 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
     // A card exiled face down has no characteristics to count by (CR 406.3a).
     const v = o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
-    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
+    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o), lib };
     if (matchesPrinted(f, p, you, source, that)) out.push(p);
   }
   return out;
@@ -301,7 +303,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
       const v = zone === 'exile' && o.status.faceDown ? null : printedValues(state, lib, o);
-      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
+      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o), lib }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
@@ -522,7 +524,7 @@ function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
       all = [];
       for (const o of objectsIn(state, 'battlefield')) {
         const v = printedValues(state, lib, o);
-        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o) });
+        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o), lib });
       }
     }
     return all;

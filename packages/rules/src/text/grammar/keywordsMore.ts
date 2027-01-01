@@ -37,6 +37,8 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('annihilator', 'afflict', 'bushido'), atLeastOne), ([kw, n]) => ({ kw: kw as 'annihilator' | 'afflict' | 'bushido', n })),
   map(seq(word('devour'), atLeastOne), ([, n]) => ({ kw: 'devour' as const, n })),
   map(lit('battle cry'), () => ({ kw: 'battleCry' as const })),
+  // (Given to an Equipment that enters, it has it as it does: CR 603.6a, 702.92.)
+  map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   map(word('training', 'decayed', 'ingest', 'provoke'), (kw) => ({ kw: kw as 'training' | 'decayed' | 'ingest' | 'provoke' })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
   map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
@@ -83,11 +85,11 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(lit('casualty x'), punct('.'), lit("the copy isn't legendary and has starting loyalty x")), () => ({ kw: 'casualty' as const, arg: 'x' })),
   map(seq(word('casualty', 'ripple'), number), ([kw, n]) => ({ kw: kw as 'casualty' | 'ripple', n })),
   map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
+  map(seq(word('if'), alt(lit('~'), lit('this spell')), lit('was kicked'), punct(','), lit('it has split second')), () => ({ kw: 'splitSecond' as const, arg: 'kicked' })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
   map(word('compleated'), () => ({ kw: 'compleated' as const })),
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
   map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
-  map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // Mayhem with no cost (CR 702.187c) is for lands: compile.ts mayhemOfLands leaves it unread elsewhere.
   map(seq(word('mayhem'), end), () => ({ kw: 'mayhem' as const })),
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),

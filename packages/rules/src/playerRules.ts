@@ -14,6 +14,7 @@
 import { enchantedPlayer, eventPlayerIs } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
+import { wasKicked } from './kicker.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
@@ -150,7 +151,8 @@ function splitSecond(state: GameState, lib: CardLibrary): string | null {
     const o = findObject(state, id);
     if (o?.stack?.kind !== 'spell') continue;
     const d = chars(state, lib, id);
-    if (hasKeyword(d, 'splitSecond')) return d.name + ' has split second: while it is on the stack only mana abilities can be activated, and no spell can be cast.';
+    // "If this spell was kicked, it has split second."
+    if (hasKeyword(d, 'splitSecond') && (wasKicked(o) || d.abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'splitSecond' && a.ir.arg !== 'kicked'))) return d.name + ' has split second: while it is on the stack only mana abilities can be activated, and no spell can be cast.';
   }
   return null;
 }
@@ -575,7 +577,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   if ('targets' in q) return q.targets === 'all' ? targets : Math.max(0, targets - 1);
   // CR 702.125a-b: the opponents still in the game.
   if ('players' in q) return q.players === 'opponents' ? opponentsOf(state, controller).length : null;
-  const ctx = { controller, source };
+  const ctx = { controller, source, lib };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';
     const found = countedChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));

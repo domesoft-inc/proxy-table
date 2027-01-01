@@ -24,7 +24,7 @@ export const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(eachKind, many(map(seq(word('or'), eachKind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, kinds, , controller]): ObjectFilter => ({ ...(kinds ? (kinds[1].length === 0 ? kinds[0] : { anyOf: [kinds[0], ...kinds[1]] }) : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
 
-export type Recipient = Pick<EventFilter, 'chosenSide' | 'sideOf' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
+export type Recipient = Pick<EventFilter, 'chosenSide' | 'sideOf' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'orThem' | 'toAttached'>;
 /** "Equipped creature", "enchanted creature": what the source is attached to (CR 301.5, 303.4). */
 const wearer: P<Recipient> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|planeswalker)')), (): Recipient => ({ toAttached: true }));
 /** One permanent by description, on the battlefield. */

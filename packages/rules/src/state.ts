@@ -771,6 +771,8 @@ export interface PlayerState {
   speed?: number;
   /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
   castNames?: Record<string, number>;
+  /** The first spell they cast this game: kept only in a game with a card that asks (foretell.ts noteAsCast). */
+  firstSpell?: ObjId;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */
@@ -933,7 +935,7 @@ export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: str
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'> & { skips?: Pick<SkipEffect, 'what' | 'by'> };
 
 /** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
-export interface CastHow { from: ZoneName | null; treasure?: true }
+export interface CastHow { from: ZoneName | null; treasure?: true; artifact?: true }
 
 /**
  * What has happened in one turn, kept by triggers.collect as it reads the events: enough for the

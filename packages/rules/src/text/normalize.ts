@@ -259,6 +259,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = [], poo
  */
 const ACTS = /(^|[.:;,—•]\s+|\b(?:and|then)\s+)(\p{Lu}[\p{L}'-]+)(?= (?:deals|gains|gets|becomes|enters|attacks|dies|fights)\b)/gmu;
 /** "Deals combat damage to Orrin": a planeswalker type is never dealt damage without "a" before it. */
+/** "If this spell is the first spell you've cast this game, you may cast it ...": "it" is this spell, before it is cast (CR 118.9). */
+const FIRST_CAST = /^(If (?:~|this spell) is the first spell you've cast this game, you may cast) it(?= without paying its mana cost)/i;
 const HURT = /\bdamage to (\p{Lu}[\p{L}'-]+)(?=[,.])/gu;
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
@@ -371,6 +373,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
+  out = out.replace(FIRST_CAST, '$1 this spell');
   if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit)).replace(HURT, (hit: string, word: string) => (word === names.typed ? 'damage to ~' : hit));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.

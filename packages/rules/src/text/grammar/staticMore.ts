@@ -27,7 +27,7 @@ const PRINTED: ReadonlySet<string> = new Set([
   'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost', 'faceDown', 'nameOfExiled',
 ]);
 /** The traits statics.ts tells from copiable values. */
-const SEEN_TRAITS: ReadonlySet<string> = new Set(['transformed', 'nameless', 'colorsAll', 'symbol', 'notYours']);
+const SEEN_TRAITS: ReadonlySet<string> = new Set(['transformed', 'nameless', 'colorsAll', 'symbol', 'notYours', 'adventure']);
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k) || (k === 'trait' && Object.keys(f.trait ?? {}).every((x) => SEEN_TRAITS.has(x)))) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
 

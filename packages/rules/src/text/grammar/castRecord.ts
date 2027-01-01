@@ -31,6 +31,7 @@ export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(thisCard, lit('was cast from anywhere other than your hand')), () => ({ c: 'any' as const, conds: (['graveyard', 'exile', 'command', 'library'] as const).map((from) => ({ c: 'castHow' as const, from })) })),
   map(seq(thisCard, lit("wasn't cast from your hand")), () => ({ c: 'not' as const, cond: { c: 'castHow' as const, from: 'hand' as const } })),
   map(seq(thisCard, lit('was cast from your hand')), () => ({ c: 'castHow' as const, from: 'hand' as const })),
+  map(seq(thisCard, lit("is the first spell you've cast this game")), () => ({ c: 'castHow' as const, firstSpell: true as const })),
   map(lit("you've cast another spell named ~ this game"), () => ({ c: 'castHow' as const, namesake: true as const })),
   map(seq(thisCard, lit('was cast from'), alt(lit('your graveyard'), lit('a graveyard'))), () => ({ c: 'castHow' as const, from: 'graveyard' as const })),
   map(seq(lit('you cast'), thisCard, lit('during your main phase')), () => ({ c: 'castHow' as const, yourMain: true as const })),

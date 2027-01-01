@@ -89,12 +89,12 @@ const fits = (state: GameState, f: ObjectFilter, d: Derived, you: Seat, g: Gift)
 /** How a spell on the stack was cast: from where, and whether mana from a Treasure was spent on it (CR 601.2a, 601.2h). */
 export function castHow(state: GameState, id: ObjId): CastHow | null {
   const st = findObject(state, id)?.stack;
-  return st?.kind === 'spell' ? { from: st.castFrom, ...(st.paid.mana.some((u) => u.treasure) ? { treasure: true as const } : {}) } : null;
+  return st?.kind === 'spell' ? { from: st.castFrom, ...(st.paid.mana.some((u) => u.treasure) ? { treasure: true as const } : {}), ...(st.paid.mana.some((u) => u.artifact) ? { artifact: true as const } : {}) } : null;
 }
 
 /** Whether a spell cast like this is one the rule speaks of: from where, and with what mana. */
 const castSo = (rule: Extract<Rule, { k: 'spellsHave' }>, how: CastHow): boolean =>
-  (rule.from === undefined || (rule.from === 'notHand' ? how.from !== null && how.from !== 'hand' : rule.from === how.from)) && (rule.manaFrom === undefined || how.treasure === true);
+  (rule.from === undefined || (rule.from === 'notHand' ? how.from !== null && how.from !== 'hand' : rule.from === how.from)) && (rule.manaFrom === undefined || (rule.manaFrom === 'artifact' ? how.artifact : how.treasure) === true);
 
 /** "The first creature spell you cast each turn", "the next spell you cast this turn": whether this is the nth such spell its caster casts this turn (CR 601.2i), also before it is cast. */
 function isNth(state: GameState, d: Derived, seat: Seat, rule: Extract<Rule, { k: 'spellsHave' }>, source: ObjId | null): boolean {
@@ -116,8 +116,8 @@ export function giftsToSpell(state: GameState, lib: CardLibrary, d: Derived, sea
 /** What the rules in force give a card in its owner's hand or graveyard, looked at as d. */
 export function giftsToCard(state: GameState, lib: CardLibrary, d: Derived, gifts: Gifts): AbilityIR[] {
   const obj = findObject(state, d.id);
-  if (obj?.kind !== 'card' || (obj.zone !== 'hand' && obj.zone !== 'graveyard')) return [];
-  return gifts().flatMap((g) => (g.rule.k === 'cardsHave' && g.rule.zone === obj.zone && g.seats.includes(obj.owner)
+  if (obj?.kind !== 'card' || (obj.zone !== 'hand' && obj.zone !== 'graveyard' && obj.zone !== 'exile')) return [];
+  return gifts().flatMap((g) => (g.rule.k === 'cardsHave' && g.rule.zone === obj.zone && (g.rule.everyone || g.seats.includes(obj.owner))
     && fits(state, g.rule.cards, d, obj.owner, g) ? madeFor(state, lib, d, g.rule.ability, g.rule.own) ?? [] : []));
 }
 
@@ -131,7 +131,7 @@ export const lentToCard = (state: GameState, id: ObjId): AbilityIR[] =>
 /** Adds the abilities d, a spell on the stack or a card in a hand or graveyard, was given. charsOf: characteristics.chars, handed in so that this file does not import it. */
 export function givenAbilities(state: GameState, lib: CardLibrary, d: Derived, charsOf: (id: ObjId) => Derived, gifts: Gifts): void {
   const given: AbilityIR[] = [];
-  if (d.zone === 'hand' || d.zone === 'graveyard') {
+  if (d.zone === 'hand' || d.zone === 'graveyard' || d.zone === 'exile') {
     given.push(...giftsToCard(state, lib, d, gifts).filter((a) => !isYardWay(a)));
     if (d.zone === 'graveyard') for (const a of lentToCard(state, d.id)) if (!isYardWay(a)) {
       const made = a.kind === 'keyword' && a.ownManaCost ? madeFor(state, lib, d, a, {}) : a;

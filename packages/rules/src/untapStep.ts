@@ -8,6 +8,7 @@ import { emit } from './events.js';
 import { matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { STAY_TAPPED_TITLE, UNTAP_FEW_TITLE } from './promptTitles.js';
+import { changeCounters } from './effects/counters.js';
 import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
 import type { GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, untapOrUnstun } from './state.js';
@@ -82,6 +83,13 @@ function untapAll(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly
     // CR 502.3: "doesn't untap during its controller's untap step".
     const d = rb.byId.get(obj.id);
     if (d && d.controller === seat && (kept.includes(obj.id) || hasRule(state, rb, 'doesntUntap', d))) continue;
+    const price = d && d.controller === seat ? rb.mods.find((m) => m.rule.k === 'untapsForCounter' && (m.rule.who === 'self' ? m.src.id === d.id : (obj.counters[m.rule.counter] ?? 0) > 0))?.rule : undefined;
+    if (price?.k === 'untapsForCounter') {
+      const has = obj.counters[price.counter] ?? 0;
+      if (has > 0) changeCounters(state, { obj: obj.id }, price.counter, price.who === 'self' ? -1 : -has);
+      // "If you do, untap it."
+      if (price.who === 'any' || has === 0) continue;
+    }
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
     else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });

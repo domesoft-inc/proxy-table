@@ -8,7 +8,12 @@ import type { CardLibrary } from './library.js';
 import type { OrderAsk } from './replace.js';
 import { regenerateNow, useRegeneration, useShieldCounter } from './replace.js';
 import type { GameState, ObjId } from './state.js';
-import { apnapOrder, findObject, hasKeyword } from './state.js';
+import { apnapOrder, findObject, hasKeyword, makeMoveRequest, stamp } from './state.js';
+import { keywordAbility } from './ir.js';
+import { sacrificeBarred } from './playerRules.js';
+import { newId } from './rng.js';
+import { ruleBoard } from './rules.js';
+import { moveObject } from './zones.js';
 
 /** What was chosen for a permanent: the shield, the counter, or the id of an Aura. */
 export type Saves = Record<ObjId, string>;
@@ -21,6 +26,13 @@ const NAMED = 'regenerate:';
 const armorOf = (state: GameState, lib: CardLibrary, id: ObjId): ObjId[] => state.zones.battlefield
   .filter((x) => { const on = findObject(state, x)?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === id && hasKeyword(chars(state, lib, x), 'umbraArmor'); })
   .sort((a, b) => (findObject(state, a)?.timestamp ?? 0) - (findObject(state, b)?.timestamp ?? 0));
+
+/** The Auras that are sacrificed for what they enchant: "if enchanted land would be destroyed, instead sacrifice ~ and that land gains indestructible until end of turn" (CR 614.1a). */
+const GIVEN_UP = 'sacrifice:';
+const guards = (state: GameState, lib: CardLibrary, id: ObjId): ObjId[] => ruleBoard(state, lib).mods.flatMap((m) => {
+  const on = m.rule.k === 'sacrificedForHost' ? findObject(state, m.src.id)?.attachedTo : null;
+  return on && 'obj' in on && on.obj === id && !sacrificeBarred(state, lib, m.src.id) ? [m.src.id] : [];
+});
 
 /** Each effect that could stand in for the destruction of this permanent now. byDamage: it is damage that destroys it. */
 function standIns(state: GameState, lib: CardLibrary, id: ObjId, byDamage: boolean, noRegenerate: boolean): string[] {
@@ -36,6 +48,7 @@ function standIns(state: GameState, lib: CardLibrary, id: ObjId, byDamage: boole
     ...(itself || (able && able.n > named.length) ? [REGENERATE] : []),
     ...(!byDamage && (obj?.counters.shield ?? 0) > 0 ? [SHIELD] : []),
     ...armorOf(state, lib, id),
+    ...guards(state, lib, id).map((x) => GIVEN_UP + x),
   ];
 }
 
@@ -63,7 +76,7 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
     }
     plan.push({ id, by: chosen });
     // The Aura is destroyed by the replaced event, unless it goes with the rest anyway (CR 614.6).
-    if (chosen !== null && chosen !== REGENERATE && !chosen.startsWith(NAMED) && chosen !== SHIELD && !list.includes(chosen) && !hasKeyword(chars(state, lib, chosen), 'indestructible')) list.push(chosen);
+    if (chosen !== null && chosen !== REGENERATE && !chosen.startsWith(NAMED) && !chosen.startsWith(GIVEN_UP) && chosen !== SHIELD && !list.includes(chosen) && !hasKeyword(chars(state, lib, chosen), 'indestructible')) list.push(chosen);
   }
   const goes: ObjId[] = [];
   const saved: ObjId[] = [];
@@ -73,6 +86,15 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
     if (by === REGENERATE) { if (!useRegeneration(state, id)) regenerateNow(state, id); }
     else if (by.startsWith(NAMED)) useRegeneration(state, id, by.slice(NAMED.length));
     else if (by === SHIELD) useShieldCounter(state, id);
+    else if (by.startsWith(GIVEN_UP)) {
+      const aura = by.slice(GIVEN_UP.length);
+      const seat = findObject(state, id)?.controller ?? 0;
+      moveObject(state, lib, makeMoveRequest(aura, 'graveyard', 'sacrifice'));
+      state.effects.push({
+        id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)), layer: '6', timestamp: stamp(state), source: null, controller: seat,
+        affected: { locked: [id] }, modify: { k: 'addAbilities', abilities: [keywordAbility('indestructible')] }, cda: false, duration: 'untilEOT', createdTurn: state.turn.number, origin: 'resolved',
+      });
+    }
     else {
       const obj = findObject(state, id);
       if (obj) { obj.damage = 0; obj.deathtouched = false; }

@@ -379,7 +379,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           const { targets, ...rest } = k === 'costChange' && isRec(mod.rule.spells) && JSON.stringify(mod.rule.spells.trait) === '{"adventure":true}' ? { ...mod.rule, spells: { ...mod.rule.spells, trait: undefined } } : mod.rule;
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached', ...(JSON.stringify(targets).includes('"controllerYard"') ? ['traitSeen'] : []))) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
-          if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attached') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
+          if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attached', ...(/"trait":(?!\{"adventure":true\})/.test(JSON.stringify(rest.per)) ? [] : ['traitSeen'])) || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).
           if (k === 'extraBlocks' && only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attachedTo') && only({ affected: rest.affected })) continue;
           // The other creatures of a declaration are judged with the full matcher, beside the source (combat.ts loneAttacker).

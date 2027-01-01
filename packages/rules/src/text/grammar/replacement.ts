@@ -31,6 +31,7 @@ import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } fro
 import { predefinedList, tokenPhrase } from './token.js';
 import { insteadDo, nextDraw, nextLoss } from './insteadDo.js';
 import { moreFirst, moreReplacements, wouldEnter } from './replacementMore.js';
+import { sweepPairs, sweepReplacements } from './replacementSweep.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -286,7 +287,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-const oneReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, attachedDeals, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
+const oneReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, sweepPairs, map(alt<P<Rep>[]>(...sweepReplacements, roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, attachedDeals, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
 /** "As long as ~ is equipped, if ..., ...": off while that is not so (CR 611.3a, 614.1). */
 const heldReplacement: P<Rep[]> = map(seq(lit('as long as'), condition, comma, ahead(word('if')), oneReplacement), ([, cond, , , reps]): Rep[] | null =>
   (reps.some((r) => r.unless !== undefined || r.event === 'enter') ? null : reps.map((r) => ({ ...r, unless: { c: 'not' as const, cond } }))));

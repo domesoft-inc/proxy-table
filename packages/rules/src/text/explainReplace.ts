@@ -43,7 +43,7 @@ const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
 export function damageTo(r: ReplacementIR, w: ReplaceWords): string {
   const m = r.match;
   return m.toAttached ? ' to the permanent ~ is attached to' : m.chosenSide ? ' to the chosen player or a permanent they control' : m.sideOf !== undefined ? ' to that player or a permanent that player controls' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'enchantedPlayer' ? ' to enchanted player' : m.player === 'you' ? ' to you'
-    : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) : ' to a permanent or player';
+    : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) + (m.orThem ? ' or an opponent' : '') : ' to a permanent or player';
 }
 
 function damageWords(r: ReplacementIR, source: string, when: string, w: ReplaceWords): string | null {
@@ -62,12 +62,16 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const m = r.match;
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
   const whose = { self: '~ would be put into a graveyard', yours: 'a card would be put into your graveyard', yoursAll: 'a card or token would be put into your graveyard' } as const;
+  if (r.event === 'zoneChange' && r.optional && m.anywhere === 'self') return "If ~ would be put into a graveyard from anywhere, you may put it on top of its owner's library instead";
+  if (r.event === 'zoneChange' && r.optional && m.discardedBy === 'opponent') return 'If a spell or ability an opponent controls causes you to discard a card, you may put it on top of your library instead of into your graveyard';
   if (r.event === 'zoneChange' && m.discardedBy === 'effect') return 'If an effect causes you to discard a card, you may put it on top of your library instead of into your graveyard';
   if (r.event === 'zoneChange' && m.discardedBy && a.k === 'moveInstead')
     return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, ' + (a.k === 'moveInstead' && a.shuffle ? "reveal it and shuffle it into its owner's library instead" : 'exile it instead');
+  if (r.event === 'zoneChange' && m.anywhere === 'opponent' && m.what !== undefined && m.what !== 'self') return 'If ' + thing(m.what, w) + " card not on the battlefield would be put into an opponent's graveyard, exile it instead";
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
     return 'If a card' + (m.anywhere === 'any' ? ' or token would be put into a graveyard' : " would be put into an opponent's graveyard") + ' from anywhere, ' + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
+  if (a.k === 'loseInstead' && a.draws) return 'If you would gain life, draw that many cards instead';
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     if (a.k === 'moveInstead' && a.to === 'exile' && m.what === 'self' && m.to === undefined && !a.token) return once + '~ would leave the battlefield, exile it instead of putting it anywhere else';

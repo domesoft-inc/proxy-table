@@ -6,7 +6,7 @@
 //
 // The task is a 'custom' task of the zones module named 'replCounters', 'replPlayer' (counters on a
 // player), 'replMill' (cards milled for a cost), 'replLife' or 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
@@ -98,7 +98,7 @@ export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: numb
   const plan = lifeGainPlan(state, lib, seat, n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
+    if (plan.draws) pushTask(state, drawsLater(seat, plan.n, 0, [])); else if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
@@ -249,7 +249,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = lifeGainPlan(state, lib, seat, n, p);
     if (plan.ask) { again({ seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }, null); return; }
     for (const c of plan.applied) markUsed(state, c);
-    if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
+    if (plan.draws) pushTask(state, drawsLater(seat, plan.n, 0, [])); else if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
     return;
   }
   if (t.name === 'replPlayer') {

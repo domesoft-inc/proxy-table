@@ -14,6 +14,7 @@ import type { AbilityIR, AbilityOf, ConditionIR, ObjectFilter, Quantity, StepIR 
 import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
+import { libraryFacts } from './library.js';
 import type { GameObject, GameState, Seat, ZoneName } from './state.js';
 import { noteSort } from './costs.js';
 import { findObject, makeMoveRequest } from './state.js';
@@ -62,6 +63,8 @@ export function castHow(state: GameState, obj: GameObject | undefined, c: Extrac
     const st = obj.stack;
     return st !== null && st !== undefined && st.ownName !== undefined && (state.players[obj.controller]?.castNames?.[st.ownName] ?? 0) > (obj.kind === 'card' || st.castCopy === true ? 1 : 0);
   }
+  // Before it is cast: whether it would be.
+  if ('firstSpell' in c) { const first = state.players[obj.stack ? obj.controller : obj.owner]?.firstSpell; return obj.stack && state.casting?.obj !== obj.id ? first === obj.id : first === undefined || first === obj.id; }
   const marks = obj.designations ?? [];
   if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
@@ -96,6 +99,8 @@ export const castMarks = (from: ZoneName | null | undefined, foretold: boolean |
 export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const st = obj.stack;
   if (!st || st.kind !== 'spell') return;
+  const by = state.players[obj.controller];
+  if (by && by.firstSpell === undefined && libraryFacts(lib).firstSpell) by.firstSpell = obj.id;
   const look = (x: unknown): void => {
     if (typeof x !== 'object' || x === null) return;
     if ('asCast' in x) {

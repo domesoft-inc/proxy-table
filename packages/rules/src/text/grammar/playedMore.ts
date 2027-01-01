@@ -79,7 +79,7 @@ export const watchedEver: P<{ when: TriggerIR; on: Ref }> = alt(lostAgain, map(s
 const apartFrom: P<Steps> = (t, i, c) => {
   const r = withTogether(seq(word('return', 'choose'), lit('any number of'), not(word('target')), filterPhrase), t, i, c);
   const by = r?.limit.apartBy;
-  if (!r || by === undefined) return null;
+  if (!r || by === undefined || by === 'creatureType') return null;
   const [verb, , , f] = r.v;
   const to = alt(map(lit('to your hand'), () => 'hand' as const), map(lit('to the battlefield'), () => 'battlefield' as const))(t, r.i, c);
   const pick: StepIR = { op: 'chooses', who: 'you', filter: f.f, n: 99, upTo: true, any: true, differentNames: by === 'name' ? true : by };

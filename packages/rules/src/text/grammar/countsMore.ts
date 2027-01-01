@@ -155,6 +155,7 @@ const two = (f: ObjectFilter): Quantity => ({ minus: [{ count: { ...f, controlle
 /** "The number of cards you own in exile and in your graveyard that are instant cards, are sorcery cards, and/or have an Adventure" (CR 715.2). */
 const ownedInBoth: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the number of cards you own in exile and in your graveyard that are instant cards , are sorcery cards ,'), word('and'), punct('/'), lit('or have an adventure')), () => two({ anyOf: [{ types: ['instant', 'sorcery'] }, { trait: { adventure: true } }] })),
+  map(seq(lit('the number of cards in your graveyard that are instant cards , sorcery cards ,'), word('and'), punct('/'), lit('or have an adventure')), () => ({ count: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { trait: { adventure: true as const } }], controller: 'you' as const, zone: 'graveyard' as const } })),
   map(seq(lit('the total number of cards you own in exile and in your graveyard that are'), filterPhrase, lit('or are named ~')), ([, f]) => (f.plural ? two({ anyOf: [f.f, { namedAsSelf: true }] }) : null)),
 );
 /** Amounts written "the number of ...", "the total number of ...". */
@@ -199,6 +200,7 @@ export const countEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
   map(seq(lit('for each opponent who was dealt damage'), thisTurn), () => ({ playersWho: { c: 'happened' as const, what: 'damageTaken' as const, who: 'thatPlayer' as const }, among: 'opponents' as const })),
   // (Off the battlefield a card's controller is its owner here, filter.ts.)
+  map(seq(lit("for each card you own in exile and in your graveyard that's an instant card , a sorcery card , or a card that has an adventure")), () => two({ anyOf: [{ types: ['instant', 'sorcery'] }, { trait: { adventure: true } }] })),
   map(seq(lit('for each'), filterPhrase, lit('and in your graveyard')), ([, f]) => {
     if (f.plural || f.f.zone !== 'exile' || f.f.controller !== 'you') return null;
     return { minus: [{ count: sortFilter({ ...f.f, zone: 'graveyard' }) }, { times: -1, of: { count: f.f } }] as [Quantity, Quantity] };

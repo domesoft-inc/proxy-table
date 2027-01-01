@@ -85,7 +85,7 @@ export function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
 
 const GERUNDS: Readonly<Record<string, string>> = { sacrificing: 'sacrifice', exiling: 'exile', discarding: 'discard', tapping: 'tap', returning: 'return' };
 /** "Sacrificing a land", "exiling three other cards from your graveyard": the cost it names. */
-const gerundCost: P<CostIR> = (t, i, c) => {
+export const gerundCost: P<CostIR> = (t, i, c) => {
   const tk = t[i];
   const verb = tk?.k === 'word' ? GERUNDS[tk.w] : undefined;
   if (tk?.k !== 'word' || verb === undefined) return null;

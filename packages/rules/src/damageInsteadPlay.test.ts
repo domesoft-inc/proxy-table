@@ -38,7 +38,7 @@ describe('reading', () => {
     // Asked before it is there: what it is itself nobody can tell then.
     '~ enters with a +1/+1 counter on it if ~ is tapped.',
     'You may have ~ enter with a +1/+1 counter on it. It sings as long as it has a +1/+1 counter on it.',
-    'Each creature you control enters with a +1/+1 counter on it if you cast it from your hand.',
+    'Each creature you control enters with a +1/+1 counter on it if you sang it from your hand.',
   ])('is left by hand: %s', (text) => expect(auto(text)).toBe(false));
 });
 

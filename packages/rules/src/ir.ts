@@ -498,7 +498,9 @@ export type StepIR =
       to?: 'library' | 'bottom' | 'either' | 'hand' | 'battlefield';
       /** With exiles or to: only a spell like this ("if an artifact or creature spell is countered this way"); any other goes to the graveyard. */
       toOnly?: ObjectFilter;
-      ifTopMatches?: true }
+      ifTopMatches?: true;
+      /** "If a permanent's ability is countered this way, destroy that permanent", "activated abilities of that permanent can't be activated this turn": of the source of a countered ability, while it is still there (CR 113.7a). */
+      itsSource?: 'stopped' | 'destroyed' }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'
@@ -2491,6 +2493,8 @@ export type ConditionIR =
   /** "If you cast this spell during your main phase": noted as it was cast (StackData.castInMain). */
   /** "You've cast another spell named ~ this game": another than this one, whatever became of it. */
   | { c: 'castHow'; namesake: true }
+  /** "This spell is the first spell you've cast this game", also asked before it is cast (PlayerState.firstSpell). */
+  | { c: 'castHow'; firstSpell: true }
   | { c: 'castHow'; yourMain: true }
   /** "~'s surge cost was paid": the way it was cast (StackData.way.tag). */
   | { c: 'castHow'; paid: string }
@@ -2978,6 +2982,10 @@ export type RuleModIR =
   | { k: 'extraSpellCopy' }
   /** "If ~ would be destroyed, regenerate it" (CR 614.8, 701.19b): said of the permanent itself; asked where it would be destroyed (destruction.ts). */
   | { k: 'regeneratesItself' }
+  /** "If enchanted land would be destroyed, instead sacrifice ~ and that land gains indestructible until end of turn" (CR 614.1a; destruction.ts). */
+  | { k: 'sacrificedForHost' }
+  /** "If a permanent with a wind counter on it would untap during its controller's untap step, remove all wind counters from it instead" (who 'any'), "if ~ would untap during your untap step, remove a +1/+1 counter from it instead. If you do, untap it" (who 'self'): CR 614.1a, 502.3; untapStep.ts. */
+  | { k: 'untapsForCounter'; who: 'any' | 'self'; counter: string }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number; /** "X additional lands": worked out as the effect is made (effects/gameEnd.ts). */ of?: Quantity }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */
@@ -3250,9 +3258,9 @@ export type RuleModIR =
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the
    * spells cast before it (effects/gameEnd.ts).
    */
-  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure'; nth?: number; next?: true }
+  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure' | /** "... if mana from an artifact was spent to cast it". */ 'artifact'; nth?: number; next?: true }
   /** "Each creature card in your graveyard has unearth {2}{B}", "each land card in your hand has cycling {R}": the cards of its controller (CR 611.3a; spellKeywords.ts). */
-  | { k: 'cardsHave'; zone: 'hand' | 'graveyard'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost }
+  | { k: 'cardsHave'; zone: 'hand' | 'graveyard' | /** Madness: as it is cast from there (CR 702.35a). */ 'exile'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost; /** "Cards in each player's hand". */ everyone?: true }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "You may look at face-down creatures you don't control any time" (CR 708.5): the controller of the rule sees them, nobody else (castWays.ts seenFaceDown). */
@@ -3513,6 +3521,8 @@ export interface EventFilter {
   theirSide?: true;
   /** Damage, with what: or to this permanent's controller ("to you or a permanent you control"). */
   orYou?: true;
+  /** Damage, with what: or to an opponent of this permanent's controller ("to a creature, battle, or opponent"). */
+  orThem?: true;
   /** Damage: "to the chosen player or a permanent they control": the player chosen for this permanent (chosen.ts). */
   chosenSide?: true;
   /** Damage: "to that player or a permanent that player controls", of an effect that lasts: who that is is settled as it begins (effects/replace.ts writes the seat, CR 611.2c). */
@@ -3546,7 +3556,7 @@ export type ReplacementOutcome =
       /** "Your choice of a deathtouch counter or a lifelink counter": n different kinds of these, one counter each, as its controller chooses (kind is the first; enterReveal.ts asks). */
       choice?: string[] }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
-  | { k: 'loseInstead' }
+  | { k: 'loseInstead'; /** "Draw that many cards instead" of gaining it. */ draws?: true }
   /** "Gates you control enter untapped": whatever would have it enter tapped (its controller applies this last, CR 616.1). */
   | { k: 'entersUntapped' }
   /** "As ~ enters, remove all counters from all permanents. ~ enters with a counter of this kind for each removed" (CR 614.1c, 122). */
@@ -3714,7 +3724,7 @@ export interface TargetReq {
   /** "controlled by different players": at most one of each player's, and no more asked for than min and max say. */
   apartPlayers?: true;
   /** "With different names", "that each have a different mana value": no two of one name or value (CR 201.2a, 601.2c). */
-  apartBy?: TotalStat | 'name';
+  apartBy?: TotalStat | 'name' | /** "That share no creature types" (CR 205.3m). */ 'creatureType';
   /** "with total power 10 or less": what the targets have between them (CR 601.2c); values is filled in as they are asked for (division.ts). */
   atMost?: { stat: TotalStat; n: number; /** "With total mana value X or less": n is this amount as the targets are chosen (CR 107.3a), filled in with the values. */ by?: Quantity; values?: Record<string, number> };
   /** "with equal toughness": the same for every one of them; values as for atMost. 'graveyard': "from a single graveyard", all of one owner's (CR 404.2). */

@@ -38,7 +38,7 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
   for (const [i, req] of reqs.entries()) {
     const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
     const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
-    if (new Set(seen).size < seen.length) return req.apartBy ? 'Choose targets that each have a different ' + (req.apartBy === 'manaValue' ? 'mana value' : req.apartBy) + ' for ' + req.text + '.' : 'Choose at most one target each of those players controls for ' + req.text + '.';
+    if (new Set(seen).size < seen.length) return req.apartBy ? 'Choose targets that each have a different ' + (req.apartBy === 'manaValue' ? 'mana value' : req.apartBy === 'creatureType' ? 'creature type' : req.apartBy) + ' for ' + req.text + '.' : 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (req.share) {
       // "... a card type with it": with nothing chosen before, nothing shares with it.
       if (req.shareWithPrevious && (chosen[i]?.length ?? 0) > 0 && (chosen[i - 1]?.length ?? 0) === 0) return 'Choose the target before ' + req.text + ' first.';
