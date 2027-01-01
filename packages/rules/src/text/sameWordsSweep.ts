@@ -23,4 +23,13 @@ export const SAME_SWEEP: readonly Pair[] = [
   // "This way" is by its escape, and it enters no other way with them (CR 702.138d).
   [/^((?:~|This creature) escapes with [^\n.]+ on it\.) When it enters this way, /gm, '$1\nWhen ~ enters, if it escaped, '],
   [/^Except for creatures named ([^\n.]+?) and artifact creatures, creatures you control can't attack\.$/gm, "Nonartifact creatures you control not named $1 can't attack."],
+  // "Each time" a target would deal damage this turn is whenever it would (CR 614.1a).
+  [/^Each time (target [^\n.,]+) would deal damage to a permanent or player this turn, it deals double that damage/gm, 'If $1 would deal damage to a permanent or player this turn, it deals double that damage'],
+  [/^(Return|Destroy) all (creatures) blocking or blocked by target creature( to their owners?'s? hands?)?\./gm, 'Choose target creature. $1 all $2 blocking or blocked by it$3.'],
+  // The one or the other target, by whether it was kicked (CR 601.2c, 702.33d): what follows is done with that one.
+  [/^Choose (target [^\n.]+)\. If this spell was kicked, instead choose (target [^\n.]+)\. Exile the chosen creature, (then its controller [^\n.]+)\.$/gm, "If this spell wasn't kicked, exile $1, $3. If this spell was kicked, exile $2, $3."],
+  [/\btarget (creatures) that have (-1\/-1|\+1\/\+1) counters on them\b/g, 'target $1 with $2 counters on them'],
+  [/^Return (a creature you don't control) with the lowest (toughness|power) among (creatures you don't control) to its owner's hand\.$/gm, "Choose $1 with the least $2 among $3. Return it to its owner's hand."],
+  [/^(Each player shuffles their hand, graveyard, and all permanents they own into their library), then draws (\w+) cards\./gm, '$1. Each player draws $2 cards.'],
+  [/(target creature [^\n]*\. If \{[WUBRG]\} was spent to cast this spell, )the creature (gets|gains) /g, "$1that creature $2 "],
 ];

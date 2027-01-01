@@ -500,7 +500,20 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
     for (const { to, n } of shares) guard(run, step, n, 'obj' in to ? [to.obj] : [], 'player' in to ? [to.player] : []);
     return 'next';
   }
-  if (step.n !== undefined) return shield(run, step, step.n);
+  if (step.n !== undefined && step.side !== 'by') return shield(run, step, step.n);
+  // "The next 1 damage that would be dealt by ~": used up as it prevents, whatever the damage is dealt to (CR 615.7).
+  if (step.n !== undefined && step.what) {
+    const n = whole(quantity(run, step.n));
+    if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
+    for (const only of n > 0 ? objectsOf(run, step.what) : []) state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), { turn: state.turn.number, combat: step.combat === true, objs: null, side: 'to', left: n, id: newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x)), sources: { filter: {}, you: run.you, only } }];
+    return 'next';
+  }
+  // "All damage that would be dealt to ~ by target creature" (CR 609.7, 615.1): one shield for each such source.
+  if (step.from && step.what) {
+    const to = objectsOf(run, step.what);
+    for (const only of to.length > 0 ? objectsOf(run, step.from) : []) state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), { turn: state.turn.number, combat: step.combat === true, objs: to, side: 'to', sources: { filter: {}, you: run.you, only } }];
+    return 'next';
+  }
   if (step.nextTime) {
     const objs = step.what ? objectsOf(run, step.what) : [];
     // "The next time target creature would deal damage": from that one only, to anything (CR 615.8).

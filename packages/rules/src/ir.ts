@@ -318,7 +318,7 @@ export interface CostIR {
   free?: true;
 }
 /** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b); yard: the one graveyard they lie in, anybody's (CR 404.2). */
-export type Alike = 'cardType' | 'color' | 'name' | 'names' | 'yard';
+export type Alike = 'cardType' | 'creatureType' | 'color' | 'name' | 'names' | 'yard';
 
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
@@ -1071,6 +1071,8 @@ export type StepIR =
       sources?: ObjectFilter;
       /** "by a red source of your choice": one source, chosen as the instruction runs (CR 609.7a), that must still be this when it would deal the damage (609.7b). */
       chosenSource?: ObjectFilter;
+      /** "... that would be dealt to ~ by target creature": only what these deal (CR 609.7). */
+      from?: Ref;
       /** With chosenSource, "the next time ... would deal damage": all of its next damage, however much, and then no more (CR 615.8). */
       nextTime?: true;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */

@@ -76,6 +76,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('discard', 'sacrifice'), number, filterPhrase, alt(map(lit('with different names'), () => 'names' as const), map(lit('with the same name'), () => 'name' as const))), ([verb, n, f, alike]) =>
     (n < 2 || !f.plural || (verb === 'discard' ? f.f.zone !== undefined && f.f.zone !== 'hand' : f.f.zone !== undefined) || (f.f.controller !== undefined && f.f.controller !== 'you') ? null
       : { part: { k: verb as 'discard' | 'sacrifice', what: { t: 'choose' as const, filter: verb === 'discard' ? sortFilter({ ...f.f, zone: 'hand' as const }) : f.f }, n, alike } })),
+  // "Tap two untapped creatures you control that share a creature type" (CR 205.3m).
+  map(seq(word('tap'), number, word('untapped'), filterPhrase, lit('that share a creature type')), ([, n, , f]) => (n < 2 || !f.plural || f.f.controller !== 'you' || f.f.zone !== undefined ? null
+    : { part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: f.f }, n, alike: 'creatureType' as const } })),
   map(seq(word('reveal'), number, filterPhrase, lit('that share a color')), ([, n, f]) => (n < 2 || f.f.zone !== 'hand' ? null : { part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: withoutPlace(f.f) }, n, alike: 'color' as const } })),
   // "Remove twelve time counters from ~ and exile it".
   map(seq(word('remove'), count, counterKind, lit('counters from ~ and exile it')), ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n }, also: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),

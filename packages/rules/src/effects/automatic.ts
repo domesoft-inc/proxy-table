@@ -119,7 +119,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine({ ...s.rule.cost, ...(s.rule.cost.mana ? { mana: s.rule.cost.mana.filter((m) => m.kind !== 'x') } : {}) });   // (an X is settled as the effect begins: effects/combat.ts)
-    if (s.op === 'replace') return replacementApplied(s.rep, undefined, true) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'enter' && (s.rep.apply.k === 'entersTapped' || s.rep.apply.k === 'moveInstead' || (s.rep.apply.k === 'entersWithCounters' && typeof s.rep.apply.n === 'number')) && s.rep.match.what !== 'self') || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
+    if (s.op === 'replace') return replacementApplied(s.rep, undefined, true) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'counters' && s.rep.apply.k === 'change') || (s.rep.event === 'enter' && (s.rep.apply.k === 'entersTapped' || s.rep.apply.k === 'moveInstead' || (s.rep.apply.k === 'entersWithCounters' && typeof s.rep.apply.n === 'number')) && s.rep.match.what !== 'self') || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
     return true;
   });
   switch (a.kind) {

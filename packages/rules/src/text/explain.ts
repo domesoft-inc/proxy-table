@@ -340,7 +340,7 @@ export function quantityText(q: Quantity): string {
   if ('unspentMana' in q) return 'the number of unspent mana you have';
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsAmong' in q) return 'the number of colors among ' + filterText(q.colorsAmong, true) + (q.cast ? " and spells you've cast this turn" : '');
-  if ('symbols' in q) return 'the number of ' + COLOR_NAMES[q.symbols] + ' mana symbols in ' + (q.of.t === 'it' ? "those cards'" : "the revealed cards'") + ' mana costs';
+  if ('symbols' in q) return 'the number of ' + COLOR_NAMES[q.symbols] + ' mana symbols in ' + (q.of.t === 'it' ? "those cards'" : q.of.t === 'bound' ? "the sacrificed creature's" : "the revealed cards'") + (q.of.t === 'bound' ? ' mana cost' : ' mana costs');
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('damageOn' in q) return 'the amount of damage dealt to ' + (q.damageOn.t === 'self' ? '~' : refText(q.damageOn)) + ' this turn';
   if ('damageTaken' in q) return 'the damage dealt to ' + refText(q.damageTaken) + ' this turn';
@@ -976,7 +976,9 @@ function durText(d: string): string {
 function stepText(s: StepIR, next?: StepIR, after?: StepIR): { text: string; used: number } {
   const outer = pendingX;
   pendingX = null;
-  const r = bothFromHand(s, next, after) ?? stepWords(s, next);
+  // "Each player shuffles their hand, graveyard, and all permanents they own into their library."
+  const everything = s.op === 'move' && s.to === 'library' && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === undefined && next?.op === 'move' && after?.op === 'move' && after.to === 'library' && after.what.t === 'each' && Object.keys(after.what.filter).length === 0;
+  const r = everything ? { text: 'each player shuffles their hand, graveyard, and all permanents they own into their library', used: 4 } : bothFromHand(s, next, after) ?? stepWords(s, next);
   // An amount written as X is defined after its use (CR 107.3).
   const out = pendingX === null ? r : { text: r.text + ', where X is ' + quantityText(pendingX), used: r.used };
   pendingX = outer;
@@ -1392,6 +1394,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         : 'strikes' in after ? '. If damage' + from + ' is prevented this way, ~ deals that much damage to ' + (after.strikes === 'sourceController' ? "that source's controller" : refText(after.strikes))
           : from !== '' ? '. If damage' + from + ' is prevented this way, you gain that much life' : '. You gain life equal to the damage prevented this way'));
     }
+    if (s.n !== undefined && s.side === 'by' && s.what) return one('prevent the next ' + quantityText(s.n) + ' ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn by ' + refText(s.what));
+    if (s.from && s.what) return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn to ' + refText(s.what) + ' by ' + refText(s.from));
     if (s.nextTime && s.side === 'by' && s.what) return one('the next time ' + refText(s.what) + ' would deal ' + (s.combat ? 'combat ' : '') + 'damage this turn, prevent that damage');
     if (s.chosenSource) {
       const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : s.andPermanents === 'creatures' ? ' and/or creatures you control' : ' and planeswalkers you control' : '') : refText(s.what as Ref)) : '';
@@ -1977,7 +1981,7 @@ function anyNumberGiven(p: CostPart): string {
   return (p.k === 'tapOther' ? 'tap' : p.k) + ' any number of ' + filterText(p.what.filter, true) + (hand ? ' from your hand' : '');
 }
 
-const ALIKE_TEXT = { cardType: ' that share a card type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
+const ALIKE_TEXT = { cardType: ' that share a card type', creatureType: ' that share a creature type', color: ' that share a color', name: ' with the same name', names: ' with different names' };
 /** A part about its own source or about things that are chosen: the permanent that gives the ability is said before. */
 type OwnPart<T> = T extends { what: Selection } ? Omit<T, 'what'> & { what: Exclude<Selection, { t: 'giver' | 'host' }> } : T;
 function costPartText(p: CostPart): string {

@@ -891,6 +891,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('symbols' in q) {
     const color = q.symbols;
+    // What was given up is gone: by what it last was (CR 608.2h).
+    if (q.of.t === 'bound') return derivedOf(run, q.of)?.manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length ?? null;
     return objectsOf(run, q.of).reduce((n, id) => n + (findObject(run.state, id) === undefined ? 0 : chars(run.state, run.lib, id).manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length), 0);
   }
   if ('colorsOf' in q) {
