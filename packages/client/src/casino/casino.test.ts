@@ -72,17 +72,21 @@ describe('plinko', () => {
     openPlinko(root, () => {});
     const el = asFake(root);
     const press = (words: string) => el.find(words, (x) => x.tagName.toLowerCase() === 'button' && x.textContent === words).click();
-    // Just off the end, where a ball wins little: one of the five is paid for, and the rest soon are not.
+    // Every ball wins less than it cost: one of the five is paid for, and the rest are not.
+    vi.spyOn(Math, 'random').mockReturnValue(0.1);
     press('5');
     press('Drop 5');
     for (let i = 0; i < 20; i++) await settle();
+    expect(profile().rolls).toBeLessThan(25);
+    expect(el.textContent).toContain('Not enough Pizza Rolls for that bet.');
     changeLocal((p) => void (p.rolls = 1000));
     press('1');
     press('Drop');
     for (let i = 0; i < 5; i++) await settle();
     expect(el.textContent).not.toMatch(/\d balls:/);
-    expect(el.textContent).toMatch(/You won|of your 25 back/);
+    expect(el.textContent).toContain('of your 25 back');
     setMotionLevel(null);
+    vi.restoreAllMocks();
   });
 });
 
