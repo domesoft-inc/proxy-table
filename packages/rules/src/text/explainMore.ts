@@ -88,7 +88,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.activates) out.push('with an activated ability' + (trait.activates === 'notMana' ? " that isn't a mana ability" : ''));
   if (trait?.loyalty) out.push('that is a loyalty ability');
   if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");
-  if (trait?.wasCast) out.push('that was cast');
+  if (trait?.castThisTurn) out.push('that was cast this turn');
   if (trait?.unpaid) out.push("that wasn't cast or was cast for no mana");
   if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");

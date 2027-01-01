@@ -1823,8 +1823,8 @@ export interface Trait {
   blocksYours?: true;
   /** "That attacked you this turn" (CR 508.1), by the turn's log. */
   attackedYou?: true;
-  /** Cast, and not put onto the battlefield (CR 601.2, castRecord.ts). */
-  wasCast?: true;
+  /** "That was cast this turn": a spell on the stack, or a permanent that came from one this turn, not one put onto the battlefield or a copy (CR 601.2i, castRecord.ts). */
+  castThisTurn?: true;
   /** "Wasn't cast, or no mana was spent to cast it" (CR 601.2h). */
   unpaid?: true;
   /** "Entered or was cast from a graveyard" (CR 400.7, 601.2a). */

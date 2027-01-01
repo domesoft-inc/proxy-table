@@ -1,7 +1,7 @@
 // What an event tells of: sacrificed or destroyed wherever it went, and how often a permanent was kicked (text/grammar/eventsScarce.ts, eventConditions.ts).
 import { describe, expect, it } from 'vitest';
 import { aimAt, playedWhole, readCard } from './testing/play.js';
-import { basic } from './testing/scenario.js';
+import { basic, creature, placed } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const rock = (n: string) => readCard(n, 'Artifact', '{1}', '');
@@ -54,5 +54,30 @@ describe('"if it was kicked twice"', () => {
   });
   it('as it last was', () => {
     expect([drew('Multikicker {1}', 2, 'undone'), drew('Kicker {B} and/or {R}', 2, 'undone'), drew('Kicker {B} and/or {R}', 1, 'undone')]).toStrictEqual([1, 1, 0]);
+  });
+});
+
+describe('"that was cast this turn"', () => {
+  it('a spell on the stack was, a copy of one was not (CR 601.2i, 707.10)', () => {
+    const gain = readCard('Test Gain', 'Instant', '{W}', 'You gain 1 life.');
+    const stop = readCard('Test Stop', 'Instant', '{U}', 'Counter target spell that was cast this turn.');
+    const twin = readCard('Test Twin', 'Instant', '{U}', 'Copy target instant spell.');
+    const t = playedWhole({ hands: [[gain, twin, stop], []], libraries: [deck, deck], life: [20, 20] });
+    t.put(0, 'Test Gain');
+    t.put(0, 'Test Twin', aimAt(['Test Gain']));
+    t.d.pass(0);
+    t.d.pass(1);
+    t.put(0, 'Test Stop');
+    const legal = t.sc.state.objects[t.sc.state.zones.stack.at(-1)!]!.stack!.targets;
+    expect(legal).toStrictEqual([[{ obj: t.sc.state.zones.stack[0] }]]);
+    t.settle();
+    // The copy still gives its life.
+    expect(t.life(0)).toBe(21);
+  });
+  it('a permanent that came from a spell this turn, not one that was there', () => {
+    const t = playedWhole({ battlefield: [[placed(creature('Test Old', '{G}', 1, 1), {})], []], hands: [[creature('Test New', '{G}', 1, 1), readCard('Test End', 'Sorcery', '{B}', 'Destroy all creatures that were cast this turn.')], []], libraries: [deck, deck] });
+    t.cast(0, 'Test New');
+    t.cast(0, 'Test End');
+    expect([t.sc.find('Test Old').zone, t.sc.find('Test New').zone]).toStrictEqual(['battlefield', 'graveyard']);
   });
 });

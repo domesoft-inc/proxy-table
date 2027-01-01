@@ -85,7 +85,8 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!last || !last.colors.some((c) => d.colors.includes(c))) return false;
   }
   if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
-  if (t.wasCast && typeof castBy(state, d.id) !== 'number') return false;
+  // Nothing stays on the stack from one turn to the next (CR 500.2).
+  if (t.castThisTurn && !((d.zone === 'stack' || (d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) && typeof castBy(state, d.id) === 'number')) return false;
   if (t.unpaid && (state.objects[d.id]?.castMana ?? []).length > 0) return false;
   if (t.fromYard && enteredFrom(state, d.id) !== 'graveyard' && castFromZone(state, d.id) !== 'graveyard') return false;
   if (t.uncast && (state.objects[d.id]?.kind ?? d.kind) !== 'spellCopy') return false;
