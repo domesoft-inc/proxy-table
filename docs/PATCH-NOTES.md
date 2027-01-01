@@ -37,6 +37,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Top of a library:** Cards you look at or reveal are shown with the top card first.
 - **Export all:** It no longer hangs when two decks have the same very long name.
 - **Casino:** The featured prize moves again.
+- **Paying costs:** In rules games, a card or counter used up for mana no longer also pays the rest of the same cost.
 
 ## 0.1.25
 

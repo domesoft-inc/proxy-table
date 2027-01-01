@@ -278,6 +278,8 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
 export interface PlanExtra {
   /** Permanents that must not be tapped for mana: the source of an ability whose cost taps it. */
   exclude?: readonly ObjId[];
+  /** How often an ability may be used for it at most, where the rest of the cost needs its permanent (costs.ts payTogether). */
+  limit?: (source: ObjId, ability: number) => number;
   /** Spend only what is in the pool. */
   poolOnly?: boolean;
   /** Life the rest of the cost will take (a pay-life part): not available for Phyrexian symbols. */
@@ -305,7 +307,10 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   srcs.push(...poolSrcs);
   if (extra.poolOnly) return srcs;
   const byObj = new Map<ObjId, { details: ManaSourceDetail[]; src: Src }>();
-  for (const detail of manaSourcesDetailed(state, lib, seat)) {
+  for (const given of manaSourcesDetailed(state, lib, seat)) {
+    const limit = extra.limit?.(given.source, given.ability) ?? Infinity;
+    if (limit <= 0) continue;
+    const detail = limit < given.times ? { ...given, times: limit } : given;
     if (extra.exclude?.includes(detail.source)) continue;
     // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
     if (!detail.plain) continue;

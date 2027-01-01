@@ -752,6 +752,9 @@ export interface ManaSourceDetail extends ManaSource {
   plain: boolean;
   /** Whether paying the cost itself takes more than tapping. */
   dear: boolean;
+  /** Whether one use sacrifices it, and how many cards it mills. */
+  sacrifice: boolean;
+  mill: number;
   /** The counters one use takes off it. */
   takes: { kind: string; n: number }[];
   /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters, or nothing but life (which never plans the last of it). */
@@ -784,7 +787,7 @@ function manaSourcesNow(state: GameState, lib: CardLibrary, seat: Seat): ManaSou
       const held = findObject(state, d.id)?.counters ?? {};
       found.push({
         times: again && info.life > 0 ? Math.max(1, Math.floor((playerOf(state, seat).life - 1) / info.life)) : again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
-        source: d.id, ability: index, produces, takes: info.removeCounters,
+        source: d.id, ability: index, produces, takes: info.removeCounters, sacrifice: info.sacrificeSelf, mill: info.mill ?? 0,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),

@@ -8,7 +8,6 @@ import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, EffectIR, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
-import { planPayment } from '../payment.js';
 import { waterbendReduce, waterbenders } from '../convoke.js';
 import { emit } from '../events.js';
 import { ruledUncounterable } from '../playerRules.js';
@@ -83,15 +82,14 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     }
     return false;
   }
-  const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
-  if (plan === null && (cost.mana ?? []).length > 0) return false;
-  const chosen: ObjId[][] = cost.parts.map((part) => {
-    if (part.k === 'removeCounters') return costs.spreadPicks(state, lib, seat, part, source, amounts);
-    if (!namesObjects(part) || part.what.t === 'self') return [];
-    const n = typeof part.n === 'number' ? part.n : 0;
-    if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
-    return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
-  });
+  const asked = picked ? toPick(run, seat, cost, source)?.part : undefined;
+  const given = cost.parts.map((part) => (part.k === 'removeCounters' ? costs.spreadPicks(state, lib, seat, part, source, amounts) : part === asked ? picked : undefined))
+    .map((ids) => (ids?.length === 0 ? undefined : ids));
+  // The mana and the rest of it are not paid with the same things (CR 118.3).
+  const found = costs.payTogether(state, lib, seat, cost, source, { x: null, forObj: null, given });
+  if (found === null) return false;
+  const { plan } = found;
+  const chosen = costs.takeChosen(state, cost.parts.map((_part, i) => given[i] ?? found.chosen[i] ?? []));
   return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen }, null).ok;
 }
 
