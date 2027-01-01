@@ -287,5 +287,31 @@ export function gather(state: GameState): void {
   if (gone.size > 0) state.zones.battlefield = state.zones.battlefield.filter((id) => !gone.has(id));
 }
 
+/** So many of a swarm's tokens, one after the other, that each dealt n. */
+export type Share = [n: number, tokens: number];
+
+/** What some of a swarm's tokens dealt (the first of them at place at), added to what each dealt before. */
+export function addShares(had: readonly Share[], at: number, more: readonly Share[]): Share[] {
+  const out: Share[] = [];
+  const a = had.map((x): Share => [...x]);
+  const b: Share[] = [[0, at], ...more.map((x): Share => [...x])];
+  while (a[0] || b[0]) {
+    const x: Share = a[0] ?? [0, Infinity];
+    const y: Share = b[0] ?? [0, Infinity];
+    const k = Math.min(x[1], y[1]);
+    if (k > 0) out.push([x[0] + y[0], k]);
+    for (const list of [a, b]) if (list[0] && (list[0][1] -= k) <= 0) list.shift();
+  }
+  return out;
+}
+
+/** Tokens that deal each apiece divide it: who deals the n that come after the first start of it, and how much each. */
+export function divided(start: number, n: number, each: number): { at: number; shares: Share[]; sources: number } {
+  const first = Math.min(n, each - (start % each));
+  const full = Math.floor((n - first) / each);
+  const shares = ([[first, 1], [each, full], [n - first - full * each, 1]] as Share[]).filter(([x, k]) => x > 0 && k > 0);
+  return { at: Math.floor(start / each), shares, sources: shares.reduce((sum, [, k]) => sum + k, 0) };
+}
+
 /** An amount for each of so many, kept to what is exact. */
 export const forEach = (n: number, d: { many?: number } | null | undefined): number => Math.min(Number.MAX_SAFE_INTEGER, n * howMany(d));

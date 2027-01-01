@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { dealDamage } from './damage.js';
 import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, stamp, tally } from './state.js';
-import { canSwarm, gather, separate, setMany } from './swarm.js';
+import { canSwarm, divided, gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -114,6 +115,9 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     ['lifelink, and what sees each gain', ['Creatures you control have lifelink.', 'Whenever you gain life, each opponent loses 1 life.', '{0}: Each creature you control deals 1 damage to each opponent.']],
     ['a limit on how often it triggers', ['Whenever a creature you control becomes tapped, put a +1/+1 counter on it. This ability triggers only twice each turn.', '{0}: Tap all creatures you control.']],
     ['a trigger that only reads its own power', [C + '"Whenever this creature becomes tapped, you gain life equal to its power."', '{0}: Tap all creatures you control.'], 9],
+    ['as much life as each of them dealt', [C + '"Whenever this creature deals damage to an opponent, you gain that much life."', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
+    ['as much life as any of them dealt', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
+    ['as much life as so many dealt together', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 1 damage to each opponent.'], 99],
     ['triggers of each for each of the others', [C + '"Whenever a creature you control becomes tapped, you gain 1 life."', '{0}: Tap all creatures you control.'], 9],
     ['counters on each by each', [C + '"Whenever a creature you control becomes tapped, put a +1/+1 counter on it."', '{0}: Tap all creatures you control.'], 9],
     ['two abilities, each doing something to itself', [C + '"Whenever this creature becomes tapped, put a +1/+1 counter on it." and "Whenever this creature becomes tapped, put a +1/+1 counter on it. You gain life equal to its power."', '{0}: Tap all creatures you control.'], 9],
@@ -225,6 +229,85 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     t.loop(2000);
     expect(Math.min(...has())).toBeGreaterThanOrEqual(0);
     expect(has()[0]! + has()[1]!).toBe(700);
+  });
+
+  /** What player 0 gained, one gain after the other. */
+  const gained = (t: ReturnType<typeof table>, from: number): number[] => t.sc.state.events.flatMap((e) => (e.seq >= from && e.e.k === 'life' && e.e.cause === 'gain' ? [e.e.delta] : []));
+
+  it('tells each trigger what its own token dealt past a shield, and has none for one that dealt nothing', () => {
+    for (const text of [C + '"Whenever this creature deals damage to an opponent, you gain that much life."', 'Whenever a creature you control deals damage to an opponent, you gain that much life.']) {
+      for (const [shield, gains] of [[1, [1, 2, 2]], [2, [2, 2]], [3, [1, 2]]] as const) {
+        for (const many of [true, false]) {
+          const t = table([kiln, device(text, 'Helper'), device('{0}: Each creature you control deals 2 damage to each opponent.')]);
+          t.crowd(3, many);
+          t.sc.state.shields = [{ id: 'sh1', turn: t.sc.state.turn.number, combat: false, objs: [], side: 'to', left: shield, seats: [1] }];
+          const from = t.sc.state.eventSeq;
+          t.use('Device');
+          expect([...gained(t, from)].sort()).toEqual([...gains].sort());
+        }
+      }
+    }
+  });
+
+  it('of more than trigger one by one, what they dealt together is gained once', () => {
+    const t = table([kiln, device('Whenever a creature you control deals damage to an opponent, you gain that much life.', 'Helper'), device('{0}: Each creature you control deals 1 damage to each opponent.')]);
+    t.crowd(500, true);
+    t.use('Device');
+    expect(t.sc.state.players.map((p) => p.life)).toEqual([900, 3500]);
+  });
+
+  it('reads each token as it is when its own trigger resolves', () => {
+    const [swarm, single] = [true, false].map((many) => {
+      const t = table([kiln, device(C + '"Whenever this creature becomes tapped, you gain life equal to its power."', 'Helper'), device('{0}: Tap all creatures you control.')]);
+      t.crowd(3, many);
+      let grown = false;
+      // In response one of them grows, once the triggers are there.
+      const grow = (): void => {
+        if (grown || t.sc.state.zones.stack.length < 3) return;
+        grown = true;
+        if (many) expect(t.frogs()).toHaveLength(3);
+        t.frogs()[0]!.counters = { '+1/+1': 1 };
+        stamp(t.sc.state);
+      };
+      const id = t.sc.id('Device');
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action as Action);
+      for (let i = 0; i < 100; i++) if (!t.answer()) {
+        grow();
+        if (t.sc.state.zones.stack.length === 0) break;
+        t.d.pass(t.sc.state.turn.priority!);
+      }
+      expect(grown).toBe(true);
+      return t.sc.state.players[0]!.life;
+    });
+    expect([swarm, single]).toEqual([404, 404]);
+  });
+
+  it('what is done to all of them together reaches also those a later trigger takes out', () => {
+    const all = 'Whenever one or more creatures you control attack, put a +1/+1 counter on them.';
+    const each = C + '"Whenever this creature attacks, put a +1/+1 counter on it."';
+    for (const texts of [[all, each], [each, all]]) {
+      for (const many of [true, false]) {
+        const t = table([kiln, ...texts.map((text, i) => device(text, 'Helper' + i))]);
+        t.crowd(3, many);
+        const asked = () => t.sc.state.pending?.prompts.find((p) => p.body.k === 'attackers');
+        for (let i = 0; i < 100 && !asked(); i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+        t.d.act(0, { t: 'answer', prompt: asked()!.id, answer: { k: 'attackers', attacks: t.frogs().map((o) => ({ id: o.id, target: { player: 1 } })) } });
+        for (let i = 0; i < 100 && (t.sc.state.zones.stack.length > 0 || t.sc.state.pending); i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+        expect(t.sum().sizes).toEqual({ 'Frog 3/3 tapped': 3 });
+      }
+    }
+  });
+
+  it('knows which of them dealt what when they divide it', () => {
+    const t = table([kiln], [creature('Ox', '{1}', 0, 9), creature('Elk', '{1}', 0, 9)]);
+    t.crowd(3, true, 1);
+    t.frogs()[0]!.tokenDef!.values.abilities = device('Lifelink').extra;
+    stamp(t.sc.state);
+    const src = chars(t.sc.state, t.sc.lib, t.frogs()[0]!.id);
+    const from = t.sc.state.eventSeq;
+    dealDamage(t.sc.state, t.sc.lib, [{ src, to: { obj: t.sc.id('Ox') }, n: 3, ...divided(0, 3, 2) }, { src, to: { obj: t.sc.id('Elk') }, n: 3, ...divided(3, 3, 2) }], true);
+    expect(gained(t, from)).toEqual([2, 2, 2]);
+    expect(t.sc.state.events.flatMap((e) => (e.seq >= from && e.e.k === 'damage' ? [e.e.shares] : []))).toEqual([[[2, 1], [1, 1]], [[0, 1], [1, 1], [2, 1]]]);
   });
 
   it('gives each lifelink source what it dealt past a shield', () => {

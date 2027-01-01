@@ -43,7 +43,7 @@ import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf 
 import { skipsAttack } from './passing.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
 import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally, MAX_POOL } from './state.js';
-import { forEach, loosen, MAX_SWARM_TRIGGERS } from './swarm.js';
+import { divided, forEach, loosen, MAX_SWARM_TRIGGERS } from './swarm.js';
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers
@@ -1079,7 +1079,12 @@ function hitsOf(state: GameState, lib: CardLibrary, plan: readonly Assignment[])
     if (!src || !inCombat(a.src)) continue;
     // Of a swarm (swarm.ts) as many deal it as that takes.
     const each = a.amounts.reduce((x, y) => x + y, 0) / howMany(src);
-    const by = (n: number): { sources?: number } => (howMany(src) > 1 && each > 0 ? { sources: Math.min(howMany(src), Math.ceil(n / each)) } : {});
+    let start = 0;
+    const by = (n: number): Partial<Hit> => {
+      if (howMany(src) === 1 || each <= 0) return {};
+      start += n;
+      return divided(start - n, n, Math.ceil(each));
+    };
     a.to.forEach((to, i) => {
       const n = a.amounts[i] ?? 0;
       if (n <= 0) return;   // CR 120.8

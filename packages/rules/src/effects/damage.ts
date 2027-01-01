@@ -2,7 +2,7 @@
 import { howMany, tally } from '../state.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import { forEach, loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
+import { divided, forEach, loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -102,10 +102,10 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
     if (over <= 0) continue;
     h.n -= over;
     // Of a swarm (swarm.ts) as many deal each part as that takes.
-    const each = (h.n + over) / (h.sources ?? 1);
-    const by = (n: number): { sources?: number } => (h.sources === undefined ? {} : { sources: Math.min(h.sources, Math.ceil(n / each)) });
-    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over, ...by(over) });
-    Object.assign(h, by(h.n));
+    const each = Math.ceil((h.n + over) / (h.sources ?? 1));
+    const by = (start: number, n: number): Partial<Hit> => (h.sources === undefined ? {} : divided(start, n, each));
+    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over, ...by(h.n, over) });
+    Object.assign(h, by(0, h.n));
   }
 }
 
