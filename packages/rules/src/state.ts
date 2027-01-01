@@ -1875,6 +1875,11 @@ export interface GameState {
    */
   leftValues?: Record<ObjId, TokenDef>;
   /**
+   * "The next time one or more creatures enter this turn, they enter as copies of the chosen creature" (enterCopy.ts): of
+   * model, or as it last was (values: as it was when this was said). taken: what has entered so; nothing else does then.
+   */
+  mirrors?: { model: ObjId; values: CopiableValues; entering: ObjectFilter; controller: Seat; turn: number; taken?: ObjId[] }[];
+  /**
    * Spells that left the stack while an ability on the stack, or about to go there, was still to copy
    * them, each as it last was with its modes, X and targets (CR 608.2h, 707.10; zones.ts), by the id it
    * had there. Never a face-down one. Absent when there is none; gone once the stack is empty.

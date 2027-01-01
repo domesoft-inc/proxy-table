@@ -550,6 +550,7 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
     if (obj.designations?.includes('saddled')) obj.designations = obj.designations.filter((x) => x !== 'saddled');
   }
   expire(state, (d) => d === 'untilEOT' || laterEnds(state, d, true));
+  delete state.mirrors;
   // "Until the end of your next turn": this is that turn when it is the controller's and a later one than the effect's own.
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilEndOfYourNextTurn' && e.controller === state.turn.active && e.createdTurn < state.turn.number));
   // CR 514.3a: if a state-based action is performed or a trigger is waiting, players get

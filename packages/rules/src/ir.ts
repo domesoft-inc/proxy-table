@@ -700,6 +700,8 @@ export type StepIR =
       max?: number;
       /** "Up to X": the same, worked out as the instruction begins. */
       maxOf?: Quantity;
+      /** "... with total mana value 6 or less": what is left for the spells still to be cast (CR 202.3). */
+      total?: number;
       /** The engine's own, with any and copy: the cards a copy of which was already cast. */
       except?: string[];
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
@@ -978,6 +980,12 @@ export type StepIR =
       /** "This ability still resolves if its target becomes illegal": unlike CR 608.2b. */ still?: true }
   /** "That player simultaneously sacrifices the artifact and returns the artifact card to the battlefield": out goes one target, in comes the other, only if both are still legal (CR 608.2b, 701.12a). */
   | { op: 'tradeWithYard'; out: Ref; in: Ref }
+  /** The next time things of that description enter this turn, they enter as copies of the one named (GameState.mirrors, CR 614.12). */
+  | { op: 'mirror'; what: Ref; entering: ObjectFilter }
+  /** "Choose left or right. Each player gains control of all ... controlled by the next player in the chosen direction": at the same time. */
+  | { op: 'passAround'; filter: ObjectFilter }
+  /** Each player rolls a die; ~ can't attack the opponents with the highest result, nor their planeswalkers, this combat (CR 508.1c, 706.2). */
+  | { op: 'rollOff'; sides: number }
   /** "You may put any number of land cards that player owns from exile onto the battlefield under your control": face up in exile, whoever put them there (CR 406.3). */
   | { op: 'takeFromExile'; whose: PlayerRef; filter: ObjectFilter }
   /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */

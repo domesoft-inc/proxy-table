@@ -93,6 +93,8 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
     for (const id of cast) noteHere(run, 'cast', id);
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
+    // "With total mana value 6 or less": what the one just cast leaves for the others, as it is on the stack (CR 202.3).
+    if (step.total !== undefined) step = { ...step, total: step.total - chars(state, lib, cast[0] as ObjId).manaValue };
     // Of the cards copied, each is copied once (CR 707.12): the card itself is still where it was.
     if (step.copy && scr && typeof scr.card === 'string') {
       const max = step.max === undefined ? undefined : step.max - 1;
@@ -126,7 +128,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.
   const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard' || (o.zone === 'hand' && (o.owner === run.you || o.revealedTo === 'all'))) && !o.status.faceDown; });
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = ((step.any === true && step.what.t !== 'each') || step.what.t === 'aside' || step.what.t === 'it' || step.what.t === 'result' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = ((step.any === true && step.what.t !== 'each' && step.total === undefined) || step.what.t === 'aside' || step.what.t === 'it' || step.what.t === 'result' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
   const named = copied || dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => ['exile', 'library'].includes(findObject(state, id)?.zone ?? '') || !step.any), others: false } : ownCards(run, ids);
@@ -135,14 +137,14 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
   /** "If that spell's mana value is 8 or less", "an instant or sorcery spell from among them": asked of the part that would be cast. */
   const allowed = (id: ObjId, face: 'front' | 'back'): boolean => {
-    if (!step.mv && !step.only) return true;
+    if (!step.mv && !step.only && step.total === undefined) return true;
     const o = findObject(state, id);
     const inPart = o !== undefined && !step.transformed && castAsPart(state, lib, o);
     const v = o ? printedValues(state, lib, { ...o, face, ...(inPart ? { half: true as const } : {}) }) : null;
     if (!o || !v) return false;
     const d = o.kind === 'card' && o.face === face && !inPart ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
     const most = step.mv ? quantity(run, step.mv.n) : null;
-    const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
+    const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : step.total !== undefined ? { manaValue: ['<=', step.total] } : {}) };
     const fits = (x: typeof d): boolean => matchBody(state, filter, x, run.you, run.self, filterEnv(run));
     // Or prototyped: the small mana cost is what is looked at then (CR 719.3a).
     return fits(d) || (face === 'front' && d.keywords.includes('prototype') && fits(asPrototyped(d)));
@@ -205,7 +207,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
     const verb = step.play ? 'play' : 'cast';
     // Of a kind the player may pick from (a spell from the hand) even the only one is shown, not just spoken of.
-    if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside') {
+    if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside' || step.total !== undefined) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
         body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' ' : cap(verb) + ' ') + (step.copy ? 'a copy of ' : '') + 'one of these' + how + '.' },

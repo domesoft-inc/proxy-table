@@ -26,7 +26,7 @@ const MAX_DICE = 100;
  * So many dice rolled, with one more for each "roll that many dice plus one and ignore the lowest roll" of the player
  * (CR 706.6, 616.1: one after the other). An ignored roll never happened: it is told in words, and is no roll event.
  */
-function rolled(run: Run, sides: number, n: number, by = 0, best = false): number[] {
+export function rollDice(run: Run, sides: number, n: number, by = 0, best = false): number[] {
   const { state } = run;
   const kept = Array.from({ length: n }, () => nextInt(state, sides) + 1);
   if (n > 0) for (const { rule, src } of ruleBoard(state, run.lib).mods) {
@@ -84,7 +84,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
   if (step.keep === 'choose') {
     // "Roll two d8 and choose one result" (CR 706.2, 608.2d): both are rolled in front of everyone, then one is picked.
     const had = run.memo.scr as { dice?: number[] } | null;
-    const dice = answers && Array.isArray(had?.dice) ? had.dice : rolled(run, step.sides, 2);
+    const dice = answers && Array.isArray(had?.dice) ? had.dice : rollDice(run, step.sides, 2);
     const [a = 1, b = 1] = dice;
     if (!answers && a !== b) {
       run.memo.scr = { dice };
@@ -105,7 +105,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
     const n = whole(quantity(run, step.n));
     const more = step.more === undefined ? 0 : whole(quantity(run, step.more));
     if (n === null || more === null || n + more > MAX_DICE) return MANUAL('Roll the dice (the engine could not work out how many).');
-    const shown = rolled(run, step.sides, n + more);
+    const shown = rollDice(run, step.sides, n + more);
     const b = run.st.bindings;
     b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
     b.rolledKinds = { n: new Set(shown).size };
@@ -116,7 +116,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
     return 'next';
   }
   // CR 706.1a: one of the numbers from 1 to the number of sides, each as likely as the others.
-  return settle(rolled(run, step.sides, step.keep === 'higher' ? 2 : 1, plus - minus, step.keep === 'higher')[0] as number);
+  return settle(rollDice(run, step.sides, step.keep === 'higher' ? 2 : 1, plus - minus, step.keep === 'higher')[0] as number);
 }
 
 /**

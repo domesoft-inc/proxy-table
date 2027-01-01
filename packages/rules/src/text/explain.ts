@@ -1210,7 +1210,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.all) return one('you and that player each gain control of all ' + (s.a.t === 'each' ? filterText({ ...s.a.filter, controller: undefined } as ObjectFilter, true) : 'permanents') + ' the other controls until end of turn');
       return s.b?.t === 'target' && s.b.req.ofItsController ? one('its controller chooses target permanent another player controls that shares a card type with it. Exchange control of those permanents') : one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
     case 'become':
-      if (s.mods[0]?.modify.k === 'setTypes' && s.mods[0].modify.subtypes?.[0] === 'Treasure' && s.mods[2]?.modify.k === 'addAbilities') return one(refText(s.what) + ' becomes a Treasure artifact with "' + s.mods[2].modify.abilities.map((a) => a.span.text).join(' ') + '" and loses all other card types and abilities');
+      if (s.mods[0]?.modify.k === 'setTypes' && s.mods[0].modify.subtypes?.[0] === 'Treasure' && s.mods[2]?.modify.k === 'addAbilities') return one(refText(s.what) + ' becomes a Treasure artifact with "' + s.mods[2].modify.abilities.map((a) => a.span.text).join(' ') + '" and loses all other card types and abilities' + (s.dur === 'permanent' ? '' : durText(s.dur)));
       // Assimilate (CR 701.72a; grammar/keywordsMore.ts).
       if (next?.op === 'link' && next.as === 'chosen' && s.mods.length === 2 && JSON.stringify(s.mods[0]?.modify).includes('"subtypes":["Borg"],"creatureTypes":true')) return { text: refText(s.what) + ' becomes a Borg artifact creature and loses all other creature types', used: 2 }; {
       const only = s.mods.length === 1 ? s.mods[0]?.modify : undefined;
@@ -1713,9 +1713,13 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'doubleX': return one('double the value of X');
     case 'adaptsFresh': return one('the next time ' + refText(s.what) + ' adapts this turn, it adapts as though it had no +1/+1 counters on it');
     case 'noteMana': return one('note the type of mana spent to pay this activation cost');
+    case 'mirror': return one('choose ' + refText(s.what) + '. The next time one or more ' + filterText(s.entering, true) + ' enter this turn, they enter as copies of the chosen creature');
+    case 'passAround': return one('choose left or right. Each player gains control of all ' + filterText(s.filter, true) + ' controlled by the next player in the chosen direction');
+    case 'rollOff': return one('each player rolls a d' + s.sides + ". If one or more opponents had the highest result, ~ can't attack those players or planeswalkers they control this combat");
     case 'keptForLife': return one('for each of those cards, pay ' + s.life + ' life or put the card on top of your library');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
+      if (s.total !== undefined) return one('you may cast up to ' + s.max + ' ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells with total mana value ' + s.total + ' or less from your graveyard and/or hand without paying their mana costs' + (s.exile ? '. If those spells would be put into your graveyard, exile them instead' : ''));
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
       if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player milled this way' + (s.free ? ' without paying its mana cost' : ''));
       if (s.copy && s.any) return one('copy the exiled cards. ' + (s.optional ? 'You may cast any number of the copies' : 'Cast the copies if able') + ' without paying their mana costs');

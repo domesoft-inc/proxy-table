@@ -1,10 +1,11 @@
 // More well-played cards, one construct each, read from invented text and played.
 import { expect, it } from 'vitest';
+import { allChars, chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, countersOf, countNamed, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, countNamed, option, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
-import { isAutomatic } from './text/explain.js';
+import { isAutomatic } from './effects.js';
 
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
@@ -115,4 +116,120 @@ it('protection from each opponent who did (CR 702.16k)', () => {
     t.cast(2, 'Bolt2', aimAt([0]));
     expect(t.sc.state.players[0]?.life).toBe(yes ? 37 : 35);
   }
+});
+
+const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const board = (t: PlayTable, seat: number): string[] => allChars(t.sc.state, t.sc.lib, 'battlefield').filter((d) => d.controller === seat).map((d) => d.name).sort();
+const grave = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+
+it('the next ones to enter are copies of the chosen creature (CR 614.12, 707.2)', () => {
+  const text = 'Choose target nonlegendary creature. The next time one or more creatures or planeswalkers enter this turn, they enter as copies of the chosen creature.';
+  byHand(true, text.replace('this turn', 'until your next turn'), text.replace('Choose target nonlegendary creature', 'Choose target player'));
+  const mirror = spell(text, '{U}', 'Glass', 'Instant');
+  const ape = being('Ape', '3/3', 'When ~ enters, you gain 1 life.');
+  const twins = spell('Create two 1/1 red Goblin creature tokens.', '{R}', 'Twins');
+  const play = (...casts: string[]) => {
+    const t = playedWhole({ battlefield: [[ape, thing('Cup', '')], []], hands: [[mirror, twins, being('Ox'), being('Elk'), thing('Bowl', ''), spell('Destroy target creature.', '{B}', 'Kill')], []] });
+    for (const name of casts) t.cast(0, name, name === 'Glass' || name === 'Kill' ? aimAt(['Ape']) : undefined);
+    return [board(t, 0), t.life(0)];
+  };
+  expect(play('Glass', 'Ox', 'Elk')).toEqual([['Ape', 'Ape', 'Cup', 'Elk'], 41]);
+  // All that one instruction makes, and an artifact is not one of them.
+  expect(play('Glass', 'Bowl', 'Twins', 'Ox')).toEqual([['Ape', 'Ape', 'Ape', 'Bowl', 'Cup', 'Ox'], 42]);
+  // The chosen creature has left: as it last was (CR 608.2h).
+  expect(play('Glass', 'Kill', 'Ox')).toEqual([['Ape', 'Cup'], 41]);
+  // Only this turn.
+  const t = playedWhole({ battlefield: [[ape], []], hands: [[mirror], [being('Cow')]], libraries: [[being('A')], [being('B')]] });
+  t.cast(0, 'Glass', aimAt(['Ape']));
+  until(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+  expect(t.sc.state.mirrors).toBe(undefined);
+});
+
+it('everything goes round the table, left or right (CR 101.4)', () => {
+  const text = 'Choose left or right. Each player gains control of all nonland permanents other than ~ controlled by the next player in the chosen direction.';
+  byHand(false, text.replace('the next player', 'a player'), text.replace('Each player gains', 'You gain'));
+  const round = (way: number) => {
+    const t = playedWhole({ players: 3, battlefield: [[being('Ox'), thing('Wheel', '{0}: ' + text), readCard('Field', 'Land', '', '')], [being('Cow')], [being('Cat'), being('Dog')]] });
+    t.activate(0, 'Wheel', 0, option(way));
+    return [0, 1, 2].map((seat) => board(t, seat));
+  };
+  expect(round(0)).toEqual([['Cow', 'Field', 'Wheel'], ['Cat', 'Dog'], ['Ox']]);
+  expect(round(1)).toEqual([['Cat', 'Dog', 'Field', 'Wheel'], ['Ox'], ['Cow']]);
+});
+
+it('up to two spells of so much mana value together (CR 608.2g, 202.3)', () => {
+  const text = 'You may cast up to two instant and/or sorcery spells with total mana value 6 or less from your graveyard and/or hand without paying their mana costs. If those spells would be put into your graveyard, exile them instead. Exile ~.';
+  const gain = (name: string, cost: string, n: number) => spell(`You gain ${n} life.`, cost, name);
+  const play = (...order: string[]) => {
+    const t = playedWhole({ battlefield: [[], []], hands: [[spell(text, '{R}', 'Test Spell', 'Instant'), gain('Four', '{4}', 4), gain('Three', '{3}', 3), being('Ox')], []], graveyards: [[gain('Two', '{2}', 2), gain('Seven', '{7}', 7)], []] });
+    const offers: string[][] = [];
+    t.cast(0, 'Test Spell', (p, x) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      offers.push(t.names(p.body.from).sort());
+      const want = order[offers.length - 1];
+      return { k: 'chooseObjects', objs: want === undefined ? [] : [x.sc.id(want)] };
+    });
+    return [offers, t.life(0), grave(t, 0).sort(), t.names(t.sc.state.zones.exile).sort()];
+  };
+  expect(play('Four', 'Two')).toEqual([[['Four', 'Three', 'Two'], ['Two']], 46, ['Seven'], ['Four', 'Test Spell', 'Two']]);
+  expect(play('Two', 'Three')).toEqual([[['Four', 'Three', 'Two'], ['Four', 'Three']], 45, ['Seven'], ['Test Spell', 'Three', 'Two']]);
+  expect(play()).toEqual([[['Four', 'Three', 'Two']], 40, ['Seven', 'Two'], ['Test Spell']]);
+});
+
+it('the first instant, sorcery or other Otter spell of the turn (CR 603.4)', () => {
+  const text = "Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than ~ you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy.";
+  const gain = (name: string, type: string) => spell('You gain 1 life.', '{0}', name, type);
+  const otter = (name: string, rules = '') => being(name, '1/1', rules, 'Creature — Otter', '{0}');
+  const t = playedWhole({ battlefield: [[], []], hands: [[otter('Storm', text), otter('Pip'), otter('Pup'), gain('I1', 'Instant'), gain('I2', 'Instant'), gain('S1', 'Sorcery'), being('Ox', '2/2', '', 'Creature — Bear', '{0}')], []], libraries: [[], ['a', 'b', 'c', 'd', 'e'].map((n) => being(n))] });
+  const after = (name: string, yes = true) => { t.cast(0, name, (p, x) => say(yes)(p, x) ?? aimAt([1])(p, x)); return [t.hand(1).length, t.life(0)]; };
+  after('Storm');
+  expect(after('I1')).toEqual([1, 42]);
+  expect(after('I2')).toEqual([1, 43]);
+  expect(after('S1', false)).toEqual([1, 44]);
+  expect(after('Ox')).toEqual([1, 44]);
+  // The Otter that says so was cast this turn as well, and is not counted.
+  after('Pip'); after('Pup');
+  expect([t.hand(1).length, countNamed(t, 'Pip'), countNamed(t, 'Pup')]).toEqual([2, 2, 1]);
+});
+
+it('an artifact that turns into a named Equipment (CR 612.8, 613.1f)', () => {
+  const text = "{T}: Add {C}.\nWhenever a legendary creature you control enters, you may have ~ become a legendary Equipment artifact named Bright Flame, Kings' Legacy. If you do, it gains equip {3} and \"Equipped creature gets +3/+3\" and loses all other abilities.";
+  const t = playedWhole({ battlefield: [[thing('Ember', text)], []], hands: [[being('Queen', '2/2', '', 'Legendary Creature — Human', '{0}'), being('King', '2/2', '', 'Legendary Creature — Human', '{0}')], []] });
+  const id = t.sc.id('Ember');
+  t.cast(0, 'Queen', say(true));
+  const d = chars(t.sc.state, t.sc.lib, id);
+  expect([d.name, d.supertypes, d.types, d.subtypes, d.abilities.length]).toEqual(["Bright Flame, Kings' Legacy", ['legendary'], ['artifact'], ['Equipment'], 3]);
+  t.cast(0, 'King', say(true));
+  expect(t.asked.filter((p) => p.body.k === 'yesNo').length).toBe(1);
+  t.d.act(0, { t: 'activate', obj: id, ability: d.abilities.findIndex((a) => a.ir.kind === 'activated') });
+  t.settle(aimAt(['King']));
+  expect([of(t, 'King').power, of(t, 'Queen').power]).toEqual([5, 2]);
+});
+
+it('opponents with the highest roll are not attacked (CR 706.2, 508.1c)', () => {
+  const text = "At the beginning of combat on your turn, each player rolls a d20. If one or more opponents had the highest result, ~ can't attack those players or planeswalkers they control this combat.";
+  byHand(false, text.replace('the highest', 'the lowest'));
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 12; seed++) {
+    const t = playedWhole({ seed, players: 3, battlefield: [[being('Wyrm', '4/4', text), being('Ox')], [], []], libraries: [[being('A')], [being('B')], [being('C')]] });
+    const offered: Record<string, number[]> = {};
+    for (const p of combats(t, [[]], () => false)) if (p.body.k === 'attackers') for (const o of p.body.options) offered[t.names([o.id])[0] as string] = o.targets.flatMap((x) => ('player' in x ? [x.player] : []));
+    const rolls = t.sc.state.events.flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []));
+    expect(rolls.length).toBe(3);
+    const top = Math.max(...rolls);
+    const free = [1, 2].filter((seat) => rolls[seat] !== top);
+    expect([offered.Wyrm ?? [], offered.Ox]).toEqual([free, [1, 2]]);
+    seen.add(free.join());
+  }
+  expect(seen.size).toBeGreaterThan(1);
+});
+
+it('chosen permanents are Treasures for as long as it stays (CR 611.2b, 613.1f)', () => {
+  const text = 'When ~ enters, for each player, choose up to one other target artifact or creature that player controls. For as long as ~ remains on the battlefield, the chosen permanents become Treasure artifacts with "{T}, Sacrifice this artifact: Add one mana of any color" and lose all other abilities.';
+  const t = playedWhole({ battlefield: [[being('Ox', '2/2', 'Trample'), being('Elk')], [being('Cow', '2/2', 'Flying')]], hands: [[being('Thief', '2/3', text, 'Creature — Human Pirate', '{0}'), spell('Destroy target creature.', '{B}', 'Kill')], []] });
+  t.cast(0, 'Thief', aimAt(['Ox', 'Cow']));
+  for (const name of ['Ox', 'Cow']) { const d = of(t, name); expect([d.types, d.subtypes, d.abilities.length, d.abilities[0]?.ir.kind]).toEqual([['artifact'], ['Treasure'], 1, 'activated']); }
+  expect(of(t, 'Elk').types).toEqual(['creature']);
+  t.cast(0, 'Kill', aimAt(['Thief']));
+  expect([of(t, 'Cow').types, of(t, 'Cow').keywords]).toEqual([['creature'], ['flying']]);
 });

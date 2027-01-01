@@ -269,7 +269,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('xFrom' in q) return ctx.x === undefined ? null : quantity(state, lib, ctx.x >= q.xFrom ? q.then : q.otherwise, ctx);
   if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
-  if ('turned' in q) return turnedCount(state, lib, q, ctx);
+  if ('turned' in q) return turnedCount(state, lib, q, ctx, ctx.it?.id);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
   if ('playerCounters' in q && q.of === 'all') return countersOnPlayers(state, q.playerCounters);
@@ -366,6 +366,9 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
   }
   if (q.butIt) {
     const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
+    // "The first Otter spell other than ~": the spell ~ itself was is not one of them (CR 400.7).
+    const own = q.filter.other && ctx.source !== null ? findObject(state, ctx.source)?.card ?? null : null;
+    if (own !== null) return all.filter((d) => d.id !== it && d.card !== own && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
     return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
   }
   return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : total(all);

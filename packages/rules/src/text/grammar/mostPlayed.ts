@@ -5,6 +5,7 @@ import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { laterAcross } from './laterPlayed.js';
 import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
@@ -226,4 +227,4 @@ const ontoAnother: P<Steps> = map(seq(lit('attach ~ to another'), alt(lit('one o
 /** "For each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost" (CR 115.1, 608.2g). */
 const castOfEach: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('you may cast up to one target'), filterPhrase, lit('without paying its mana cost'), opt(seq(punct('.'), lit('if a spell cast this way would be put into a graveyard'), punct(','), lit('exile it instead')))), ([, , , f, , exile]): Steps | null =>
   (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'thatPlayer' ? null : [{ op: 'castNow', what: { t: 'target', i: 0, req: { what: 'object', filter: { ...f.f, controller: 'opponent' }, min: 0, max: 1, onePer: 'opponent', text: 'up to one target ' + (f.f.types ?? ['card']).join(' or ') + (f.f.types ? ' card' : '') + " from that player's graveyard (for each opponent)" } }, any: true, optional: true, free: true, ...(exile ? { exile: true as const } : {}) }]));
-export const mostAcross: P<Steps> = alt(looksThenGivesUp, pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+export const mostAcross: P<Steps> = alt(laterAcross, looksThenGivesUp, pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
