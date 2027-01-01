@@ -467,6 +467,9 @@ nobody hosting.
 - **Start:** 7 cards each, a random first player, and the starting life chosen in the waiting room.
 - **Mulligan:** the button above your hand. You draw 7 new cards, then drag as many cards as you have
   mulligans onto your library to put them on the bottom.
+- **Turn number:** the bar at the bottom right counts turns of the whole table: **Turn 2** begins when
+  everyone has had one turn. Hold the mouse over it to see the number of turns for everybody, which is
+  what the log counts.
 - **Turns:** the active player clicks the phase names or **Next**, and **Pass turn** to finish. The next
   player's cards untap and they draw, unless that was turned off in the settings.
 - **Play a card:** drag it from your hand to the battlefield, or double-click it.
@@ -552,7 +555,10 @@ nobody hosting.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
   in a room for the game to start. In a game it plays one of eight songs,
   and everyone in the room hears the same one, watchers too (a game against the computer picks its own
-  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  at random). It starts calm and grows more dramatic as cards hit the table and there are attacks,
+  hits and cards heading to graveyards and exile, then settles again over about one round of the table.
+  It stays tense once a player is down to half the starting life or the game reaches its seventh turn,
+  and stays in battle once a player is down to a quarter. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It may start only after your first click. **Music** in **Settings** > **Display and Sound** has its own volume and

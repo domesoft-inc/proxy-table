@@ -755,6 +755,11 @@ export interface TurnState {
    * say, until it moves on with a pass of its own (or the step ends).
    */
   held?: Seat;
+  /**
+   * What makes turn.number count whole rounds of the table: one more for each turn passed by (a
+   * player who left, a skipped turn), one less for each extra turn; absent while that is nothing.
+   */
+  offset?: number;
   /** Seats with extra turns waiting, next first (CR 500.7). */
   extraTurns: Seat[];
   /**

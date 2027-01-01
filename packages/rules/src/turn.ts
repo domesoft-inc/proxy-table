@@ -332,16 +332,23 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
         const skipped = (from + i) % state.seats;
         if (skipped === next) break;
         endNextTurnEffects(state, skipped);
+        offsetTableTurn(state, 1);
       }
     }
     const by = isPlaying(state, next) ? skipping(state, lib, next, 'turn') : null;
     if (by === null) {
+      if (extra) offsetTableTurn(state, -1);
       startTurn(state, lib, next, t.number + 1, extra ? { after: from } : null, rider);
       return;
     }
     emit(state, 'public', { k: 'note', text: seatWord(next) + ' skips their ' + (extra ? 'extra ' : '') + 'turn (' + by + ').' });
-    if (!extra) from = next;
+    if (!extra) { from = next; offsetTableTurn(state, 1); }
   }
+}
+
+function offsetTableTurn(state: GameState, by: number): void {
+  const offset = (state.turn.offset ?? 0) + by;
+  if (offset) state.turn.offset = offset; else delete state.turn.offset;
 }
 
 /** Sets up turn number n for seat and enters its untap step (CR 500.1, 502). extra: it is an extra turn, and whom the order goes on from. */

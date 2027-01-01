@@ -150,8 +150,12 @@ describe('turn order (CR 101.4, 500.7, 800.4k)', () => {
     Object.assign(t.sc.state.players[1] as object, { status: 'left', lossReason: 'conceded' });
     passThroughTurn(t);
     expect(t.sc.state.turn).toMatchObject({ active: 0, extraTurns: [] });
+    // One off the count of table turns for the extra turn.
+    expect(t.sc.state.turn.offset).toBe(-1);
     passThroughTurn(t);
+    // Given back as the seat of the player who left is passed by.
     expect(t.sc.state.turn.active).toBe(2);
+    expect(t.sc.state.turn.offset).toBeUndefined();
   });
 
   it('carries on the turn of a player who left, without an active player (CR 800.4j)', () => {

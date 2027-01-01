@@ -1,45 +1,72 @@
 import type { CardView } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { makeView, playerSummary } from '../testing/tableKit.js';
-import { MoodTracker, noHeat, phasesPlayed, standingOf, lossesOf, stirOf, type Stir } from './mood.js';
+import { MoodTracker, noHeat, phasesPlayed, stakesOf, standingOf, lossesOf, stirOf, type Stir } from './mood.js';
 
 /** One whole turn, in phases. */
 const TURN = 7;
+/** The half-life at a table of two, and of one not told. */
+const HALF = 2 * TURN;
 
 const stir = (change: Partial<Stir>): Stir => ({ ...noHeat(), ...change });
 const fine = { heart: false, heaven: false };
 
 describe('how heated the game is', () => {
-  it('stays calm for one poke and builds to battle under repeated attacks', () => {
+  it('turns tense at the first attack and builds to battle under repeated ones', () => {
     const mood = new MoodTracker();
-    mood.note(stir({ attacksOnMe: 1 }), 0);
+    mood.note(stir({ otherArrivals: 1 }), 0);
     expect(mood.level(0, fine)).toBe(0);
-    mood.note(stir({ attacksOnMe: 1, myLoss: 3 }), 0);
+    mood.note(stir({ attacksOnMe: 1 }), 0);
     expect(mood.level(0, fine)).toBe(1);
-    mood.note(stir({ attacksOnMe: 2, myLoss: 8 }), 0);
+    mood.note(stir({ attacksOnMe: 1, myLoss: 3 }), 0);
     expect(mood.level(0, fine)).toBe(2);
   });
 
   it('has an onslaught above 12 and a cataclysm above 18, up to 24', () => {
     const mood = new MoodTracker();
-    mood.note(stir({ attacksOnMe: 6 }), 0);
+    mood.note(stir({ attacksOnMe: 4 }), 0);
     expect(mood.level(0, fine)).toBe(2);
     mood.note(stir({ attacksOnMe: 1 }), 0);
     expect(mood.level(0, fine)).toBe(3);
     mood.note(stir({ attacksOnMe: 40 }), 0);
     expect(mood.level(0, fine)).toBe(4);
     // 24 at most: two half-lives leave 6, under what holds a battle's onslaught.
-    expect(mood.level(TURN, fine)).toBe(3);
-    expect(mood.level(2 * TURN, fine)).toBe(2);
+    expect(mood.level(HALF, fine)).toBe(3);
+    expect(mood.level(2 * HALF, fine)).toBe(2);
   });
 
-  it('cools off as phases and turns go by, one step at a time', () => {
+  it('cools off as the turns go by, one step at a time', () => {
     const mood = new MoodTracker();
-    mood.note(stir({ attacksOnMe: 4 }), 0);
+    mood.note(stir({ attacksOnMe: 3 }), 0);
     expect(mood.level(0, fine)).toBe(2);
-    expect(mood.level(3, fine)).toBe(2);
-    expect(mood.level(TURN + 2, fine)).toBe(1);
-    expect(mood.level(8 * TURN, fine)).toBe(0);
+    expect(mood.level(TURN, fine)).toBe(2);
+    expect(mood.level(HALF + TURN, fine)).toBe(1);
+    expect(mood.level(8 * HALF, fine)).toBe(0);
+  });
+
+  it('lasts a whole round of a bigger table', () => {
+    const mood = new MoodTracker();
+    mood.seats = 4;
+    mood.note(stir({ attacksOnMe: 5 }), 0);
+    mood.level(4 * TURN, fine);
+    expect((mood as unknown as { heat: number }).heat).toBe(7.5);
+  });
+
+  it('keeps the heat of a dangerous or a long game', () => {
+    const game = (lives: number[], number = 1) => ({
+      started: true,
+      players: lives.map((life, seat) => playerSummary(seat, {}, { life })),
+      turn: { number, phase: 'Main1' as const, activeSeat: 0 },
+      settings: { startingLife: 40 } as never,
+    });
+    const level = (floor: number) => new MoodTracker().level(0, fine, floor);
+    expect(level(stakesOf(game([40, 21])))).toBe(0);
+    expect(level(stakesOf(game([40, 20])))).toBe(1);
+    expect(level(stakesOf(game([10, 40])))).toBe(2);
+    // A player who is out no longer counts.
+    expect(level(stakesOf(game([0, 40])))).toBe(0);
+    expect(level(stakesOf(game([40, 40], 12)))).toBe(0);
+    expect(level(stakesOf(game([40, 40], 13)))).toBe(1);
   });
 
   it('is as hot as it was while nobody moves the turn on, and after an undo', () => {
@@ -48,7 +75,7 @@ describe('how heated the game is', () => {
     mood.note(stir({ attacksOnMe: 4 }), at(9, 'Combat'));
     for (let i = 0; i < 100; i++) expect(mood.level(at(9, 'Combat'), fine)).toBe(2);
     expect(mood.level(at(9, 'Main1'), fine)).toBe(2);
-    expect(mood.level(at(17, 'Main1'), fine)).toBe(0);
+    expect(mood.level(at(40, 'Main1'), fine)).toBe(0);
     expect(phasesPlayed(null)).toBe(0);
   });
 
@@ -58,7 +85,7 @@ describe('how heated the game is', () => {
     expect(one.level(0, fine)).toBe(0);
     const wipe = new MoodTracker();
     wipe.note(stir({ otherCards: 20, myCards: 6 }), 0);
-    expect(wipe.level(0, fine)).toBe(2);
+    expect(wipe.level(0, fine)).toBe(3);
   });
 
   it('does not cool twice for phases played again after an undo, and starts afresh in a new game', () => {
@@ -70,12 +97,12 @@ describe('how heated the game is', () => {
     };
     const straight = after([10 * TURN + 2]);
     expect(after([10 * TURN + 2, 10 * TURN, 10 * TURN + 1, 10 * TURN + 2])).toBe(straight);
-    expect(after([10 * TURN + 2, TURN, 2 * TURN])).toBeCloseTo(straight / 2);
+    expect(after([10 * TURN + 2, TURN, TURN + HALF])).toBeCloseTo(straight / 2);
   });
 
   it('is only nudged by what happens to others', () => {
     const mood = new MoodTracker();
-    mood.note(stir({ otherAttacks: 2, otherLoss: 6 }), 0);
+    mood.note(stir({ otherAttacks: 1, otherLoss: 4 }), 0);
     expect(mood.level(0, fine)).toBe(0);
   });
 
@@ -132,6 +159,11 @@ describe('what a change of the table stirs up', () => {
     const field = (...ids: string[]) => ({ zones: { ...playerSummary(0).zones, battlefield: ids.map((id) => ({ ...card(id), token: true })) } });
     expect(stirOf(lossesOf(table(field('t1', 't2')), table(field(), field('t1', 't2'))), 0)).toEqual(noHeat());
     expect(stirOf(lossesOf(table(field('t1', 't2')), table(field(), field('t1'))), 0)).toEqual(stir({ myCards: 1 }));
+  });
+
+  it('counts cards newly on the battlefield, not ones that moved across it', () => {
+    const field = (...ids: string[]) => ({ zones: { ...playerSummary(0).zones, battlefield: ids.map(card) } });
+    expect(stirOf(lossesOf(table(field('a')), table(field('b'), field('a', 'c'))), 0)).toEqual(stir({ myArrivals: 1, otherArrivals: 1 }));
   });
 
   it('ignores the first view, an undo, and life gained', () => {
