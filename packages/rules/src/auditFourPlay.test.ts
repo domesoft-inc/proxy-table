@@ -2,7 +2,9 @@
 // doubts and by the shapes of what was read. One play for each, with invented cards, on a table that
 // throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
-import { aimAt, playedWhole, readCard, say } from './testing/play.js';
+import { chars } from './characteristics.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -44,4 +46,21 @@ it('a creature that dies with counters of both kinds on it had them all: they do
     t.cast(0, 'Test Wither', aimAt(['Test Squid']));
     expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(left);
   }
+});
+
+it('"you may pay. If you do, double target creature\'s power. That creature must be blocked": said of the target, paid or not (CR 608.2c)', () => {
+  for (const paid of [true, false]) {
+    const t = playedWhole({
+      libraries: libraries(), hands: [[], []],
+      battlefield: [[bear('Test Hunter'), readCard('Test Horn', 'Artifact', '{1}', 'At the beginning of combat on your turn, you may pay {0}. If you do, double target creature\'s power until end of turn. That creature must be blocked this combat if able.')], [bear('Test Guard')]],
+    });
+    advance(t, (s) => s.turn.step === 'beginCombat', () => undefined);
+    t.settle(both(aimAt(['Test Hunter']), say(paid)));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Hunter')).power).toBe(paid ? 4 : 2);
+    expect(JSON.stringify(t.sc.state.combatRules ?? [])).toContain('mustBeBlocked');
+  }
+});
+
+it('"up to X target cards, where X is the number of permanents target opponent controls": not read, since X hangs on another target', () => {
+  expect(() => readCard('Test Harvest', 'Instant', '{G}', 'Return up to X target cards from your graveyard to your hand, where X is the number of black permanents target opponent controls.')).toThrow(/read as/);
 });
