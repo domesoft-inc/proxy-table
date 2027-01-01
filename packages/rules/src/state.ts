@@ -934,7 +934,8 @@ export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: str
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'> & { skips?: Pick<SkipEffect, 'what' | 'by'> };
 
 /** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
-export interface CastHow { from: ZoneName | null; treasure?: true }
+/** artifact: mana from an artifact was spent on it; asked of the spell on the stack, and not kept in the turn's log. */
+export interface CastHow { from: ZoneName | null; treasure?: true; artifact?: true }
 
 /**
  * What has happened in one turn, kept by triggers.collect as it reads the events: enough for the
@@ -1418,7 +1419,7 @@ export interface RuleEffect {
     /** One spell of each nonland card type: those a spell was cast as already. */
     eachType?: string[];
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
-    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only while the player controls one of these. */ whileYou?: ObjectFilter; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;

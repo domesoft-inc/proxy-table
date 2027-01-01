@@ -233,6 +233,7 @@ const tail: P<Tail> = alt<P<Tail>[]>(
   // "then shuffle and put that card on top": back onto the library after the shuffle (CR 701.23, 701.24).
   map(seq(opt(reveals), comma, word('then'), word('shuffle', 'shuffles'), word('and'), word('put', 'puts'), them, alt(map(lit('on top'), () => undefined), map(lit('third from the top'), () => 2)), opt(lit('of (your|their) library')), opt(lit('in any order'))),
     ([rv, , , , , , , at]): Tail => ({ to: 'library', ...(rv ? { reveal: true as const } : {}), ...(at === undefined ? {} : { at }) })),
+  map(seq(comma, and, word('exile'), them, ahead(punct(','))), (): Tail => ({ to: 'exile' })),
   // "exile it face down" (CR 406.3).
   map(seq(comma, and, word('exile'), them, lit('face down')), (): Tail => ({ to: 'exile', faceDown: true })),
 );

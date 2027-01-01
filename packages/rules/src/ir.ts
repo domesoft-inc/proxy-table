@@ -525,7 +525,7 @@ export type StepIR =
       random?: true;
       /** On discard only, "that player discards that card": these cards, chosen before (n is not used). */
       what?: Ref }
-  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */
@@ -698,7 +698,7 @@ export type StepIR =
    * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
    * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; /** As for impulse. */ payLife?: true; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
+  | { op: 'mayCast'; /** As for impulse. */ payLife?: true; /** "You may play them if you control a Wizard": only while you control one of these. */ whileYou?: ObjectFilter; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it", or ('color') "you may spend mana as though it were mana of any color" (CR 609.4b). */
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
@@ -2672,6 +2672,8 @@ export interface TriggerIR {
     | 'sacrificed' | 'discards' | 'countersPut' | 'counterRemoved' | 'exiled' | 'leavesGraveyard' | 'putIntoGraveyard' | 'losesLife' | 'activates' | 'playsLand'
     /** tapsForMana: a player tapped a permanent for mana, by a mana ability with {T} in its cost (CR 106.12). */
     | 'tapsForMana'
+    /** manaResolves: an activated mana ability resolved (CR 605.3b); 'amount' is how much mana it made. */
+    | 'manaResolves'
     /** A prevention shield prevented damage (CR 615.13); only in the delayed trigger an effect makes for its own shield (objs holds the shield's id). */
     | 'prevented'
     /** A regeneration shield was used up (CR 701.19a); only in the delayed trigger made for that shield (objs holds its id). */
@@ -3298,7 +3300,7 @@ export type RuleModIR =
    * nth: only its controller's nth such spell of the turn; next, in an instruction: it becomes nth, counted from the
    * spells cast before it (effects/gameEnd.ts).
    */
-  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure'; nth?: number; next?: true }
+  | { k: 'spellsHave'; spells: ObjectFilter; ability: AbilityIR; own?: OwnCost; from?: ZoneName | 'notHand'; /** "... that mana from a Treasure was spent to cast" (CR 106.4, 601.2h). */ manaFrom?: 'Treasure' | 'artifact'; nth?: number; next?: true }
   /** "Each creature card in your graveyard has unearth {2}{B}", "each land card in your hand has cycling {R}": the cards of its controller (CR 611.3a; spellKeywords.ts). */
   | { k: 'cardsHave'; zone: 'hand' | 'graveyard'; cards: ObjectFilter; ability: AbilityIR; own?: OwnCost }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
@@ -3381,6 +3383,8 @@ export type RuleModIR =
   | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR; /** "To activate ~'s abilities": only for those of the source itself. */ own?: true }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
+  /** "You gain life rather than lose life from radiation" (CR 729.1a): what the ability of rad counters would take (rads.ts). */
+  | { k: 'radHeals' }
   /** "If you would flip a coin, instead flip two coins and ignore one" (CR 614.1a, 705.3): of two that differ the player who flips picks. */
   | { k: 'twoCoins' }
   /** "The first time you flip one or more coins each turn, those coins come up heads and you win those flips" (CR 705.3). */
@@ -3623,7 +3627,7 @@ export type ReplacementOutcome =
       /** With n 'all': "prevent all but 1 of that damage". */
       but?: number;
       /** "... and remove a +1/+1 counter from it" (one however many sources deal it damage at once), "that many": from the permanent itself (CR 615.5). */
-      takes?: { kind: string; n: 'one' | 'thatMany' };
+      takes?: { kind: string; n: 'one' | 'thatMany'; /** "Then give each player a rad counter for each +1/+1 counter removed this way" (CR 729.1). */ rads?: true };
       /** "You gain life equal to the damage prevented this way." */
       gain?: true;
       /** "Prevent that damage and create that many tokens": carried out once the damage is dealt, bindings.amount what was prevented (CR 615.5; atOnce.ts). */

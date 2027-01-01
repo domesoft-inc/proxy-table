@@ -85,9 +85,9 @@ const andThen = alt(word('and'), map(seq(punct('.')), () => 'then'), punct(','))
 /** "... prevent that damage and remove a +1/+1 counter from it", "that many": the permanent itself has them (CR 615.5). */
 const forCounters: P<Rep> = map(
   seq(wouldBeDealt, opt(seq(alt(lit('while it has'), lit('while ~ has')), word('a', 'an'), counterKind, lit('counter on it'))), comma, lit('prevent that damage'), andThen, word('remove'),
-    alt(map(word('a', 'an'), () => 'one' as const), map(lit('that many'), () => 'thatMany' as const)), counterKind, word('counter', 'counters'), word('from'), itself, not(seq(punct(','), word('and', 'then')))),
-  ([match, held, , , , , n, k]): Rep | null => (match.what !== 'self' || (held && held[2] !== k) ? null
-    : { event: 'damage', match, apply: { k: 'prevent', n: 'all', takes: { kind: k, n } }, ...(held ? { unless: { c: 'not', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind: k }, cmp: '>=', b: 1 } } } : {}) }));
+    alt(map(word('a', 'an'), () => 'one' as const), map(lit('that many'), () => 'thatMany' as const)), counterKind, word('counter', 'counters'), word('from'), itself, alt(map(seq(punct(','), lit('then give each player a rad counter for each'), counterKind, lit('counter removed this way')), ([, , same]) => same), map(not(seq(punct(','), word('and', 'then'))), () => null))),
+  ([match, held, , , , , n, k, , , , rads]): Rep | null => (match.what !== 'self' || (held && held[2] !== k) || (rads !== null && rads !== k) ? null
+    : { event: 'damage', match, apply: { k: 'prevent', n: 'all', takes: { kind: k, n, ...(rads !== null ? { rads: true as const } : {}) } }, ...(held ? { unless: { c: 'not', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind: k }, cmp: '>=', b: 1 } } } : {}) }));
 const forLife: P<Rep> = map(seq(wouldBeDealt, comma, lit('prevent that damage'), andThen, lit('you gain life equal to the damage prevented this way')), ([match]): Rep =>
   ({ event: 'damage', match, apply: { k: 'prevent', n: 'all', gain: true } }));
 

@@ -59,7 +59,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   const lasts = tiedDur(step.dur);
   if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
-    ...narrow(step), ...(step.eachType ? { eachType: [] } : {}), ...(step.payLife ? { payLife: true as const } : {}),
+    ...narrow(step), ...(step.whileYou ? { whileYou: step.whileYou } : {}), ...(step.eachType ? { eachType: [] } : {}), ...(step.payLife ? { payLife: true as const } : {}),
     ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;

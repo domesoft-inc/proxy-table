@@ -251,3 +251,131 @@ it('from the hand or the graveyard, no more than your lands (CR 202.3)', () => {
   t.cast(0, 'Test Spell', (p, x) => { if (p.body.k === 'chooseObjects') expect(x.names(p.body.from)).toEqual(['Low']); return both(yes, pick('Low'))(p, x); });
   expect([t.sc.find('Low').zone, countersOf(t, 'Low'), t.sc.find('Big').zone]).toEqual(['battlefield', 2, 'hand']);
 });
+
+it('rad counters mill, take life and go, for their player alone, as the precombat main phase begins (CR 729.1)', () => {
+  const field = (n: string) => thing(n, '', 'Land');
+  const gives = spell('Each player gets two rad counters.');
+  const own = spell('Each player gets three rad counters.', 'Glow');
+  for (const heals of [false, true]) {
+    const t = playedWhole({ battlefield: [heals ? [being('Ox', '2/2', 'You gain life rather than lose life from radiation.')] : [], [being('Ape')]], hands: [[gives, own], []],
+      libraries: [[field('F1'), being('A1'), being('A2'), field('F2'), being('A3'), ...deck(9, 'Z')], deck(20, 'B')] });
+    t.cast(0, 'Glow');
+    expect(t.sc.state.players[0]?.counters.rad).toBe(3);
+    until(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+    // Three cards, none of them a land: the other player's ability, and only theirs.
+    expect([t.sc.state.players[1]?.life, t.sc.state.players[1]?.counters.rad ?? 0, t.sc.state.zones.graveyard[1]?.length]).toEqual([37, 0, 3]);
+    expect([t.sc.state.players[0]?.life, t.sc.state.players[0]?.counters.rad]).toEqual([40, 3]);
+    until(t, (s) => s.turn.active === 0 && s.turn.number > 2 && s.turn.step === 'main1');
+    // The first card was drawn: two creatures and a land are milled.
+    expect(t.names(t.sc.state.zones.graveyard[0] ?? []).filter((n) => n !== 'Glow').sort()).toEqual(['A1', 'A2', 'F2']);
+    expect([t.sc.state.players[0]?.life, t.sc.state.players[0]?.counters.rad]).toEqual([heals ? 42 : 38, 1]);
+  }
+});
+
+it('damage kept off by its counters, and a rad counter for each that really went (CR 615.5, 729.1)', () => {
+  const text = '~ enters with three +1/+1 counters on it.\nIf damage would be dealt to ~ while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.';
+  const t = playedWhole({ battlefield: [[], []], hands: [[being('Swarm', '0/1', text), spell('~ deals 2 damage to target creature.', 'Zap'), spell('~ deals 4 damage to target creature.', 'Bolt')], []] });
+  t.cast(0, 'Swarm');
+  t.cast(0, 'Zap', aimAt(['Swarm']));
+  expect([countersOf(t, 'Swarm'), t.sc.state.players.map((p) => p.counters.rad)]).toEqual([1, [2, 2]]);
+  t.cast(0, 'Bolt', aimAt(['Swarm']));
+  expect([t.sc.find('Swarm').zone, countersOf(t, 'Swarm'), t.sc.state.players.map((p) => p.counters.rad)]).toEqual(['battlefield', 0, [3, 3]]);
+});
+
+it('as many counters as a mana ability made mana, once a turn (CR 605.3b)', () => {
+  const text = 'Each creature you control has "Whenever a mana ability of this creature resolves, put a number of +1/+1 counters on it equal to the amount of mana this creature produced. This ability triggers only once each turn."';
+  const t = playedWhole({ battlefield: [[thing('Song', text, 'Enchantment'), being('Elf', '1/1', '{T}: Add {G}{G}.\n{0}: Add {G}.'), thing('Rock', '{T}: Add {C}.')], []] });
+  const taps = t.sc.find('Elf').id;
+  const act = (id: string, k: number) => { const h = legalActions(t.sc.state, t.sc.lib, 0).filter((x) => x.action.t === 'manaAbility' && JSON.stringify(x.action).includes('"' + id + '"'))[k]; if (h) t.d.act(0, h.action); else throw new Error(JSON.stringify(legalActions(t.sc.state, t.sc.lib, 0).map((x) => x.action))); t.settle(() => undefined); };
+  act(t.sc.id('Rock'), 0);
+  expect(countersOf(t, 'Elf')).toBe(0);
+  act(taps, 0);
+  expect(countersOf(t, 'Elf')).toBe(2);
+  act(taps, 0);
+  expect(countersOf(t, 'Elf')).toBe(2);
+});
+
+it('exchanged for a spell, which may aim elsewhere; not when the exchange could not be made (CR 701.12, 115.7)', () => {
+  const text = 'Whenever an opponent casts a spell, you may exchange control of ~ and that spell. If you do, you may choose new targets for the spell.';
+  for (const gone of [false, true]) {
+    const t = playedWhole({ battlefield: [[being('Ape')], [being('Beast', '3/3', text), being('Bat')]], hands: [[spell('Destroy target creature.', 'Axe')], [spell('Sacrifice a creature.', 'Feast', '{0}', 'Instant')]] });
+    let fed = false;
+    const choose: Chooser = (p, x) => {
+      if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true };
+      if (p.title.includes('target') || p.body.k === 'targets') return aimAt(['Ape'])(p, x);
+      return undefined;
+    };
+    t.put(0, 'Axe', aimAt(['Bat']));
+    if (gone && !fed) { fed = true; t.d.act(0, { t: 'pass' }); t.put(1, 'Feast'); }
+    until(t, (s) => s.zones.stack.length === 0, (p, x) => (p.body.k === 'chooseObjects' && gone ? pick('Beast')(p, x) : choose(p, x)));
+    if (gone) expect([t.sc.find('Bat').zone, t.sc.find('Ape').zone]).toEqual(['graveyard', 'battlefield']);
+    else expect([of(t, 'Beast').controller, t.sc.find('Ape').zone, t.sc.find('Bat').zone]).toEqual([0, 'graveyard', 'battlefield']);
+  }
+});
+
+it("the next spell of the player who got the mana has cascade, and no other player's (CR 611.2c)", () => {
+  const text = '{T}: Target player adds two mana of any one color. The next spell they cast this turn has cascade.';
+  const t = playedWhole({ battlefield: [[thing('Box', text)], []], hands: [[being('Mine', '1/1', '', 'Creature — Ox', '{2}')], [spell('You gain 1 life.', 'Nap', '{2}', 'Instant'), spell('You gain 2 life.', 'Doze', '{2}', 'Instant')]], libraries: [deck(4, 'A'), deck(4, 'B')] });
+  t.activate(0, 'Box', 0, aimAt([1]));
+  t.cast(0, 'Mine');
+  expect(t.sc.state.zones.exile.length + t.sc.state.zones.battlefield.length).toBe(2);
+  t.d.act(0, { t: 'pass' });
+  t.cast(1, 'Nap', yes);
+  expect(t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.controller === 1).length).toBe(1);
+});
+
+it('split second for a spell paid with the mana of an artifact (CR 702.61, 106.4)', () => {
+  const text = 'Each spell you cast has split second if mana from an artifact was spent to cast it.';
+  for (const kind of ['Artifact', 'Land']) {
+    const t = playedWhole({ battlefield: [[being('Lord', '2/2', text), thing('Rock', '{T}: Add {C}.', kind)], []], hands: [[spell('You gain 1 life.', 'Nap', '{1}')], [spell('You gain 2 life.', 'Doze', '{0}', 'Instant')]], pools: ['', ''] });
+    const tap = legalActions(t.sc.state, t.sc.lib, 0).find((x) => x.action.t === 'manaAbility');
+    if (tap) t.d.act(0, tap.action);
+    t.put(0, 'Nap');
+    expect([kind, chars(t.sc.state, t.sc.lib, t.sc.state.zones.stack[0] as string).keywords.includes('splitSecond')]).toEqual([kind, kind === 'Artifact']);
+  }
+});
+
+it('lands of different names in exile, and chance puts one of them onto the battlefield each turn (CR 607.2a)', () => {
+  const text = 'When ~ enters, search your library for up to five land cards that have different names, exile them, then shuffle.\nAt the beginning of your end step, choose a card at random exiled with ~ and put it onto the battlefield tapped.';
+  const field = (n: string) => thing(n, '', 'Land');
+  const t = playedWhole({ battlefield: [[], []], hands: [[thing('Way', text, 'Enchantment')], []], libraries: [[field('L1'), field('L2'), field('L2'), ...deck(5, 'A')], deck(5, 'B')] });
+  t.cast(0, 'Way', (p, x) => (p.body.k === 'chooseObjects' ? pick('L1', 'L2')(p, x) : undefined));
+  expect(t.names(t.sc.state.zones.exile).sort()).toEqual(['L1', 'L2']);
+  until(t, (s) => s.turn.active === 1);
+  expect([t.sc.state.zones.exile.length, countNamed(t, 'L1') + countNamed(t, 'L2')]).toEqual([1, 1]);
+});
+
+it('life for each card they own in exile with such a counter, and no other (CR 122.1)', () => {
+  const t = playedWhole({ battlefield: [[being('Knave', '2/2', 'If a creature an opponent controls would die, instead exile it and put a hit counter on it.\nWhenever ~ attacks, defending player loses 1 life for each card they own in exile with a hit counter on it.')], [being('Ape'), being('Bat'), being('Cat')]],
+    hands: [[spell('Destroy target creature.', 'Axe'), spell('Destroy target creature.', 'Saw'), spell('Exile target creature.', 'Void')], []] });
+  t.cast(0, 'Axe', aimAt(['Ape']));
+  t.cast(0, 'Saw', aimAt(['Bat']));
+  t.cast(0, 'Void', aimAt(['Cat']));
+  fight(t, [['Knave', 1]]);
+  expect(t.sc.state.players[1]?.life).toBe(40 - 2 - 2);
+});
+
+it('a die that beats the damage dealt doubles the counters (CR 706.2)', () => {
+  const text = 'Whenever equipped creature deals combat damage, roll a d12. If the result is greater than the damage dealt or the result is 12, double the number of +1/+1 counters on that creature.\nEquip {0}';
+  for (const big of [false, true]) {
+    const t = playedWhole({ battlefield: [[thing('Blade', text, 'Artifact — Equipment'), being('Ape', big ? '19/19' : '0/1')], []], hands: [[spell('Put a +1/+1 counter on target creature.', 'Hone')], []] });
+    t.activate(0, 'Blade', 2, aimAt(['Ape']));
+    t.cast(0, 'Hone', aimAt(['Ape']));
+    const rolled = fight(t, [['Ape', 1]]).flatMap((e) => (e.e.k === 'random' || JSON.stringify(e.e).includes('roll') ? [JSON.stringify(e.e)] : []));
+    const n = Number(/"(?:result|n|value)":(\d+)/.exec(rolled.join())?.[1] ?? NaN);
+    expect(countersOf(t, 'Ape'), rolled.join()).toBe(big ? (n === 12 ? 2 : 1) : n > 1 ? 2 : 1);
+  }
+});
+
+it('played from under there only while you control one of a kind (CR 611.2a)', () => {
+  const text = 'Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard.';
+  const t = playedWhole({ battlefield: [[], []], hands: [[spell(text), being('Mage', '1/1', '', 'Creature — Wizard'), spell('Destroy target creature.', 'Axe')], []], libraries: [deck(5, 'A'), []] });
+  t.cast(0, 'Test Spell');
+  const id = t.sc.state.zones.exile[0] as string;
+  const can = (): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => JSON.stringify(h.action).includes('"' + id + '"'));
+  expect([t.sc.state.zones.exile.length, can()]).toEqual([2, false]);
+  t.cast(0, 'Mage');
+  expect(can()).toBe(true);
+  t.cast(0, 'Axe', aimAt(['Mage']));
+  expect(can()).toBe(false);
+});

@@ -373,6 +373,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
   map(lit('you own (in|from) exile'), () => ({ zone: 'exile' as const, controller: 'you' as const })),
+  map(lit('that player owns in exile'), () => ({ zone: 'exile' as const, controller: 'thatPlayer' as const })),
   map(lit('(in|from) your hand'), () => ({ zone: 'hand' as const, controller: 'you' as const })),
   map(lit('on the battlefield'), () => ({ zone: 'battlefield' as const })),
   map(lit('other than ~'), () => ({ other: true as const })),

@@ -63,6 +63,12 @@ const freeOfKind: P<Steps> = map(seq(lit('exile the top card of your library'), 
   return !f.plural || zone !== 'stack' || only.controller !== undefined ? null : [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }, { op: 'mayCast', what: IT, dur: 'untilEOT', free: true, only: sortFilter(only) }];
 });
 
+/** "You may play them for as long as they remain exiled if you control a Wizard" (CR 611.2a): the leave lasts, and can be used while you do. */
+const playWhile: P<Steps> = map(seq(lit('you may play them for as long as they remain exiled if you control a'), filterPhrase), ([, f]): Steps | null => {
+  const { zone: _z, ...only } = f.f;
+  return f.plural || only.controller !== undefined ? null : [{ op: 'mayCast', what: IT, dur: 'permanent', play: true, whileYou: sortFilter(only) }];
+});
+
 /** "Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card" (CR 101.4, 608.2e). */
 const putsOrElse: P<Steps> = map(seq(alt(map(lit('each player may'), () => 'eachPlayer' as const), map(lit('each opponent may'), () => 'eachOpponent' as const)), lit('put a'), filterPhrase, lit('from their hand onto the battlefield'), opt(word('tapped')), alt(dot, punct(',')), opt(word('then')),
   alt(map(lit('each player who'), () => 'eachPlayer' as const), map(lit('each opponent who'), () => 'eachOpponent' as const)), word("didn't", "doesn't"), word('draws', 'loses'), alt(word('a'), number), word('card', 'cards', 'life')), ([who, , f, , tapped, , , whom, , verb, n, what]): Steps | null => {
@@ -84,4 +90,4 @@ export const sacrificesAndAttaches = (clause: P<Steps>): P<Steps> => {
   ]));
 };
 
-export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse);
+export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile);

@@ -63,6 +63,7 @@ const thatPlayer = (at: number): Token[] => lex('that player').map((tk) => ({ ..
 /** "Creatures they control", "cards in their hand", "the life they lost this turn", as said of "that player". */
 const OWN_WORDS: readonly (readonly [P<unknown>, string])[] = [
   [lit('they control'), 'that player controls'],
+  [lit('they own in exile'), 'that player owns in exile'],
   [lit('in their hand'), "in that player's hand"],
   [lit('in their graveyard'), "in that player's graveyard"],
   [lit("they've cast this turn"), 'that player has cast this turn'],

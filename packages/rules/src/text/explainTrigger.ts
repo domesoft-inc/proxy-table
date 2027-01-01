@@ -95,6 +95,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'createsToken': return 'Whenever ' + who + ' create' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText({ ...f, token: true }, true) : h.article(h.filterText({ ...f, token: true })));
     case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
     case 'losesLife': return 'Whenever ' + (w.oneOrMore ? 'one or more ' + (w.whose === 'opponent' ? 'opponents' : 'players') + ' lose life' : who + ' lose' + s + ' life');
+    case 'manaResolves': return 'Whenever a mana ability of ' + thing + ' resolves';
     case 'tapsForMana': return 'Whenever ' + who + ' tap' + s + ' ' + thing + ' for mana';
     case 'activates': return 'Whenever ' + who + ' activate' + s + (w.activated === 'loyalty' ? ' a loyalty ability' : w.activated === 'exhaust' ? ' an exhaust ability' : w.activated === 'withX' ? ' an ability with {X} in its activation cost' : w.activated === 'powerUp' ? ' a power-up ability' : ' an ability' + (f ? ' of ' + thing : '') + (w.activated ? " that isn't a mana ability" : ''));
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);

@@ -62,6 +62,7 @@ import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
+import { radTriggers } from './rads.js';
 import { speedTriggers } from './speed.js';
 
 /** Whether that ability of it is a ward ability (CR 702.21a). */
@@ -1023,7 +1024,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // The player who activated it, which need not be who gets the mana (CR 602.2, 106.12).
       const who = b.by ?? b.seat;
       const by = { ...base, subject, player: who, bindings: { player: { player: who }, ...(subject ? { it: { obj: b.source } } : {}) } };
-      return [...(b.activated ? [{ ...by, ev: 'activates' as const, activated: 'mana' as const, tapCost: b.tapped === true }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
+      return [...(b.activated ? [{ ...by, ev: 'activates' as const, activated: 'mana' as const, tapCost: b.tapped === true }, { ...by, ev: 'manaResolves' as const, bindings: { ...by.bindings, amount: { n: b.added.length } } }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
@@ -2038,6 +2039,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     }
     // The monarch's own two abilities (CR 726.2): once for the event, whatever it says of the permanents and players in it.
     for (const t of monarchTriggers(state, e, find)) add(t);
+    // The active player's rad counters (CR 729.1).
+    for (const t of radTriggers(state, e)) add(t);
     // The active player's speed (CR 702.179d).
     for (const t of speedTriggers(state, e)) add(t);
     // The rooms of dungeons and the initiative (CR 309.4c, 727.2); a room's once more for each "triggers an additional time" (CR 603.2d).
