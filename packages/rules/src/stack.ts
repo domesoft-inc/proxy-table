@@ -36,7 +36,7 @@ import * as zones from './zones.js';
 import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
-import { SUSPEND_TAG, gainsFrom, hasteFromSuspend, hasteThisTurn } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, ofKindToo, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
@@ -376,6 +376,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
     const gains = obj.stack?.way?.gains;
+    const kin = obj.stack?.way?.enterWith?.also;
     const warped = obj.stack?.way?.tag === WARP_TAG;
     const late = obj.stack?.castLate === true;
     const giftTo = obj.stack?.giftTo ?? null;
@@ -415,6 +416,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
     if (now && then === 'haste') hasteThisTurn(state, now);
     if (now && gains) gainsFrom(state, now, gains);
+    if (now && kin) ofKindToo(state, now, kin);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).

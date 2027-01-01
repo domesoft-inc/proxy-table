@@ -211,6 +211,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
+  [/\bAs (?:this creature|~) transforms into [^"\n]+?, choose an opponent\./g, 'Whenever this creature transforms to its back face, choose an opponent and keep that choice.'],
   // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
   [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
   [/\breveal the top card of your library\. If you do, counter that spell if it has the same mana value as the revealed card\b/g, 'reveal the top card of your library to counter that spell if their mana values match'],

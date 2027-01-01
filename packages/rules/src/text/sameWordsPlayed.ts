@@ -32,6 +32,13 @@ function kindsNamed(said: string): readonly string[] | null {
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
   [/\b(the total mana value of) those exiled cards\b/g, '$1 those cards'],
+  // No target: chosen as this is carried out (CR 608.2d).
+  [/\b([Pp])ut a creature card from any graveyard onto the battlefield under your control\./g, (_all: string, p: string) => (p === 'P' ? 'C' : 'c') + 'hoose a creature card in a graveyard. Put it onto the battlefield under your control.'],
+  // What stops a creature's damage speaks of that creature's controller: whoever controls the ability.
+  [/\b(would deal combat damage to a player, prevent that damage\. )(?:This creature|~)'s controller and that player each draw half that many cards, rounded down/g, '$1You and that player each draw half that many cards, rounded down'],
+  [/\b([Cc]opy all spells you control, then copy all other activated and triggered abilities you control)\. You may choose new targets for the copies\./g, '$1 with new targets as you choose.'],
+  [/\b(At the beginning of that player's next end step, )(you draw a card) (if they didn't attack you that turn)\. Otherwise,/g, '$1$3, $2. Otherwise,'],
+  [/\b([Ww]hen you spend this mana to cast a spell or activate an ability, copy that spell or ability)\. You may choose new targets for the copy\./g, '$1 and you may choose new targets for the copy.'],
   [/\b(This ability can't be copied) and (X can't be 0\.)/g, '$1. $2'],
 
   [/\b([Ww]henever you cast an? [a-z ]*?spell) or activate an ability, if that spell's mana cost or that ability's activation cost contains \{X\}, copy that spell or ability\b/g, '$1 with {X} in its mana cost and whenever you activate an ability with {X} in its activation cost, copy it'],

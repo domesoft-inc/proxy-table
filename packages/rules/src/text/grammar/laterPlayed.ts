@@ -1,5 +1,6 @@
 // More wordings of well-played cards that stand in no other file, each read in general (effects/laterPlayed.ts carries out what is new).
 import type { AbilityIR, BecomeMod, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import { filterPhrase } from './filter.js';
 import { counterUpOrDown } from './counterMoves.js';
@@ -49,6 +50,28 @@ const summed: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('choo
   { op: 'copySummed', more: [{ k: 'setColors', colors: [] }, { k: 'setTypes', supertypes: null, types: ['creature'], subtypes: [r[11].subtype] }] },
 ]);
 
+/** "Each opponent may copy that spell and may choose new targets for the copy they control. You copy that spell once plus an additional time for each opponent who copied the spell this way" (CR 707.10, 101.4). */
+const temptedCopies: P<Steps> = map(seq(word('choose'), target, punct('.'), lit('each opponent may copy that spell and may choose new targets for the copy they control'), punct('.'),
+  lit('you copy that spell once plus an additional time for each opponent who copied the spell this way'), punct('.'), lit('you may choose new targets for the copies you control')), ([, what]): Steps | null => {
+  if (what.t !== 'target' || what.req.max !== 1 || what.req.filter?.zone !== 'stack') return null;
+  const it: Ref = { ...what, i: SAME_AIM };
+  const mine: StepIR = { op: 'copySpell', what: it, newTargets: true };
+  return [
+    { op: 'aim', what }, { op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [{ op: 'copySpell', what: it, by: 'thatPlayer', newTargets: true }] } }] } }, mine,
+    { op: 'eachDoes', who: 'eachOpponent', did: true, body: { steps: [mine] } },
+  ];
+});
+/** As sameWordsPlayed.ts writes it: the new targets in the same sentence. */
+export const copiesAll: P<Steps> = map(seq(lit('copy all spells you control'), punct(','), lit('then copy all other activated and triggered abilities you control with new targets as you choose')), (): Steps => [{ op: 'copyEvery', of: 'spells' }, { op: 'copyEvery', of: 'abilities' }]);
+const unlike: P<Steps> = map(seq(lit('exile all creatures except those that share a creature type with a creature that convoked'), alt(lit('this spell'), lit('~')), punct(','), lit('all artifacts'), punct(','), lit('and all enchantments')), (): Steps =>
+  [{ op: 'exileUnlike', also: [{ types: ['artifact'] }, { types: ['enchantment'] }] }]);
+/** "Each player exiles the top card of their library. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs." */
+const ownAndLesser: P<Steps> = map(seq(lit('each player exiles the top card of their library'), punct('.'), lit('until end of turn'), punct(','), lit('you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs')), (): Steps => [
+  { op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachPlayer' }, dur: 'untilEOT', now: true }, { op: 'ownAndLesser' }, { op: 'mayCast', what: IT, dur: 'untilEOT', play: true, free: true },
+]);
+/** As sameWords.ts has "as ~ transforms into ..., choose an opponent" say it. */
+const chosenForGood: P<Steps> = map(lit('choose an opponent and keep that choice'), (): Steps => [{ op: 'choosePlayer', from: 'opponent', kept: true }]);
+
 /** A name that may have a comma in it, up to the end of the sentence. */
 const cardName: P<string> = map(many(alt(map(tok((tk) => (tk.k === 'word' ? tk.raw : null)), (w) => ' ' + w), punct(',')), undefined, 1), (ws) => (ws[0]?.startsWith(' ') && ws.at(-1) !== ',' ? ws.join('').slice(1) : null));
 const layer6 = (abilities: AbilityIR[]): BecomeMod[] => [{ layer: '6', modify: { k: 'removeAbilities', which: 'all' } }, { layer: '6', modify: { k: 'addAbilities', abilities } }];
@@ -62,4 +85,4 @@ export const becomesNamed = (granted: P<AbilityIR[]>): P<Steps> => map(seq(opt(l
 export const chosenBecome = (granted: P<AbilityIR[]>): P<Steps> => map(seq(lit('for as long as ~ remains on the battlefield'), punct(','), lit('the chosen permanents become'), subtype, word('artifacts'), word('with'), granted, lit('and lose all other abilities')),
   ([, , , kind, , , abilities]) => (!['Treasure', 'Clue', 'Food'].includes(kind.subtype) ? null : [{ op: 'become', what: IT, dur: 'whileSource', mods: [artifactOf(kind.subtype, false), ...layer6(abilities)] }]));
 
-export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown);
+export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, unlike, ownAndLesser, chosenForGood);

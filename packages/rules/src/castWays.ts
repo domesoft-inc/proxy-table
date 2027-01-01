@@ -379,7 +379,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
-interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; more?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: CastFrom['using'] }
+interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number; also?: string[] }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; more?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: CastFrom['using'] }
 
 /** CR 702.190a: during the declare blockers step of the seat's own turn. */
 export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.active === seat && state.turn.step === 'declareBlockers';

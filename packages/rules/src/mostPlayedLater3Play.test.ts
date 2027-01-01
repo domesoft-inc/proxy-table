@@ -1,7 +1,7 @@
 // Well-played cards once more, one construct each, read from invented text and played.
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, countersOf, countNamed, pick, playedWhole, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
@@ -117,4 +117,110 @@ it('damage is prevented as an opponent gets the creature, and whoever lost it dr
   expect([of(t, 'Brute').controller, t.sc.find('Brute').damage, t.sc.state.zones.hand.map((h) => h.length)]).toEqual([1, 0, [3, 0]]);
   t.cast(0, 'Kill', aimAt(['Brute']));
   expect([t.sc.find('Brute').zone, t.sc.state.zones.hand.map((h) => h.length)]).toEqual(['graveyard', [2, 2]]);
+});
+
+it('what stops combat damage has both players draw half of it (CR 615.5)', () => {
+  const text = '{T}: Until end of turn, target creature gains "If this creature would deal combat damage to a player, prevent that damage. This creature\'s controller and that player each draw half that many cards, rounded down."';
+  const t = playedWhole({ battlefield: [[being('Sage', '0/4', text), being('Ox', '5/5')], []], libraries: [deck(6, 'A'), deck(6, 'B')] });
+  t.activate(0, 'Sage', 0, aimAt(['Ox']));
+  until(t, (s) => s.turn.step === 'main2', (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: [{ id: t.sc.id('Ox'), target: { player: 1 } }] } : undefined));
+  expect([t.sc.state.players[1]?.life, t.sc.state.zones.hand.map((h) => h.length)]).toEqual([40, [2, 2]]);
+});
+
+it('your own exiled card and the cheaper ones may be played for nothing (CR 118.9)', () => {
+  const text = 'At the beginning of your upkeep, each player exiles the top card of their library. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs.';
+  byHand(false, text.replace('with lesser mana value than it ', 'with lesser mana value '));
+  const c = (n: string, mv: number) => being(n, '1/1', '', 'Creature — Bear', '{' + mv + '}');
+  const t = playedWhole({ players: 4, battlefield: [[thing('Triad', text, 'Enchantment')], [], [], []], libraries: [[c('A', 3), c('A2', 1)], [c('B', 2), c('B2', 1), c('B3', 1)], [c('C', 3), c('C2', 1), c('C3', 1)], [c('D', 4), c('D2', 1), c('D3', 1)]], turn: { active: 3 } });
+  until(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+  for (const n of ['A', 'B']) { t.cast(0, n); expect(t.sc.find(n).zone).toBe('battlefield'); }
+  for (const n of ['C', 'D']) expect(() => t.cast(0, n)).toThrow();
+});
+
+it('mana that copies the spell or ability it pays for (CR 106.6a, 707.10)', () => {
+  const text = '{1}, {T}: Add {U}. When you spend this mana to cast a spell or activate an ability, copy that spell or ability. You may choose new targets for the copy.';
+  const land = () => readCard('Palace', 'Land — Cave', '', '{T}: Add {U}. When you spend this mana to cast a spell or activate an ability, copy that spell or ability. You may choose new targets for the copy.');
+  byHand(false, text.replace('copy that spell or ability.', 'copy target spell or ability.'));
+  const tap = (t: PlayTable): void => { t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Palace'), ability: 0, choice: null }); };
+  const t = playedWhole({ pools: ['', ''], battlefield: [[land()], []], hands: [[spell('You gain 3 life.', 'Balm', '{U}')], []] });
+  tap(t); t.cast(0, 'Balm');
+  expect(t.sc.state.players[0]?.life).toBe(46);
+  const u = playedWhole({ pools: ['', ''], battlefield: [[land(), thing('Fount', '{U}: You gain 2 life.')], []] });
+  tap(u); u.activate(0, 'Fount', 0);
+  expect(u.sc.state.players[0]?.life).toBe(44);
+});
+
+it('creatures of a kind with one that convoked stay, artifacts and enchantments go (CR 205.3m, 702.51c)', () => {
+  const text = 'Convoke\nExile all creatures except those that share a creature type with a creature that convoked this spell, all artifacts, and all enchantments.';
+  const t = playedWhole({ pools: ['', ''], battlefield: [[being('Elf', '1/1', '', 'Creature — Elf')], [being('Druid', '1/1', '', 'Creature — Elf Druid'), being('Golem', '1/1', '', 'Artifact Creature — Elf'), thing('Veil', '', 'Enchantment'), being('Bear'), being('Ox', '2/2', '', 'Creature — Ox')]], hands: [[spell(text, 'Dust', '{1}')], []] });
+  t.cast(0, 'Dust');
+  const there = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).name).sort();
+  expect(there).toEqual(['Druid', 'Elf']);
+});
+
+it('opponents who copy the spell give you one more copy each (CR 707.10)', () => {
+  const text = 'Tempting offer — Choose target instant or sorcery spell. Each opponent may copy that spell and may choose new targets for the copy they control. You copy that spell once plus an additional time for each opponent who copied the spell this way. You may choose new targets for the copies you control.';
+  byHand(true, text.replace('once plus an additional time', 'an additional time'));
+  const t = playedWhole({ players: 3, battlefield: [[], [], []], hands: [[spell('You gain 3 life.', 'Balm', '{0}', 'Instant'), spell(text, 'Tempt', '{0}', 'Instant')], [], []] });
+  t.put(0, 'Balm');
+  t.cast(0, 'Tempt', (p, x) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 2 } : aimAt(['Balm'])(p, x)));
+  t.settle();
+  expect(t.sc.state.players.map((p) => p.life)).toEqual([49, 40, 43]);
+});
+
+it('everything of yours on the stack is copied, spells first (CR 707.10)', () => {
+  const text = 'Whenever you cast an Eldrazi spell, you may pay {0}. If you do, copy all spells you control, then copy all other activated and triggered abilities you control. You may choose new targets for the copies.';
+  byHand(false, text.replace('copy all spells you control, then ', 'copy all spells, then '));
+  const t = playedWhole({ battlefield: [[thing('Bell', 'Whenever you cast an Eldrazi spell, you gain 1 life.'), being('Fused', '2/5', text)], []], hands: [[being('Spawn', '1/1', '', 'Creature — Eldrazi')], []] });
+  t.cast(0, 'Spawn', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  t.settle();
+  expect([countNamed(t, 'Spawn'), t.sc.state.players[0]?.life]).toEqual([2, 42]);
+});
+
+it('a creature cast from the graveyard has a counter and one more type (CR 614.1c)', () => {
+  const text = '{T}: You may cast a creature spell from your graveyard this turn. If you do, it enters with a finality counter on it and is a Vampire in addition to its other types.';
+  byHand(false, text.replace('is a Vampire in addition to its other types', 'is a Vampire'));
+  const t = playedWhole({ battlefield: [[thing('Tomb', text, 'Land')], []], graveyards: [[being('Ox', '2/2', '', 'Creature — Ox'), being('Elk')], []] });
+  t.activate(0, 'Tomb', 0);
+  t.cast(0, 'Ox');
+  expect([of(t, 'Ox').subtypes, t.sc.find('Ox').counters.finality]).toEqual([['Ox', 'Vampire'], 1]);
+  expect(() => t.cast(0, 'Elk')).toThrow();
+});
+
+it('an opponent is watched for a turn: a card if they left you alone, else soldiers (CR 603.7)', () => {
+  const text = "At the beginning of your end step, choose an opponent. At the beginning of that player's next end step, you draw a card if they didn't attack you that turn. Otherwise, create three 1/1 white Human Soldier creature tokens.";
+  for (const attacks of [false, true]) {
+    const t = playedWhole({ battlefield: [[being('Prince', '3/3', text)], [being('Ox')]], libraries: [deck(6, 'A'), deck(6, 'B')] });
+    until(t, (s) => s.turn.active === 1 && s.turn.step === 'end', (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: attacks && p.seat === 1 ? [{ id: t.sc.id('Ox'), target: { player: 0 } }] : [] } : undefined));
+    expect([t.sc.state.zones.hand[0]?.length, countNamed(t, 'Human Soldier')]).toEqual(attacks ? [0, 3] : [1, 0]);
+  }
+});
+
+it('a die result less the cards in hand, with a row for nothing and less (CR 706.2, 706.3)', () => {
+  const text = '{T}: Roll a d20 and subtract the number of cards in your hand. If the result is 0 or less, discard your hand.\n1—9 | Return a card at random from your graveyard to your hand.\n10—19 | Draw two cards.\n20 | Put a creature card from any graveyard onto the battlefield under your control. When that creature dies, its owner loses the game.';
+  byHand(false, text.replace('0 or less', '3 or less'));
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 60; seed++) {
+    const hand = seed % 3 === 0 ? [] : deck(7, 'H');
+    const t = playedWhole({ seed, battlefield: [[thing('Deck', text)], []], hands: [hand, []], graveyards: [[], [being('Ghoul')]], libraries: [deck(6, 'A'), deck(6, 'B')] });
+    t.activate(0, 'Deck', 0);
+    const roll = t.sc.state.events.flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []))[0] as number;
+    const n = t.sc.state.zones.hand[0]?.length;
+    const want = roll <= 0 ? 0 : roll < 10 ? hand.length : roll < 20 ? hand.length + 2 : hand.length;
+    expect([seed, roll, n, countNamed(t, 'Ghoul')]).toEqual([seed, roll, want, roll === 20 ? 1 : 0]);
+    seen.add(roll <= 0 ? 'low' : roll < 10 ? 'one' : roll < 20 ? 'ten' : 'top');
+  }
+  expect(seen.size).toBeGreaterThan(2);
+});
+
+it('an opponent chosen as it turns over is the one whose loss wins (CR 607.2d)', () => {
+  const back = written('Rival', 'Legendary Creature — Dragon', '', 'As this creature transforms into Rival, choose an opponent.\nWhen the chosen player loses the game, you win the game.', { pt: '8/8' });
+  expect(back.extra.every((a) => a.conf === 'understood')).toBe(true);
+  for (const chosen of [1, 2]) {
+    const front = written('Warrior', 'Legendary Creature — Human', '{0}', '{T}: Transform ~.', { pt: '4/4', back });
+    const t = playedWhole({ players: 4, battlefield: [[front], [], [], []], hands: [[spell('Target player loses the game.', 'Doom', '{0}', 'Instant')], [], [], []] });
+    t.activate(0, 'Warrior', 0, (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: chosen } : undefined));
+    t.cast(0, 'Doom', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.sc.state.stage === 'playing').toBe(chosen === 2);
+  }
 });

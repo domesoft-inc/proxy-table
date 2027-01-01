@@ -439,6 +439,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
+    case 'attackedYou': return ctx.player === undefined ? null : (readTurnLog(state)?.playersAttacked?.[ctx.player] ?? []).includes(ctx.controller);
     case 'sameNamed': {
       const it = ctx.it;
       // An object without a name shares it with nothing (CR 201.2a).

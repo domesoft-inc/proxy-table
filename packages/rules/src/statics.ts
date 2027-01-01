@@ -387,7 +387,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'startingPlayer': return state.turn.startingPlayer === you;
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
-    case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'sparedYou': case 'attackedYou': case 'beenAttacked': case 'sameNamed': return null;
     case 'endStep': return state.turn.step === 'end' && (state.turn.active === you) === (c.whose === 'your');
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);

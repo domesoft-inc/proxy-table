@@ -151,6 +151,16 @@ export function gainsFrom(state: GameState, now: GameObject, abilities: readonly
   });
 }
 
+/** "It ... is a Vampire in addition to its other types" (CR 205.1b, 611.2c), of the permanent a spell became. */
+export function ofKindToo(state: GameState, now: GameObject, subtypes: readonly string[]): void {
+  state.effects.push({
+    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
+    layer: '4', timestamp: stamp(state), source: now.id, controller: now.controller,
+    affected: { locked: [now.id] }, modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [...subtypes] },
+    cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
+  });
+}
+
 /**
  * CR 702.62a: a creature spell cast by suspend's last ability has haste, and so has the permanent
  * it becomes, until its caster loses control of it. stack.ts calls this as that spell becomes a

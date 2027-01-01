@@ -1,7 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
-import { becomesNamed, chosenBecome } from './laterPlayed.js';
+import { becomesNamed, chosenBecome, copiesAll } from './laterPlayed.js';
 import { afterTheirCounters, blighted, copyGains, exchangeAnd, lifeForSpell, receivedIt, withTheirCounters } from './mostPlayed.js';
 import { lifeBecomes } from './lifeBecomes.js';
 import { clone } from '../../clone.js';
@@ -1414,6 +1414,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Sacrifice one of them": of those the event was about (CR 608.2d).
   map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
   counterMoves,
+  copiesAll,
   selfFromCommand, commanderIn, commandersIn, commanderBack, goadedWhile,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)
@@ -1912,6 +1913,8 @@ export function sentences(toks: readonly Token[]): [number, number][] {
   return out;
 }
 
+/** "When you spend this mana to cast a spell or activate an ability, ..." (spentRiders.ts). */
+const COPY_WHAT_IT_PAID = seq(alt(lit('when you spend this mana to cast a spell or activate an ability'), lit('when that mana is spent to cast a spell or activate an ability')), punct(','), lit('copy that spell or ability and you may choose new targets for the copy'));
 const COPY_THAT_SPELL = lit('copy that spell and you may choose new targets for the copy');
 /** A damage instruction whose source is a bare "it" ("that creature deals" names its own, settleThat.ts). */
 const itDeals = (s: StepIR): s is StepIR & { op: 'damage' } => s.op === 'damage' && s.from?.t === 'it' && !('noun' in s.from);
@@ -2571,6 +2574,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const many = x === undefined ? n : typeof n === 'object' && 'x' in n ? x : null;
       if (many !== null) { out.steps[out.steps.length - 1] = { ...last, enters: { kind, n: many } }; return; }
     }
+    // "At the beginning of that player's next end step, you draw a card if they didn't attack you that turn. Otherwise, ...": asked then, both halves (CR 603.7).
+    const asksThen = else_ !== null && last?.op === 'delayed' && last.when.ev === 'step' && !last.on && last.body.steps.length === 1 ? last.body.steps[0] : undefined;
+    if (else_ !== null && asksThen?.op === 'if' && !asksThen.otherwise && continues((l) => (l.op === 'delayed' ? { ...l, when: (({ while: _asked, ...when }) => when)(l.when), body: { steps: [{ ...asksThen, otherwise: body(else_) }] } } : null))) return;
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
       // "Otherwise, if you control an Island, draw a card": asked when the first was not so (CR 608.2c).
       const second = seq(effectIf, punct(','))(t, else_, c);
@@ -2938,6 +2944,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // they say about the spell itself ("it gains haste") is not carried out, so such a line stays by hand.
     // So does "that many": the mana's ability has no event that carries a number (spentRiders.ts). Not in an
     // ability a token it makes is given (CR 113.3): that one has its own event, and is read on its own.
+    if (last && last.op === 'addMana' && !last.whenSpent && at(t, s, COPY_WHAT_IT_PAID, c) === e) {
+      out.steps[out.steps.length - 1] = { ...last, whenSpent: { orAbility: true, effect: { steps: [{ op: 'copySpell', what: { t: 'bound', name: 'it' }, newTargets: true }] }, text: sliceText(text, toks, s, e) } };
+      return;
+    }
     const spentOn = last && last.op === 'addMana' && !last.whenSpent ? whenManaSpent(t, s, c) : null;
     if (spentOn && spentOn.i < e && last && last.op === 'addMana') {
       const then = body(spentOn.i);

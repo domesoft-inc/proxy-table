@@ -337,6 +337,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   namedCondition,
   ownAllCondition,
   // Of a trigger on an attack only (compile.ts settleTargeter).
+  // "If they didn't attack you that turn", as that turn ends: whoever's turn it is.
+  map(alt(lit("they didn't attack you that turn"), lit("that player didn't attack you this turn")), () => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'not' as const, cond: { c: 'attackedYou' as const } } })),
   map(lit('none of those creatures attacked you'), () => ({ c: 'sparedYou' as const })),
   // "you don't control another Dinosaur": other than the one that says so.
   map(seq(lit("you don't control another"), filterPhrase), ([, f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'not' as const, cond: { c: 'controls' as const, filter: { ...f.f, other: true as const } } })),

@@ -473,7 +473,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
     run.st.bindings.player = { player: chosen };
     // "The last chosen player" in another ability of the same permanent (CR 607.2d).
     const from = run.self === null ? undefined : state.objects[run.self];
-    if (from?.zone === 'battlefield' && JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"')) writeChosen(from, { ...keptChoice(from), player: chosen });
+    if (from?.zone === 'battlefield' && (step.kept || JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"'))) writeChosen(from, { ...keptChoice(from), player: chosen });
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }
   return 'next';

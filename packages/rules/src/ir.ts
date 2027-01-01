@@ -542,6 +542,12 @@ export type StepIR =
   | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true; /** "Remove that counter from that permanent or card or put another of those counters on it": one or the other, of a suspended card too. */ orRemove?: true }
+  /** "Copy all spells you control, then copy all other activated and triggered abilities you control. You may choose new targets for the copies" (CR 707.10): abilities, all but the one that says so. */
+  | { op: 'copyEvery'; of: 'spells' | 'abilities' }
+  /** "Exile all creatures except those that share a creature type with a creature that convoked this spell, all artifacts, and all enchantments" (CR 205.3m, 702.51c): also, what goes whatever it shares. */
+  | { op: 'exileUnlike'; also: ObjectFilter[] }
+  /** "You may play the card you own exiled this way and each other card exiled this way with lesser mana value than it": "them" are only those from here on. */
+  | { op: 'ownAndLesser' }
   /** "For each color, put a +1/+1 counter on a Dragon you control of that color. If you put +1/+1 counters on five Dragons this way, you win the game" (CR 105.1, 608.2d). */
   | { op: 'counterPerColor'; filter: ObjectFilter; kind: string; winAt?: number }
   /** "Create a token that's a copy of one of those creatures, except its power is equal to the total power of those creatures, ... toughness ..." (CR 707.9): of what "it" is; more: its other exceptions. */
@@ -1320,7 +1326,7 @@ export type StepIR =
   | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
-  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
       /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
@@ -2357,6 +2363,8 @@ export type ConditionIR =
   | { c: 'extraTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }
+  /** Of a player (within forPlayer): they attacked you this turn, in person (CR 508.1b). */
+  | { c: 'attackedYou' }
   /** "You've been attacked this step" (CR 508.6): a creature was declared as an attacker of this player this combat. Said only of the declare attackers step. */
   | { c: 'beenAttacked' }
   /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
@@ -3114,7 +3122,7 @@ export type RuleModIR =
       /** With the graveyard as its zone: "from any graveyard", whoever's it is. */
       anyYard?: true;
       /** "If you cast a spell this way, that artifact enters with a finality counter on it" (CR 614.1c). */
-      enterWith?: { kind: string; n: number };
+      enterWith?: { kind: string; n: number; /** "... and is a Vampire in addition to its other types". */ also?: string[] };
       /** With then: only of a spell of this description ("If you cast an artifact spell this way"). */
       thenOf?: ObjectFilter;
       /** "If you do, it gains ...": what the spell or the land gains for good. */
@@ -3370,6 +3378,8 @@ export interface EachColorMana { eachColorAmong: ObjectFilter }
 /** What mana does when it is spent on a spell (StepIR addMana whenSpent). */
 export interface ManaSpentIR {
   on?: ObjectFilter; sharesCommanderType?: true; effect: EffectIR; text: string;
+  /** "To cast a spell or activate an ability": an ability that is no mana ability sets it off as well (CR 602.2b). */
+  orAbility?: true;
   /** "Your commander": a commander its caster owns (CR 903.3). */
   yours?: true;
   /** "If you spend this mana to cast ..., it enters with ... counters", "if that mana is spent on ..., it gains haste": no trigger; it applies to the spell as it is cast (CR 106.6). */

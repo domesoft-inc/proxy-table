@@ -11,7 +11,9 @@ import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, MANUAL, objectsOf, players } from './context.js';
+import { askFor, chosenOf, lastSeen, MANUAL, moveAll, objectsOf, players } from './context.js';
+import { shareCreatureType } from '../creatureTypes.js';
+import { matchesObjectFilter } from '../layers.js';
 
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
@@ -78,6 +80,39 @@ export function counterPerColor(run: Run, step: StepOf<'counterPerColor'>, answe
   memo.scr = null;
   memo.them = given;
   return step.winAt !== undefined && given.length >= step.winAt ? [{ op: 'winGame', who: 'you' }] : 'next';
+}
+
+/** Everything of yours on the stack of that kind is copied, one after the other from the bottom, each copy with targets of its own (CR 707.10, 707.10c). */
+export function copyEvery(run: Run, step: StepOf<'copyEvery'>): Out {
+  const { state } = run;
+  const was = run.st.bindings.it ?? null;
+  const ids = state.zones.stack.filter((id) => {
+    const o = findObject(state, id);
+    return id !== run.obj.id && o?.controller === run.you && o.stack !== null && (o.stack?.kind === 'spell') === (step.of === 'spells');
+  });
+  if (ids.length === 0) return 'next';
+  return [...ids.flatMap((id) => [{ op: '_it' as const, binding: { obj: id } }, { op: 'copySpell' as const, what: { t: 'bound' as const, name: 'it' }, newTargets: true as const }]), { op: '_it', binding: was }];
+}
+
+/** All at once; a creature that helped and is gone counts as it last was (CR 608.2h, 702.51c). */
+export function exileUnlike(run: Run, step: StepOf<'exileUnlike'>): Out {
+  const { state, lib } = run;
+  const helped = (run.obj.stack?.convoked ?? []).flatMap((id) => (findObject(state, id)?.zone === 'battlefield' ? [chars(state, lib, id)] : lastSeen(state, id) ?? []));
+  const ids = state.zones.battlefield.filter((id) => {
+    const d = chars(state, lib, id);
+    return step.also.some((f) => matchesObjectFilter(state, f, d, run.you, run.self)) || (d.types.includes('creature') && !helped.some((h) => shareCreatureType(d, h)));
+  });
+  run.memo.them = moveAll(run, ids, 'exile', 'effect');
+  return 'next';
+}
+
+export function ownAndLesser(run: Run): Out {
+  const { state, lib, memo } = run;
+  const there = memo.them.filter((id) => findObject(state, id)?.zone === 'exile');
+  const own = there.find((id) => getObject(state, id).owner === run.you);
+  const value = own === undefined ? null : chars(state, lib, own).manaValue;
+  memo.them = value === null ? [] : there.filter((id) => id === own || chars(state, lib, id).manaValue < value);
+  return 'next';
 }
 
 /** A token copy of one of those creatures, with what they all have together as its power and toughness (CR 707.9). */
