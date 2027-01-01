@@ -16,6 +16,24 @@ const on = (text: string, enchant?: string) => {
 };
 const of = (t: ReturnType<typeof on>, name: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(name, { zone: 'battlefield' }).id);
 
+describe('what was chosen, and what the enchanted player controls', () => {
+  it('a land is the basic land type chosen', () => {
+    const t = playedWhole({ hands: [[readCard('Test Veil', 'Enchantment — Aura', '{0}', 'Enchant land\nAs Test Veil enters, choose a basic land type.\nEnchanted land is the chosen type.')], []], battlefield: [[], [wood]] });
+    t.cast(0, 'Test Veil', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Island' } : undefined));
+    expect(of(t, 'Wood').subtypes).toStrictEqual(['Island']);
+  });
+  it('lands of yours are it as well', () => {
+    const t = playedWhole({ hands: [[readCard('Test Map', 'Artifact', '{0}', 'As Test Map enters, choose a basic land type.\nLands you control are the chosen type in addition to their other types.')], []], battlefield: [[wood], []] });
+    t.cast(0, 'Test Map', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Swamp' } : undefined));
+    expect(of(t, 'Wood').subtypes).toStrictEqual(['Forest', 'Swamp']);
+  });
+  it('creatures enchanted player controls', () => {
+    const t = playedWhole({ hands: [[readCard('Test Curse', 'Enchantment — Aura Curse', '{0}', 'Enchant player\nCreatures enchanted player controls get -1/-1.')], []], battlefield: [[mole], [cub]] });
+    t.cast(0, 'Test Curse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
+    expect([of(t, 'Cub').power, of(t, 'Mole').power]).toStrictEqual([1, 1]);
+  });
+});
+
 describe('what an Aura does', () => {
   it('a land is a Swamp and nothing else of a basic', () => {
     expect(of(on('Enchanted land is a Swamp.', 'land'), 'Wood').subtypes).toStrictEqual(['Swamp']);

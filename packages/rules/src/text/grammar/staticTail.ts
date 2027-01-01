@@ -52,6 +52,10 @@ const supertypes: P<StaticRead> = alt<P<StaticRead>[]>(
 const basicType: P<string> = map(word('plains', 'island', 'swamp', 'mountain', 'forest'), (w) => w.charAt(0).toUpperCase() + w.slice(1));
 const attachedLandIs: P<StaticRead> = map(seq(lit('enchanted land is'), word('a', 'an'), many(basicType, alt(seq(punct(','), word('and')), punct(','), word('and')), 1)), ([, , subtypes]) =>
   ({ mods: [{ layer: '4', affected: { t: 'enchanted' }, modify: { k: 'setTypes', supertypes: null, types: null, subtypes, landTypes: true } }] }));
+/** "Enchanted land is the chosen type", "lands you control are the chosen type in addition to their other types" (CR 305.7, 205.1b). */
+const landsOfChosen: P<StaticRead> = alt<P<StaticRead>[]>(
+  map(lit('enchanted land is the chosen type'), () => ({ mods: [{ layer: '4' as const, affected: { t: 'enchanted' as const }, modify: { k: 'setTypes' as const, supertypes: null, types: null, subtypes: [], landTypes: true as const, chosen: true as const } }] })),
+  map(lit('lands you control are the chosen type in addition to their other types'), () => ({ mods: [{ layer: '4' as const, affected: { filter: { types: ['land' as const], controller: 'you' as const } }, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [], chosen: true as const } }] })));
 /** "Enchanted permanent is legendary", "enchanted land is snow" (CR 205.4b). */
 const attachedSupertype: P<StaticRead> = map(seq(lazy(() => affected), word('is'), word('legendary', 'snow')), ([who, , s]) =>
   ('t' in who ? { mods: [{ layer: '4', affected: who, modify: { k: 'addTypes', supertypes: [s as 'legendary'], types: [], subtypes: [] } }] } : null));
@@ -68,5 +72,5 @@ const attachedOff: P<StaticRead> = map(seq(lit("enchanted (creature's|permanent'
 const NONBASIC = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
 const everyNonbasic: P<StaticRead> = map(lit('~ is every nonbasic land type'), () => ({ mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: NONBASIC } }] }));
 
-export const tailStatics: P<StaticRead>[] = [objectRules, handByAmount, moreBlocks, crewsByToughness, oneBasicIs, attachedLandIs, attachedSupertype, attachedBlocks, attachedOff, supertypes, everyNonbasic];
+export const tailStatics: P<StaticRead>[] = [objectRules, handByAmount, moreBlocks, crewsByToughness, oneBasicIs, attachedLandIs, landsOfChosen, attachedSupertype, attachedBlocks, attachedOff, supertypes, everyNonbasic];
 

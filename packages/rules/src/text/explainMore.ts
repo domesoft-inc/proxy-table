@@ -125,6 +125,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.chosenName) out.push('with the chosen name');
   if (f.attackingYou) out.push('attacking you');
   if (f.attackingFoe) out.push('attacking one of your opponents');
+  if (f.ofEnchanted) out.push('enchanted player controls');
   if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');
   if (f.not?.attackedThisTurn) out.push("that didn't attack this turn");

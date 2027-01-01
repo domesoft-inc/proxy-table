@@ -115,7 +115,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
-  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat || f.ofEnchanted) return false;
   if (f.trait && !traitPrinted(f.trait, p, you)) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
@@ -606,7 +606,7 @@ function abilityEffects(
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
     }
     // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
-    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && 'filter' in affected) {
+    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && ('filter' in affected || ('t' in mod.affected && mod.affected.t === 'enchanted'))) {
       const types = chosenFor(state, obj.id).types ?? [];
       if (types.length === 0) continue;
       const { chosen: _chosen, ...rest } = modify;

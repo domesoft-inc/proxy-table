@@ -1797,6 +1797,8 @@ export interface ObjectFilter {
   trait?: Trait;
   /** "Attacking that player": the player the trigger event says was attacked (settleMore.ts keeps it to such events). */
   attackingThat?: true;
+  /** "Creatures enchanted player controls" (CR 303.4m): controlled by the player the source, an Aura, is attached to. */
+  ofEnchanted?: true;
 }
 
 /** A number an instruction uses, fixed when the instruction runs (CR 608.2h) unless it sits in a static ability. */
