@@ -1626,6 +1626,9 @@ function otherThanAffected(given: AbilityBody): AbilityBody {
   }) };
 }
 
+/** What "it" is or has, which the event answers; nothing about what the instructions did ("if you can't choose an opponent this way"). */
+const ofTheEvent = (c: ConditionIR): boolean => (c.c === 'not' ? ofTheEvent(c.cond) : (c.c === 'is' && c.what.t === 'it') || (c.c === 'compare' && JSON.stringify(c).includes('"t":"it"') && !JSON.stringify(c).includes('"bound"')));
+
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {
   const event: typeof heard = notTheirs === undefined ? heard : { ...heard, turn: 'notTheirs' };
   if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
@@ -1844,7 +1847,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const inner = !cond && modes.length === 0 ? limited.steps[0] : undefined;
     const before = toks[th.i - 1];
     const first = toks[th.i];
-    if (inner?.op === 'if' && !inner.otherwise && before?.k === 'punct' && before.p === ',' && first?.k === 'word' && first.w === 'if' && eventAnswers(when, inner.cond)) {
+    if (inner?.op === 'if' && !inner.otherwise && before?.k === 'punct' && before.p === ',' && first?.k === 'word' && first.w === 'if' && ofTheEvent(inner.cond) && eventAnswers(when, inner.cond)) {
       limited.steps = [...inner.then.steps, ...limited.steps.slice(1)];
       cond = [inner.cond, undefined];
     }
