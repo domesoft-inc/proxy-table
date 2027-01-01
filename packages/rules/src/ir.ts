@@ -2008,7 +2008,7 @@ export type TurnFactIR =
   | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
   /** "~ attacked or blocked this combat" (CR 508.1, 509.1), whatever became of it since. */
-  | { k: 'fought'; what: Ref }
+  | { k: 'fought'; what: Ref; /** "~ attacked this combat": blocking is not asked. */ as?: 'attacker' }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
@@ -2030,7 +2030,7 @@ export type TurnFactIR =
    * a permanent of one of these types, controlled so as the damage was dealt, was dealt more than
    * lethal damage, or more than its loyalty. Where it is now, and who controls it now, does not matter.
    */
-  | { k: 'excessDamage'; types?: CardType[]; controller?: 'you' | 'opponent' };
+  | { k: 'excessDamage'; types?: CardType[]; controller?: 'you' | 'opponent'; /** This very permanent ("if that creature was dealt excess damage this turn"). */ of?: Ref };
 
 export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number];

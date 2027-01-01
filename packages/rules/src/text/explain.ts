@@ -2113,6 +2113,8 @@ export function conditionText(c: ConditionIR): string {
       if (k.c === 'any' && k.conds.every((x) => x.c === 'compare' && x.cmp === '=' && typeof x.a === 'object' && 'cards' in x.a && x.a.cards === 'hand')) return who + ' has exactly ' + k.conds.map((x) => (x.c === 'compare' ? String(x.b) : '')).join(' or ') + ' cards in hand';
       if (k.c === 'compare' && k.cmp === '=' && typeof k.a === 'object' && 'cards' in k.a && k.a.cards === 'hand' && k.a.of === 'thatPlayer' && typeof k.b === 'number') return who + ' has exactly ' + k.b + ' cards in hand';
       if (k.c === 'theirTurn') return "it's " + who + "'s turn";
+      if (k.c === 'not' && k.cond.c === 'theirTurn') return "it's not " + who + "'s turn";
+      if (c.who === 'defendingPlayer' && k.c === 'not' && k.cond.c === 'opponentOfYou') return "you're the defending player";
       if (k.c === 'playerIs') return who + (k.as === 'initiative' ? ' has the initiative' : k.as === 'monarch' ? ' is the monarch' : ' has the most life or is tied for most life');
       if (k.c === 'compare' && typeof k.a === 'object' && 'count' in k.a && k.a.count.controller === 'thatPlayer' && k.cmp === '=' && k.b === 0) return who + ' controls no ' + filterText({ ...k.a.count, controller: undefined }, true);
       if (k.c === 'happened' && k.who === 'thatPlayer' && k.n?.[0] === '>=' && (k.what === 'cardDrawn' || k.what === 'spell')) return who + (k.what === 'spell' ? ' cast ' : ' has drawn ') + k.n[1] + ' or more ' + (k.what === 'spell' ? 'spells' : 'cards') + ' this turn';
@@ -2140,6 +2142,7 @@ export function conditionText(c: ConditionIR): string {
       const f = c.filter;
       if (f.anyOf && (c.what.t === 'it' || c.what.t === 'equipped' || c.what.t === 'enchanted') && Object.keys(f).length === 1) return f.anyOf.map((g) => conditionText({ ...c, filter: g })).reduce((a, b) => a + ' or ' + b.replace(/^(?:it's|(?:enchanted|equipped) \w+ is) /, ''));
       const keys = Object.keys(f);
+      if (keys.join() === 'power,toughness' && f.power?.[0] === '=' && f.toughness?.[0] === '=') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' is ' + f.power[1] + '/' + f.toughness[1];
       if (keys.join() === 'enteredThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' entered the battlefield this turn';
       if (keys.join() === 'controller' && f.controller === 'you') return 'you control ' + (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what));
       if (keys.join() === 'attackedThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' attacked this turn';

@@ -1746,7 +1746,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
+            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), /* "Whenever ~ deals damage to a creature, if that creature ...": what was dealt it, as the effect's "it" is. */ it: fact.ev === 'dealsDamage' && when.victim && fact.victim ? fact.victim : fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);
