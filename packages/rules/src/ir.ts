@@ -832,7 +832,7 @@ export type StepIR =
   /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
   | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
-  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: { types: CardType[]; subtypes: string[] } }
+  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: import('./state.js').DownAs }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
   | { op: 'peek'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
@@ -1171,6 +1171,8 @@ export type StepIR =
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
       from?: ZoneName;
+      /** "To the battlefield face down", a 2/2 creature or what the card says (CR 708.2a, 708.3). */
+      faceDown?: true | import('./state.js').DownAs;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
       /** "attacking that player": with attacking, who it attacks. */

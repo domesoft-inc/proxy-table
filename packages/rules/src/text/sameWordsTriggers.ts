@@ -219,4 +219,5 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(if equipped creature didn't deal combat damage to a creature this turn, sacrifice) it\b/g, '$1 equipped creature'],
   [/\b(search that player's library for a card and exile it, then) the player shuffles\b/g, '$1 that player shuffles'],
   [/\byou may exile one or more (creature cards from your graveyard)\. When you do, each other creature gets -X\/-X until end of turn\b/g, 'you may exile any number of $1. Each other creature gets -X/-X until end of turn'],
+  [/\b(onto|to) (the battlefield face down under [a-z' ]+? control)\. (?:It's|They're) (?=(?:a )?2\/2 |a [A-Z][a-z]+ land\.)/g, '$1 $2 as '],
 ];
