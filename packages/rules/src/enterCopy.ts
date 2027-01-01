@@ -93,7 +93,9 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
   const own = printedName(state, lib, obj);
   // (Its own card's, not what other effects give it just now: they apply to the copy again, CR 707.2.)
   const mine = c.keepAbilities || c.keepSize ? copiableValuesOf(state, lib, obj) : null;
-  let values = seen === null ? null : withExceptions(seen, c.except ?? []);
+  // The token embalm made is its own card without a mana cost (CR 702.128a): that is how it is known.
+  const embalmed = c.embalmed !== undefined && obj.kind === 'token' && copiableValuesOf(state, lib, obj)?.manaCost.length === 0;
+  let values = seen === null ? null : withExceptions(seen, [...(c.except ?? []), ...(embalmed ? c.embalmed ?? [] : [])]);
   if (values !== null && c.keepName && own !== null) values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };   // CR 707.9b
   // "It has ~'s other abilities", "its power and toughness are equal to ~'s": part of what it copies as (CR 707.9b).
   if (values !== null && c.keepAbilities && mine) values = { ...values, abilities: [...values.abilities, ...mine.abilities.flatMap((ir) => (ir.kind === 'replacement' && ir.rep.apply.k === 'entersAsCopy' ? [] : [clone(ir)]))] };

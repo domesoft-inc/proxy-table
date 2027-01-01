@@ -7,6 +7,7 @@ import type { ObjId } from '../state.js';
 import { findObject, getObject, playerOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, objectsOf, quantity, whole } from './context.js';
+import { counterStays } from '../playerRules.js';
 import { changeCounters } from './counters.js';
 import { began, resultLog } from './results.js';
 
@@ -23,7 +24,7 @@ export function takeCounters(run: Run, said: StepOf<'takeCounters'>, answers: An
   const on = objectsOf(run, step.from).filter((id) => findObject(state, id)?.zone === 'battlefield');
   const done = step.asked ?? [];
   if (step.asked === undefined && !answers) began(run, 'countersRemoved');
-  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k)).map(([kind, n]) => ({ id, kind, n })))
+  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k) && !counterStays(state, lib, id, k)).map(([kind, n]) => ({ id, kind, n })))
     .sort((a, b) => on.indexOf(a.id) - on.indexOf(b.id) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   memo.them = on;
   if (piles.length === 0 || step.n === 0) return 'next';

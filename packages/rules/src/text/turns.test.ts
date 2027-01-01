@@ -100,7 +100,7 @@ describe('extra phases (CR 500.8)', () => {
 
   it('other moments stay unread', () => {
     expect(one('After your next combat phase, there is an additional combat phase.', true).conf).not.toBe('understood');
-    expect(one('There is an additional upkeep step after this step.', true).conf).not.toBe('understood');
+    expect(one('There is an additional draw step after this step.', true).conf).not.toBe('understood');
   });
 });
 

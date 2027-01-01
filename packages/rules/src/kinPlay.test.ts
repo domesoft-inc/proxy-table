@@ -25,8 +25,8 @@ it.each<[string, RegExp]>([
   ['Whenever you cast a creature spell that doesn\'t share a creature type with a creature you control or a creature card in your graveyard, copy that spell.', /that doesn't share a creature type with a creature you control or a creature card in your graveyard/],
   ['Creatures you control have "Whenever this creature becomes tapped, it and other creatures you control that share a creature type with it each get +2/+0 until end of turn."', /it and each other creature you control that shares a creature type with it gets \+2\/\+0/],
 ])('read and said: %s', (text, want) => { const c = host(text); expect(readings(c)).toEqual(['understood']); expect(explainAbility(c.extra[0]!)).toMatch(want); });
-it('not read: a group that is not named by what it shares', () =>
-  expect(readings(host('Whenever a creature you control attacks, it and other creatures you control that share a card type with it get +1/+1 until end of turn.'))).not.toEqual(['understood']));
+it('a group named by the card type it shares', () =>
+  expect(readings(host('Whenever a creature you control attacks, it and other creatures you control that share a card type with it get +1/+1 until end of turn.'))).toEqual(['understood']));
 
 it('the enchanted creature and its kin, whoever controls them, after the Aura is gone; every one of them gets both', () => {
   const crown = written('Test Crown', 'Enchantment \u{2014} Aura', '{0}', 'Enchant creature\nSacrifice this Aura: Enchanted creature and other creatures that share a creature type with it get +1/+0 and gain first strike until end of turn.');

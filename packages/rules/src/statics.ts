@@ -336,7 +336,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
   if ('turnEvents' in q) return null;
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, you);
   return null;
 }
 

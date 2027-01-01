@@ -152,7 +152,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = among ?? players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
-    const theirs = (f: ObjectFilter): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    // ("That dealt damage to you" is said of the controller of this ability, whoever sacrifices.)
+    const theirs = (f: ObjectFilter): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, f.hasDealtDamage?.to === 'you' ? run.you : seat, run.self, filterEnv(run)));
     const all = theirs(step.filter);
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
     return ofGreatest(all, step.greatest, step.greatestOf ? theirs(step.greatestOf) : all);

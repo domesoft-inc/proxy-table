@@ -132,6 +132,11 @@ const described: P<Take> = alt<P<Take>[]>(
     // (Without "you may" one of them would have to be shown, and nobody could tell that it was there.)
     ([mayTake, , k, , x, , , , , t, y]): Take | null => ((!mayTake && (k.take === 1 || k.oneOf)) || (x !== undefined && y !== undefined) ? null : { ...k, ...t, shown: true, ...withX(x ?? y) })),
   // "You may exile a nonland card from among them": face up, and what follows says what may be done with it.
+  // "For each card type, you may put a card of that type from among the revealed cards into your hand" (CR 205.2a).
+  map(seq(lit('for each card type'), punct(','), lit('you may put a card of that type'), among, lit('into your hand')), (): Take => {
+    const each = (['artifact', 'battle', 'creature', 'enchantment', 'instant', 'land', 'planeswalker', 'sorcery'] as const).map((x): ObjectFilter => ({ types: [x] }));
+    return { take: each.length, filter: { anyOf: each }, oneOf: each, to: 'hand' };
+  }),
   map(seq(lit('you may exile'), kinds, among), ([, k]): Take | null => (k.take === 1 && !k.oneOf ? { ...k, to: 'exile' } : null)),
   map(seq(may, word('put'), kinds, among, to, opt(whereX)), ([mayTake, , k, , t, x]): Take | null => ({ ...k, ...t, ...withX(x), ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
 );

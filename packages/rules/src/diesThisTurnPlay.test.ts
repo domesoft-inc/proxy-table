@@ -70,8 +70,6 @@ describe('near misses stay with the players', () => {
     // No instruction before deals damage, or two of them do.
     'If a creature dealt damage this way would die this turn, exile it instead.',
     'Test Odd deals 1 damage to target creature. Test Odd deals 2 damage to target player. If a creature dealt damage this way would die this turn, exile it instead.',
-    // "It" is what will have been exiled, and nothing keeps that.
-    "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead. Return it to the battlefield under its owner's control at the beginning of the next end step.",
     'If a creature would die next turn, exile it instead.',
   ])('%s', (text) => {
     expect(written('Test Odd', 'Instant', '{3}', text).extra.every(isAutomatic)).toBe(false);

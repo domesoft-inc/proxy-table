@@ -17,6 +17,7 @@ import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Tar
 import { findObject, hasType, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, quantity } from './triggers.js';
 import { chosenFor } from './chosen.js';
+import { blockersAllowed } from './playerRules.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
@@ -148,6 +149,10 @@ export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 
     || rb.byDefender.some((m) => m.rule.k === k && m.shielded?.includes(d.id) === true && affects(state, m.rule, m.src, d, rb.all));
 }
 
+/** The players whose effects say that it attacks a player other than them if able (CR 508.1d), goaded or not. */
+export const sentElsewhere = (state: GameState, rb: RuleBoard, d: Derived): Seat[] =>
+  state.ruleEffects.filter((e) => e.elsewhere && effectSays(state, rb, 'mustAttack', d)(e)).map((e) => e.controller);
+
 /** How many effects say so: each is a requirement of its own (CR 508.1d). */
 export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
   state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;
@@ -181,6 +186,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
 }
 
 /** "No more than N creatures can attack (block) each combat": the lowest such number there is (CR 508.1c, 509.1b). */
+/** How many more creatures a player may block with this combat (CR 509.1b): of all players together, and of this one. */
+export function blockRoom(state: GameState, lib: CardLibrary, rb: RuleBoard, seat: Seat, now = 0): number {
+  return Math.min(combatLimit(rb, 'block') - (state.turn.combat?.blockers.length ?? 0), blockersAllowed(state, lib, seat)) - now;
+}
 export const combatLimit = (rb: RuleBoard, of: 'attack' | 'block'): number => Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'combatLimit' && m.rule.of === of ? [m.rule.n] : [])));
 
 /** The players who have goaded d, by a resolved effect or by a static ability (CR 701.15a-b). */

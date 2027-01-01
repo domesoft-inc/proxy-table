@@ -325,7 +325,7 @@ const BATTLE_CRY: AbilityIR[] = [made('Battle cry (when it attacks, each other a
 })];
 /** CR 702.149a: which creatures attack, and their power, is part of the event and not asked again as it resolves. */
 const TRAINING: AbilityIR[] = [made('Training (when it attacks with another creature with greater power, a +1/+1 counter on it)', {
-  kind: 'triggered', when: { ...ATTACKS, withBigger: true }, optional: false, effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+  kind: 'triggered', when: { ...ATTACKS, withBigger: true }, optional: false, effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }, { op: 'acted', what: ME, act: 'trains' }] },
 })];
 /** CR 702.147a: a static ability and a triggered one. */
 const DECAYED: AbilityIR[] = [

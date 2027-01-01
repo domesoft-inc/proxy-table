@@ -116,6 +116,34 @@ function rowMark(toks: readonly Token[], i: number): { from: number; to: number 
  * toks[from, to) is not such a table, or a row's numbers do not fit the die or meet another row's.
  */
 export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to: number, read: (s: number, e: number, c?: ParseCtx) => StepIR[]): StepIR[] | null {
+  return rowsOfX(toks, c, from, to, read) ?? rowsOfSteps(toks, c, from, to, read);
+}
+
+const xIs = seq(lit('x is'), number, opt(punct('.')));
+/** "Roll a d20. <what is done with X>. | 1-9 | X is one. | 10-20 | X is two.": the table gives the X of what stands before it (CR 706.3b, 107.3i). */
+function rowsOfX(toks: readonly Token[], c: ParseCtx, from: number, to: number, read: (s: number, e: number, c?: ParseCtx) => StepIR[]): StepIR[] | null {
+  const rows: [number, number][] = [];
+  let first = -1;
+  let last: number | null = 0;
+  for (let i = from; i < to;) {
+    const m = rowMark(toks, i);
+    if (!m) { if (first >= 0) return null; i++; continue; }
+    const r = xIs(toks, m.next, c);
+    if (!r || last === null || m.from !== last + 1) return null;
+    if (first < 0) first = i;
+    rows.push([m.from, r.v[1]]);
+    last = m.to;
+    i = r.i;
+  }
+  const stop = toks.findIndex((tk, k) => k >= from && tk.k === 'punct' && tk.p === '.');
+  const head = first < 0 || stop < 0 || stop >= first ? null : whole(rollHead)(toks.slice(0, stop), from, c);
+  if (!head || (last !== null && last !== head.v)) return null;
+  const text = JSON.stringify(read(stop + 1, first));
+  if (!text.includes('{"x":true}') || text.includes('"op":"manual"')) return null;
+  return [rollStep(head.v), ...JSON.parse(text.split('{"x":true}').join(JSON.stringify({ rolledRow: rows }))) as StepIR[]];
+}
+
+function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: number, read: (s: number, e: number, c?: ParseCtx) => StepIR[]): StepIR[] | null {
   const marks: { at: number; from: number; to: number | null; next: number }[] = [];
   for (let i = from; i < to; i++) {
     const m = rowMark(toks, i);
@@ -338,8 +366,8 @@ const dividedShield: P<Steps> = map(
   ([, n, , what]): Steps => [{ op: 'prevent', n, side: 'to', what, divide: true }],
 );
 const dividedCounters: P<Steps> = map(
-  seq(word('distribute'), countersToShare, word('among'), dividedAmong),
-  ([, [n, kind], , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
+  seq(word('distribute'), opt(lit('up to')), countersToShare, word('among'), dividedAmong),
+  ([, less, [n, kind], , on]): Steps => [{ op: 'counters', kind, n, on, divide: true, ...(less ? { upTo: true as const } : {}) }],
 );
 
 /** Among permanents that are not targeted: the split is asked as the effect resolves (CR 608.2d), so the amount may be anything known then. */

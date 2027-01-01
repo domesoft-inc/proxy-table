@@ -9,6 +9,7 @@ const total = (t: Total | undefined): string => (t === undefined ? '' : ' with t
 export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
   const to = s.to === 'hand' ? "into its owner's hand" : s.to === 'graveyard' ? "into its owner's graveyard" : "on the bottom of its owner's library" + (s.to === 'bottomRandom' ? ' in a random order' : '');
   // (Only cards of one's own library are set aside so.)
+  if (s.all) return 'put the exiled cards ' + to.replace("its owner's", "their owner's");
   if (s.hits && s.to === 'hand') return 'put it into your hand';
   return s.hits ? 'if it is still there, put that card ' + to : 'put the rest ' + to.replace("its owner's", "their owner's");
 }
@@ -18,7 +19,7 @@ export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText:
   // "Vehicle or artifact creature spell": each kind is said of a spell.
   const kinds = s.only?.anyOf && Object.keys(s.only).length === 1 ? s.only.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, s.any === true)).join(' or ') : null;
   const kind = kinds !== null ? kinds : s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
-  return (s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
+  return (s.maxOf !== undefined ? 'up to X ' : s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
 }
 
 /** "you may put a permanent card from among them onto the battlefield"; null for a choice with anything else after it. */
