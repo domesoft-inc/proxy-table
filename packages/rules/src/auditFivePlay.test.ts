@@ -1,12 +1,14 @@
 // Faults found by a fifth round of reading what the reader calls automatic against the card's words, and of
 // playing it. One play for each, with invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
+import { advance } from './testing/advance.js';
 import { aimAt, both, fight, pick, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
 const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const libraries = (): CardSpec[][] => [woods(), woods()];
+const plenty = (kind: 'Forest' | 'Mountain', n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic(kind, kind + ' ' + i));
 const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
 
 it('"you may exile it. If you do, choose an opponent .... That player faces a villainous choice": nothing when the offer is declined (CR 608.2c)', () => {
@@ -57,5 +59,22 @@ it('"when a legendary creature you control attacks and isn\'t blocked, if this c
     t.cast(0, 'Test Banish', aimAt(['Test Hawk']));
     fight(t, [['Test Chief', 1]], blocked ? [['Test Guard', 'Test Chief']] : []);
     expect([before - t.life(1), t.sc.find('Test Hawk').zone]).toStrictEqual(blocked ? [0, 'exile'] : [5, 'battlefield']);
+  }
+});
+
+it('"whenever another creature is put into your graveyard from the battlefield ... return this card from your graveyard": not for one that died at the same time as it did (CR 603.10a)', () => {
+  const back = 'Whenever another creature is put into your graveyard from the battlefield, you may pay {0}. If you do, return this card from your graveyard to the battlefield.';
+  for (const first of [true, false]) {
+    const imp = readCard('Test Imp', 'Creature — Spirit', '{1}', back, '1/1');
+    const cubs = [bear('Test Cub'), bear('Test Whelp')];
+    const t = playedWhole({
+      libraries: libraries(), hands: [[readCard('Test Flood', 'Sorcery', '{B}', 'Destroy all creatures.'), readCard('Test Kill', 'Instant', '{B}', 'Destroy target creature.'), bear('Test Late')], []],
+      battlefield: [first ? [imp, ...cubs] : [...cubs, imp], []],
+    });
+    t.cast(0, 'Test Flood', say(true));
+    expect(t.sc.find('Test Imp').zone).toBe('graveyard');
+    t.cast(0, 'Test Late');
+    t.cast(0, 'Test Kill', both(aimAt(['Test Late']), say(true)));
+    expect(t.sc.find('Test Imp').zone).toBe('battlefield');
   }
 });
