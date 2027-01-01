@@ -8,7 +8,7 @@ import { xOfItself } from './linkedX.js';
 import { SAID_BEFORE, SAME_AIM } from '../ir.js';
 import { effectText } from './explain.js';
 import { counterMovesFit } from './settleCounterMoves.js';
-import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
+import { DIFFERENCE, SACRIFICED, TAPPED, TAPPED_FOR_COST } from './grammar/quantity.js';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -151,6 +151,8 @@ interface Around {
   when?: TriggerIR;
   /** Exactly one permanent is sacrificed to pay for the ability, or was by the instruction this one hangs on. */
   sacrificed: boolean;
+  /** Exactly one other permanent is tapped to pay for the ability: "the tapped creature", "the creature tapped this way" (CR 608.2h). */
+  tapCost?: boolean;
   /** One of the ability's trigger events is its subject leaving the battlefield. */
   gone?: boolean;
   /** The two numbers the "if" this instruction hangs on compared. */
@@ -221,8 +223,9 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     if (!around.sacrificed && own.includes('"name":"' + SACRIFICED + '"') && JSON.stringify(rec, (k, v: unknown) => ((NESTED as readonly string[]).includes(k) || k === 'modes' || k === 'abilities' ? undefined : v)).includes('"name":"' + SACRIFICED + '"')) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
-      if (before?.op !== 'tap' || before.orUntap || before.what.t !== 'target' || before.what.req.max !== 1) return byHand(step);
-      out = JSON.parse(JSON.stringify(out).split('{"t":"bound","name":"' + TAPPED + '"}').join('{"t":"it"}')) as StepIR;
+      if (around.tapCost && !steps.slice(0, index).some((s) => s.op === 'tap')) out = JSON.parse(JSON.stringify(out).split('"name":"' + TAPPED + '"').join('"name":"' + TAPPED_FOR_COST + '"')) as StepIR;
+      else if (before?.op !== 'tap' || before.orUntap || before.what.t !== 'target' || before.what.req.max !== 1) return byHand(step);
+      else out = JSON.parse(JSON.stringify(out).split('{"t":"bound","name":"' + TAPPED + '"}').join('{"t":"it"}')) as StepIR;
     }
     if (own.includes('"bound":"' + DIFFERENCE + '"')) {
       const q = around.compared ?? differenceOf(around.when);
@@ -430,10 +433,11 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       // costs.ts judges what may be paid with mana.ts' small matcher, and what needs the source or an X with the full one.
       if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached', 'attachedTo', 'manaValueX') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
+      const taps = (cost?.parts ?? []).filter((p) => p.k === 'tapOther');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
       // "[-2]: Sacrifice a creature. When you do, ...": the one it has sacrificed itself, where nothing was sacrificed to pay.
       const first = (effect.steps as StepIR[])[0];
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: (sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1)) || (sacs.length === 0 && first?.op === 'may' && first.must === true && oneSacrifice(first.body)) }) } } as unknown as T;
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: (sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1)) || (sacs.length === 0 && first?.op === 'may' && first.must === true && oneSacrifice(first.body)), tapCost: taps.length === 1 && taps[0]?.n === 1 }) } } as unknown as T;
     }
     case 'spell': {
       const effect = b.effect as EffectIR;

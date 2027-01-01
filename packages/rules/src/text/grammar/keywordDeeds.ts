@@ -36,7 +36,7 @@ const peek: P<Steps> = map(seq(lit('look at'), objectRef), ([, what]): Steps | n
 
 const suspect: P<Steps> = map(seq(word('suspect'), objectRef), ([, what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected' }] : null));
 const suspectNoMore: P<Steps> = alt<P<Steps>[]>(
-  map(alt(lit("it's no longer suspected"), lit("they're no longer suspected"), lit('it is no longer suspected'), lit('have it become no longer suspected')), (): Steps => [{ op: 'designate', what: { t: 'it' }, as: 'suspected', off: true }]),
+  map(alt(lit("it's no longer suspected"), lit("they're no longer suspected"), lit('it is no longer suspected'), lit('have it become no longer suspected'), lit('it become no longer suspected')), (): Steps => [{ op: 'designate', what: { t: 'it' }, as: 'suspected', off: true }]),
   map(seq(objectRef, word('is', 'are'), lit('no longer suspected')), ([what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected', off: true }] : null)),
 );
 

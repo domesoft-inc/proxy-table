@@ -2,7 +2,7 @@
 // the number said before the instruction. It is the instruction once with that number.
 import type { Quantity, Ref, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
@@ -17,14 +17,18 @@ function times(steps: Steps, n: Quantity): StepIR | null {
   // "Put a +1/+1 counter on that creature": each of the things counted, which is not the same.
   // "~ deals 1 damage to that land's controller": to each of their controllers, which eachOne below says.
   if (s.op === 'damage' && JSON.stringify(s.to).includes('controllerOfIt')) return null;
-  if (/"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/.test(JSON.stringify(s))) return null;
+  // (A counter on each of a group, so many times over, is so many counters on each.)
+  const onAll = s.op === 'counters' && s.on.t === 'each' && !s.remove;
+  if ((onAll ? /"t":"it"|"by":|"upTo"/ : /"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/).test(JSON.stringify(s))) return null;
   return { ...s, n } as StepIR;
 }
 
+const WAY_FIRST = lazy(() => seq(forEachThisWay, opt(punct(','))));
+const COUNT_FIRST = lazy(() => seq(forEach, punct(','), not(lit('its controller'))));
 /** clause: how one instruction is read (effect.ts). */
 export const forEachFirst = (clause: P<Steps>): P<Steps> => (t, i, c) => {
-  const way = seq(forEachThisWay, opt(punct(',')))(t, i, c);
-  const lead = way ?? seq(forEach, punct(','), not(lit('its controller')))(t, i, c);
+  const way = WAY_FIRST(t, i, c);
+  const lead = way ?? COUNT_FIRST(t, i, c);
   if (!lead) return null;
   const n = lead.v[0];
   const rest = clause(t, lead.i, c);

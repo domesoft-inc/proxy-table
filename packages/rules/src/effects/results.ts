@@ -16,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { THOSE, filterEnv, spokenOf } from './context.js';
+import { THOSE, filterEnv, momentOf, players, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -117,7 +117,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }), momentOf(run, of + to));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {
@@ -234,7 +234,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     case 'drawn':
       if (log?.ran.drew === undefined) return 0;
       syncTurnLog(run.state, run.lib);
-      return run.state.players.reduce((n, _p, s) => n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0)), 0);
+      return run.state.players.reduce((n, _p, s) => (q.filter?.controller === 'thatPlayer' && !players(run, 'thatPlayer').includes(s) ? n : n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0))), 0);
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).

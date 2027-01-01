@@ -12,7 +12,8 @@ import type { ConditionIR, DoneByEach, PlayerRef, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { player } from './player.js';
 
@@ -32,7 +33,13 @@ const didIt: P<Pick<Who, 'did' | 'act'>> = alt<P<Pick<Who, 'did' | 'act'>>[]>(
   map(alt(word("doesn't", "didn't", "can't"), lit('(does|did) not')), () => ({ did: false })),
 );
 /** "each opponent who controls an artifact": which of them. */
-const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), longest<P<Omit<Who, 'who'>>[]>(didIt, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
+/** "who didn't discard a creature card this way", "who didn't discard two nonland cards this way": of what each of them discarded (CR 608.2h). */
+const didToSome: P<Omit<Who, 'who'>> = map(seq(opt(word("didn't")), word('discard', 'discarded'), alt(map(word('a', 'an'), () => 1), number), filterPhrase, lit('this way')), ([no, verb, n, f]) => {
+  const { zone: _z, ...rest } = f.f;
+  if ((no !== undefined) !== (verb === 'discard') || f.plural !== n > 1 || rest.controller !== undefined || Object.keys(rest).length === 0) return null;
+  return { cond: { c: 'compare', a: { result: 'discarded', filter: sortFilter({ ...rest, controller: 'thatPlayer' }) }, cmp: no ? '<' : '>=', b: n } };
+});
+const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), longest<P<Omit<Who, 'who'>>[]>(didIt, didToSome, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
 /** "for each opponent who doesn't, ...". */
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 
@@ -59,6 +66,9 @@ const OWN_WORDS: readonly (readonly [P<unknown>, string])[] = [
   [lit('in their hand'), "in that player's hand"],
   [lit('in their graveyard'), "in that player's graveyard"],
   [lit("they've cast this turn"), 'that player has cast this turn'],
+  [lit('they discarded this way'), 'that player discarded this way'],
+  [lit('they sacrificed this way'), 'that player sacrificed this way'],
+  [lit('they controlled that'), 'that player controlled that'],
   [lit('life they lost this turn'), 'life that player lost this turn'],
 ];
 export const ofTheirOwn = (toks: readonly Token[], from: number, c: ParseCtx): Token[] | null => {

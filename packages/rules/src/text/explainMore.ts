@@ -64,6 +64,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.attackedLastTurn) out.push("that attacked during " + (many ? "their controller's" : "its controller's") + ' last turn');
   if (trait?.attackingChosen) out.push('attacking the last chosen player');
   if (trait?.colorOfHost) out.push((many ? 'that share' : 'that shares') + ' a color with what ~ is attached to');
+  if (trait?.activeHeld) out.push('the active player has controlled since the turn began');
+  if (trait?.hostHas) out.push('whose controller controls ' + (/^[aeiou]/i.test(filterText(trait.hostHas)) ? 'an ' : 'a ') + filterText(trait.hostHas));
   if (trait?.monarchs) out.push('the monarch controls');
   if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
   if (trait?.targetsPlayer) out.push('that targets a player');

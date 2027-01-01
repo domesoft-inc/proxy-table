@@ -8,7 +8,7 @@
 import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { not, ahead, alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
@@ -144,6 +144,10 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("that attacked during (its|their) controller's last turn"), (): Part => ({ trait: { attackedLastTurn: true } })),
   map(lit('attacking the (last|) chosen player'), (): Part => ({ trait: { attackingChosen: true } })),
   map(lit('that (share|shares) a color with (equipped|enchanted) creature'), (): Part => ({ trait: { colorOfHost: true } })),
+  map(lit('the active player has controlled continuously since the beginning of the turn'), (): Part => ({ trait: { activeHeld: true } })),
+  map(seq(lit('whose controller controls'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , by]): Part | null => (by.plural || by.f.controller !== undefined || (by.f.zone ?? 'battlefield') !== 'battlefield' ? null : { trait: { hostHas: by.f } })),
+  // "With power X": the X announced (CR 107.3a).
+  map(seq(lit('with power x'), not(word('or', 'plus', 'minus'))), (): Part => ({ powerIs: { cmp: '=', n: { x: true } } })),
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),

@@ -63,7 +63,8 @@ export function continues(text: string): boolean {
   const before = text.slice(0, m.index).toLowerCase();
   const noun = (m[1] as string).toLowerCase();
   const said = noun === 'player' ? /\b(?:players?|opponents?|controllers?|owners?)\b/ : noun === 'creature' ? /\bcreatures?\b/ : /\b(?:permanents?|creatures?|artifacts?|enchantments?|lands?)\b/;
-  return !said.test(before);
+  // "~ deals 2 damage to any target. If ..., that creature can't be regenerated": the target says it.
+  return !said.test(before) && !/\bany target\b/.test(before);
 }
 
 export interface SplitResult { pieces: Piece[]; flavour: number[] }

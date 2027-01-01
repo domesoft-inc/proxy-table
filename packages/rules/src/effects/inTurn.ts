@@ -21,6 +21,8 @@ import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
 import { doneAs, resultLog } from './results.js';
 import { holdsNow } from './flow.js';
+import { heldBack } from './loop.js';
+import { clone } from '../clone.js';
 
 const DID: QStep = { op: '_inTurn', at: 'did' };
 /** The instructions with a note, once they are done, that this player did it. */
@@ -61,7 +63,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
   // What each chose in secret, or the votes for each, only this effect knows (Quantity said).
-  const spoken = cond !== undefined && JSON.stringify(cond).includes('"said":');
+  const spoken = cond !== undefined && /"said":|"result":/.test(JSON.stringify(cond));
   const seats = inOrder(run, step, players(run, step.who, step.whoRef)).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || (spoken ? speakingOf(run, s, () => holdsNow(run, cond)) === true : condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true)));
 
@@ -107,8 +109,15 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
       end,
     ];
   }
-  const out: QStep[] = [start];
-  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));
+  // "Starting with you" is one after the other; else what they do is done by all of them at the same time (CR 101.4, 608.2e-f).
+  const together = step.order === undefined && !ONE_BY_ONE.test(JSON.stringify(step.body));
+  const held = together && (first !== null || doneAs(step.body.steps[0]) === undefined) ? heldBack(step.body.steps) : null;
+  const body = held ?? step.body.steps;
+  const lead0 = body[0];
+  const out: QStep[] = [start, ...(together ? [{ op: '_loop' as const, at: 'start' as const }] : [])];
+  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first && lead0?.op === 'may' ? [{ ...lead0, said: said[i] === true }, ...body.slice(1)] : body), { op: '_inTurn', at: 'done' }));
+  if (held) out.push({ op: '_atOnce', bindings: clone(run.st.bindings) });
+  if (together) out.push({ op: '_loop', at: 'end' });
   out.push({ op: '_player', binding: before }, end);
   return out;
 }
@@ -139,20 +148,26 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
   return 'next';
 }
 
+/** What is done one after the other even where several do it: explore, connive (CR 701.44d, 701.50c), casting (CR 608.2g). */
+const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)"/;
+
 /** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
   // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
   const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : objectsOf(run, step.what);
   const player = run.st.bindings.player ?? null;
-  return [...each.flatMap((id): QStep[] => {
+  const together = !ONE_BY_ONE.test(JSON.stringify(step.body));
+  const held = together ? heldBack(step.body.steps) : null;
+  const body = held ?? step.body.steps;
+  return [...(together ? [{ op: '_loop' as const, at: 'start' as const }] : []), ...each.flatMap((id): QStep[] => {
     const one: QStep = { op: '_it', binding: { obj: id } };
     // CR 701.50a: the one who controls the creature, or last did, draws and discards; another player may have taken it since it convoked the spell.
     const seat = (findObject(run.state, id) ? chars(run.state, run.lib, id) : leftAs(run.state, id))?.controller ?? run.you;
-    if (seat === run.you) return [one, ...step.body.steps];
-    const theirs = step.body.steps.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
+    if (seat === run.you) return [one, ...body];
+    const theirs = body.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
     return [one, { op: '_player', binding: { player: seat } }, ...theirs, { op: '_player', binding: player }];
-  }), { op: '_it', binding: before, ...(step.what.t === 'target' ? { them: each } : {}) }];
+  }), ...(held ? [{ op: '_atOnce' as const, bindings: clone(run.st.bindings) }] : []), ...(together ? [{ op: '_loop' as const, at: 'end' as const }] : []), { op: '_it', binding: before, ...(step.what.t === 'target' ? { them: each } : {}) }];
 }
 
 export function setIt(run: Run, step: StepOf<'_it'>): Out {

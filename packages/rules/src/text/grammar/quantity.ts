@@ -84,11 +84,14 @@ const statOf: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   thatRef('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
   map(lit('the sacrificed (creature|artifact|permanent|land|enchantment|token)'), () => ({ t: 'bound' as const, name: SACRIFICED })),
+  map(lit('the (creature|permanent|artifact|land) tapped this way'), () => ({ t: 'bound' as const, name: TAPPED })),
 );
 /** Placeholder binding names the reader settles before an ability leaves compile.ts (settleMore.ts). */
 export const SACRIFICED = 'sacrificed';
 export const DIFFERENCE = 'difference';
 export const TAPPED = 'tapped';
+/** The other permanent tapped to pay for the ability (effects/context.ts of the same name). */
+export const TAPPED_FOR_COST = 'tappedForCost';
 
 const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
   map(word('power'), () => 'power' as const),
@@ -375,6 +378,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), filterPhrase, lit('attached to ~')), ([, f]) => ({ count: { ...f.f, onSource: true as const } })),
   map(seq(lit('for each'), namedCards), ([, f]) => ({ count: f })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
+  // "For every three cards in your graveyard": one for each three of them, what is left over counts for nothing (CR 107.1a).
+  map(seq(lit('for every'), number, filterPhrase), ([, parts, f]) => (!f.plural || parts < 2 ? null : { half: { count: f.f }, parts })),
   // "for each equipped creature you control", "for each enchanted permanent" (CR 301.5, 303.4): any of them, not the one the source is on.
   map(seq(lit('for each'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
 );

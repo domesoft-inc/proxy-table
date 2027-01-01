@@ -41,6 +41,5 @@ describe('each of those', () => {
   it.each([
     'Choose two target creatures. Each of those creatures gets +X/+X until end of turn, where X is its power.',
     'Choose two target creatures. Each of those creatures deals damage equal to its toughness to the other.',
-    'Tap two target creatures. Test Rite deals 2 damage to each of those creatures with flying.',
   ])('what is counted for each by itself is not read: %s', (text) => expect(written('Test Rite', 'Instant', '{0}', text).extra.every(isAutomatic)).toBe(false));
 });

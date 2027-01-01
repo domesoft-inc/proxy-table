@@ -22,6 +22,8 @@ const BEFORE_BLOCKS: Step[] = ['beginCombat', 'declareAttackers'];
 const BEFORE_DAMAGE: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'];
 const yourTurn = (): ConditionIR => ({ c: 'yourTurn' });
 
+/** Every step but those of combat, as "You can't activate this ability during combat" leaves them. */
+const OUT_OF_COMBAT: readonly Step[] = ['untap', 'upkeep', 'draw', 'main1', 'main2', 'end', 'cleanup'];
 /** The steps a restriction can name, in the words explain.ts writes and this file reads back. */
 const STEP_WORDS: readonly (readonly [Step, string])[] = [
   ['upkeep', 'the upkeep'], ['draw', 'the draw step'], ['beginCombat', 'the beginning of combat'], ['declareAttackers', 'the declare attackers step'],
@@ -35,6 +37,7 @@ const stepName: P<Step> = alt<P<Step>[]>(...STEP_WORDS.map(([step, words]) => ma
 export function duringText(during: readonly Step[]): string {
   const same = (steps: readonly Step[]): boolean => steps.length === during.length && steps.every((s) => during.includes(s));
   if (same(COMBAT)) return 'combat';
+  if (same(OUT_OF_COMBAT)) return 'outside combat';
   if (same(BEFORE_BLOCKS)) return 'combat before blockers are declared';
   if (same(COMBAT.slice(2))) return 'combat after blockers are declared';
   return during.map((s) => STEP_WORDS.find(([step]) => step === s)?.[1] ?? s).join(' or ');
@@ -56,6 +59,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit('during the end of combat step'), () => ({ during: ['endCombat' as const] })),
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
   map(lit('before the end of combat step'), () => ({ during: [...BEFORE_DAMAGE, 'firstStrikeDamage', 'combatDamage'] as Step[] })),
+  map(lit('outside combat'), () => ({ during: [...OUT_OF_COMBAT] })),
   map(lit('as an instant'), () => ({ asInstant: true as const })),
   // Then it works from there and nowhere else (CR 113.6).
   map(alt(lit('if this card is in your graveyard'), lit('if ~ is in your graveyard')), () => ({ inYard: true as const })),
@@ -63,6 +67,8 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(lit('if it has no'), counterKind, lit('counters on it')), ([, kind]) => ({ cond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind }, cmp: '<=' as const, b: 0 } })),
   map(lit('during any upkeep step'), () => ({ during: ['upkeep' as const] })),
   // Said of whoever activates it (whoAndWhen).
+  map(lit('during their turn before the end step'), () => ({ during: ['upkeep', 'draw', 'main1', ...COMBAT, 'main2'] as Step[], cond: yourTurn() })),
+  map(lit('during their turn'), () => ({ cond: yourTurn() })),
   map(lit('during their draw step'), () => ({ during: ['draw' as const], cond: yourTurn() })),
   map(lit('during your upkeep'), () => ({ during: ['upkeep' as const], cond: yourTurn() })),
   map(lit('during your end step'), () => ({ during: ['end' as const], cond: yourTurn() })),
@@ -143,6 +149,7 @@ const whoMay: P<'anyPlayer' | 'anyOpponent'> = alt(
 /** "Only your opponents may activate this ability and only as a sorcery" (CR 602.2, 602.5): who, and when. The player who activates it is the one the "when" is about. */
 export const whoAndWhen: P<{ who: 'anyPlayer' | 'anyOpponent'; when: ActivationRead }> = map(seq(whoMay, alt(lit('and only'), lit('but only')), parts), ([who, , when]) => ({ who, when }));
 
+const commaWho = lazy(() => seq(punct(','), whoMay));
 /**
  * The sentence toks[s, e) when it says who may activate the ability, or ends in those words after
  * a comma: who, and where the instructions before them end (s when the sentence is nothing else).
@@ -152,7 +159,7 @@ export function anyoneMay(toks: readonly Token[], s: number, e: number, c: Parse
   const all = whoMay(t, s, c);
   if (all && all.i === e) return { who: all.v, e: s };
   for (let u = s + 1; u < e; u++) {
-    const r = seq(punct(','), whoMay)(t, u, c);
+    const r = commaWho(t, u, c);
     if (r && r.i === e) return { who: r.v[1], e: u };
   }
   return null;

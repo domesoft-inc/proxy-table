@@ -413,7 +413,7 @@ it('creatures that nobody paid for (CR 601.2h)', () => {
 it('of the creatures that dealt the damage, and no other (CR 701.21a)', () => {
   const text = 'Whenever one or more creatures deal combat damage to you, each opponent sacrifices a creature of their choice that dealt combat damage to you this turn.';
   const t = playedWhole({ turn: { step: 'main1', active: 1, number: 4 }, battlefield: [[being('King', '5/3', text)], [being('Small', '1/1'), being('Home', '1/1')]] } as never);
-  fight(t, [['Small', 0]], [], () => undefined, 1);
+  fight(t, [['Small', 0]], []);
   expect([t.life(0), names(t, 'graveyard', 1)]).toEqual([39, ['Small']]);
 });
 
@@ -477,7 +477,7 @@ it('a truce ends when either one attacks the other (CR 508.3a)', () => {
     const t = playedWhole({ players: 3, turn: { step: 'main1', active, number: 4 }, hands: [[], [], []], battlefield: [[being('Mine'), readCard('Truce', 'Enchantment — Aura', '{1}{W}', text)], [being('Theirs')], [being('Third')]] } as never);
     const truce = t.sc.state.objects[t.sc.id('Truce')] as GameObject;
     truce.attachedTo = { player: 1 };
-    fight(t, [[active === 0 ? 'Mine' : active === 1 ? 'Theirs' : 'Third', to]], [], () => undefined, active);
+    fight(t, [[active === 0 ? 'Mine' : active === 1 ? 'Theirs' : 'Third', to]], []);
     return names(t, 'graveyard', 0);
   };
   expect(play(0, 1)).toEqual(['Truce']);

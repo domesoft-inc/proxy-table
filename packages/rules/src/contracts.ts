@@ -232,7 +232,7 @@ export interface ZonesModule {
    * 800.4a): every lki is computed before any object moves, then all move. Results are in
    * request order.
    */
-  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[]): MoveResult[];
+  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[], /** The batch number of the moves these are made together with (events.ts); their own without it. */ moment?: number): MoveResult[];
   /**
    * Creates n tokens on the battlefield under controller (CR 111.1-111.4), each a new object
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks

@@ -1068,9 +1068,12 @@ export function useRegeneration(state: GameState, id: ObjId): boolean {
   const obj = findObject(state, id);
   const shield = obj?.regeneration;
   if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
+  const told = shield.told?.shift();
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
-  return regenerateNow(state, id);
+  const did = regenerateNow(state, id);
+  if (told !== undefined) emit(state, 'public', { k: 'regenerated', shield: told, obj: id });
+  return did;
 }
 
 /** Tapped, out of combat and healed instead of destroyed (CR 701.19a-b). */

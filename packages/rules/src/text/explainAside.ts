@@ -45,5 +45,5 @@ export function pilesText(s: Extract<StepIR, { op: 'piles' }>, words: { ref: (r:
   const what = s.of ? words.ref(s.of) : 'those cards';
   const rest = s.other === 'stays' ? '' : (s.pick ? ' and the rest are ' : ' and the other is ') + PILE_GOES[s.other];
   if (s.pick) return words.player + ' chooses ' + (s.pick.filter ? words.filter(s.pick.filter) + ' among them' : s.pick.n + ' of them') + ': what is chosen is ' + PILE_GOES[s.one] + rest;
-  return 'separate ' + what + ' into two piles, and ' + words.player + ' chooses one: that pile is ' + PILE_GOES[s.one] + rest;
+  return 'separate ' + what + (s.secret ? ' into a face-down pile and a face-up pile, and ' : ' into two piles, and ') + words.player + ' chooses one: that pile is ' + PILE_GOES[s.one] + rest;
 }

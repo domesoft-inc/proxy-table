@@ -5,7 +5,7 @@
 // effect.ts lists them among its clauses.
 import type { Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { lit, map, opt, seq, tok, word } from './kit.js';
+import { lazy, lit, map, opt, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { granted } from './effect.js';
@@ -56,12 +56,12 @@ const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
  * "~ gains flying and gets +X/+0 until end of turn". The ability is given first: the creature is
  * then "it", so that an X about "that creature" is worked out from it (CR 608.2h).
  */
-const gainsAndGets: P<Steps> = (t, i, c) => map(
+const gainsAndGets: P<Steps> = lazy(() => map(
   seq(objectRef, word('gain', 'gains'), granted, word('and'), word('get', 'gets'), ptChange, duration),
   ([what, , abilities, , , [p, tg], dur]): Steps => {
     const again: Ref = what.t === 'target' || what.t === 'each' || what.t === 'oneOf' ? { t: 'it' } : what;
     return [{ op: 'grant', what, abilities, dur }, { op: 'pump', what: again, p, t: tg, dur }];
   },
-)(t, i, c);
+));
 
 export const moreClauses: P<Steps>[] = [damageAndOthers, countersEqualTo, gainsAndGets];
