@@ -9,6 +9,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import type { StaticRead } from './static.js';
 import { affected } from './static.js';
+import { tailStatics } from './staticTail.js';
 import { typeWord } from './become.js';
 import { besidesTypes, subtype } from './vocab.js';
 
@@ -112,4 +113,4 @@ const flashEverywhere: P<StaticRead> = map(
   seq(lit("creature cards you own that aren't on the battlefield have flash")),
   (): StaticRead => ({ mods: [{ rule: { k: 'flashFor', spells: { types: ['creature'], owner: 'you' }, who: 'eachPlayer' } }] }));
 
-export const wideStatics: P<StaticRead>[] = [colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];
+export const wideStatics: P<StaticRead>[] = [...tailStatics, colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];

@@ -27,7 +27,7 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, sacrificeBarred, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -375,7 +375,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
     const held = findObject(state, m.src.id)?.attachedTo;
     const holder = held && 'obj' in held ? held.obj : null;
     if (r.sources === 'holder' ? source === null || holder !== source
-      : r.sources ? at === null || at.zone !== (r.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
+      : r.sources ? at === null || (!r.sources.chosenName && at.zone !== (r.sources.zone ?? 'battlefield')) || !matchesObjectFilter(state, r.sources.chosenName ? { ...r.sources, zone: at.zone } : r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
     if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
     if (r.first && (readTurnLog(state)?.sorts?.ofArtifact?.[seat] ?? 0) > 0) continue;
     const { aimed } = r;
@@ -583,13 +583,13 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.what.t === 'choose' && part.what.only !== undefined && part.what.only !== id) return false;
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (part.opponents) return obj.owner !== seat && !obj.status.faceDown;
-  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
+  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
   // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).
   if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
     && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
-  if (part.k === 'untapOther' && !obj.status.tapped) return false;
+  if (part.k === 'untapOther' && (!obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped'))) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (part.k === 'sacrifice' && !part.free && sacrificeBarred(state, lib, id)) return false;
   if (filter === null) return true;
@@ -601,13 +601,14 @@ function fitsPart(state: GameState, lib: CardLibrary, seat: Seat, filter: Object
   return matchesFilter(filter, d, { controller: seat, source, attached: attachedIn(state, lib) }) && matchesObjectFilter(state, { ...filter, zone: d.zone }, d, seat, source, { lib });
 }
 
+const hostOf = (state: GameState, source: ObjId | null): ObjId | null => { const to = source === null ? null : findObject(state, source)?.attachedTo; return to && 'obj' in to ? to.obj : null; };
 /** The very permanent a part speaks of: its own source, or the one that gives the ability (CR 201.5a); undefined when it is chosen. */
-const theOne = (part: ObjectPart, source: ObjId | null): ObjId | null | undefined => (part.what.t === 'self' ? source : part.what.t === 'giver' ? part.what.id ?? null : undefined);
+const theOne = (state: GameState, part: ObjectPart, source: ObjId | null): ObjId | null | undefined => (part.what.t === 'host' ? hostOf(state, source) : part.what.t === 'self' ? source : part.what.t === 'giver' ? part.what.id ?? null : undefined);
 const comesOff = (part: Extract<CostPart, { k: 'unattach' }>, source: ObjId | null): ObjId | null => (part.giver === undefined ? source : part.giver === true ? null : part.giver);
 
 /** Every object seat could pay this part with. */
 export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null): ObjId[] {
-  const one = theOne(part, source);
+  const one = theOne(state, part, source);
   if (one !== undefined) return one !== null && usable(state, lib, seat, part, source, one, null) ? [one] : [];
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
@@ -790,7 +791,7 @@ function checkParts(
       continue;
     }
     let objs: ObjId[];
-    const one = theOne(part, source);
+    const one = theOne(state, part, source);
     if (one !== undefined) {
       if (one === null || !usable(state, lib, seat, part, source, one, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
       objs = [one];

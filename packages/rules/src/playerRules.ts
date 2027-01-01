@@ -363,6 +363,14 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 // Sacrificing, countering, targeting, control (CR 701.21, 701.6, 115, 702.11, 702.18)
 // ---------------------------------------------------------------------------------------------
 
+/** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
+export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles', but?: ObjId): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
+}
+
 /** Whether a rule says this permanent can't be sacrificed (CR 701.21, 614.17b: nor as a cost). */
 export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId): boolean {
   const obj = findObject(state, id);
@@ -548,7 +556,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
       .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)), q.all);
   if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;

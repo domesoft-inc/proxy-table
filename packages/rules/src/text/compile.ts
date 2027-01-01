@@ -25,6 +25,8 @@ import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
 import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
+import { asWhenItEnters, deedOf } from './enterDeed.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
@@ -932,7 +934,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
   if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
-  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  // As it enters it is the last spell of its card, and a cost or "cast only if" is asked about before it is cast (triggers.ts turnedCount).
+  if (aimed.kind !== 'spell' && aimed.kind !== 'static' && !(aimed.kind === 'triggered' && aimed.when.ev === 'enters' && aimed.when.filter?.nameIsSelf === true) && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
@@ -2201,9 +2204,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const read = readAbility(piece.text, piece.modes, f, c);
   const shown = piece.modes.length > 0 ? [piece.text, ...piece.modes.map((m) => '• ' + m), ...(piece.rider !== undefined ? [piece.rider] : [])].join('\n') : piece.text;
-  if (!read) return [unread(shown, span)];
+  const asItEnters = piece.modes.length === 0 ? asWhenItEnters(piece.text) : null;
+  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp, asItEnters.named);
+  if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
-  return read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const deed = asItEnters && !found.every((a) => isAutomatic(a)) ? done() : null;
+  return deed ? [deed] : found;
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */
@@ -2406,6 +2413,13 @@ function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): 
   return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
 }
 
+/** Mayhem with no cost is the playing of a land (CR 702.187c): on anything else it says nothing the rules know. */
+function mayhemOfLands<F extends CompiledFace>(face: F, typeLine: string): F {
+  const bare = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'mayhem' && a.cost === undefined;
+  if (/\bland\b/i.test(typeLine) || !face.abilities.some(bare)) return face;
+  return { ...face, abilities: face.abilities.map((a) => (bare(a) ? unread(a.span.text, a.span, 'mayhem with no cost on a card that is no land') : a)), summary: 'none' as Confidence };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -2462,7 +2476,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine);
+  const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 

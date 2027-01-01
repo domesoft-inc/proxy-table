@@ -72,6 +72,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'noncombatTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt noncombat damage this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
     case 'cardLeftGraveyard': return more(c.n, 'a card', 'cards') + ' left ' + (c.who === 'you' ? 'your' : 'a') + ' graveyard this turn';
+    case 'plusOnCreatures': return who + (c.who === 'you' ? '\'ve' : ' has') + ' put one or more +1/+1 counters on a creature this turn';
     case 'counterOnCreature': return who + ' put a counter on a creature this turn';
     case 'lifeLossTimes': return who + ' lost life ' + more(c.n, 'this turn', 'times this turn');
     default: return null;

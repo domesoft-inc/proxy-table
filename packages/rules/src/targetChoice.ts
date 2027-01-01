@@ -29,6 +29,7 @@ function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | nu
   if (total !== null) return total;
   const values = req.equal?.values;
   if (!req.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+  if (req.equal.stat === 'controller') return 'Choose ones of one player for ' + req.text + '.';
   return req.equal.stat === 'graveyard' ? 'Choose cards of one graveyard for ' + req.text + '.' : 'Choose ones with equal ' + STAT_WORDS[req.equal.stat] + ' for ' + req.text + '.';
 }
 

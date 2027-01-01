@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { decide, newMemory } from './bot/index.js';
 import { getObject, type Seat } from './state.js';
+import { compileText } from './text/compile.js';
+import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 
@@ -14,6 +16,8 @@ const thing = (name: string, text: string, type = 'Artifact') => readCard(name, 
 const zone = (t: PlayTable, z: 'graveyard' | 'hand' | 'library', seat: number) => t.names(t.sc.state.zones[z][seat] ?? []);
 /** Casts for nothing whatever is offered, one after another. */
 const takeFirst: Chooser = (p) => (p.body.k === 'chooseObjects' && p.body.from.length > 0 && /copy/.test(p.body.text) ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined);
+
+const explained = (text: string) => compileText(text, { isSpell: true }).map((a) => explainAbility(a)).join(' ');
 
 describe('one thing said another way (text/sameWordsPlayed.ts)', () => {
   it('a player with an empty hand, two counters on each of two creatures', () => {
@@ -301,4 +305,12 @@ describe('a card from among those seen, those lost and those that come back (CR 
     s.activate(0, 'Test Dial', 0);
     expect([s.sc.state.players[0]!.life, zone(s, 'hand', 0).length, zone(s, 'hand', 1).length]).toEqual([41, 1, 1]);
   });
+});
+
+it('a creature taken by each player in turn; the spell chosen first and countered afterwards', () => {
+  const t = playedWhole({ battlefield: [[being('Test Wanderer', '4/4', 'At the beginning of each player\'s upkeep, that player gains control of Test Wanderer, untaps it, and puts a +1/+1 counter on it. It gains haste until end of turn.')], []], libraries: [[being('A'), being('B')], [being('C'), being('D')]] });
+  t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1', 200);
+  expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Wanderer')).controller, countersOf(t, 'Test Wanderer', '+1/+1'), has(t, 'Test Wanderer', 'haste')]).toEqual([1, 1, true]);
+  expect(explained('Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard.')).toBe('Choose target spell. Surveil 2. Counter it unless its controller pays {1} for each card in your graveyard.');
+  expect(explained('Counter all spells your opponents control and all abilities your opponents control.')).toBe('Counter each spell and ability an opponent controls.');
 });

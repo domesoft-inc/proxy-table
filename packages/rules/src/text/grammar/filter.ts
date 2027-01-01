@@ -34,6 +34,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (w === 'untapped') return { tapped: false };
   if (w === 'attacking') return { attacking: true };
   if (w === 'blocking') return { blocking: true };
+  if (w === 'blocked') return { more: { attacking: true, blocked: true } };   // CR 509.1h
   if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
   if (w === 'non-outlaw') return { more: { not: { subtypes: [...OUTLAWS] } } };
@@ -219,8 +220,8 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
     return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
-  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
-    return { types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
+    return { ...(first.zone ? { zone: first.zone } : {}), types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
@@ -416,6 +417,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
+  // "Snow and Zombie creatures": either (several of them, so none has to be both).
+  (t, i, c) => { const r = seq(word('snow', 'legendary'), word('and'), oneSubtype)(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; },
   // "a red or green creature", "white, blue, or black", "black and/or green" (CR 105.2).
   map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,

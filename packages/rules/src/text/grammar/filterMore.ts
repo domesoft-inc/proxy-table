@@ -26,6 +26,7 @@ export function moreAdjective(tk: Token): Part | null {
   // CR 700.6, 700.9.
   if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
+  if (tk.w === 'transformed') return { trait: { transformed: true } };   // CR 712.1
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };
@@ -123,6 +124,15 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
+  map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
+    (by && (by[2].plural || (by[2].f.zone ?? 'battlefield') !== 'battlefield' || !either) ? null : { trait: { fought: { as: either ? 'either' : 'blocker', ...(by ? { by: by[2].f } : {}) } } })),
+  map(seq(lit('with the'), word('greatest', 'highest', 'least', 'lowest'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('among creatures on the battlefield')), ([, w, stat]): Part =>
+    ({ trait: { most: { stat, ...(w === 'least' || w === 'lowest' ? { least: true as const } : {}) } } })),
+  map(seq(lit('cast from'), alt(map(lit('a graveyard'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const))), ([, castFrom]): Part => ({ trait: { castFrom } })),
+  map(lit('that targets a player'), (): Part => ({ trait: { targetsPlayer: true } })),
+  map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
+  map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
+  map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
   map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),
@@ -203,6 +213,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("that (don't|doesn't) have the same name as ~"), (): Part => ({ not: { sameNameAsSource: true } })),
   map(alt(lit("that's attacking one of your opponents"), lit('that is attacking one of your opponents'), lit('that are attacking one of your opponents')), (): Part => ({ attackingFoe: true })),
   map(alt(lit('attacking one of your opponents'), lit('attacking your opponents')), (): Part => ({ attackingFoe: true })),
+  // (Of a trigger that one player is the event's own: designations.ts namedControllerEvent.)
+  (t, i, c) => (t.slice(0, i).some((x) => x.k === 'word' && (x.w === 'whenever' || x.w === 'when')) ? null : map(lit('enchanted player controls'), (): Part => ({ ofEnchanted: true }))(t, i, c)),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),

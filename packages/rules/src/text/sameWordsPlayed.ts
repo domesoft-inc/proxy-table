@@ -71,6 +71,10 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   // Chosen in secret and shown in the next breath.
   [/(\bsecretly chooses? [^.\n]*)\. Then those (choices|numbers) are revealed\./g, '$1, then those $2 are revealed.'],
   [/(\bsecretly votes? [^.\n]*)\. Then those votes are revealed\./g, '$1, then those votes are revealed.'],
+  // The spell chosen before, and what one player takes and then does with it.
+  [/(\bChoose target spell\. [^\n]*)\bcounter the chosen spell\b/g, '$1counter that spell'],
+  [/\bthat player gains control of ~, untaps it, and puts (an? [a-z+\-/0-9]+ counter) on it\. It gains\b/g, 'that player gains control of ~. Untap ~. Put $1 on ~. ~ gains'],
+  [/\b(attacks a player and isn't blocked, )that player's life total becomes\b/g, "$1defending player's life total becomes"],
   // It enters with two counters of different kinds: put on it as soon as it is there.
   [/\b(onto|to) the battlefield under (its owner's|your) control with an? ([a-z+\/0-9-]+) counter and an? ([a-z+\/0-9-]+) counter on it\./g, '$1 the battlefield under $2 control. Put a $3 counter and a $4 counter on it.'],
   [/\bFor each ([a-z ]*card) revealed this way, add (\{[WUBRGC]\}) and you gain (\d+) life\./g, 'Add $2 for each $1 revealed this way. You gain $3 life for each $1 revealed this way.'],

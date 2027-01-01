@@ -86,7 +86,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
   map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
-  // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
+  // Mayhem with no cost (CR 702.187c) is for lands: compile.ts mayhemOfLands leaves it unread elsewhere.
   map(seq(word('mayhem'), end), () => ({ kw: 'mayhem' as const })),
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
   // CR 702.49d: also from the command zone.

@@ -1,6 +1,7 @@
 // The untap step's own action (CR 502.3): the active player settles which permanents untap, then they
 // untap all at once. A question is asked only where a permanent says "You may choose not to untap ~
 // during your untap step"; everybody else's untap step goes by without one.
+import { objectCant } from './playerRules.js';
 import { ask, makePrompt, takeAnswer } from './agenda.js';
 import { controlledBy } from './characteristics.js';
 import { emit } from './events.js';
@@ -77,7 +78,7 @@ function untapAll(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly
   const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
   const mine = [...own, ...others];
   for (const obj of mine) {
-    if (!obj.status.tapped) continue;
+    if (!obj.status.tapped || objectCant(state, lib, obj.id, 'becomeUntapped')) continue;
     // CR 502.3: "doesn't untap during its controller's untap step".
     const d = rb.byId.get(obj.id);
     if (d && d.controller === seat && (kept.includes(obj.id) || hasRule(state, rb, 'doesntUntap', d))) continue;

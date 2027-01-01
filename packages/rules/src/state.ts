@@ -893,7 +893,7 @@ export interface TurnState {
 /** upkeep: a beginning phase of which only that step is played (CR 500.10). */
 export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
-export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
+export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
 
@@ -1116,6 +1116,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   }
   if (what === 'landFromExile' || what === 'landFromElsewhere') return seats.reduce((n, s) => n + (log.landsFrom?.[s] ?? []).filter((z) => what === 'landFromElsewhere' || z === 'exile').length, 0);
   // plusYouPut: on creatures that player controls; plusOnYours: on any permanent of theirs, by anyone.
+  if (what === 'plusOnCreatures') return (log.plusPut ?? []).reduce((n, x) => n + (x.creature && x.by !== null && seats.includes(x.by) ? x.n : 0), 0);
   if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);

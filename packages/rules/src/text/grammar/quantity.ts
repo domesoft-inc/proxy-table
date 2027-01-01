@@ -13,7 +13,7 @@ import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
-import { castAmount, forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
+import { castAmount, forEachCast, forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
 import { forEachTurnFact, turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
@@ -36,6 +36,8 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
   // "five times X damage"
   map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
+  // "~ deals X plus 2 damage", "X minus one tokens" (CR 107.1b).
+  map(seq(word('x'), word('plus', 'minus'), number), ([, sign, n]): Quantity => ({ minus: [{ x: true }, sign === 'plus' ? 0 - n : n] })),
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
   // "That many cards from the top of your library", as sameWords.ts says it: "the top that many cards".
@@ -187,6 +189,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
     const { controller, ...what } = f.f;
     return f.plural && controller === 'opponent' && what.zone === undefined ? { mostOfOpponent: what } : null;
   }),
+  map(seq(lit('the greatest number of'), filterPhrase, lit('a player controls')), ([, f]) => (f.plural && f.f.controller === undefined && f.f.zone === undefined ? { mostOfOpponent: f.f, all: true as const } : null)),
+  map(seq(lit('the greatest number of'), alt(map(lit('cards an opponent (has|have) drawn'), () => 'cardDrawn' as const), map(lit('cards an opponent (has|have) discarded'), () => 'cardDiscarded' as const), map(lit('spells an opponent (has|have) cast'), () => 'spell' as const)), lit('this turn')), ([, what]) => ({ mostHappened: what })),
+  map(seq(number, word('minus'), word('x')), ([n]) => ({ minus: [n, { x: true as const }] as [Quantity, Quantity] })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
   map(seq(word('twice'), lazy(() => plainQuantity)), ([, of]) => ({ times: 2, of })),
@@ -302,6 +307,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   map(seq(lit("for each card you've drawn this turn"), not(word('this', 'last', 'with'))), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })),
   lazy(() => forEachTurned),
+  lazy(() => forEachCast),
   lazy(() => forEachTurnFact),
   // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),

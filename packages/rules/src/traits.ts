@@ -1,17 +1,40 @@
 // The rarer things a description asks of an object (ir.ts Trait), judged for every matcher at once
 // (filterMore.ts): kicked, of two colours at once, owned by another player, its own
 // numbers against each other, a coloured symbol in its mana cost.
-import { allChars } from './characteristics.js';
-import type { Trait } from './ir.js';
 import type { CostSymbol } from '@proxytable/shared';
+import type { ObjectFilter, Trait } from './ir.js';
 import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameState, Seat } from './state.js';
+import { readTurnLog } from './state.js';
+import { allChars, chars } from './characteristics.js';
+import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
-export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary): boolean {
+export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[]): boolean {
+  if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
+  if (t.monarchs && monarchOf(state) !== d.controller) return false;
+  if (t.nameless && d.name !== '') return false;
+  if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
+  if (t.most) {
+    const { stat, least } = t.most;
+    const mine = d[stat];
+    // Worked out once for everything asked about in one look at the board (layers give it).
+    const board = all ?? (lib ? allChars(state, lib, 'battlefield') : null);
+    if (board === null || mine === null || d.zone !== 'battlefield') return false;
+    if (board.some((x) => { const v = x[stat]; return x.types.includes('creature') && v !== null && (least ? v < mine : v > mine); })) return false;
+  }
+  if (t.colorWith) {
+    const other = t.colorWith;
+    const board = all ?? (lib ? allChars(state, lib, 'battlefield') : []);
+    if (!again || !board.some((x) => x.id !== d.id && x.colors.some((c) => d.colors.includes(c)) && again(other, x))) return false;
+  }
+  const spell = state.objects[d.id]?.stack;
+  if (t.castFrom && !(spell?.kind === 'spell' && spell.castFrom === t.castFrom)) return false;
+  if (t.targetsPlayer && !spell?.targets.some((req) => req.some((x) => 'player' in x))) return false;
+  if (t.nthCast !== undefined && (readTurnLog(state)?.asCast ?? [])[t.nthCast - 1]?.id !== d.id) return false;
   if (t.kicked && !(state.objects[d.id]?.stack && wasKicked(state.objects[d.id]))) return false;
   if (t.colorsAll && !t.colorsAll.every((c) => d.colors.includes(c))) return false;
   if (t.notYours && (you === undefined || d.owner === you)) return false;
@@ -37,4 +60,18 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (like && !(lib && you !== undefined && d.colors.length > 0 && allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.colors.some((c) => d.colors.includes(c)) && matchesFilter(state, like, o, { controller: you, source: null })))) return false;
   const symbol = t.symbol;
   return symbol === undefined || d.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"'));
+}
+
+/** By the turn's log: it was among the blockers, or also blocked itself; and by what, as that is, or as it was when it left (CR 509.1g, 608.2h). */
+function hasFought(state: GameState, f: NonNullable<Trait['fought']>, d: Derived, lib: CardLibrary | undefined, again: ((g: ObjectFilter, other: Derived) => boolean) | undefined): boolean {
+  if (d.zone !== 'battlefield') return false;
+  const log = readTurnLog(state);
+  const blocks = log?.blocks ?? {};
+  const against = [...Object.entries(blocks).filter(([, by]) => by.includes(d.id)).map(([id]) => id), ...(f.as === 'either' ? blocks[d.id] ?? [] : [])];
+  const by = f.by;
+  if (by === undefined) return against.length > 0 || (f.as === 'either' && blocks[d.id] !== undefined);
+  return against.some((id) => {
+    const now = state.objects[id]?.zone === 'battlefield' && lib ? chars(state, lib, id) : log?.asDied?.find((x) => x.id === id) ?? log?.asGone?.find((x) => x.d.id === id)?.d;
+    return now !== undefined && again !== undefined && again(by, now);
+  });
 }

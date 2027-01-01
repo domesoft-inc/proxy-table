@@ -16,7 +16,7 @@ import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
 import { holdPhased, phaseOut } from '../phasing.js';
-import { controlForbidden, heldOn } from '../playerRules.js';
+import { controlForbidden, heldOn, objectCant } from '../playerRules.js';
 import { canUnattach, unattach } from '../unattach.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -47,7 +47,7 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   for (const id of ids) {
     const o = getObject(state, id);
     const tapped = !untap;
-    if (o.zone !== 'battlefield' || o.status.tapped === tapped) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped === tapped || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     // CR 122.1d: a stun counter is removed instead of untapping.
     if (!tapped && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = tapped;
@@ -68,7 +68,7 @@ export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   for (const id of new Set(step.each.flatMap((ref) => objectsOf(run, ref)))) {
     const o = getObject(state, id);
     const untap = controllerOf(state, run.lib, o) === run.you;
-    if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped !== untap || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = !untap;
     emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id, by: run.you });
@@ -366,7 +366,7 @@ function attachToPlayer(state: GameState, lib: CardLibrary, id: ObjId, seat: Sea
 
 /** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */
 export function turnOver(run: Run, id: ObjId): void {
-  if (!boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
+  if (!objectCant(run.state, run.lib, id, 'transform') && !boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
 }
 
 /** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */
