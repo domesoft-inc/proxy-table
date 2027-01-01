@@ -9,9 +9,9 @@ const elk = creature('Test Elk', '{1}', 2, 2);
 const bear = creature('Test Bear', '{1}', 3, 3);
 const CHOOSE = "Choose target creature you control and target creature you don't control.";
 /** Each target asked for is the only creature on that side. */
-const run = (text: string, cost = '{G}') => {
+const run = (text: string, cost = '{G}', theirs = bear) => {
   const card = readCard('Test Brawl', 'Sorcery', cost, text);
-  const t = playTable({ hands: [[card], []], battlefield: [[elk], [bear]] });
+  const t = playTable({ hands: [[card], []], battlefield: [[elk], [theirs]] });
   t.cast(0, 'Test Brawl');
   expect(t.asked.some((p) => p.body.k === 'resolveByHand')).toBe(false);
   return t;
@@ -31,8 +31,11 @@ describe('two creatures chosen, one of them made stronger, then they fight', () 
     expect([t.sc.find('Test Bear').zone, t.sc.find('Test Elk').zone]).toEqual(['graveyard', 'graveyard']);
   });
   it('the exile is for the creature of the opponent, not for the other', () => {
-    const t = run("Target creature you control fights target creature an opponent controls. If the creature an opponent controls would die this turn, exile it instead.");
+    const text = 'Target creature you control fights target creature an opponent controls. If the creature an opponent controls would die this turn, exile it instead.';
+    const t = run(text);
     expect([t.sc.find('Test Bear').damage, t.sc.find('Test Elk').zone]).toEqual([2, 'graveyard']);
+    const both = run(text, '{G}', creature('Test Cub', '{1}', 2, 2));
+    expect([both.sc.find('Test Cub').zone, both.sc.find('Test Elk').zone]).toEqual(['exile', 'graveyard']);
   });
   it('words about neither of the two chosen are not read', () => {
     expect(readings(written('Test Odd', 'Sorcery', '{G}', CHOOSE + ' If you control an artifact, the other creature gets +2/+2 until end of turn. Then those creatures fight each other.'))).toContain('none');
