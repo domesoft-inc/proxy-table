@@ -309,10 +309,26 @@ export function emit(state: GameState, vis: Visibility, body: EventBody): GameEv
   const event: GameEvent = { seq: state.eventSeq, vis, e: body };
   const was = detailOf(state, body);
   if (was) event.was = was;
+  if (body.k === 'untap') endTiedTo(state, body.obj);
   state.eventSeq += 1;
   state.events.push(event);
   trimEvents(state);
   return event;
+}
+
+/**
+ * What lasts "for as long as ~ remains tapped" is over the moment ~ untaps, and tapping it again, even in the same
+ * resolution, does not bring it back (CR 611.2b). Every untap is told here, so it is ended here; what follows from a
+ * change of control is settled before anyone gets priority (control.settleControl).
+ */
+function endTiedTo(state: GameState, id: ObjId): void {
+  const goesOn = (e: { sourceTapped?: true; source?: ObjId | null }): boolean => !e.sourceTapped || e.source !== id;
+  if (!state.effects.every(goesOn)) state.effects = state.effects.filter(goesOn);
+  if (!state.ruleEffects.every(goesOn)) state.ruleEffects = state.ruleEffects.filter(goesOn);
+  if (state.combatRules && !state.combatRules.every(goesOn)) {
+    const left = state.combatRules.filter(goesOn);
+    if (left.length > 0) state.combatRules = left; else delete state.combatRules;
+  }
 }
 
 /** Drops the oldest events beyond EVENT_RING, but none at or after triggerCursor. */

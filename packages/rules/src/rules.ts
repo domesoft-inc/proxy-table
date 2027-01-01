@@ -24,9 +24,9 @@ type ObjectRule = RuleEffect['rule'];
 
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
 
-/** How much more than its power an object counts for when it crews (CR 702.122a). */
-export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
-  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + (m.rule.toughness ? (d.toughness ?? 0) - (d.power ?? 0) : m.rule.n) : n), 0);
+/** How much more than its power an object counts for when it crews (CR 702.122a), or when it saddles (CR 702.171a), which only some of these rules speak of. */
+export function crewBonus(state: GameState, rb: RuleBoard, d: Derived, saddling = false): number {
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && (!saddling || m.rule.saddles) && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + (m.rule.toughness ? (d.toughness ?? 0) - (d.power ?? 0) : m.rule.n) : n), 0);
 }
 
 /** The rule changes in force, gathered once for a decision. */

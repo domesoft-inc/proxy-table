@@ -702,7 +702,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   }
   for (const r of blockRequirements(state, b, rb, able)) {
     const o = able.find((x) => x.id === r.blocker);
-    if (o) o.must = true;
+    if (o && (r.attacker === null || freely(state, b, rb, o).includes(r.attacker))) o.must = true;
   }
   return able;
 };
@@ -713,16 +713,24 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
 type BlockReq = { blocker: ObjId; attacker: ObjId | null } | { blocker: null; attacker: ObjId; /** Only these count, and so many of them ("must be blocked by two or more creatures if able"). */ by?: { key: string; n: number; who: ObjId[] } }
 type Blocks = AnswerOf<'blockers'>['blocks'];
 
+/** The attackers this creature can block without paying for it (CR 509.1c, 509.1d: a cost may be only for some of them). */
+function freely(state: GameState, b: Board, rb: RuleBoard, o: BlockOption): ObjId[] {
+  const d = at(b, o.id);
+  return !d ? [] : blockCost(state, rb, d, o.canBlock) === null ? o.canBlock : o.canBlock.filter((a) => blockCost(state, rb, d, [a]) === null);
+}
+
 /**
  * The blocking requirements on one player's possible blockers: "blocks each combat if able",
  * "blocks ~ this combat if able", "all creatures able to block ~ do so". A creature that would
- * have to pay to block has none (CR 509.1c: nobody must pay a cost to obey a requirement).
+ * have to pay to block anything has none (CR 509.1c: nobody must pay a cost to obey a requirement);
+ * one that could block some of them for nothing has its requirements, of which bestBlocks asks no
+ * more than what it can do for nothing.
  */
 function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: readonly BlockOption[]): BlockReq[] {
   const reqs: BlockReq[] = [];
   for (const o of options) {
     const d = at(b, o.id);
-    if (!d || o.cost !== undefined || blockCost(state, rb, d, o.canBlock) !== null) continue;
+    if (!d || freely(state, b, rb, o).length === 0) continue;
     // One that may only block beside others is left to the players.
     if (staticRulesOn(state, rb, 'cantBlockUnless', d).length > 0) continue;
     if (mustBlockSomething(state, rb, d)) reqs.push({ blocker: o.id, attacker: null });
@@ -779,7 +787,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
   /** "Can't block alone" (CR 509.1b, 506.5). */
   const shy = new Set(options.filter((o) => hasRuleOfOwn(state, rb, 'cantBlockAlone', at(b, o.id) as Derived)).map((o) => o.id));
   // Creatures without a requirement only matter as the second blocker of a creature with menace, or beside one that can't block alone.
-  const involved = options.filter((o) => o.cost === undefined && staticRulesOn(state, rb, 'cantBlockUnless', at(b, o.id) as Derived).length === 0 && (menace || shy.size > 0 || reqs.some((r) => (r.blocker === null ? o.canBlock.includes(r.attacker) : r.blocker === o.id))));
+  const involved = options.map((o) => ({ ...o, canBlock: freely(state, b, rb, o) })).filter((o) => o.canBlock.length > 0 && staticRulesOn(state, rb, 'cantBlockUnless', at(b, o.id) as Derived).length === 0 && (menace || shy.size > 0 || reqs.some((r) => (r.blocker === null ? o.canBlock.includes(r.attacker) : r.blocker === o.id))));
   const choices: ObjId[][][] = [];
   for (const o of involved) {
     // Blocking something is tried before blocking nothing: what obeys every requirement is then found at once.
@@ -1216,7 +1224,7 @@ const planOf = (memo: Record<string, Json>): Assignment[] => (Array.isArray(memo
 function mayPassBlockers(state: GameState, b: Board, rb: RuleBoard, combat: CombatState, src: ObjId): boolean {
   const attacker = combat.attackers.find((a) => a.id === src);
   const d = at(b, src);
-  return attacker?.blocked === true && d !== undefined && hasRuleOfOwn(state, rb, 'asUnblocked', d) && liveTarget(state, b, attacker) !== null && assigned(state, rb, d) > 0;
+  return attacker?.blocked === true && d !== undefined && hasRuleOfOwn(state, rb, 'asUnblocked', d) && !hasRule(state, rb, 'assignsNone', d) && liveTarget(state, b, attacker) !== null && assigned(state, rb, d) > 0;
 }
 /** How much combat damage it assigns: its power, or its toughness when a rule says so (CR 510.1a). */
 const assigned = (state: GameState, rb: RuleBoard, d: Derived): number => (damageByToughness(state, rb, d) ? Math.max(0, d.toughness ?? 0) : powerOf(d));
@@ -1250,7 +1258,9 @@ export const dealCombatDamage: CombatModule['dealCombatDamage'] = (state, lib, t
     const attacker = combat.attackers.find((a) => a.id === src);
     const target = attacker ? liveTarget(state, b0, attacker) : null;
     const d = at(b0, src);
-    if (answers[0]?.k === 'yesNo' && answers[0].yes && target && d) plan.push({ src, to: [target], amounts: [assigned(state, ruleBoard(state, lib, Object.values(b0)), d)] });
+    const rb0 = ruleBoard(state, lib, Object.values(b0));
+    // Asked again: what was so as the question came may have been put right by hand since.
+    if (answers[0]?.k === 'yesNo' && answers[0].yes && target && d && mayPassBlockers(state, b0, rb0, combat, src)) plan.push({ src, to: [target], amounts: [assigned(state, rb0, d)] });
     else stays.push(src);
   } else if (task.stage > 0 && state.pending) {
     const { prompts, answers } = takeAnswers(state);

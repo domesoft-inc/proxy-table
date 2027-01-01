@@ -105,16 +105,21 @@ export function branchNow(state: GameState, lib: CardLibrary, d: Derived, s: Ext
   return holds === null ? null : (holds ? s.then : s.otherwise)?.steps[0] ?? null;
 }
 
+/** More mana at once than any effect asks about: what is beyond it is not counted. */
+const MAX_COUNTED = 20;
+
 /** What one land's mana abilities would add, given what every land is known to make so far. */
 function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>, board: readonly Derived[]): ManaType[] {
-  const out = new Set<ManaType>();
+  /** Each whole output: how much is made at once counts for "tapped for two or more mana" (tapMade.ts). */
+  const outputs: ManaType[][] = [];
   for (const entry of d.abilities) {
     const ir = entry.ir;
     // A line left to the players: what its words say it adds (byHand).
     const hand = byHand(ir);
-    if (hand !== null) { for (const m of hand) out.add(m); continue; }
+    if (hand !== null) { for (const m of hand) outputs.push([m]); continue; }
     // Activated mana abilities (CR 605.1a).
     if (ir.kind !== 'activated' || !ir.mana) continue;
+    let made: ManaType[][] = [[]];
     for (const said of ir.effect.steps) {
       const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
       if (step === null || step.op !== 'addMana') continue;
@@ -124,8 +129,10 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       const n = amountNow(state, lib, d, board, step.n);
       if (n !== null && n <= 0) continue;
       const c = step.choices;
+      const ways: ManaType[][] = [];
+      const out = { add: (m: ManaType): void => { ways.push([m]); } };
       if (c === 'anyColor') for (const m of COLORS) out.add(m);
-      else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
+      else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) ways.push([...g] as ManaType[]);
       else if (c === 'devotionColor') { for (const m of COLORS) if (devotion(state, lib, d.controller, m) > 0) out.add(m); }
       else if (c === 'commanderIdentity') {
         for (const m of identityInGame(state, lib, d.controller)) out.add(m);
@@ -140,11 +147,17 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
           if (c.subtype !== undefined && !other.subtypes.includes(c.subtype)) continue;
           for (const m of known[other.id] ?? []) if (c.of === 'type' || m !== 'C') out.add(m);
         }
-      } else for (const g of c) for (const m of g) out.add(m as ManaType);
+      } else for (const g of c) ways.push([...g] as ManaType[]);
+      if (ways.length === 0) continue;
+      const often = Math.min(n ?? 1, MAX_COUNTED);
+      const next = new Map<string, ManaType[]>();
+      for (const a of made) for (const g of ways) { const all = [...a, ...Array.from({ length: often }, () => g).flat()]; next.set([...all].sort().join(''), all); }
+      made = [...next.values()];
     }
+    outputs.push(...made);
   }
-  const made = typesTapped(state, lib, d, [...out], board);
-  return MANA_TYPES.filter((m) => made.includes(m));
+  const types = typesTapped(state, lib, d, outputs, board);
+  return MANA_TYPES.filter((m) => types.includes(m));
 }
 
 /** What each land on the battlefield could produce (CR 106.7). */

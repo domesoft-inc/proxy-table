@@ -218,6 +218,11 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       givePriority(state, state.turn.active);
       return;
     }
+    // "Sacrifice ~. Return ~ to the battlefield": where this ability itself put its source, or put it after that (CR 400.7j).
+    if (run.st.kind !== 'spell' || memo.card !== undefined) {
+      const was = memo.card ?? run.st.source;
+      if (was !== null && !findObject(state, was)) for (const ev of eventsSince(state, before)) if (ev.e.k === 'zone' && ev.e.old === was) memo.card = ev.e.new;
+    }
     // A permanent this instruction put onto the battlefield has a choice to make as it enters (a card
     // to reveal, a color to choose: CR 614.12): that is settled before the instructions after this one,
     // which could change what there is to choose from.
@@ -227,11 +232,6 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       // carry on beneath whatever it queued, once that is answered.
       state.agenda.splice(below, 0, { ...t, memo: memo as unknown as Record<string, Json> });
       return;
-    }
-    // "Sacrifice ~. Return ~ to the battlefield": where this ability itself put its source, or put it after that (CR 400.7j).
-    if (run.st.kind !== 'spell' || memo.card !== undefined) {
-      const was = memo.card ?? run.st.source;
-      if (was !== null && !findObject(state, was)) for (const ev of eventsSince(state, before)) if (ev.e.k === 'zone' && ev.e.old === was) memo.card = ev.e.new;
     }
     // The source may have gone meanwhile.
     run.self = ownObject(state, run.obj.id, run.st, memo.card);
@@ -277,7 +277,8 @@ const FINDS: ReadonlySet<string> = new Set(['mill', 'tap', 'untap', 'discard', '
 
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the
- * players (life, counters, mana), the effects in force and what waits to happen. Questions and
+ * players (life, counters, mana), day and night, who is the monarch or has the initiative, the effects
+ * in force and what waits to happen. Questions and
  * the log are not part of it.
  */
 export function fingerprint(state: GameState, self: ObjId): number {
@@ -285,6 +286,7 @@ export function fingerprint(state: GameState, self: ObjId): number {
     Object.entries(state.objects).filter(([id]) => id !== self), { ...state.zones, stack: state.zones.stack.filter((id) => id !== self) },
     state.players, state.effects, state.replacements, state.ruleEffects, state.shields ?? [], state.playerRules ?? [], state.combatRules ?? [], state.delayed, state.pendingTriggers,
     state.turn.combat, state.turn.extraTurns, state.turn.extraPhases ?? [], state.turn.skips ?? [], state.stage,
+    state.dayNight, state.monarch, state.initiative, state.redirects ?? [], state.mirrors ?? [],
   ]);
   // FNV-1a, 32 bits.
   let h = 0x811c9dc5;

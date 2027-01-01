@@ -89,7 +89,7 @@ export function runSplice(state: GameState, lib: CardLibrary, t: Task): void {
   // Each could be paid by itself, but not all of them together (CR 118.3): asked again.
   if (partsProblem(state, lib, obj.controller, { parts }, obj.id) !== null) { pushTask(state, { ...t, stage: 0 }); return; }
   if (picked.length === 0) { delete obj.stack.spliced; return; }
-  for (const p of picked) showInHand(state, p.id, 'all', obj.id);
+  for (const p of picked) showInHand(state, p.id, 'all', { stack: obj.id });
   emit(state, 'public', { k: 'reveal', to: 'all', objs: picked.map((p) => p.id) });
   obj.stack.spliced = picked.map((p) => p.adds);
 }
