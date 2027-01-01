@@ -52,7 +52,7 @@ const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 /** What an emblem can have and the engine carries out from the command zone: static and triggered abilities it reads whole (CR 114.4). */
 function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
   if (nested.length === 0) return null;
-  const ok = nested.every((a) => a.conf === 'understood' && (a.kind === 'static' || a.kind === 'triggered') && isAutomatic(a)
+  const ok = nested.every((a) => a.conf === 'understood' && (a.kind === 'static' || a.kind === 'triggered' || (a.kind === 'replacement' && a.rep.event === 'damage')) && isAutomatic(a)
     // "~" in an emblem's words is nothing on the battlefield; in an ability it gives to creatures it is that creature (CR 113.3).
     && !/"nameIsSelf":true|"t":"self"|"t":"enchanted"|"t":"equipped"/.test(ownWords(a))
     && (a.kind !== 'static' || a.zone === undefined) && (a.kind !== 'triggered' || a.zone === undefined));

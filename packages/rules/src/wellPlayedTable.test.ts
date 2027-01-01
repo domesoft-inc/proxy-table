@@ -296,3 +296,56 @@ describe('what is chosen as it enters, and what is found', () => {
     expect([ways('Test Spell'), ways('Dear')]).toEqual([2, 1]);
   });
 });
+
+describe('for a while, and for others', () => {
+  it('lands enter tapped this turn, X more of them may be played', () => {
+    const t = playedWhole({ hands: [[spell('Sacrifice X lands. For each land sacrificed this way, draw a card. You may play X additional lands this turn. Lands you control enter tapped this turn.', '{X}{R}'), basic('Island'), basic('Swamp')], []], battlefield: [[basic('Forest'), basic('Plains'), basic('Mountain')], []], libraries: [[being('Cub A'), being('Cub B')], []] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined));
+    expect(t.sc.state.zones.battlefield).toHaveLength(1);
+    for (const land of ['Island', 'Swamp']) t.d.act(0, { t: 'playLand', obj: t.sc.id(land) } as never);
+    expect(['Island', 'Swamp'].map((n) => t.sc.find(n).status.tapped)).toEqual([true, true]);
+  });
+  it('the one who casts the spell copies it', () => {
+    const t = playedWhole({ hands: [[spell('Until end of turn, whenever a player casts an instant or sorcery spell, that player copies it and may choose new targets for the copy.')], [readCard('Gift', 'Instant', '{1}', 'You gain 3 life.')]] });
+    t.cast(0, 'Test Spell');
+    t.d.run((s) => s.turn.priority === 1);
+    t.cast(1, 'Gift');
+    expect([t.life(0), t.life(1)]).toEqual([40, 46]);
+  });
+  it('four or more nontoken permanents of yours returned', () => {
+    const text = "Return all nonland permanents to their owners' hands. If you return two or more nontoken permanents you control this way, you may put a permanent card from your hand onto the battlefield.";
+    const back = (mine: CardSpec[], theirs: CardSpec[]): number => {
+      const t = playedWhole({ hands: [[spell(text), being('Cub')], []], battlefield: [mine, theirs] });
+      t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Cub')] } : undefined));
+      return t.sc.state.zones.battlefield.length;
+    };
+    expect([back([being('Bear A'), being('Bear B')], []), back([being('Bear A')], [being('Bear B')])]).toEqual([1, 0]);
+  });
+  it("the player to one's right, the last before one in turn order", () => {
+    const t = playedWhole({ players: 3, battlefield: [[thing('Purse', '{1}: The player to your right gains control of Purse.')], [], []] });
+    t.activate(0, 'Purse', 0);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Purse')).controller).toBe(2);
+  });
+  it('an emblem that prevents all but 1 of the damage', () => {
+    const t = playedWhole({ hands: [[spell('You get an emblem with "If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage."'), readCard('Bolt', 'Instant', '{R}', 'Bolt deals 5 damage to each player.')], []] });
+    t.cast(0, 'Test Spell');
+    t.cast(0, 'Bolt');
+    expect([t.life(0), t.life(1)]).toEqual([39, 35]);
+  });
+  it('triple combat damage until your next turn', () => {
+    const t = playedWhole({ hands: [[spell('Choose target creature. Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead.')], []], battlefield: [[being('Bear A')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Bear A']));
+    attackWith(t, 'Bear A');
+    t.d.run((s) => s.turn.step === 'main2');
+    expect(t.life(1)).toBe(34);
+  });
+  it("a face-down creature that can't be turned up, tokens that can't be sacrificed in your end step, a card exiled with it", () => {
+    for (const text of ["Enchant creature\nAs long as enchanted creature is face down, it can't be turned face up.", "Enchant creature\nEnchanted creature's controller may have it assign its combat damage as though it weren't blocked."]) expect(auto(text)).toBe(true);
+    expect(auto('During your end step, Bear tokens you control have "This token can\'t be sacrificed."')).toBe(true);
+    const t = playedWhole({ hands: [[being('Keeper', '2/2', "When Keeper enters, exile target artifact an opponent controls until Keeper leaves the battlefield.\n{X}{W}: Put target card with mana value X exiled with Keeper into its owner's graveyard. You gain X life.")], []], battlefield: [[], [thing('Rock', '')]] });
+    t.cast(0, 'Keeper', aimAt(['Rock']));
+    expect(t.sc.find('Rock').zone).toBe('exile');
+    t.activate(0, 'Keeper', 1, (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : aimAt(['Rock'])(p, t)));
+    expect([t.sc.find('Rock').zone, t.life(0)]).toEqual(['graveyard', 42]);
+  });
+});

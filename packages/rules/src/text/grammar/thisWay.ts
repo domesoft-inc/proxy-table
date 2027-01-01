@@ -193,6 +193,11 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   }),
   // "If another Desert was returned this way": any but the source of the ability.
   map(seq(word('another'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), other: true }) })),
+  // "If you return four or more nontoken permanents you control this way": as they last were (CR 608.2h).
+  map(seq(lit('you (return|returned)'), orMore, filterPhrase, THIS_WAY), ([, n, { f, plural }]) => {
+    const { zone, ...rest } = f;
+    return !plural || rest.controller !== 'you' || (zone !== undefined && zone !== 'battlefield') ? null : { c: 'result' as const, of: 'returned' as const, n, filter: sortFilter(rest) };
+  }),
   // "When you sacrifice one or more Zombies this way, ..." (effect.ts).
   map(seq(word('you'), youDid, orMore, noun, THIS_WAY), ([, of, n, nn]) => (of !== 'sacrificed' || !nn.plural ? null : { c: 'result' as const, of, n, filter: sortFilter({ ...(nn.f ?? {}), controller: 'you' }) })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null

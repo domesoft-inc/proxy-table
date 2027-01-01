@@ -341,4 +341,11 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];
+const aThings: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && f.f.zone === undefined ? f.f : null));
+/** "Lands you control enter tapped this turn": also those that come later in it (CR 611.2c: no characteristic is changed). */
+const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')), ([what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilEOT'));
+/** "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." */
+const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
+  (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
+
+export const replacementClauses: P<Steps>[] = [entersTappedNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

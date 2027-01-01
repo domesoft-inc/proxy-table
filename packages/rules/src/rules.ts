@@ -154,7 +154,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'cantTurnUp' | 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 

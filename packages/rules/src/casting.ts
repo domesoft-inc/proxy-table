@@ -39,7 +39,7 @@ import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
+import { extraLandDrops, hasRuleOfOwn, ruleBoard, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
@@ -495,6 +495,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
   // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
   if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
+  if (ability.special?.k === 'turnUp' && hasRuleOfOwn(state, ruleBoard(state, lib), 'cantTurnUp', d)) return d.name + " can't be turned face up.";
   if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.

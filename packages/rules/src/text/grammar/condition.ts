@@ -494,7 +494,7 @@ export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), joined), ([, 
 /** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
 export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */
-export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
+export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during your end step'), (): ConditionIR => ({ c: 'endStep', whose: 'your' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
 /** "... unless <condition>" after a restriction ("~ can't block unless you control three or more artifacts"): it applies while the condition does not hold. */
 export const unless: P<ConditionIR> = map(seq(opt(punct(',')), word('unless'), alt(condition, aboutSelfAsIt)), ([, , c]) => ({ c: 'not' as const, cond: c }));
 /** "If enchanted creature is a Warrior, it ...": the condition of a static ability written first (CR 611.3a). */

@@ -1547,6 +1547,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'chosenPlayer'
   /** "enchanted player": the player the source, an Aura, is attached to (CR 303.4b, 303.4m); nobody when it is attached to none. */
   | 'enchantedPlayer'
+  /** "The player to your right/left": the one before or after you in turn order among those still playing (CR 103.1). */
+  | 'playerToRight' | 'playerToLeft'
   /** "the monarch" (CR 726.1); nobody while there is none. */
   | 'monarch'
   /** "each opponent who can't": those with no card to discard just now. */
@@ -2067,6 +2069,8 @@ export type ConditionIR =
   | { c: 'mainPhase'; whose?: 'your' }
   /** "if it's the first end step of the turn" (CR 500.9). */
   | { c: 'firstEndStep' }
+  /** "During your end step" (CR 513). */
+  | { c: 'endStep'; whose: 'your' }
   /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
   | { c: 'combatPhase'; first?: true; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
@@ -2540,6 +2544,8 @@ export type RuleModIR =
   /** Enlist's cost, asked the same way (CR 702.154a; enlist.ts). */
   | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
+  /** "Enchanted creature can't be turned face up" (CR 101.2, 708.8). */
+  | { k: 'cantTurnUp'; affected: { filter: ObjectFilter } | Ref }
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } | Ref }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
@@ -2580,7 +2586,7 @@ export type RuleModIR =
   | { k: 'extraVote'; may?: true }
   /** "If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy" (CR 614.1a, 707.10c). */
   | { k: 'extraSpellCopy' }
-  | { k: 'extraLandDrops'; who: PlayerRef; n: number }                                  // CR 305.2
+  | { k: 'extraLandDrops'; who: PlayerRef; n: number; /** "X additional lands": worked out as the effect is made (effects/gameEnd.ts). */ of?: Quantity }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */
       per?: Quantity;

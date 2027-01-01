@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
@@ -437,6 +437,8 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const sides = run.st.sides;
       return sides?.now === undefined ? apnapOrder(state) : apnapOrder(state).filter((s) => sides.friends.includes(s) === (sides.now === 'friend'));
     }
+    case 'playerToLeft': { const s = nextSeat(state, run.you); return s === run.you ? [] : [s]; }
+    case 'playerToRight': { let s = run.you; for (let n = nextSeat(state, s); n !== run.you; n = nextSeat(state, n)) s = n; return s === run.you ? [] : [s]; }
     case 'eachButControllerOfIt': case 'eachButOwnerOfIt': case 'eachButThatPlayer': {
       const its = players(run, who === 'eachButControllerOfIt' ? 'controllerOfIt' : who === 'eachButOwnerOfIt' ? 'ownerOfIt' : 'thatPlayer');
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));

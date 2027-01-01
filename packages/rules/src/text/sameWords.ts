@@ -208,6 +208,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
   [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
+  // What is turned down can't be turned up: the condition says nothing more (CR 708.8).
+  [/^As long as enchanted creature is face down, it can't be turned face up\./gm, "Enchanted creature can't be turned face up."],
+  [/\bwould deal combat damage to one of your opponents, it deals (double|triple) that damage to that player instead\b/g, 'would deal combat damage to an opponent, it deals $1 that damage instead'],
   // Other words for the same thing, each of a wording that is read already.
   [/^(When (?:~|this creature) enters, if )(?:he|she) was cast,/gm, '$1it was cast,'],
   [/\b(damage to )each of your opponents\b/g, '$1each opponent'],

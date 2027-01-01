@@ -20,6 +20,7 @@ import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { clone } from './clone.js';
+import { emblemChars } from './emblems.js';
 import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
@@ -129,7 +130,8 @@ export function markUsed(state: GameState, c: Applicable): void {
  */
 export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, board: readonly Derived[] = allChars(state, lib, 'battlefield')): Applicable[] {
   const out: Applicable[] = [];
-  for (const src of board) {
+  // (And of emblems, whose abilities work from the command zone, CR 114.4.)
+  for (const src of [...board, ...emblemChars(state, lib)]) {
     src.abilities.forEach((entry, i) => {
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== event || ir.conf !== 'understood') return;
@@ -841,6 +843,10 @@ export function enteringChanges(
       if (!matchBody(state, what, as, src.controller, src.id)) continue;
       applyOne(ir.rep, src.id, src.controller);
     }
+  }
+  // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
+  for (const e of state.replacements) {
+    if (e.event === 'enter' && e.apply.k === 'entersTapped' && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
   }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;

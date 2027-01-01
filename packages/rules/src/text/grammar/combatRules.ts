@@ -103,6 +103,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(lit('can only attack alone'), () => [rule({ k: 'attacksAlone', affected: who })]),
     map(lit("can't attack alone"), () => [rule(notAlone(who))]),
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit("can't be turned face up"), () => [rule({ k: 'cantTurnUp', affected: who })]),
     map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
@@ -144,6 +145,7 @@ export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
     // CR 702.14a, 609.4.
     map(lit("creatures with landwalk abilities can be blocked as though they didn't have those abilities"), () => ({ mods: [rule({ k: 'blockedAsWithout', affected: { filter: { types: ['creature'] } }, kws: [...LANDWALKS] })] })),
     // CR 510.1c.
+    map(lit("enchanted creature's controller may have it assign its combat damage as though it weren't blocked"), () => ({ mods: [rule({ k: 'asUnblocked', affected: { t: 'enchanted' } })] })),
     map(seq(lit('you may have'), affected, lit("assign (its|their) combat damage as though (it|they) weren't blocked")), ([, who]) => ({ mods: [rule({ k: 'asUnblocked', affected: who })] })),
     // A commander's own exception to CR 903.9a.
     map(lit("~ can't be put into the command zone from exile"), () => ({ mods: [rule({ k: 'staysExiled', affected: { t: 'self' } })] })),

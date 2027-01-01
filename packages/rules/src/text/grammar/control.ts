@@ -13,7 +13,7 @@ import { objectRef, oneRef, target } from './target.js';
 type Steps = StepIR[];
 
 /** One player, never a group: control goes to one player. */
-const ONE_PLAYER: readonly PlayerRef[] = ['targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
+const ONE_PLAYER: readonly PlayerRef[] = ['targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt', 'playerToRight', 'playerToLeft'];
 
 /** "Target opponent gains control of target creature you control", "that player gains control of it". */
 const theyGain: P<Steps> = map(seq(player, word('gains', 'gain'), lit('control of'), objectRef, opt(duration)), ([who, , , what, dur]) =>

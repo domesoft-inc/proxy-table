@@ -5,6 +5,7 @@ import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js
 import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
+import { emblemChars } from './emblems.js';
 import { emit, eventsSince } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
@@ -58,7 +59,7 @@ function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[]
 interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany' }; gain?: true; then?: EffectIR; ofPrevented?: true; each?: true; name: string }
 function staticPreventions(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Prevents[] {
   const out: Prevents[] = [];
-  for (const src of board) {
+  for (const src of [...board, ...emblemChars(state, lib)]) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || ir.conf !== 'understood') continue;

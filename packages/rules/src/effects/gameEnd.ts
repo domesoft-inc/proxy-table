@@ -100,6 +100,12 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (n <= 0) return 'next';
     rule = { ...rest, delta: rest.delta.flatMap((s): CostSymbol[] => (s.kind === 'generic' ? [{ ...s, n: s.n * n }] : Array.from({ length: n }, () => clone(s)))) };
   }
+  else if (rule.k === 'extraLandDrops' && rule.of !== undefined) {
+    const n = quantity(run, rule.of);
+    if (n === null) return MANUAL(describe({ steps: [step] }));
+    if (n <= 0) return 'next';
+    rule = { k: 'extraLandDrops', who: rule.who, n };
+  }
   const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
     list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });
