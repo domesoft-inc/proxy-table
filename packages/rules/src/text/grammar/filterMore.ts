@@ -209,7 +209,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("that (don't|doesn't) have the same name as ~"), (): Part => ({ not: { sameNameAsSource: true } })),
   map(alt(lit("that's attacking one of your opponents"), lit('that is attacking one of your opponents'), lit('that are attacking one of your opponents')), (): Part => ({ attackingFoe: true })),
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
-  map(lit('enchanted player controls'), (): Part => ({ ofEnchanted: true })),
+  // (Of a trigger that one player is the event's own: designations.ts namedControllerEvent.)
+  (t, i, c) => (t.slice(0, i).some((x) => x.k === 'word' && (x.w === 'whenever' || x.w === 'when')) ? null : map(lit('enchanted player controls'), (): Part => ({ ofEnchanted: true }))(t, i, c)),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),

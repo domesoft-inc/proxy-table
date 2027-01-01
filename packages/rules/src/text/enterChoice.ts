@@ -60,7 +60,7 @@ function plainChoice(body: string): Choice | null {
   const but = /^a card type other than (\w+)(?: or (\w+))?$/.exec(b);
   if (but) return { k: 'chooseAsEnters', of: 'cardType', options: CHOSEN_CARD_TYPES.filter((x) => x !== but[1] && x !== but[2]) };
   const kinds = body.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
-  if (kinds.length > 2 && new Set(kinds).size === kinds.length && kinds.every(isCreatureType)) return { k: 'chooseAsEnters', of: 'cardType', options: kinds };
+  if (kinds.length > 2 && new Set(kinds).size === kinds.length && kinds.every((k) => /^[A-Z]/.test(k) && isCreatureType(k))) return { k: 'chooseAsEnters', of: 'cardType', options: kinds };
   // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
   const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
   if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
