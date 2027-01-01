@@ -36,9 +36,8 @@ function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | nu
 /** What is wrong with these choices between the requirements; null when nothing is. */
 export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (readonly Target[] | undefined)[]): string | null {
   for (const [i, req] of reqs.entries()) {
-    const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
-    const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
-    if (new Set(seen).size < seen.length) return req.apartBy ? 'Choose targets that each have a different ' + (req.apartBy === 'manaValue' ? 'mana value' : req.apartBy === 'creatureType' ? 'creature type' : req.apartBy) + ' for ' + req.text + '.' : 'Choose at most one target each of those players controls for ' + req.text + '.';
+    // (One target may be in several groups: a creature is of each of its creature types.)
+    if (req.groups && (chosen[i] ?? []).some((t, k, all) => all.slice(0, k).some((u) => sameGroup(req, t, u)))) return req.apartBy ? 'Choose targets that each have a different ' + (req.apartBy === 'manaValue' ? 'mana value' : req.apartBy === 'creatureType' ? 'creature type' : req.apartBy) + ' for ' + req.text + '.' : 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (req.share) {
       // "... a card type with it": with nothing chosen before, nothing shares with it.
       if (req.shareWithPrevious && (chosen[i]?.length ?? 0) > 0 && (chosen[i - 1]?.length ?? 0) === 0) return 'Choose the target before ' + req.text + ' first.';
@@ -73,10 +72,12 @@ const MAX_TRIES = 20000;
 export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[]): Target[][] | null {
   if (reqs.some((req, i) => (legal[i] ?? []).length < req.min)) return null;
   // Of a requirement that takes at most one from each group ("that player controls"), the first of each group.
-  const first = legal.map((list, i) => list.filter((t, k) => !list.slice(0, k).some((u) => sameGroup(reqs[i] as TargetReq, t, u))));
+  // (Where one target may be in several groups the first of each may not go together, or may hide what does: that is searched.)
+  const several = (req: TargetReq | undefined): boolean => req?.apartBy === 'creatureType' && req.min > 1;
+  const first = legal.map((list, i) => several(reqs[i]) ? list : list.filter((t, k) => !list.slice(0, k).some((u) => sameGroup(reqs[i] as TargetReq, t, u))));
   if (reqs.some((req, i) => (first[i] ?? []).length < req.min)) return null;
   const plain = reqs.map((req, i) => (first[i] ?? []).slice(0, req.min));
-  if (!reqs.some((r) => r.apart || r.share || (r.equal && r.min > 1))) return plain;
+  if (!reqs.some((r) => r.apart || r.share || several(r) || (r.equal && r.min > 1))) return plain;
   const found = search(reqs, legal);
   if (found !== 'gaveUp') return found;
   // How many later "another target"s could take t: the fewer, the earlier it is tried.
