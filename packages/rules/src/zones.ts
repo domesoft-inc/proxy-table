@@ -44,7 +44,7 @@ import {
   playerOf, stamp, task, zoneList,
 } from './state.js';
 import type { CardLibrary } from './library.js';
-import { printedName, printedValues } from './library.js';
+import { libraryFacts, printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
 import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
@@ -669,12 +669,19 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests, mo
   const there = requests.length > 1 ? leavingEffects(state, lib, batch) : [];
   // One batch number for the whole call (events.ts): the seq its first event gets.
   const batchNo = moment ?? state.eventSeq;
-  return requests.map((req, i) => {
+  const results: MoveResult[] = [];
+  // What a card in a graveyard says of others that enter still holds for those that enter together with it (CR 614.4): it is moved after them.
+  const last = (id: ObjId): boolean => libraryFacts(lib).inYard  && findObject(state, id)?.zone === 'graveyard' && chars(state, lib, id).abilities.some((a) => a.ir.kind === 'replacement' && a.ir.inYard );
+  const order = requests.map((_, i) => i);
+  if (requests.length > 1 && requests.some((r) => r.to === 'battlefield' && last(r.obj))) order.sort((i, j) => Number(last(requests[i]?.obj ?? '')) - Number(last(requests[j]?.obj ?? '')));
+  for (const i of order) {
+    const req = requests[i] as MoveRequest;
     // Deferred commanders queue in request order beneath whatever waits for answers.
     if (queueAt.index < 0 && state.pending) queueAt.index = state.agenda.length - 1;
     const result = moveOne(state, lib, there.length > 0 && req.to !== 'battlefield' ? { ...req, wereThere: there } : req, lkis[i] ?? null, batch, null, state.pending ? queueAt : null, batchNo);
-    return result;
-  });
+    results[i] = result;
+  }
+  return results;
 };
 
 // ---------------------------------------------------------------------------------------------

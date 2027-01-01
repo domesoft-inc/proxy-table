@@ -182,3 +182,66 @@ it('an ability of a permanent does not transform it when it has transformed sinc
   advance(t, (s) => s.turn.step === 'draw');
   expect(shown(t, 'card')).toStrictEqual([['Test Fury', 4, '6/5']]);
 });
+
+it('an ability with a target that an emblem or a permanent is given is aimed when it is used, not when it is given (CR 115.1, 603.3d)', () => {
+  const walker = written('Test Warden', 'Planeswalker — Test', '{3}{U}', '−1: You get an emblem with "Whenever you draw a card, exile target permanent an opponent controls."', { loyalty: '5' });
+  const t = playedWhole({ libraries: libraries(), battlefield: [[walker], []] });
+  t.sc.find('Test Warden').counters.loyalty = 5;
+  t.activate(0, 'Test Warden', 0);
+  expect([t.asked.filter((p) => p.body.k === 'targets'), t.sc.find('Test Warden').counters.loyalty]).toStrictEqual([[], 4]);
+  const u = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Den', 'Land', '', '{1}: Until end of turn, this land becomes a 3/3 black Beholder creature with "Whenever this creature attacks, exile target card from defending player\'s graveyard." It\'s still a land.')], []] });
+  u.activate(0, 'Test Den', 0);
+  expect(shown(u, 'card')).toStrictEqual([['Test Den', 0, '3/3']]);
+});
+
+it('the player who gets counters is the one who goes on ("target opponent loses 2 life, gets a poison counter, then mills"), and one target (CR 115.1, 608.2c)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Blight', 'Sorcery', '{B}', 'Target opponent loses 2 life, gets a poison counter, then mills two cards.')], []], battlefield: [[], []] });
+  t.cast(0, 'Test Blight');
+  const [me, them] = t.sc.state.players;
+  expect([t.asked.filter((p) => p.body.k === 'targets' && p.body.reqs.length > 1), me?.life, them?.life, them?.poison, t.sc.state.zones.graveyard.map((z) => z.length)]).toStrictEqual([[], 40, 38, 1, [1, 2]]);
+});
+
+it('"the owner of target permanent shuffles it into their library, then draws two cards": that player draws, not you (CR 608.2c)', () => {
+  const wash = readCard('Test Wash', 'Instant', '{W}', 'The owner of target nonland permanent shuffles it into their library, then draws two cards.');
+  const t = playedWhole({ libraries: libraries(), hands: [[wash], []], battlefield: [[], [readCard('Test Ox', 'Creature — Ox', '{W}', 'Vigilance', '4/4')]] });
+  t.cast(0, 'Test Wash');
+  expect(t.sc.state.zones.hand.map((h) => h.length)).toStrictEqual([0, 2]);
+});
+
+it('"as long as this is in your graveyard, creatures enter with a counter" counts for a creature that returns together with it (CR 614.4)', () => {
+  const ghost = readCard('Test Ghost', 'Creature — Spirit', '{W}', 'As long as Test Ghost is in your graveyard, each Human creature you control enters with an additional +1/+1 counter on it.', '5/5');
+  const human = readCard('Test Farmer', 'Creature — Human', '{W}', 'Vigilance', '1/1');
+  for (const graveyard of [[ghost, human], [human, ghost]]) {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Dawn', 'Sorcery', '{W}', 'Return all creature cards from your graveyard to the battlefield.')], []], graveyards: [graveyard, []] });
+    t.cast(0, 'Test Dawn');
+    expect(shown(t, 'card').map((x) => x[2]).sort()).toStrictEqual(['2/2', '5/5']);
+  }
+});
+
+it('one X of "it" for two instructions is worked out once: each creature and each player; the creature gets +X/+X and you lose X life (CR 608.2h)', () => {
+  const beast = (name: string, pt: string): CardSpec => readCard(name, 'Creature — Beast', '{W}', 'Vigilance', pt);
+  const crack = readCard('Test Crack', 'Sorcery', '{R}', 'Sacrifice a creature. Test Crack deals damage equal to that creature\'s power to each creature without flying and each player.');
+  const t = playedWhole({ libraries: libraries(), hands: [[crack], []], battlefield: [[beast('Test Ox', '3/3')], [beast('Test Wall', '1/9')]] });
+  t.cast(0, 'Test Crack');
+  expect([t.sc.state.players.map((p) => p.life), t.sc.find('Test Wall').damage]).toStrictEqual([[37, 37], 3]);
+  const pact = readCard('Test Pact', 'Artifact — Equipment', '{1}', 'Whenever equipped creature attacks, draw a card and reveal it. The creature gets +X/+X until end of turn and you lose X life, where X is that card\'s mana value.\nEquip {0}');
+  const u = playedWhole({ libraries: libraries(), battlefield: [[pact, beast('Test Ox', '3/3')], []] });
+  u.activate(0, 'Test Pact', 2, aimAt(['Test Ox']));
+  fight(u, [['Test Ox', 1]]);
+  // The card drawn is a land: nothing of the creature's own mana value is lost.
+  expect(u.sc.state.players[0]?.life).toBe(40);
+});
+
+it('"target creature deals damage equal to its power" at the beginning of a step: the power of the target, not of the card that says so; the same for +X/+X (CR 608.2c)', () => {
+  const ox = readCard('Test Ox', 'Creature — Beast', '{W}', 'Vigilance', '3/3');
+  const run = (text: string, ...at: (string | 0 | 1)[][]) => {
+    const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Herald', 'Creature — Bird', '{R}', text, '1/1'), ox], []] });
+    advance(t, (s) => s.turn.step === 'end' && (s.pending !== null || s.zones.stack.length > 0));
+    t.settle(aimAt(...at));
+    return t;
+  };
+  const shot = run('At the beginning of your end step, target creature you control deals damage equal to its power to any target.', ['Test Ox'], [1]);
+  expect(shot.sc.state.players[1]?.life).toBe(37);
+  const grown = run('At the beginning of your end step, target creature gets +X/+X until end of turn, where X is its power.', ['Test Ox']);
+  expect(chars(grown.sc.state, grown.sc.lib, grown.sc.id('Test Ox')).power).toBe(6);
+});

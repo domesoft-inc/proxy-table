@@ -2062,7 +2062,7 @@ export type Quantity =
   | { mostOfOneType: ObjectFilter }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of counters among creatures target player controls": the counters on them, not the things (CR 122.1). */ counters?: true; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
-  | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
+  | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref; /** One number for several instructions ("... and you lose X life, where X is that card's mana value"): as the earlier one had it, whatever that did to "it". */ again?: true }
   /** "| 1-9 | X is one. | 10-20 | X is two." (CR 706.3): the number a results table gives X: [least result, X] for each row, lowest first. */
   | { rolledRow: [number, number][] }
   /** "Its base power": what its power is set to, before counters and what only adds to it (CR 208.4b). */
