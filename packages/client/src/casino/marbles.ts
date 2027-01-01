@@ -218,6 +218,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         banner = words;
         if (now - over > CELEBRATE_MS) {
           theatre(false);
+          // The canvas has its smaller size again: draw the finish for it.
+          painter.paint(race, backers, banner);
           return settle();
         }
       } else {
