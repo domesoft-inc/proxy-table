@@ -518,6 +518,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         out.push({ way, text: text + andPay(p) });
       }
     }
+    if (nextSpellGets(state, seat, d, 'free')) out.push(altWay('alternative', { parts: [] }, { ...p, plain: undefined }));
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
     for (const m of ruleBoard(state, lib).mods) {
       const r = m.rule;
@@ -649,7 +650,7 @@ export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d
   if (nextSpellGets(state, seat, d, 'flash')) return true;
   if (nowhere(state)) return false;
   // ("You" in it is the one who controls what says it, whoever casts: "creature cards you own ... have flash".)
-  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && (m.rule.nth === undefined || castThisTurn(state, seat, m.rule.spells) === m.rule.nth - 1) && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, m.src.controller, m.src.id));
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && (m.rule.from === undefined || (state.objects[d.id]?.stack?.castFrom ?? state.objects[d.id]?.zone) === m.rule.from) && (m.rule.nth === undefined || castThisTurn(state, seat, m.rule.spells) === m.rule.nth - 1) && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, m.src.controller, m.src.id));
 }
 
 /**

@@ -102,7 +102,12 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
   return made.read;
 }
 /** The same with the card's own subtypes, for a grammar that is made once. */
-export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c);
+export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => {
+  // The one creature type of two words (CR 205.3m).
+  const [time, lord] = [t[i], t[i + 1]];
+  if (time?.k === 'word' && time.w === 'time' && lord?.k === 'word' && /^lords?$/.test(lord.w)) return { v: { subtype: 'Time Lord', plural: lord.w === 'lords' }, i: i + 2 };
+  return subtypeWord(c.ownSubtypes)(t, i, c);
+};
 /** One reader for each list: the list holds every subtype of the card pool, and the grammars ask for its reader at every noun. */
 const SUBTYPE_WORDS = new WeakMap<readonly string[], { n: number; read: P<{ subtype: string; plural: boolean }> }>();
 function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {

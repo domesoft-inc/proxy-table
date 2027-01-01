@@ -101,6 +101,10 @@ const exiledToYard: P<Steps> = map(seq(lit('put target'), opt(lit('face-up')), l
 const commandersHome: P<Steps> = map(seq(alt(map(lit('target player'), () => 'any' as const), map(lit('target opponent'), () => 'opponent' as const)), lit('returns each commander they control from the battlefield to the command zone')), ([players]) =>
   [{ op: 'move', what: { t: 'each', filter: { commander: true, zone: 'battlefield' }, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }, to: 'command' }]);
 
+/** "Put all commanders you own from the command zone and from your graveyard into your hand" (CR 903.3). */
+const commandersToHand: P<Steps> = map(seq(lit('put all commanders you own from the command zone'), opt(lit('and from your graveyard')), lit('into your hand')), ([, yard]) =>
+  (['command', ...(yard ? ['graveyard' as const] : [])] as const).map((zone): StepIR => ({ op: 'move', what: { t: 'each', filter: { commander: true, owner: 'you', zone } }, to: 'hand' })));
+
 /** "Harness ~" (CR 701.64a): one already harnessed stays so. */
 const harness: P<Steps> = map(seq(word('harness'), lit('~')), () => [{ op: 'designate', what: { t: 'self' }, as: 'harnessed' }]);
 
@@ -119,5 +123,5 @@ const onlyMore: P<Steps> = map(seq(lit('you can cast only'), number, lit('more (
 
 /** "Unless its controller pays mana equal to the greatest power among creatures you control." */
 export const unlessWorth: P<Quantity> = map(seq(lit('unless its controller pays mana equal to'), lazy(() => quantityPhrase)), ([, n]) => n);
-export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, exiledToYard, commandersHome, harness, noCreature, overflowsToMana, restToYards];
+export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, exiledToYard, commandersHome, commandersToHand, harness, noCreature, overflowsToMana, restToYards];
 export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune, counteredInTime, asMuchToItself);

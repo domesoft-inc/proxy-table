@@ -231,11 +231,11 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
 type Move = Extract<StepIR, { op: 'move' }>;
 type Pick = NonNullable<Move['pick']>;
 /** How many of them: "a" and "two" are that many chosen, "up to three" at most; "all", "each", "the" or nothing is every one. */
-const pick: P<Pick | null> = alt<P<Pick | null>[]>(
+const pick: P<Pick | 'every'> = alt<P<Pick | 'every'>[]>(
   map(seq(lit('up to'), number), ([, n]) => ({ n, upTo: true as const })),
   map(word('a', 'an'), () => ({ n: 1 })),
   map(number, (n) => ({ n })),
-  map(opt(word('all', 'each', 'the', 'those')), () => null),
+  map(opt(word('all', 'each', 'the', 'those')), () => 'every' as const),
 );
 /** The same thing, and whether the words are of cards ("a creature card", not "a creature"): what left the battlefield is then judged as the card it is now (CR 109.2). */
 const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (toks, i, c) => {
@@ -246,9 +246,9 @@ const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrifi
 const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = alt<P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }>[]>(
   // "A creature card put into your graveyard this way": one you own (CR 404.1).
   map(seq(pick, nounOrCard, lit('put into your graveyard'), THIS_WAY), ([p, n]) =>
-    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p })),
+    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p === 'every' ? null : p })),
   map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p })));
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p === 'every' ? null : p })));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(

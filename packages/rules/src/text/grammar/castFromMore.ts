@@ -105,6 +105,11 @@ const build = (whats: What[], top: boolean, more: Partial<CastFrom>, cond?: Cond
 export const castFromMore: P<Read> = longest<P<Read>[]>(
   map(seq(opt(lazy(() => whileFirst)), lit('you may'), many, opt(TOP), opt(onTop), opt(rider)), ([cond, , w, top, c, more]) =>
     build(w, top !== undefined, { ...(c ? { extra: c.parts } : {}), ...(more ?? {}) }, cond ?? undefined)),
+  // "If you cast a spell this way, you may cast it as though it had flash" (CR 702.8a): those from there alone.
+  map(seq(lit('you may'), many, TOP, punct('.'), lit('if you cast a spell this way'), punct(','), lit('you may cast it as though it had flash')), ([, w]) => {
+    const r = w.some((x) => x.play) ? null : build(w, true, {});
+    return r && { ...r, mods: [...r.mods, ...w.map((x) => ({ rule: { k: 'flashFor' as const, spells: x.cards, who: 'you' as const, from: 'library' as const } }))] };
+  }),
   map(seq(HOW_OFTEN, lit('you may'), single, opt(TOP), opt(onTop), opt(rider)), ([often, , w, top, c, more]) =>
     build(w, top !== undefined, { ...often, ...(c ? { extra: c.parts } : {}), ...(more ?? {}) })),
   // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost" (CR 118.9); a land is only played.

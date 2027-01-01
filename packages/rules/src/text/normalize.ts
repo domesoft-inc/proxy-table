@@ -466,7 +466,8 @@ const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spect
  */
 export function stripLabel(s: string): { text: string; label?: string } {
   // A station symbol before the name is no part of it: "8+ | Big Mode — When ~ attacks, ..." (CR 722.2a).
-  const symbol = /^(\d+\+\s*\|\s*)(\S.*)$/s.exec(s);
+  // Nor are the numbers of a row in a results table: "2—9 | Trapped! — You lose 3 life" (CR 706.3a).
+  const symbol = /^(\d+(?:\+|\s*[-–—]\s*\d+)?\s*\|\s*)(\S.*)$/s.exec(s);
   if (symbol) { const rest = stripLabel(symbol[2] as string); return { ...rest, text: (symbol[1] as string) + rest.text }; }
   const m = /^([^.:"{}—•]{1,60}?)\s*—\s*(\S.*)$/.exec(s) ?? /^([^.:"{}—•]{1,60}?)\s+-\s+(\S.*)$/.exec(s) ?? oddLabel(s);
   if (!m) {

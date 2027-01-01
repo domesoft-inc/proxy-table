@@ -2446,6 +2446,7 @@ function changeText(m: StaticIR, many: boolean): string {
         return "can't be blocked by " + filterText(r.by, true);
       case 'mustAttackMost': return (many ? 'attack' : 'attacks') + ' an opponent with the most life among your opponents each combat if able';
       case 'mustAttack': return r.goad ? (many ? 'are goaded' : 'is goaded') : many ? 'attack each combat if able' : 'attacks each combat if able';
+      case 'attacksAsHasty': return 'can attack ' + (r.foes ? 'your opponents and planeswalkers your opponents control ' : '') + 'as though ' + (many ? 'they' : 'it') + ' had haste';
       case 'ignoresDefender': return r.defender === 'attackedYou' ? 'can attack players who attacked you during their last turn as though ' + (many ? 'they' : 'it') + " didn't have defender" : 'can attack as though ' + (many ? 'they' : 'it') + " didn't have defender";
       case 'mustBeBlocked': return 'must be blocked if able';
       case 'blockedAsWithout': return 'can be blocked as though ' + (many ? 'they' : 'it') + " didn't have " + r.kws.map((k) => KEYWORDS[k].name.toLowerCase()).join(' or ');
@@ -2681,9 +2682,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'spellsEvoke': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast from your hand have evoke ' + costText(r.cost);
     case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
     case 'lookAtFaceDown': return "You may look at face-down creatures you don't control any time";
-    case 'nextSpell': return 'The next ' + filterText({ ...r.spells, zone: 'stack' }) + ' you cast ' + { uncounterable: "can't be countered", flash: 'can be cast as though it had flash', convoke: 'has convoke', improvise: 'has improvise' }[r.gets];
+    case 'nextSpell': return 'The next ' + filterText({ ...r.spells, zone: 'stack' }) + ' you cast ' + { uncounterable: "can't be countered", flash: 'can be cast as though it had flash', convoke: 'has convoke', improvise: 'has improvise', free: 'can be cast without paying its mana cost' }[r.gets];
     case 'flashFor': if (r.nth !== undefined) return 'You may cast the ' + (['first', 'second', 'third'][r.nth - 1] ?? r.nth + 'th') + ' ' + filterText({ ...r.spells, zone: 'stack' }) + ' you cast each turn as though it had flash';
-      return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
+      return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + (r.from ? ' from the top of your library' : '') + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'revealHands': return r.who === 'you' ? 'Play with your hand revealed' : (r.who === 'eachPlayer' ? 'Players' : 'Your opponents') + ' play with their hands revealed';
     case 'flashIf': return 'You may cast ~ as though it had flash' + (r.cond ? ' if ' + conditionText(r.cond) : '') + (r.ifLate ? ". If you cast it any time a sorcery couldn't have been cast, its controller sacrifices it at the beginning of the next cleanup step" : '');
@@ -2735,10 +2736,11 @@ function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
 }
 
 function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean): string {
-  const { during, exceptMana, ...rest } = r;
+  const { during, exceptMana, exceptLoyalty, ...rest } = r;
+  const spared = exceptMana ? " unless they're mana abilities" + (exceptLoyalty ? ' or loyalty abilities' : '') : '';
   if (during === 'othersTurns' || during === 'offSorcery') return playerCantText(rest, one).replace(/^can't/, 'can') + (during === 'othersTurns' ? ' only during their own turns' : ' only any time they could cast a sorcery');
-  if (during === 'combat') return playerCantText(rest, one) + ' during combat' + (exceptMana ? " unless they're mana abilities" : '');
-  if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + (exceptMana ? " unless they're mana abilities" : '');
+  if (during === 'combat') return playerCantText(rest, one) + ' during combat' + spared;
+  if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + spared;
   switch (r.what) {
     case 'ignoreHexproof': return hexproofSeen(r);
     case 'startOver': return 'start over instead of losing the game';

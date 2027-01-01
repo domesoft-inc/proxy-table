@@ -87,13 +87,13 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
 // Both stand once, after everything one "can't" is said of: "can't cast spells or activate abilities
 // during their main phases" limits the casting too. "Unless they're mana abilities" can only be
 // said of abilities: of the last thing listed, when that is the only "activate abilities" of the list.
-const cantList: P<Cant[]> = map(seq(many(cantOne, word('or', 'and'), 1), opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
+const cantList: P<Cant[]> = map(seq(many(cantOne, word('or', 'and'), 1), opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(seq(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')), opt(lit('or loyalty abilities'))))),
   ([list, main, mana]): Cant[] | null => {
     if (!main && !mana) return list;
     if (main && list.some((one) => one.limitPerTurn !== undefined)) return null;
     const last = list.length - 1;
     if (mana && (list[last]?.what !== 'activate' || list.filter((one) => one.what === 'activate').length !== 1)) return null;
-    return list.map((one, i) => ({ ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana && i === last ? { exceptMana: true as const } : {}) }));
+    return list.map((one, i) => ({ ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana && i === last ? { exceptMana: true as const, ...(mana[1] ? { exceptLoyalty: true as const } : {}) } : {}) }));
   });
 // "Can't cast spells during their main phases and can't activate abilities" says "can't" of each,
 // and what follows one of them is said of that one.
@@ -490,7 +490,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   // An effect with no end of its own lasts until the game does (CR 611.2a).
   map(lit('you have no maximum hand size for the rest of the game'), () => [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, 'permanent')]),
   map(seq(lit('the next'), filterPhrase, lit('you cast this turn'), alt(
-    map(lit("can't be countered"), () => 'uncounterable' as const), map(lit('can be cast as though it had flash'), () => 'flash' as const), map(lit('has convoke'), () => 'convoke' as const), map(lit('has improvise'), () => 'improvise' as const))),
+    map(lit("can't be countered"), () => 'uncounterable' as const), map(lit('can be cast as though it had flash'), () => 'flash' as const), map(lit('can be cast without paying its mana cost'), () => 'free' as const), map(lit('has convoke'), () => 'convoke' as const), map(lit('has improvise'), () => 'improvise' as const))),
   ([, f, , gets]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [ruleStep('you', { k: 'nextSpell', spells: withoutZone(f.f), who: 'you', gets, next: true }, 'untilEOT')])),
   map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [

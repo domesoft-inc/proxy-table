@@ -206,6 +206,7 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
+    if (loyalty && rule.exceptLoyalty) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
     if (rule.from && !rule.from.includes(source.zone)) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';

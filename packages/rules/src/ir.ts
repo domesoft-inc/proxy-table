@@ -2611,6 +2611,7 @@ export type RuleModIR =
       /** mustAttack only: goaded by the controller of the source (CR 701.15b). */
       goad?: true }
   /** "Creatures with islandwalk can be blocked as though they didn't have islandwalk" (CR 609.4, 509.1b): these keywords stop no blocker. */
+  | { k: 'attacksAsHasty'; affected: { filter: ObjectFilter } | Ref; /** Only your opponents, and planeswalkers they control. */ foes?: true }
   | { k: 'blockedAsWithout'; affected: { filter: ObjectFilter } | Ref; kws: KeywordId[] }
   /** "~ can block Dragons as though it had reach" (CR 609.4, 509.1b): it blocks those attackers as if it had the keyword. */
   | { k: 'blocksAs'; affected: { filter: ObjectFilter } | Ref; kw: KeywordId; attackers: ObjectFilter }
@@ -2756,6 +2757,8 @@ export type RuleModIR =
       colors?: Color[];
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
+      /** With exceptMana: "... or loyalty abilities" (CR 606.1). */
+      exceptLoyalty?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
       loyalty?: true }
   /**
@@ -2886,12 +2889,12 @@ export type RuleModIR =
   /** "Nonartifact spells you cast have improvise" (CR 702.126, 702.51, 702.66): what may help to pay for them (convoke.ts). */
   | { k: 'spellsHelped'; spells: ObjectFilter; by: 'convoke' | 'improvise' | 'delve' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
-  | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef; /** Only that player's nth such spell of the turn ("the first creature spell you cast each turn"). */ nth?: number }
+  | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef; /** Only spells cast from this zone. */ from?: 'library'; /** Only that player's nth such spell of the turn ("the first creature spell you cast each turn"). */ nth?: number }
   /**
    * "The next spell you cast this turn can't be countered", "... has convoke", "the next sorcery spell you cast this turn can
    * be cast as though it had flash": of the caster's nth such spell of the turn; next: in an instruction, it becomes nth as for costChange.
    */
-  | { k: 'nextSpell'; spells: ObjectFilter; who: PlayerRef; gets: 'uncounterable' | 'flash' | 'convoke' | 'improvise'; next?: true; nth?: number }
+  | { k: 'nextSpell'; spells: ObjectFilter; who: PlayerRef; gets: 'uncounterable' | 'flash' | 'convoke' | 'improvise' | /** It can be cast without paying its mana cost (CR 118.9). */ 'free'; next?: true; nth?: number }
   /** "Each instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost" (CR 702.34a). */
   | { k: 'yardFlashback'; cards: ObjectFilter; who: PlayerRef }
   /** "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a, 611.3a): castWays.ts offers the cost, stack.ts gives the permanent the keyword. */

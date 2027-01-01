@@ -31,6 +31,10 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).
+  [/^(Enchanted creature) is an? ([A-Z][a-z]+) with base power and toughness (\d+\/\d+)\. It has ([a-z ]+) and loses all other abilities\.(?= *(?:\(|$))/gm, '$1 is a $2 and has base power and toughness $3.\n$1 loses all abilities and has $4.'],
+  [/\bwith mana value less than or equal to the amount of (\{E\}|life) paid this way\b/g, 'with mana value X or less, where X is the amount of $1 paid this way'],
+  [/\b(If it's (?:an enchanted creature|a creature that's enchanted) or) enchantment creature\b/g, '$1 an enchantment creature'],
   // The same for a while: until when, said first.
   [/\b(Until your next turn), (target player [^.\n]*?)can't cast ([a-z ]*spells)\./g, (_all: string, until: string, who: string, what: string) => who.charAt(0).toUpperCase() + who.slice(1) + "can't cast " + what + ' ' + until.charAt(0).toLowerCase() + until.slice(1) + '.'],
   // One chooses, and it is done by them: two sentences.

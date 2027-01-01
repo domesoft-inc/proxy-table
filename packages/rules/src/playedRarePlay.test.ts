@@ -395,3 +395,67 @@ describe('single rules of well-played cards', () => {
     expect([t.sc.find('Reaver').zone, t.sc.find('Reaver').controller, t.sc.find('Bear A').zone]).toEqual(['battlefield', 1, 'battlefield']);
   });
 });
+
+describe('what was done this way, and the next of a kind', () => {
+  it('everything destroyed comes back, under one control (CR 608.2c, 700.4)', () => {
+    const t = playedWhole({ hands: [[spell('Destroy up to three target creatures. Return each card put into a graveyard this way to the battlefield under your control.')], []], battlefield: [[], [being('Foe A'), being('Foe B'), being('Rock', '1/1', 'Indestructible')]] });
+    t.cast(0, 'Test Spell', aimAt(['Foe A', 'Foe B', 'Rock']));
+    expect(['Foe A', 'Foe B', 'Rock'].map((n) => t.sc.find(n).controller)).toEqual([0, 0, 1]);
+  });
+  it('the next spell of a kind costs nothing, the one after it does (CR 118.9)', () => {
+    const t = playedWhole({ pools: ['GG', ''], hands: [[spell('The next red or green creature spell you cast this turn can be cast without paying its mana cost.'), being('Big A', '5/5', '', 'Creature — Bear', '{6}{G}'), being('Big B', '5/5', '', 'Creature — Bear', '{6}{G}')], []] });
+    t.cast(0, 'Test Spell');
+    t.cast(0, 'Big A');
+    expect(t.sc.find('Big A').zone).toBe('battlefield');
+    expect(() => t.cast(0, 'Big B')).toThrow();
+  });
+  it('flash for what comes from the top of the library alone', () => {
+    const t = playedWhole({ hands: [[being('In Hand', '2/2', '', 'Creature — Bear', '{0}')], []], libraries: [[being('On Top', '2/2', '', 'Creature — Bear', '{0}'), ...deck()], deck()],
+      battlefield: [[thing('Lens', 'You may look at the top card of your library any time.\nYou may cast Bear spells from the top of your library. If you cast a spell this way, you may cast it as though it had flash.'), thing('Bell', '{0}: You gain 1 life.')], []] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Bell'), ability: 0 });
+    expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('In Hand'), face: 'front' })).not.toBe('');
+    t.cast(0, 'On Top');
+    expect(t.sc.find('On Top').zone).toBe('battlefield');
+  });
+  it('a card looked for goes onto the battlefield if it is of a kind, or else into the hand (CR 701.23)', () => {
+    const text = "Search your library for a card. If it's an artifact card, you may put it onto the battlefield. Otherwise, put that card into your hand. Then shuffle.";
+    const look = (name: string) => { const t = playedWhole({ hands: [[spell(text)], []], libraries: [[thing('Cog', ''), ...deck()], deck(9, 'Foe ')] }); t.cast(0, 'Test Spell', both(pick(name), say(true))); return t.sc.find(name).zone; };
+    expect([look('Cog'), look('Card 3')]).toEqual(['battlefield', 'hand']);
+  });
+  it('a row of a results table has a name of its own (CR 706.3a)', () => {
+    expect(understood('{T}: Roll a d20.\n1 | Trapped! \u2014 You lose 3 life.\n2\u201420 | Draw two cards.', false)).toBe(true);
+  });
+  it('the creature type of two words (CR 205.3m)', () => {
+    const t = playedWhole({ battlefield: [[being('Old One', '1/1', '', 'Legendary Creature — Time Lord Doctor'), thing('Banner', 'Time Lords you control get +1/+1.')], []] });
+    expect(size(t, 'Old One')).toEqual([2, 2]);
+    expect(understood('Put all commanders you own from the command zone and from your graveyard into your hand.')).toBe(true);
+  });
+  it('attacks as though it had haste, which it does not have (CR 302.6, 609.4)', () => {
+    const t = playedWhole({ hands: [[being('New', '2/2', '', 'Creature — Bear', '{0}')], []], battlefield: [[thing('Horn', 'All creatures can attack your opponents and planeswalkers your opponents control as though those creatures had haste.')], []] });
+    t.cast(0, 'New');
+    fight(t, [['New', 1 as Seat]]);
+    expect(t.sc.state.players[1]!.life).toBe(38);
+    const other = playedWhole({ hands: [[being('New', '2/2', '', 'Creature — Bear', '{0}')], []], battlefield: [[], [thing('Horn', 'All creatures can attack your opponents and planeswalkers your opponents control as though those creatures had haste.')]] });
+    other.cast(0, 'New');
+    try { fight(other, [['New', 1 as Seat]]); } catch { /* It may not be declared, or is not asked about. */ }
+    expect(other.sc.state.players[1]!.life).toBe(40);
+  });
+  it('abilities that are neither mana nor loyalty abilities cannot be activated (CR 605.1, 606.1)', () => {
+    const t = playedWhole({ hands: [[], []], battlefield: [[thing('Gag', "Your opponents can't activate abilities that aren't mana abilities or loyalty abilities.")], [thing('Bell', '{0}: You gain 1 life.')]] });
+    t.d.act(0, { t: 'pass' });
+    expect(t.d.refuse(1, { t: 'activate', obj: t.sc.id('Bell'), ability: 0 })).toContain("can't activate");
+  });
+  it('one Aura sentence makes the creature something else, the next leaves it one ability (CR 613.1f)', () => {
+    const t = playedWhole({ hands: [[thing('Desk', 'Enchant creature\nEnchanted creature is a Citizen with base power and toughness 1/1. It has defender and loses all other abilities.', 'Enchantment — Aura')], []], battlefield: [[], [being('Foe', '4/4', 'Flying')]] });
+    t.cast(0, 'Desk', pick('Foe'));
+    expect(size(t, 'Foe')).toEqual([1, 1]);
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Foe'));
+    expect([d.subtypes, d.keywords.length]).toEqual([['Citizen'], 1]);
+  });
+  it('destroys by the energy paid; asks for either kind of creature', () => {
+    const t = playedWhole({ hands: [[spell('You get {E}{E}{E}, then you may pay any amount of {E}. Destroy each creature with mana value less than or equal to the amount of {E} paid this way.')], []], battlefield: [[], [being('Foe A', '1/1', '', 'Creature — Bear', '{1}{G}'), being('Foe B', '1/1', '', 'Creature — Bear', '{4}{G}')]] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect([t.sc.find('Foe A').zone, t.sc.find('Foe B').zone]).toEqual(['graveyard', 'battlefield']);
+    expect(understood("Target creature gets +2/+2 until end of turn. If it's an enchanted creature or enchantment creature, it also gains hexproof and indestructible until end of turn.")).toBe(true);
+  });
+});

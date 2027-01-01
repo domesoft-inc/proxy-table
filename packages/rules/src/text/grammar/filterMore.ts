@@ -229,7 +229,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
-  map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } })),
+  // ("A card not named ~" is a search's own, library.ts.)
+  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } }))(t, i, c); },
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),

@@ -79,8 +79,10 @@ export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondi
   // "A creature not named ~ died this turn" (CR 201.5).
   map(lit('a creature not named ~ died this turn'), () => ({ c: 'compare' as const, a: { turned: 'died' as const, filter: { types: ['creature' as const], not: { namedAsSelf: true as const } }, who: 'anyone' as const }, cmp: '>=' as const, b: 1 })),
   map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const), map(leftIt, () => 'left' as const)), under, thisTurn), ([s, turned, who]) => {
-  const q = kept(s.f, turned, who);
+  // (Whoever controlled it: that is said of a permanent in the words of turnFacts.ts.)
+  const q = turned === 'left' && who === 'anyone' ? null : kept(s.f, turned, who);
   if (q === null) return null;
+  if (turned === 'left' && who === 'you' && Object.keys(q.filter).length === 0) return { c: 'happened' as const, what: 'leftBattlefield' as const, who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   const plain = plainest(q);
   if (typeof plain === 'object' && 'happened' in plain && plain.who !== 'opponents') return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   return { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
