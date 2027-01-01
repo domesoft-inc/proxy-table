@@ -224,6 +224,8 @@ export function settleThat(said: Body): Settled {
     }
     // "Whenever you cast ..., you may discard a card. If you do, copy that spell": what was discarded, tapped or chosen in between is no spell; the event's own is meant.
     if (noun === 'spell' && !later && b.when?.ev === 'cast' && !b.when.or && st.cur && (st.cur.kinds === null || cardsOnly(st.cur)) && st.cur.ref === null && !st.cur.self) return { t: 'bound', name: 'it' };
+    // "Whenever you discard a card, you may sacrifice ~. If you do, return that card to your hand": not ~, but the card discarded.
+    if (noun === 'card' && !each && !later && b.when?.ev === 'discards' && !b.when.or && !b.when.oneOrMore && st.cur?.self && st.seen.every((a) => a.self)) return { t: 'bound', name: 'it' };
     // (One of the cards may be a spell by now.)
     if (noun === 'spell' && st.cur !== null && cardsOnly(st.cur)) return plain;
     if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;

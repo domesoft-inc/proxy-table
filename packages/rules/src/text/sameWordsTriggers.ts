@@ -67,7 +67,6 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b([Ww]henever a permanent) owned by another player is put into\b/g, "$1 you don't own is put into"],
   [/\b([Ww]henever) (an? [a-z ]*spell) is cast during your turn\b/g, '$1 a player casts $2 during your turn'],
   [/\bduring your main phase, that Mount or Vehicle\b/g, 'during your main phase, that permanent'],
-  [/\b([Ww]hen) you roll a natural 20\b/g, '$1 you roll a 20'],
   [/\bput a card you put into your graveyard this way into your hand\b/g, 'put that card into your hand'],
   [/\b(put|return) the exiled card into its owner's hand\b/g, "return the exiled card to its owner's hand"],
   [/\b([Ww]hen ~ attacks), exile it at end of combat, then return it\b/g, '$1, at end of combat, exile it, then return it'],

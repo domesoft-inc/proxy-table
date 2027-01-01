@@ -194,7 +194,7 @@ export type EventBody =
   /** Players clashed (CR 701.30): who revealed a card, and who won, if anybody. */
   | { k: 'clash'; seats: Seat[]; won: Seat | null }
   /** A player rolled a die for a spell or ability (CR 706.1): sides is the kind of die, result the number it showed. */
-  | { k: 'roll'; seat: Seat; sides: number; result: number }
+  | { k: 'roll'; seat: Seat; sides: number; result: number; /** What the die shows, where the result is another number (CR 706.2). */ natural?: number }
   /**
    * The game's generator picked for a spell or ability: its mode ("choose one at random", text is
    * the mode in the card's words) or which cards a player discards (n of them, CR 701.9b; the
