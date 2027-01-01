@@ -223,6 +223,7 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\bchoose (up to one target [^.\n]+?)\. Its owner puts it on their choice\b/gi, 'the owner of $1 puts it on their choice'],
   [/('s equip) abilities cost( \{\d+\} less to activate)/g, '$1 ability costs$2'],
   [/\b(targets only a single artifact or creature [^.\n]*?\ba copy of that )artifact or creature\b/g, '$1permanent'],
+  [/\beach opponent chooses (an? [^.,\n]*? they control) and exiles it\b/g, 'each opponent exiles $1'],
   [/\bthe other chosen player also loses\b/g, 'the other chosen player loses'],
   [/\b(At the beginning of )each of (enchanted player's postcombat main phase)s\b/g, '$1$2'],
   [/\b(you may cast )cards (exiled with (?:~|this \w+))(?=\.)/g, '$1spells from among cards $2'],

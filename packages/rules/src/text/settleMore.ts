@@ -345,7 +345,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
   if (JSON.stringify(body).includes('"attachedTo":"that"') && !attachedToThat(body as unknown as { kind: string; effect?: EffectIR })) return null;
   const b = body as unknown as Rec;
   // "Return another permanent card from your graveyard": than the ones a spell just had sacrificed; elsewhere "another" is than something else.
-  if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !(body.kind === 'spell' && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;
+  if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !((body.kind === 'spell' || body.kind === 'triggered') && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;
   // A static ability that asks its own power would have to know it before it is worked out (CR 613.4).
   // (One that only makes a rule is asked once everything is worked out: rules.ts readBoard, CR 613.11.)
   if (body.kind === 'static' && !((b.mods ?? []) as Rec[]).every((m) => isRec(m.rule)) && OWN_SIZE.test(JSON.stringify(b.cond ?? null))) return null;

@@ -251,7 +251,7 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   const combat: EffectDuration | null = step.thisCombat ? { untilStep: 'endCombat', turn: state.turn.number } : null;
   const open = step.what.t === 'each' && (step.dur === 'untilEOT' || (step.dur === 'untilYourNextTurn' && step.rule === 'mustAttack')) && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {
-    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: combat ?? durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, ...(step.elsewhere ? { elsewhere: true as const } : {}), controller: run.you, duration: combat ?? durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
     memo.them = ids;
     return 'next';
   }

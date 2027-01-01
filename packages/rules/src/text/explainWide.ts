@@ -38,6 +38,8 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       if (w.oneOrMore) return 'Whenever ' + who + ' roll' + s + ' one or more dice';
       if (m.highest) return 'Whenever ' + who + ' roll' + s + " a die's highest natural result";
       return m.time ? 'Whenever ' + who + ' roll' + s + ' ' + (s ? 'their ' : 'your ') + ordinalWord(m.time[1]) + ' die each turn' : null;
+    case 'losesLife':
+      return m.amount ? (w.oneOrMore ? 'Whenever one or more opponents each lose' : 'Whenever ' + who + ' lose' + s) + (m.amount[0] === '=' ? ' exactly ' + m.amount[1] : ' ' + orMore(m.amount)) + ' life' : null;
     case 'dealsDamage': case 'dealtDamage': {
       if (!m.amount) return null;
       const how = orMore(m.amount) + (w.combat ? ' combat' : w.noncombat ? ' noncombat' : '') + ' damage';

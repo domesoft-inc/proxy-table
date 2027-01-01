@@ -581,6 +581,7 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
 /** What a permanent is besides, because another had it enter so (ReplacementOutcome entersAlso): for as long as it stays. */
 function isAlso(state: GameState, id: ObjId, also: readonly AlsoIs[] | undefined): void {
   for (const a of also ?? []) {
+    if (a.pt) state.effects.push({ id: freshId(state), layer: '7b', timestamp: stamp(state), source: a.source, controller: a.controller, affected: { locked: [id] }, modify: { k: 'setPT', power: a.pt[0], toughness: a.pt[1] }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' });
     state.effects.push({ id: freshId(state), layer: '4', timestamp: stamp(state), source: a.source, controller: a.controller, affected: { locked: [id] }, modify: clone(a.modify), cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' });
   }
 }

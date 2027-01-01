@@ -58,6 +58,7 @@ const withMore = (m: TriggerMore | undefined): { more?: TriggerMore } => (m === 
 const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... to a permanent or player": whatever it is (CR 120.1).
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, kind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(seq(about, lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt, lit('who controls more lands than you')), ([a, , n, k, , w]) => (w === 'your' ? null : { ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n), hurtHas: 'moreLands' as const })),
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
   map(lit('damage is dealt to one of the chosen players'), () => ({ ev: 'dealtDamage' as const, whose: 'each' as const, toPlayer: true as const, player: 'eitherChosen' as const })),

@@ -666,6 +666,9 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     (f.plural || (more && typeof more[0].n !== 'number' && !('stat' in more[0].n && more[0].n.of.t === 'self')) ? null : [
       ...(more ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind: more[0].kind, n: more[0].n } }] : []),
       { event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersAlso' as const, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs.map((s) => s.subtype) } } }])),
+  // "As a historic permanent you control enters, it becomes a 7/7 Dinosaur creature in addition to its other types" (CR 614.1c).
+  map(seq(word('as'), word('a', 'an', 'another'), filterPhrase, lit('enters'), punct(','), lit('it becomes'), word('a', 'an'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(String(tk.p)) && /^\d+$/.test(String(tk.t)) ? [Number(tk.p), Number(tk.t)] as [number, number] : null)), many(subtype, undefined, 1), lit('creature in addition to its other types')), ([, a, f, , , , , pt, subs]) =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ event: 'enter' as const, match: { what: a === 'another' ? { ...f.f, other: true as const } : f.f }, apply: { k: 'entersAlso' as const, pt, modify: { k: 'addTypes' as const, supertypes: [], types: ['creature' as const], subtypes: subs.map((s) => s.subtype) } } }])),
   lazy(() => enterCounters),
   map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } },

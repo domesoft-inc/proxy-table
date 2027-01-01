@@ -50,6 +50,7 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
       case 'setColors': return is + ' ' + (m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
       case 'addColors': return is + ' ' + m.colors.map((c) => COLOR_NAMES[c]).join(' and ') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() + (a.n === undefined || /\d/.test(a.span.text) ? '' : ' ' + a.n) : '"' + a.span.text + '"')).join(' and ') + (m.unlessHas ? " if what it copies doesn't have " + m.unlessHas : '');
+      case 'noManaCost': return it + ' ' + (many ? 'have' : 'has') + ' no mana cost';
       default: return it + ' ' + (many ? 'are' : 'is') + ' changed (' + m.k + ')';
     }
   });

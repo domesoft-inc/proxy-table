@@ -1416,6 +1416,10 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
     if (!fits) return false;
     if (when.defenderIs && (player === null || !(when.defenderIs === 'moreLife' ? (state.players[player]?.life ?? 0) > (state.players[you]?.life ?? 0) : playerIs(state, player, when.defenderIs)))) return false;
   }
+  if (when.hurtHas !== undefined) {
+    const lands = (seat: Seat): number => (lib ? characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && hasType(d, 'land')).length : 0);
+    if (fact.player === null || lands(fact.player) <= lands(ctx.controller)) return false;
+  }
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {
     // "~ and at least two other creatures attack" (CR 508.1): the other creatures declared with it.

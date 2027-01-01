@@ -271,6 +271,8 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
   // "it's a legendary Elf in addition to its other types"
   map(seq(is, word('legendary'), opt(besidesTypes)), (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
   map(seq(is, many(colorWord, word('and'), 1), lit('in addition to (its|their) other colors')), ([, colors]): Modification => ({ k: 'addColors', colors })),
+  // "it's white" and no more: that colour instead of the ones it has (CR 105.3).
+  map(seq(is, many(colorWord, word('and'), 1), (t, i) => (t[i] === undefined || t[i]?.k === 'punct' || (t[i]?.k === 'word' && (t[i] as { w: string }).w === 'and') ? { v: true, i } : null)), ([, colors]): Modification => ({ k: 'setColors', colors })),
   map(seq(isToo, opt(word('a', 'an')), opt(word('legendary')), moreTypes, besidesTypes), ([, , legendary, ts]): Modification =>
     ({ k: 'addTypes', supertypes: legendary === undefined ? [] : ['legendary'], types: ts.types, subtypes: ts.subtypes })),
   // "it's an artifact", "it's an enchantment and loses all other card types": that one only, its supertypes stay (CR 205.1a).

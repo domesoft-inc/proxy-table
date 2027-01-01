@@ -367,7 +367,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // Nobody to ask who is meant: no match. Asked, and nothing is named any more: nothing to leave out.
     if (other === undefined) return false;
     if (other !== null && other.id === d.id) return false;
-    if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
+    if ((f.notRef.t === 'it' || f.notRef.t === 'result') && env?.named?.(f.notRef).includes(d.id)) return false;
   }
   if (f.anyOf && !f.anyOf.some((g) => again(g))) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).

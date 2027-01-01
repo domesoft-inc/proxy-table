@@ -66,6 +66,12 @@ const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolea
 };
 
 export const enterCopy: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  // "..., except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types" (CR 702.128a).
+  map(seq(lit('you may have ~ enter as a copy of'), model, opt(punct(',')), lit('except if ~ was embalmed'), punct(','), lit('the token has no mana cost'), punct(','), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, of, , , , , , list]) => {
+    const [r] = rule(of, undefined, false) ?? [];
+    if (!r || r.apply.k !== 'entersAsCopy' || !list.every((x) => 'mods' in x)) return null;
+    return [{ ...r, apply: { ...r.apply, embalmed: [{ k: 'noManaCost' as const }, ...list.flatMap((x) => ('mods' in x ? x.mods : []))] } }];
+  }),
   map(seq(lit('you may have ~ enter'), opt(word('tapped')), lit('as a copy of'), model, opt(exceptions), opt(seq(punct('.'), lit('when you do'), opt(punct(',')), lit('exile that card')))), ([, tapped, , of, except, gone]) => rule(of, except, false, tapped !== undefined, gone !== undefined)),
   map(seq(lit('as ~ enters'), opt(punct(',')), lit('you may have it become a copy of'), model, lit('until end of turn'), opt(exceptions)), ([, , , of, , except]) => rule(of, except, true)),
 );

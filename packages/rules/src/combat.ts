@@ -37,7 +37,7 @@ import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import { blockRoom, combatLimit,
-  affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, sentElsewhere, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled, toldToAttack,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
@@ -201,7 +201,7 @@ function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard
     if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
   });
-  const goaders = goadedBy(state, rb, d);
+  const goaders = new Set([...goadedBy(state, rb, d), ...sentElsewhere(state, rb, d)]);
   const wanted = mustAttackPlayers(state, rb, d);
   if (goaders.size === 0 && wanted.size === 0) return open;
   // (Who did not goad it is asked only of players: attacking a planeswalker obeys nothing there.)

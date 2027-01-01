@@ -885,3 +885,82 @@ it('a counter more for each one of a kind, and a return that is asked after (CR 
   t.cast(0, 'Page'); t.cast(0, 'Squire');
   expect([countersOf(t, 'Page'), countersOf(t, 'Squire')]).toEqual([2, 0]);
 });
+
+it('sent at somebody else until your next turn (CR 508.1d)', () => {
+  const text = 'Until your next turn, each creature attacks each combat if able and attacks a player other than you if able.';
+  const t = playedWhole({ players: 3, battlefield: [[], [being('Ox')], []], hands: [[spell(text)], [], []], libraries: [[being('A')], [being('B')], [being('C')]] } as never);
+  t.cast(0, 'Test Spell');
+  let body: unknown;
+  until(t, (s) => s.turn.active === 1 && s.turn.step === 'main2', (p) => { if (p.body.k === 'attackers') body = p.body; return undefined; });
+  expect([0, 1, 2].map((s) => life(t, s))).toEqual([40, 40, 38]);
+  expect(JSON.stringify(body)).toContain(t.sc.id('Ox'));
+});
+
+it('a historic permanent that becomes a 7/7 Dinosaur as it enters (CR 614.1c)', () => {
+  const t = playedWhole({ battlefield: [[being('Herd', '7/7', 'As a historic permanent you control enters, it becomes a 7/7 Dinosaur creature in addition to its other types.')], []], hands: [[thing('Cup', ''), being('Ox'), being('Duke', '2/3', '', 'Legendary Creature — Bear')], []] });
+  t.cast(0, 'Cup'); t.cast(0, 'Ox'); t.cast(0, 'Duke');
+  const is = (n: string) => { const d = of(t, n); return [[...d.types].sort(), d.subtypes, d.power, d.toughness]; };
+  expect([is('Cup'), is('Ox'), is('Duke')]).toEqual([[['artifact', 'creature'], ['Dinosaur'], 7, 7], [['creature'], ['Bear'], 2, 2], [['creature'], ['Bear', 'Dinosaur'], 7, 7]]);
+});
+
+it('damage to a player who controls more lands (CR 603.2)', () => {
+  const hawk = being('Hawk', '2/1', "Flying\nWhen this creature deals combat damage to a player who controls more lands than you, return it to its owner's hand. If you do, you may draw a card.");
+  const go = (theirs: number) => { const t = playedWhole({ battlefield: [[hawk, land('Rock')], Array.from({ length: theirs }, (_, i) => land('Hill ' + i))], libraries: [[being('Ox')], []] }); fight(t, [['Hawk', 1]], [], say(true)); return names(t, 'hand', 0).sort(); };
+  expect([go(1), go(2)]).toEqual([[], ['Hawk', 'Ox']]);
+});
+
+it('creature cards that were not put there this way (CR 608.2c)', () => {
+  const text = "When this creature enters, if you cast it, each player sacrifices all other creatures they control. Then each player returns all creature cards from their graveyard that weren't put there this way to the battlefield.";
+  const t = playedWhole({ battlefield: [[being('Ox')], [being('Cow')]], graveyards: [[being('Elk')], [being('Hen'), land('Rock')]], hands: [[being('Bringer', '6/6', text)], []] });
+  t.cast(0, 'Bringer');
+  expect(t.names(t.sc.state.zones.battlefield).sort()).toEqual(['Bringer', 'Elk', 'Hen']);
+  expect([names(t, 'graveyard', 0), names(t, 'graveyard', 1).sort(), of(t, 'Hen').controller]).toEqual([['Ox'], ['Cow', 'Rock'], 1]);
+});
+
+it('a counter off each of any number, and a card exiled with what is sacrificed', () => {
+  const saga = (name: string) => placed(thing(name, 'I, II, III — You gain 1 life.', 'Enchantment — Saga'), { counters: { lore: 2 } } as never);
+  const t = playedWhole({ battlefield: [[being('Garnet', '2/2', 'Whenever ~ attacks, you may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on ~ for each lore counter removed this way.'), saga('One'), saga('Two')], []] });
+  fight(t, [['Garnet', 1]], [], both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined)));
+  expect([countersOf(t, 'Garnet'), countersOf(t, 'One', 'lore'), countersOf(t, 'Two', 'lore')]).toEqual([2, 1, 1]);
+  const abyss = 'Whenever a creature you control dies, each opponent chooses a creature they control and exiles it.\nAt the beginning of your end step, if a player controls no creatures, sacrifice ~, then put a creature card exiled with it onto the battlefield under your control with two additional +1/+1 counters on it.';
+  const u = playedWhole({ battlefield: [[thing('Abyss', abyss, 'Enchantment'), being('Ox')], [being('Cow', '3/3')]], hands: [[spell('Destroy target creature.', '{B}', 'Doom')], []] });
+  u.cast(0, 'Doom', aimAt(['Ox']));
+  expect(exiled(u)).toEqual(['Cow']);
+  until(u, (s) => s.turn.step === 'cleanup' || s.turn.active === 1);
+  expect([of(u, 'Cow').controller, countersOf(u, 'Cow'), names(u, 'graveyard', 0).sort()]).toEqual([0, 2, ['Abyss', 'Doom', 'Ox']]);
+});
+
+it('opponents who each lose exactly 1 life: once for all of them (CR 603.2c)', () => {
+  const t = playedWhole({ players: 3, battlefield: [[being('Kingpin', '2/2', 'Whenever one or more opponents each lose exactly 1 life, put a +1/+1 counter on ~. Exile the top card of your library. Until your next end step, you may play that card.')], [], []], libraries: [[being('Ox'), being('Elk'), being('Cow')], [], []],
+    hands: [[spell('Each opponent loses 1 life.', '{B}', 'Drain'), spell('Each opponent loses 2 life.', '{B}', 'Bleed'), spell('You lose 1 life.', '{B}', 'Ache')], [], []] } as never);
+  t.cast(0, 'Bleed'); t.cast(0, 'Ache');
+  expect(countersOf(t, 'Kingpin')).toBe(0);
+  t.cast(0, 'Drain');
+  expect([countersOf(t, 'Kingpin'), exiled(t)]).toEqual([1, ['Ox']]);
+  t.cast(0, 'Ox');
+  expect(t.names(t.sc.state.zones.battlefield)).toContain('Ox');
+});
+
+it('cards exiled as long as the player dares (CR 202.3, 608.2c)', () => {
+  const text = 'Shuffle your library. As many times as you choose, you may exile the top card of your library. If the total mana value of the cards exiled this way is 13 or less, you may cast any number of spells from among those cards without paying their mana costs.';
+  const go = (often: number) => {
+    const t = playedWhole({ hands: [[spell(text)], []], libraries: [Array.from({ length: 5 }, (_, i) => being('Ox ' + i, '2/2', '', undefined as never, '{5}')), []] });
+    let n = 0;
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' && /Exile the top/.test(p.body.text) ? { k: 'yesNo', yes: n++ < often } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    return [t.names(t.sc.state.zones.battlefield).filter((x) => x.startsWith('Ox')).length, exiled(t).length, names(t, 'library', 0).length];
+  };
+  expect([go(0), go(3)]).toEqual([[0, 0, 5], [0, 3, 2]]);
+  expect(go(2)).toEqual([2, 0, 3]);
+});
+
+it('a copy that is a white Zombie only when embalmed (CR 702.128a, 707.9)', () => {
+  const faces = being('Faces', '0/0', "You may have this creature enter as a copy of any creature on the battlefield, except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types.\nEmbalm {U}", 'Creature — Shapeshifter', '{2}{U}');
+  const ox = being('Ox', '3/3', '', 'Creature — Ox', '{1}{G}');
+  const is = (d: { name: string; colors: readonly string[]; subtypes: readonly string[]; manaValue: number }) => [d.name, d.colors, d.subtypes, d.manaValue];
+  const look = (t: ReturnType<typeof playedWhole>) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.controller === 0).map(is);
+  const a = playedWhole({ battlefield: [[], [ox]], hands: [[faces], []] }); a.cast(0, 'Faces');
+  expect(look(a)).toEqual([['Ox', ['G'], ['Ox'], 2]]);
+  const b = playedWhole({ battlefield: [[], [ox]], graveyards: [[faces], []] });
+  b.activate(0, 'Faces', chars(b.sc.state, b.sc.lib, b.sc.find('Faces', { zone: 'graveyard' }).id).abilities.findIndex((a) => a.ir.kind === 'activated'));
+  expect(look(b)).toEqual([['Ox', ['W'], ['Ox', 'Zombie'], 0]]);
+});

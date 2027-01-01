@@ -179,6 +179,9 @@ const graveyardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('one or more opponents lose life'), () => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const })),
   map(seq(whoseWord, word('lose', 'loses'), word('life')), ([w]) => ({ ev: 'losesLife' as const, whose: w })),
+  // "Whenever one or more opponents each lose exactly 1 life": of those who lose it at once, the ones who lose that much.
+  map(seq(lit('one or more opponents each lose exactly'), number, word('life')), ([, n]) => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const, more: { amount: ['=', n] as [Comparison, number] } })),
+  map(seq(whoseWord, lit('(lose|loses) exactly'), number, word('life')), ([w, , n]) => ({ ev: 'losesLife' as const, whose: w, more: { amount: ['=', n] as [Comparison, number] } })),
 );
 
 /** CR 602.2: "you activate an ability of an artifact"; mana abilities are abilities too (CR 605.1a). */

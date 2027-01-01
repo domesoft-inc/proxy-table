@@ -681,7 +681,7 @@ export function damagePlan(
 // ---------------------------------------------------------------------------------------------
 
 /** A type a permanent has from its entering on, and whose effect says so. */
-export interface AlsoIs { modify: Modification; source: ObjId | null; controller: Seat }
+export interface AlsoIs { modify: Modification; pt?: [number, number]; source: ObjId | null; controller: Seat }
 interface Entering { tapped: boolean; also?: AlsoIs[]; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: EnterAsk[];
@@ -807,7 +807,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
-    else if (rep.apply.k === 'entersAlso') (out.also ??= []).push({ modify: rep.apply.modify, source: src, controller: srcController });
+    else if (rep.apply.k === 'entersAlso') (out.also ??= []).push({ modify: rep.apply.modify, ...(rep.apply.pt ? { pt: rep.apply.pt } : {}), source: src, controller: srcController });
     else if (rep.apply.k === 'takesCounters') {
       out.strip = true;
       const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);

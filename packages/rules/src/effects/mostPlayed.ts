@@ -75,6 +75,26 @@ export function exileUntilAlike(run: Run, _step: StepOf<'exileUntilAlike'>, answ
   }
 }
 
+/** Cards exiled from the top as often as the player wants, for a total mana value that must not go over max (CR 608.2c, 202.3). */
+export function exileUpToTotal(run: Run, step: StepOf<'exileUpToTotal'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const seen: ObjId[] = Array.isArray(memo.scr) ? [...(memo.scr as ObjId[])] : [];
+  const total = (): number => seen.reduce((n, id) => n + (findObject(state, id)?.zone === 'exile' ? chars(state, lib, id).manaValue : 0), 0);
+  const end = (): Out => { memo.aside = total() <= step.max ? seen.filter((id) => findObject(state, id)?.zone === 'exile') : []; return 'next'; };
+  if (answers) {
+    if (answers[0]?.k !== 'yesNo' || !answers[0].yes) return end();
+    seen.push(...moveNoted(run, 'exiled', topOf(state, run.you, 1), 'exile', 'effect'));
+    memo.scr = seen;
+  } else began(run, 'exiled');
+  // Over the limit no more card helps, and with no library left there is none.
+  if (total() > step.max || topOf(state, run.you, 1).length === 0) return end();
+  return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'exiling cards one after another',
+    body: { k: 'yesNo', text: 'Exile the top card of your library? Cards exiled so far: ' + seen.length + ', total mana value ' + total() + ' (more than ' + step.max + ' and you may cast none of them).' },
+    default: { k: 'yesNo', yes: total() + 3 <= step.max },
+  }));
+}
+
 /** For each of the cards: so much life, or it goes on top of its owner's library (CR 119.4); all is said at once, and the cards are never shown. */
 export function keptForLife(run: Run, step: StepOf<'keptForLife'>, answers: Answer[] | null): Out {
   const { state, lib } = run;

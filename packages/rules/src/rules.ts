@@ -149,6 +149,10 @@ export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 
     || rb.byDefender.some((m) => m.rule.k === k && m.shielded?.includes(d.id) === true && affects(state, m.rule, m.src, d, rb.all));
 }
 
+/** The players whose effects say that it attacks a player other than them if able (CR 508.1d), goaded or not. */
+export const sentElsewhere = (state: GameState, rb: RuleBoard, d: Derived): Seat[] =>
+  state.ruleEffects.filter((e) => e.elsewhere && effectSays(state, rb, 'mustAttack', d)(e)).map((e) => e.controller);
+
 /** How many effects say so: each is a requirement of its own (CR 508.1d). */
 export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
   state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;

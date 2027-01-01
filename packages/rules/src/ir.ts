@@ -750,6 +750,8 @@ export type StepIR =
   | { op: 'hold'; what: Ref }
   /** "Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat ..." (CR 608.2c). */
   | { op: 'exileUntilAlike' }
+  /** "As many times as you choose, you may exile the top card of your library": one after the other; they are the cards exiled this way (Ref aside) when their total mana value is max or less, and none is when it is more. */
+  | { op: 'exileUpToTotal'; max: number }
   /** "For each of those cards, pay 4 life or put the card on top of your library": cards in the controller's hand (CR 119.4). */
   | { op: 'keptForLife'; what: Ref; life: number }
   /** "Double the value of X" of a spell on the stack (CR 107.3, 107.3m): also what the permanent it becomes makes of its X. */
@@ -830,7 +832,8 @@ export type StepIR =
       /** "Assigns no combat damage" (CR 510.1). */
       | 'assignsNone'
       /** "It can't be sacrificed this turn" (CR 701.21, 614.17b: nor as a cost). */
-      | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true }
+      | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true;
+      /** With mustAttack: "and attacks a player other than you if able" (CR 508.1d). */ elsewhere?: true }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
@@ -2735,6 +2738,8 @@ export interface TriggerIR {
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted' | /** "Enchanted player or a planeswalker they control". */ 'enchantedOrTheirs';
   /** With defender: that player has the most life or is tied for it, is the monarch, or has more life than the ability's controller, as the attack is declared (CR 702.105a). */
   defenderIs?: 'mostLife' | 'monarch' | 'initiative' | 'moreLife';
+  /** For dealsDamage to a player: one "who controls more lands than you", asked as it happens only. */
+  hurtHas?: 'moreLands';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** With from, for enters: or it was cast from there ("entered from a graveyard or was cast from a graveyard", CR 400.7; castRecord.ts). */
@@ -3429,7 +3434,7 @@ export type ReplacementOutcome =
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
   /** "Each other creature you control enters as a Mutant in addition to its other types" (CR 614.1c): what it is from then on. */
-  | { k: 'entersAlso'; modify: Extract<Modification, { k: 'addTypes' }> }
+  | { k: 'entersAlso'; modify: Extract<Modification, { k: 'addTypes' }>; /** "It becomes a 7/7 Dinosaur creature in addition to its other types". */ pt?: [number, number] }
   | { k: 'entersWithCounters'; kind: string; n: Quantity;
       /** "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a): n for each card shown (enterReveal.ts). */
       revealed?: ObjectFilter;
@@ -3491,6 +3496,7 @@ export type ReplacementOutcome =
   | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; /** "enter tapped as a copy of": only when it is one. */ tapped?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType; /** "if you control that creature": the one copied. */ ifYours?: true }[]; dur?: 'untilEOT';
       /** "It has ~'s other abilities": those printed on it, but for this one. */ keepAbilities?: true;
       /** "Its power and toughness are equal to ~'s". */ keepSize?: true;
+      /** "Except if this creature was embalmed, the token has no mana cost, it's white, ...": of the token embalm makes only (CR 702.128a). */ embalmed?: Modification[];
       /** "When you do, exile that card" (CR 603.12). */ thenExile?: true }
   | { k: 'chooseAsEnters'; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
       /** On cardName only: "a nonland card name", what the card named must be (CR 201.4a). */
