@@ -123,6 +123,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(you may have target land you control become an? \d+\/\d+ [^.,\n"]*?creature(?: with [a-z ]+?)?)( until end of turn)\. It's still a land\./g, '$1 in addition to its other types$2.'],
   // "A token that's all colors" (CR 105.2).
   [/\b([Cc]reate (?:an?|X|[a-z]+) (?:tapped )?\d+\/\d+ )([^.,\n"]*?\bcreature tokens?\b[^.,\n"]*?) that(?:'s| are) all colors\b/g, '$1white, blue, black, red, and green $2'],
+  // "... token named Cloud Sprite. It has flying and "..."": what it has, said in its own sentence (CR 111.3).
+  [/\b([Cc]reates? an? [^.\n"]*? creature token named [^.,\n"]+)\. It has ((?:[a-z][a-z ,]* )?"[^"\n]+")(?=\s*(?:$|[A-Z(]))/gm, '$1 with $2.'],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.

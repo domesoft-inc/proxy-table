@@ -1562,12 +1562,12 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
     // times over, so each choice of it is a mode of its own with targets of its own, in printed order.
-    const repeats = /^choose (two|three)\. you may choose the same mode more than once\.?$/i.exec(text);
+    const repeats = /^choose (two|three|four|five)\. you may choose the same mode more than once\.?$/i.exec(text);
     if (repeats && modes.length > 0) {
-      const times = repeats[1]?.toLowerCase() === 'two' ? 2 : 3;
+      const times = ({ two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[(repeats[1] as string).toLowerCase()] as number;
       const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
-      const step = modalStep('choose ' + repeats[1], each, c);
-      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, repeat: times } : step] } }] };
+      const step = modalStep('choose three', each, c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: times, max: times, repeat: times } : step] } }] };
     }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
