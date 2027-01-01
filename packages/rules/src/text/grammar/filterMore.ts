@@ -156,7 +156,7 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
   map(lit("that attacked during (its|their) controller's last turn"), (): Part => ({ trait: { attackedLastTurn: true } })),
   map(lit('attacking the (last|) chosen player'), (): Part => ({ trait: { attackingChosen: true } })),
-  map(lit('that (share|shares) a color with (equipped|enchanted) creature'), (): Part => ({ trait: { colorOfHost: true } })),
+  map(alt(lit('that (share|shares) a color with (equipped|enchanted) creature'), lit('that (share|shares) a color with what ~ is attached to')), (): Part => ({ trait: { colorOfHost: true } })),
   map(lit('the active player has controlled continuously since the beginning of the turn'), (): Part => ({ trait: { activeHeld: true } })),
   map(seq(lit('whose controller controls'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , by]): Part | null => (by.plural || by.f.controller !== undefined || (by.f.zone ?? 'battlefield') !== 'battlefield' ? null : { trait: { hostHas: by.f } })),
   // "With power X": the X announced (CR 107.3a).

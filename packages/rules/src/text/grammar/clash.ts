@@ -21,18 +21,24 @@ export const clashes = (clause: P<StepIR[]>): P<StepIR[]> => map(
     return may ? [{ op: 'may', who: 'you', body: { steps: all } }] : all;
   });
 
+const BY_HAND = { op: 'manual' as const, text: 'Repeat the process.' };
 /** An effect with "repeat this process" in it, as the process it is. */
 export const processOf = (steps: StepIR[]): StepIR[] => {
   // "Repeat the following process X times. ...": all that is said after it (CR 608.2c).
   const at = steps.findIndex((s) => s.op === 'process' && s.times !== undefined && s.body.steps.length === 0);
   const head = steps[at];
-  if (head?.op === 'process') return at === steps.length - 1 || /"op":"(?:again|process)"/.test(JSON.stringify(steps.slice(at + 1))) ? [{ op: 'manual', text: 'Repeat the process.' }] : [...steps.slice(0, at), { ...head, body: { steps: steps.slice(at + 1) } }];
+  if (head?.op === 'process') {
+    // What is said before it may be a process of its own ("Draw a card. Repeat this process two more times."), done by then.
+    const before = processOf(steps.slice(0, at));
+    const body = steps.slice(at + 1);
+    return body.length === 0 || /"op":"(?:again|process)"/.test(JSON.stringify(body)) || before.some((s) => s.op === 'manual' && s.text === BY_HAND.text) ? [BY_HAND] : [...before, { ...head, body: { steps: body } }];
+  }
   // "Repeat this process six more times": all that is said before it, once and then that many times; anything after it is not part of it.
   const last = steps.findIndex((s) => s.op === 'again' && s.more !== undefined);
   const more = steps[last];
   if (more?.op === 'again' && more.more !== undefined) {
     const body = steps.slice(0, last);
-    return last === 0 || /"op":"(?:again|process)"/.test(JSON.stringify([body, steps.slice(last + 1)])) ? [{ op: 'manual', text: 'Repeat the process.' }]
+    return last === 0 || /"op":"(?:again|process)"/.test(JSON.stringify([body, steps.slice(last + 1)])) ? [BY_HAND]
       : [{ op: 'process', body: { steps: body }, times: typeof more.more === 'number' ? more.more + 1 : { minus: [more.more, -1] } }, ...steps.slice(last + 1)];
   }
   return wrapped(steps);
@@ -45,7 +51,7 @@ const REPEATS = alt(map(seq(lit('repeat the following process'), number, word('t
   map(lit('you may repeat this process any number of times'), (): StepIR => ({ op: 'may', who: 'you', body: { steps: [{ op: 'again' }] } })));
 /** A sentence that says how often the process is carried out. */
 export const repeats: P<StepIR> = REPEATS;
-const wrapped = (steps: StepIR[]): StepIR[] => (times(steps) === 0 ? steps : runs(steps) ? [{ op: 'process', body: { steps } }] : [{ op: 'manual', text: 'Repeat the process.' }]);
+const wrapped = (steps: StepIR[]): StepIR[] => (times(steps) === 0 ? steps : runs(steps) ? [{ op: 'process', body: { steps } }] : [BY_HAND]);
 
 const times = (v: unknown): number => JSON.stringify(v).split('"op":"again"').length - 1;
 /** Inside which instructions the process may be told to go on, and under which of their parts: none of an ability made on the way. */

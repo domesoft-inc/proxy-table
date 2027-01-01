@@ -33,6 +33,10 @@ export function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
   return (f.other ? 'another ' : color ? 'a ' : 'a ') + color + 'source' + (f.controller === 'you' ? ' you control' : f.controller === 'opponent' ? ' an opponent controls' : '');
 }
 
+/** Whom damage of a fixed amount is dealt to, said again after that amount. */
+const toThem = (m: ReplacementIR['match']): string => (m.player === 'you' ? 'you' : m.what === 'self' ? '~' : m.player !== undefined || m.recipient === 'player' ? 'that player'
+  : m.toAttached || m.recipient === 'permanent' || (m.what !== undefined && !m.orYou && !m.orThem) ? 'that permanent' : 'that permanent or player');
+
 const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
   if (what === 'self') return '~';
   if (what.anyOf && Object.keys(what).length === 1) return sourceText(what, w);
@@ -51,7 +55,7 @@ function damageWords(r: ReplacementIR, source: string, when: string, w: ReplaceW
   if (r.apply.k !== 'change') return null;
   const { by } = r.apply;
   const times = r.apply.times ?? 1;
-  const how = times === 0 && typeof by === 'number' ? by + ' damage' : times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
+  const how = times === 0 && typeof by === 'number' ? by + ' damage to ' + toThem(m) : times === 2 ? 'double that damage' : times === 3 ? 'triple that damage' : times === 0.5 ? 'half that damage, rounded down,'
     : typeof by !== 'number' ? 'that much damage plus an amount of damage equal to ' + w.quantity(by) : by < 0 ? 'that much damage minus ' + -by : 'that much damage plus ' + by;
   return 'if ' + source + ' would deal ' + (m.least !== undefined ? m.least + ' or more ' : '') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + damageTo(r, w) + when + ', it deals ' + how + ' instead';
 }
@@ -88,12 +92,13 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   }
   // "If one or more tokens would be created under your control, that many 3/3 ... tokens are created instead."
   if (r.event === 'token' && a.k === 'otherTokens' && m.what === undefined && m.player === 'you' && a.tokens.length === 1) {
-    return 'If one or more tokens would be created under your control, that many of these are created instead: ' + w.token(a.tokens[0]!, 1);
+    return 'If one or more tokens would be created under your control, ' + w.token(a.tokens[0]!, { bound: 'amount' }) + ' are created instead';
   }
   // "If you would create a Clue, Food, or Treasure token, instead create one of each."
   if (r.event === 'token' && a.k === 'otherTokens' && m.what !== undefined && m.what !== 'self') {
     const made = a.tokens.map((t) => w.token(t, 1));
     const kinds = m.what.subtypes ?? [];
+    if (made.length === 1 && kinds.length < 2) return 'If you would create ' + w.a(m.what) + ', create ' + made[0]! + ' instead';
     const oneOfEach = kinds.length === a.tokens.length && a.tokens.every((t, i) => t.predefined === kinds[i]);
     return 'If you would create ' + w.a(m.what) + ', instead create ' + (oneOfEach ? 'one of each' : made.length <= 2 ? made.join(' and ') : made.slice(0, -1).join(', ') + ', and ' + made[made.length - 1]);
   }
@@ -142,11 +147,13 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + (s.dur === 'untilEOT' ? ' would die this turn, exile it instead' : ' would leave the battlefield, exile it instead of putting it anywhere else');
   if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead' + (r.apply.k === 'moveInstead' && r.apply.back ? ". Return it to the battlefield under its owner's control at the beginning of the next end step" : '');
-  if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return w.many(r.match.what) + ' enter tapped ' + w.dur(s.dur).trim();
-  if (r.event === 'enter' && r.apply.k === 'entersWithCounters' && typeof r.match.what === 'object' && typeof r.apply.n === 'number') return 'each ' + w.a(r.match.what).replace(/^an? /, '') + ' enters with ' + (r.apply.n === 1 ? 'an additional ' + r.apply.kind + ' counter' : r.apply.n + ' additional ' + r.apply.kind + ' counters') + ' on it ' + w.dur(s.dur).trim();
+  if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return s.dur === 'untilEOT' ? w.many(r.match.what) + ' enter tapped this turn' : w.dur(s.dur).trim() + ', ' + w.many(r.match.what) + ' enter tapped';
+  if (r.event === 'enter' && r.apply.k === 'entersWithCounters' && typeof r.match.what === 'object' && typeof r.apply.n === 'number') return (s.dur === 'untilEOT' ? 'this turn' : w.dur(s.dur).trim()) + ', each ' + w.a(r.match.what).replace(/^an? /, '') + ' enters with ' + (r.apply.n === 1 ? 'an additional ' + r.apply.kind + ' counter' : r.apply.n + ' additional ' + r.apply.kind + ' counters') + ' on it';
   if (r.event === 'damage') {
     if (s.from) { const said = damageWords(r, w.ref(s.from), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect'; return s.dur === 'untilEOT' ? said : w.dur(s.dur).trim() + ', ' + said; }
-    const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';
+    // "If any source would deal 1 or more damage ... this turn, it deals 2 damage to ... instead": that much, whatever it was.
+    const fixed = r.apply.k === 'change' && r.apply.times === 0 && r.match.least === undefined;
+    const body = damageWords(fixed ? { ...r, match: { ...r.match, least: 1 } } : r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w).replace(/^a source$/, fixed ? 'any source' : 'a source'), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';
     return s.dur === 'untilEOT' ? body : w.dur(s.dur).trim() + ', ' + body;
   }
   // Any other replacement, in the words it has as an ability, with how long it lasts before it.

@@ -13,7 +13,7 @@ const TEXTS: [string, string][] = [
   ['At the beginning of your upkeep, for each player, Test Thing deals 1 damage to that player unless they pay {B} or {3}.', '{3}'],
   ["At the beginning of each player's upkeep, that player may pay {R}{R} or 2 life. If the player does, they gain control of Test Thing.", 'gain'],
   ['When Test Thing enters, each player chooses a nonland permanent and puts a doom counter on it.', 'doom counter'],
-  ["At the beginning of each player's end step, if no creatures attacked this turn, that player sacrifices a creature of their choice that they controlled since the beginning of the turn.", 'since the turn began'],
+  ["At the beginning of each player's end step, if no creatures attacked this turn, that player sacrifices a creature of their choice that they controlled since the beginning of the turn.", 'since the beginning of the turn'],
   ['When Test Thing enters, mill three cards, then return any number of artifact creature cards with total mana value 6 or less from your graveyard to the battlefield.', 'total mana value 6 or less'],
   ['When Test Thing enters, move all +1/+1 counters from all creatures onto it.', 'move all +1/+1 counters'],
   ['When Test Thing enters, move any number of +1/+1 counters from other permanents you control onto Test Thing.', 'any number of +1/+1 counters'],

@@ -31,7 +31,10 @@ const STEP_WORDS: readonly (readonly [Step, string])[] = [
   ['endCombat', 'the end of combat'], ['end', 'the end step'], ['main1', 'the first main phase'], ['main2', 'the second main phase'],
   ['untap', 'the untap step'], ['cleanup', 'the cleanup step'],
 ];
-const stepName: P<Step> = alt<P<Step>[]>(...STEP_WORDS.map(([step, words]) => map(lit(words), () => step)));
+/** After an opponent's upkeep, to the end of their turn. */
+const AFTER_UPKEEP: readonly Step[] = ['draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'];
+// (A hyphen is no part of a word by then: normalize.ts.)
+const stepName: P<Step> = alt<P<Step>[]>(...STEP_WORDS.map(([step, words]) => map(lit(words.replace('-', ' ')), () => step)));
 
 /** "combat", "combat after blockers are declared", "the declare blockers step": the steps of a restriction in words. */
 export function duringText(during: readonly Step[]): string {
@@ -41,6 +44,13 @@ export function duringText(during: readonly Step[]): string {
   if (same(BEFORE_BLOCKS)) return 'combat before blockers are declared';
   if (same(COMBAT.slice(2))) return 'combat after blockers are declared';
   return during.map((s) => STEP_WORDS.find(([step]) => step === s)?.[1] ?? s).join(' or ');
+}
+
+/** A restriction whose condition and steps are one thing said, or need each other, in one sentence; null when they are said apart. */
+export function whenTogether(during: readonly Step[] | undefined, cond: ConditionIR | undefined, condWords: (c: ConditionIR) => string): string | null {
+  if (!during || !cond) return null;
+  if (JSON.stringify(cond) === '{"c":"not","cond":{"c":"yourTurn"}}' && during.length === AFTER_UPKEEP.length && AFTER_UPKEEP.every((s) => during.includes(s))) return "during an opponent's turn after their upkeep step";
+  return JSON.stringify(cond).includes('"beenAttacked"') ? 'during ' + duringText(during) + ' and only ' + condWords(cond) : null;
 }
 
 const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
@@ -81,7 +91,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit('before attackers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[] })),
   map(lit('before blockers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers'] as Step[] })),
   map(lit('after combat'), () => ({ during: ['main2', 'end', 'cleanup'] as Step[] })),
-  map(lit("during an opponent's turn after their upkeep step"), () => ({ during: ['draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'] as Step[], cond: { c: 'not' as const, cond: yourTurn() } })),
+  map(lit("during an opponent's turn after their upkeep step"), () => ({ during: [...AFTER_UPKEEP], cond: { c: 'not' as const, cond: yourTurn() } })),
   map(lit('during your declare attackers step'), () => ({ during: ['declareAttackers'] as Step[], cond: yourTurn() })),
   map(lit('during your turn'), () => ({ cond: yourTurn() })),
   map(alt(lit("during an opponent's turn"), lit("during your opponents' turns")), () => ({ cond: { c: 'not' as const, cond: yourTurn() } })),
