@@ -565,8 +565,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
-  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
-  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent' || (step.greatest !== undefined && step.who === 'targetOpponent'))) return groupChooses(run, step, n, answers);
+  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses), which also keeps to those of the greatest power or mana value, whoever's they are; one player's choice, also "up to", is below.
+  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent' || (step.greatest !== undefined && !step.any && !step.among && !step.outOf && !step.aside))) return groupChooses(run, step, n, answers);
   const seat = players(run, step.who, step.whoRef)[0];
   // An X nothing paid for and nothing defined (the text defines it somewhere the reader did not follow): by hand, not zero.
   const noX = step.any === true && typeof step.n === 'object' && 'x' in step.n && (run.st.x === undefined || run.st.x === null);
