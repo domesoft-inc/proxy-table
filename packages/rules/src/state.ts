@@ -281,7 +281,7 @@ export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean; flipped?: true }
 
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
-export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn; begun: that turn has begun, so what untaps after it may come back. */ after?: { seat: Seat; begun?: true } }
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn after turn number since. */ after?: { seat: Seat; since: number } }
 
 /** What a card of a hand is shown for (GameObject.shownFor). */
 export type ShownFor = 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
