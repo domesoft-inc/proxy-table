@@ -5,6 +5,7 @@ import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
 import { BOOTH_LEAD_MS, sayingMs } from './booth.js';
 import { defaultMove, lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room } from './rooms.js';
+import { boot, connect } from './testkit.js';
 
 type Said = Extract<AnyServerMsg, { t: 'booth' }>;
 class Person implements Peer {
@@ -110,4 +111,20 @@ describe('the booth', () => {
     const { reg } = rulesRegistry(1);
     expect(reg.create('WXYZ', 'manual')!.commandBooth(0, { on: true })).toMatch(/rules engine/);
   });
+});
+
+it('is opened over a real connection, by the host only', async () => {
+  const server = await boot();
+  const a = await connect(server);
+  await a.create('Ann', { mode: 'rules' });
+  const b = await connect(server);
+  await b.watch(a.room);
+  b.send({ t: 'booth', on: true });
+  await b.until(() => b.msgs.some((m) => m.t === 'error'), 'the refusal');
+  a.send({ t: 'booth', on: true });
+  const open = (c: typeof a): boolean => c.msgs.some((m) => m.t === 'room' && m.booth?.on === true);
+  await a.until(() => open(a), 'the open booth');
+  await b.until(() => open(b), 'the open booth, for the watcher');
+  a.ws.terminate();
+  b.ws.terminate();
 });

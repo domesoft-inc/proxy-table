@@ -166,6 +166,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   rules: true,
   rulesActFor: true,
   bot: true,
+  booth: true,
   rulesWhy: true,
   shareDeck: true,
   whisper: true,
