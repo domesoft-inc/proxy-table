@@ -1473,8 +1473,8 @@ export type StepIR =
       to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'exile' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "Do A or B": one of the two, asked as a choice between them (CR 608.2d); body is the first and ifYouDont the second, which may offer a third the same way. */ either?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
-      /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */
-      tally?: ResultOf }
+      /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c); tallyOf: of this description only. */
+      tally?: ResultOf; tallyOf?: ObjectFilter }
   /** "You and defending player each discard a card or sacrifice a permanent": one or the other, chosen by each in turn order, done at once (CR 101.4). */
   | { op: 'discardOrSacrifice'; who: PlayerRef; andYou?: true }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;

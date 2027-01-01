@@ -170,6 +170,9 @@ export const whenDamagedDies: P<ConditionIR> = map(seq(word('when', 'whenever'),
   ({ c: 'result' as const, of: 'died' as const, filter: { ...(w === 'creature' ? { types: ['creature' as const] } : {}), ...(yours !== undefined ? { controller: 'you' as const } : {}), name: DIES_THIS_TURN } }));
 
 /** Conditions about what the instruction before did; hooked into condition.ts (inside an effect only). */
+/** "One or more nonland cards are exiled this way", after "when". */
+export const groupThisWay: P<ConditionIR> = map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f));
+
 export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature dealt damage this way dies this turn, ...": a delayed trigger in the words of a condition (CR 603.7).
   map(seq(word('a', 'that', 'the'), word('creature', 'permanent'), lit('dealt damage'), THIS_WAY, lit('dies this turn')), ([, w]) =>

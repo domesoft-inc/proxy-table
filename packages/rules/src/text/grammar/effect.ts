@@ -76,7 +76,7 @@ import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, to
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented, whenRegenerated, regeneratedTrigger } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, noPreventionIf, unpreventable } from './combatRules.js';
-import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
+import { conditionThisWay, groupThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
@@ -2523,6 +2523,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const nthTime = out.steps.length > 0 ? seq(lit('when this ability resolves for the'), ordinal, lit('time this turn'), punct(','))(t, s, c) : null;
     if (nthTime !== null && nthTime.i < e) {
       out.steps.push({ op: 'if', cond: { c: 'turnFact', fact: { k: 'resolved', nth: nthTime.v[1] } }, then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(nthTime.i) }] } });
+      return;
+    }
+    // "When one or more nonland cards are exiled this way, put that many ...": one ability for all of them, which has their number with it (CR 603.12, 608.2h).
+    const wereMoved = out.steps.length > 0 ? seq(word('when'), groupThisWay, punct(','))(t, s, c) : null;
+    if (wereMoved !== null && wereMoved.i < e && wereMoved.v[1].c === 'result') {
+      const { of, filter } = wereMoved.v[1], whenYouDo = body(wereMoved.i);
+      const many = JSON.stringify(whenYouDo).includes('"bound":"amount"') ? { tally: of, ...(filter ? { tallyOf: filter } : {}) } : {};
+      out.steps.push({ op: 'if', cond: wereMoved.v[1], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo, ...many }] } });
       return;
     }
     // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).
