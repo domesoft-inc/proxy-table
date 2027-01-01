@@ -341,3 +341,18 @@ describe('"Gain control of target Equipment, then create a … token and attach 
     expect([of(t, 'Test Blade').controller, of(t, 'Test Blade').attachedTo, t.sc.state.zones.battlefield.length, byHand(t)]).toEqual([0, { obj: germ }, 2, 0]);
   });
 });
+
+describe('"Target spell or permanent becomes white until end of turn" (CR 105.3, 400.7a)', () => {
+  it('a spell changes color, and so does the permanent it becomes, until the turn ends', () => {
+    const tails = readCard('Test Tails', 'Legendary Creature — Fox', '{W}{W}', '{1}: Target spell or permanent becomes white until end of turn.', '2/2');
+    const cub = (name: string): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', '2/2');
+    const t = playTable({ libraries: libraries(), hands: [[cub('Test Cub'), cub('Test Twin')], []], battlefield: [[tails], []] });
+    const onStack = t.put(0, 'Test Cub');
+    const before = chars(t.sc.state, t.sc.lib, onStack).colors;
+    t.activate(0, 'Test Tails', 0, aimAt(['Test Cub']));
+    t.cast(0, 'Test Twin');
+    expect([before, of(t, 'Test Cub').colors, of(t, 'Test Twin').colors, byHand(t)]).toEqual([['G'], ['W'], ['G'], 0]);
+    advance(t, (s) => s.turn.active === 1);
+    expect(of(t, 'Test Cub').colors).toEqual(['G']);
+  });
+});
