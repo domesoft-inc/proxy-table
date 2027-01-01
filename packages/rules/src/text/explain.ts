@@ -2848,7 +2848,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }
-  return name;
+  return a.kw === 'protection' ? name + ' from everything' : name;
 }
 
 /** "if A and only if B": the conditions of a restriction, each said on its own (grammar/activateOnly.ts reads them back). */
@@ -2955,7 +2955,7 @@ function abilityText(a: AbilityIR): string {
       return body + whileText(a) + '.';
     }
     case 'replacement': return replacementText(a.rep) + '.';
-    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'canBeCommander' ? '~ can be your commander' : a.rule;
+    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'canBeCommander' ? '~ can be your commander' : 'A deck can have ' + (a.arg === undefined ? 'any number of' : a.arg) + ' cards named ~.';
     case 'unread': return a.text;
   }
 }

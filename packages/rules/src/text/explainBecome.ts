@@ -11,7 +11,7 @@ const and = (items: readonly string[]): string =>
 const num = (q: Quantity | null): string => (typeof q === 'number' ? String(q) : '?');
 const article = (words: string): string => (/^[aeiou]/i.test(words) ? 'an ' : 'a ') + words;
 /** "flying", "protection from red". */
-const keywordWords = (a: Extract<AbilityIR, { kind: 'keyword' }>): string => (a.filter || a.quality ? keywordText(a).replace(/^[A-Z]/, (c) => c.toLowerCase()) : KEYWORDS[a.kw].name.toLowerCase());
+const keywordWords = (a: Extract<AbilityIR, { kind: 'keyword' }>): string => (a.filter || a.quality || a.n !== undefined || a.kw === 'protection' ? keywordText(a).replace(/^[A-Z]/, (c) => c.toLowerCase()) : KEYWORDS[a.kw].name.toLowerCase());
 
 type Types = Extract<Modification, { k: 'setTypes' | 'addTypes' }>;
 const typeWords = (m: Types): string => [...(m.supertypes ?? []), ...(m.subtypes ?? []), ...(m.types ?? [])].join(' ');
@@ -41,7 +41,7 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
     case 'everyCreatureType': return many ? 'have all creature types' : 'has all creature types';
     case 'noIncrease': return "can't have " + (many ? 'their' : 'its') + ' power or toughness increased';
     case 'switchPT': return 'has its power and toughness switched';
-    case 'addAbilities': return verb === 'becomes' && m.abilities.every((a) => a.kind === 'keyword') ? 'gains ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : ''))) : null;
+    case 'addAbilities': return verb === 'becomes' && m.abilities.every((a) => a.kind === 'keyword') ? 'gains ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? keywordWords(a) : ''))) : null;
     default: return null;
   }
 }
