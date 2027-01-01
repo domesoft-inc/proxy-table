@@ -498,6 +498,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const seat = chosenFor(state, run.self, run.st.sourceLki).player;
       return seat === undefined ? [] : alive([seat]);
     }
+    case 'otherChosen': {
+      const { player, second } = chosenFor(state, run.self, run.st.sourceLki);
+      const that = players(run, 'thatPlayer')[0];
+      const other = that === undefined ? undefined : that === player ? second : that === second ? player : undefined;
+      return other === undefined ? [] : alive([other]);
+    }
     case 'targetPlayer': case 'targetOpponent': {
       // Without a whoRef (IR written by hand): the first player among the targets.
       for (let i = 0; i < run.st.targets.length; i++) {

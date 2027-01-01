@@ -16,7 +16,7 @@ import type { Derived, GameObject, GameState, Json, ObjId, Seat } from './state.
 import { hasSubtype } from './state.js';
 
 /** The choices a permanent remembers. types: one or more creature types ("choose two creature types"). player: also a chosen opponent. */
-export interface Chosen { color?: Color; types?: string[]; player?: Seat; word?: string; name?: string; /** The type of mana last noted (StepIR noteMana), which may be colorless. */ noted?: string }
+export interface Chosen { color?: Color; types?: string[]; player?: Seat; /** The other one of "choose two players". */ second?: Seat; word?: string; name?: string; /** The type of mana last noted (StepIR noteMana), which may be colorless. */ noted?: string }
 
 const COLORS5: readonly string[] = ['W', 'U', 'B', 'R', 'G'];
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
@@ -51,6 +51,7 @@ export function readChosen(raw: unknown): Chosen {
     if (types.length > 0) out.types = types;
   }
   if (typeof r.player === 'number' && Number.isInteger(r.player) && r.player >= 0) out.player = r.player;
+  if (typeof r.second === 'number' && Number.isInteger(r.second) && r.second >= 0) out.second = r.second;
   const word = text(r.word);
   if (word !== undefined) out.word = word;
   const name = text(r.name);

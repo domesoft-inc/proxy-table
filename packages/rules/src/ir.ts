@@ -826,7 +826,9 @@ export type StepIR =
       /** "can attack this turn as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'
       /** "Assigns no combat damage" (CR 510.1). */
-      | 'assignsNone'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true }
+      | 'assignsNone'
+      /** "It can't be sacrificed this turn" (CR 701.21, 614.17b: nor as a cost). */
+      | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
   /** The controller's speed goes up by 1, up to 4 (CR 702.179d). */
@@ -1627,7 +1629,7 @@ export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned' | 'dealtExcess';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1656,6 +1658,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'targetOpponent'
   /** "the chosen player": the player chosen for the source as it entered (CR 614.12, 607.2d); nobody when none was. */
   | 'chosenPlayer'
+  /** "The other chosen player": of the two chosen as the source entered, the one the event is not about. */
+  | 'otherChosen'
   /** "enchanted player": the player the source, an Aura, is attached to (CR 303.4b, 303.4m); nobody when it is attached to none. */
   | 'enchantedPlayer'
   /** "Enchanted creature's controller", "enchanted permanent's owner": of what the source, an Aura, is attached to, or last was (CR 303.4, 608.2h). */
@@ -2558,8 +2562,8 @@ export interface TriggerIR {
     | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes'
     /** searches, shuffles: a player searched, or shuffled, their library (CR 701.23f, 701.24). facesDilemma: a player chose modes for a spell or ability (CR 700.17). paysLife: CR 119.4. */
     | 'searches' | 'shuffles' | 'facesDilemma' | 'paysLife'
-    /** fights: CR 701.14, each of the two. evolves: CR 702.100b. becomesRenowned: CR 702.112b. */
-    | 'fights' | 'evolves' | 'becomesRenowned'
+    /** fights: CR 701.14, each of the two. evolves: CR 702.100b. trains: CR 702.149c. becomesRenowned: CR 702.112b. */
+    | 'fights' | 'evolves' | 'trains' | 'becomesRenowned'
     /** discovers, manifestsDread: CR 701.57, 701.62. dealtExcess: a permanent was dealt excess damage (CR 120.10), once however many sources dealt it. putIntoLibrary: a card reached a library from another zone. */
     | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
   level?: number;
@@ -2583,7 +2587,7 @@ export interface TriggerIR {
    * The player the event is about is the player the source is attached to ("whenever enchanted
    * player casts a spell", CR 303.4m) or the monarch ("whenever the monarch draws a card", CR 726.1).
    */
-  player?: 'enchanted' | 'monarch' | 'attachedController' /** "The chosen player's upkeep": chosen for the source (CR 607.2d). */ | 'chosen';
+  player?: 'enchanted' | 'monarch' | 'attachedController' /** "The chosen player's upkeep": chosen for the source (CR 607.2d). */ | 'chosen' /** Either of two chosen. */ | 'eitherChosen';
   /** dayNight only: "night becomes day" is to day alone (CR 732.1a); absent: either change. */
   becomes?: 'day' | 'night';
   filter?: ObjectFilter;
@@ -3297,6 +3301,8 @@ export type SpendRestrictionIR =
   | { k: 'notSpells'; filter?: ObjectFilter; from?: 'hand' }
   /** "Only on costs that contain {X}": of a spell with {X} in its mana cost, or an ability with {X} in its activation cost. */
   | { k: 'xCosts' }
+  /** "This mana can't be spent to pay generic mana costs" (CR 107.4b, 106.6): each of it pays for a symbol that asks for its type (payment.ts). */
+  | { k: 'notGeneric' }
   | { k: 'abilities'; filter?: ObjectFilter; /** "activate an equip ability" (CR 702.6a), "foretell cards", "unlock doors", "turn permanents face up" (CR 116.2), "gain a Class level" (CR 717.2). */ sort?: AbilitySort | 'turnUp' | 'classLevel' }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */

@@ -22,6 +22,7 @@ export function rareText(w: TriggerIR, h: Words): string | null {
     case 'paysLife': return 'Whenever ' + who + ' pay' + s + ' life';
     case 'fights': return 'Whenever ' + thing + (many ? ' fight' : ' fights');
     case 'evolves': return 'Whenever ' + thing + ' evolves';
+    case 'trains': return 'Whenever ' + thing + ' trains';
     case 'becomesRenowned': return 'When' + (f?.nameIsSelf ? ' ' : 'ever ') + thing + ' becomes renowned';
     case 'ringTempts': return m.chosen ? 'Whenever you choose a creature as your Ring-bearer' : null;
     case 'draws': case 'cast': return m.spellOfTurn !== undefined ? 'Whenever the ' + ordinalWord(m.spellOfTurn) + ' spell of a turn is cast' : w.nth !== undefined && w.turn === 'theirs' && !f ? 'Whenever ' + who + ' ' + (w.ev === 'cast' ? 'cast' : 'draw') + s + ' ' + their + ' ' + ordinalWord(w.nth) + (w.ev === 'cast' ? ' spell' : ' card') + ' during ' + their + ' turn' : null;

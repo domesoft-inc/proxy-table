@@ -1370,7 +1370,7 @@ export interface ReplacementEffect {
  */
 export interface RuleEffect {
   id: string;
-  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender' | 'assignsNone';
+  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender' | 'assignsNone' | 'cantBeSacrificed';
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;

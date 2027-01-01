@@ -56,8 +56,11 @@ const withMore = (m: TriggerMore | undefined): { more?: TriggerMore } => (m === 
 
 /** CR 120: what deals damage, how much of it, and what to. The victim is "that creature" of the effect, so a bare "it" is not read (opposingEvent's own care). */
 const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  // "... to a permanent or player": whatever it is (CR 120.1).
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, kind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(lit('damage is dealt to one of the chosen players'), () => ({ ev: 'dealtDamage' as const, whose: 'each' as const, toPlayer: true as const, player: 'eitherChosen' as const })),
   // "~ is dealt 3 or more damage".
   map(seq(subject, lit('is dealt'), amount, word('damage')), ([f, , n]) => ({ ev: 'dealtDamage' as const, filter: f, more: n })),
   map(seq(alt(map(alt(lit("you're"), lit('you are')), () => 'your' as const), map(seq(lit('an opponent'), word('is')), () => 'opponent' as const), map(seq(lit('a player'), word('is')), () => 'each' as const)), word('dealt'), amount, lit('damage by a single source')),
@@ -212,7 +215,9 @@ const plainGroup = (p: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
   const r = p(t, i, c);
   // ("That many" of cards that moved together is known: ir.ts countsMoved.)
   const many = (k: number): boolean => { const [a, b] = [t[k], t[k + 1]]; return r !== null && countsMoved(r.v) && a?.k === 'word' && a.w === 'that' && b?.k === 'word' && (b.w === 'many' || b.w === 'much'); };
-  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && OF_THE_GROUP.includes(tk.w) && !many(k)) ? null : r;
+  // "The result" of one or more dice is their total: triggers.ts adds them up.
+  const group = r?.v.ev === 'rolls' ? OF_THE_GROUP.filter((w) => w !== 'result') : OF_THE_GROUP;
+  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && group.includes(tk.w) && !many(k)) ? null : r;
 };
 
 /** Every event of this file; triggerEvents.ts takes the longest of all it knows. */

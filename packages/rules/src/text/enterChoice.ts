@@ -69,6 +69,7 @@ function plainChoice(body: string): Choice | null {
   if (kinds.length > 1 && new Set(kinds).size === kinds.length && kinds.every((x) => KNOWN_SUBTYPES.includes(x) && isCreatureType(x))) return { k: 'chooseAsEnters', of: 'creatureType', options: kinds };
   const name = nameKindOf(b);
   if (name) return { k: 'chooseAsEnters', of: 'cardName', ...name };
+  if (b === 'two players') return { k: 'chooseAsEnters', of: 'player', n: 2 };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
   return null;
@@ -204,11 +205,11 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 /** Whether anything under v speaks of a choice of these kinds. */
 function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (Array.isArray(v)) { for (const x of v) speaksOf(x, into); return into; }
-  if (!isRec(v)) { if (v === 'chosenPlayer') into.add('player'); return into; }
+  if (!isRec(v)) { if (v === 'chosenPlayer' || v === 'otherChosen') into.add('player'); return into; }
   if (v.chosenType === true || ((v.k === 'addTypes' || v.k === 'setTypes') && v.chosen === true)) into.add('creatureType');
   if (v.chosenColor === true || (v.choices === 'chosenColor' && v.noted !== true)) into.add('color');
   if (v.chosenName === true) into.add('cardName');
-  if (v.targetsChosenPlayer === true || v.chosenSide === true || (typeof v.ev === 'string' && v.player === 'chosen')) into.add('player');
+  if (v.targetsChosenPlayer === true || v.chosenSide === true || (typeof v.ev === 'string' && (v.player === 'chosen' || v.player === 'eitherChosen'))) into.add('player');
   for (const [k, x] of Object.entries(v)) if (k !== 'span') speaksOf(x, into);
   return into;
 }

@@ -1896,6 +1896,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
+                // "That permanent or player": what the damage was dealt to, whichever it is (CR 120.1).
+                ...(e.e.k === 'damage' && JSON.stringify(ir.effect).includes('"name":"dealtTo"') ? { dealtTo: e.e.to } : {}),
+                // "Whenever you roll one or more dice, ... equal to the result": of all of them together.
+                ...(when.oneOrMore && fact.ev === 'rolls' ? { rolled: { n: events.reduce((n, x) => n + (x.e.k === 'roll' && x.e.seat === fact.player ? x.e.result : 0), 0) } } : {}),
                 ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),
                 ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
                 ...(when.oneOrMore && when.ev === 'dies' ? Object.fromEntries((['power', 'toughness', 'manaValue'] as const).filter((s) => JSON.stringify(ir.effect.steps[0]).includes('{"totalOf":{"t":"it"},"sum":"' + s + '"}')).map((s) => ['total:' + s, { n: totalTogether(when, fact, e, ctx, s) }])) : {}),

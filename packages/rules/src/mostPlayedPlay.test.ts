@@ -674,3 +674,110 @@ it('a card of each card type among those revealed (CR 205.2a)', () => {
   expect(names(t, 'hand', 0).sort()).toEqual(['Golem', 'Ox', 'Rock']);
   expect(top(t, 0, 1)).toEqual(['Deep']);
 });
+
+const back = "When ~ leaves the battlefield, return the exiled cards to their owners' hands.";
+const life = (t: PlayTable, seat: number) => t.sc.state.players[seat]?.life;
+const exileBoth = 'When ~ enters, you may exile up to three other target creatures from the battlefield and/or creature cards from graveyards.\n' + back;
+it('creatures of the battlefield and creature cards of graveyards as targets of one word (CR 115.2)', () => {
+  const t = playedWhole({ battlefield: [[], [being('Ox'), being('Cow')]], hands: [[being('Warden', '5/6', exileBoth), spell('Destroy target creature.', '{1}{B}', 'Doom')], []], graveyards: [[being('Elk'), land('Rock')], []], pools: ['GGGGGBBB', ''] } as never);
+  let seen: string[] = [];
+  const three: Chooser = (p) => {
+    if (p.body.k !== 'targets') return undefined;
+    seen = (p.body.legal[0] ?? []).flatMap((c) => ('obj' in c ? t.names([c.obj]) : []));
+    return aimAt(['Ox', 'Elk'])(p, t);
+  };
+  t.cast(0, 'Warden', both(three, say(true)));
+  expect(seen.sort()).toEqual(['Cow', 'Elk', 'Ox']);
+  expect(exiled(t).sort()).toEqual(['Elk', 'Ox']);
+  t.cast(0, 'Doom', aimAt(['Warden']));
+  expect([names(t, 'hand', 0), names(t, 'hand', 1)]).toEqual([['Elk'], ['Ox']]);
+});
+
+it('whenever it trains (CR 702.149c)', () => {
+  const t = playedWhole({ battlefield: [[being('Scout', '1/2', 'Training\nWhenever this creature trains, you gain 3 life.'), being('Ox', '4/4')], []] });
+  fight(t, [['Scout', 1], ['Ox', 1]], []);
+  expect([countersOf(t, 'Scout'), life(t, 0)]).toEqual([1, 43]);
+});
+
+it("a permanent that can't be sacrificed this turn (CR 701.21)", () => {
+  const t = playedWhole({ battlefield: [[being('Ox'), thing('Altar', 'Sacrifice a creature: You gain 1 life.')], []], hands: [[spell("Untap target creature. It can't be sacrificed this turn.", '{G}', 'Keep')], [spell('Target player sacrifices a creature.', '{B}', 'Edict', 'Instant')]] });
+  t.cast(0, 'Keep', aimAt(['Ox']));
+  expect(legalActions(t.sc.state, t.sc.lib, 0).some(({ action: a }) => a.t === 'activate' && a.obj === t.sc.id('Altar'))).toBe(false);
+  t.d.act(0, { t: 'pass' }); t.cast(1, 'Edict', aimAt([0] as never));
+  expect(of(t, 'Ox').zone).toBe('battlefield');
+});
+
+it('if you do, of the offer a won flip makes (CR 705)', () => {
+  const text = 'Flip a coin. If you lose the flip, ~ deals 1 damage to you. If you win the flip, you may sacrifice a creature. If you do, draw a card.';
+  expect(understood(text)).toBe(true);
+  const won = new Set<string>();
+  for (let seed = 1; seed < 12; seed++) {
+    const t = playedWhole({ seed, battlefield: [[being('Ox')], []], hands: [[spell(text)], []], libraries: [[being('Elk')], []] } as never);
+    t.cast(0, 'Test Spell', say(true));
+    const gone = !t.sc.state.zones.battlefield.includes(t.sc.id('Ox'));
+    expect([names(t, 'hand', 0), life(t, 0)]).toEqual(gone ? [['Elk'], 40] : [[], 39]);
+    won.add(String(gone));
+  }
+  expect(won.size).toBe(2);
+});
+
+it('two chosen players, and the other of them (CR 607.2d)', () => {
+  const text = 'As this creature enters, choose two players.\nWhenever damage is dealt to one of the chosen players, the other chosen player also loses that much life.';
+  const t = playedWhole({ players: 3, hands: [[being('Sower', '5/5', text), spell('~ deals 3 damage to target player.', '{R}', 'Bolt'), spell('~ deals 2 damage to target player.', '{R}', 'Shock')], [], []], battlefield: [[], [], []] } as never);
+  let n = 0;
+  t.cast(0, 'Sower', (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: [1, 2][n++] as number } as never : undefined));
+  const o = t.sc.state.objects[t.sc.id('Sower')] as GameObject;
+  expect([o.chosen?.player, o.chosen?.second]).toEqual([1, 2]);
+  t.cast(0, 'Bolt', aimAt([1] as never));
+  expect([0, 1, 2].map((s) => life(t, s))).toEqual([40, 37, 37]);
+  t.cast(0, 'Shock', aimAt([2] as never));
+  expect([0, 1, 2].map((s) => life(t, s))).toEqual([40, 35, 35]);
+});
+
+it("the total of one or more dice, and mana that pays nothing generic (CR 107.4b, 706.2)", () => {
+  const box = thing('Box', 'Whenever you roll one or more dice, put a number of charge counters on this artifact equal to the result.');
+  const t = playedWhole({ battlefield: [[box], []], hands: [[spell('Roll a d20.')], []] });
+  const rolled = t.cast(0, 'Test Spell').flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []));
+  expect([countersOf(t, 'Box', 'charge')]).toEqual(rolled);
+  const well = being('Well', '5/5', "{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs.");
+  const spells = [gain('Typed', 1, '{W}{U}{B}'), gain('Generic', 1, '{2}{W}')];
+  const u = playedWhole({ battlefield: [[well], []], hands: [spells, []], pools: ['', ''] } as never);
+  const can = (v: PlayTable, name: string): boolean => legalActions(v.sc.state, v.sc.lib, 0).some(({ action: a }) => a.t === 'cast' && a.obj === v.sc.id(name));
+  expect([can(u, 'Typed'), can(u, 'Generic')]).toEqual([true, false]);
+  const w = playedWhole({ battlefield: [[well, land('Dell', '{T}: Add {W}.'), land('Dale', '{T}: Add {W}.')], []], hands: [spells, []], pools: ['', ''] } as never);
+  w.cast(0, 'Generic');
+  expect(life(w, 0)).toBe(41);
+});
+
+it('damage to a permanent or player, and to that permanent or player (CR 120.1)', () => {
+  const text = 'Whenever another source you control deals exactly 1 damage to a permanent or player, ~ deals 2 damage to that permanent or player.';
+  const ping = spell('~ deals 1 damage to any target.', '{R}', 'Ping');
+  const t = playedWhole({ battlefield: [[being('Gunner', '2/3', text)], [being('Ox', '5/5')]], hands: [[ping, { ...ping, card: { ...ping.card, name: 'Pong' } }, spell('~ deals 2 damage to any target.', '{R}', 'Zap')], []] });
+  t.cast(0, 'Ping', aimAt(['Ox']));
+  expect((t.sc.state.objects[t.sc.id('Ox')] as GameObject).damage).toBe(3);
+  t.cast(0, 'Pong', aimAt([1] as never));
+  expect(life(t, 1)).toBe(37);
+  t.cast(0, 'Zap', aimAt([1] as never));
+  expect(life(t, 1)).toBe(35);
+});
+
+it('a card searched for and weighed against the one sacrificed (CR 701.23, 608.2h)', () => {
+  const text = "Sacrifice an artifact. If you do, search your library for an artifact card. If that card's mana value is less than or equal to the sacrificed artifact's mana value, put it onto the battlefield. If it's greater, you may pay {X}, where X is the difference. If you do, put it onto the battlefield. If you don't, put it into its owner's graveyard. Then shuffle.";
+  const go = (cost: string, pay: boolean, pool = 'UUUUUU') => {
+    const t = playedWhole({ battlefield: [[thing('Cup', '', 'Artifact', '{2}')], []], hands: [[spell(text, '{U}{U}')], []], libraries: [[thing('Engine', '', 'Artifact', cost), land('Rock')], []], pools: [pool, ''] } as never);
+    t.cast(0, 'Test Spell', both(say(pay), (p) => (p.body.k === 'chooseObjects' && p.body.from.includes(t.sc.id('Engine')) ? { k: 'chooseObjects', objs: [t.sc.id('Engine')] } : undefined)));
+    return [of(t, 'Engine').zone, t.sc.state.players[0]?.pool.length, of(t, 'Cup').zone];
+  };
+  expect(go('{2}', false)).toEqual(['battlefield', 4, 'graveyard']);
+  expect(go('{5}', true)).toEqual(['battlefield', 1, 'graveyard']);
+  expect(go('{5}', false)).toEqual(['graveyard', 4, 'graveyard']);
+  expect(go('{5}', true, 'UUU')).toEqual(['graveyard', 1, 'graveyard']);
+});
+
+it('for each opponent a copy that attacks that opponent (CR 508.4)', () => {
+  const text = "When this creature enters, exile up to one other target creature you control until this creature leaves the battlefield.\nWhenever this creature attacks, for each opponent, create a tapped token that's a copy of the exiled card attacking that opponent. At the beginning of your next end step, sacrifice those tokens.";
+  const t = playedWhole({ players: 3, battlefield: [[being('Ox', '3/3')], [], []], hands: [[being('Breaker', '4/4', 'Haste\n' + text)], [], []] } as never);
+  t.cast(0, 'Breaker', aimAt(['Ox']));
+  fight(t, [['Breaker', 1]], []);
+  expect([0, 1, 2].map((s) => life(t, s))).toEqual([40, 33, 37]);
+});

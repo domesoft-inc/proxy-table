@@ -98,6 +98,7 @@ export const copyClauses: P<Steps>[] = [
   lazy(() => copyOfChosen),
   lazy(() => copyOfOwn),
   lazy(() => copyForOthers),
+  lazy(() => copyForEachOpponent),
   lazy(() => halfCopies),
   lazy(() => copyMoreIf),
   lazy(() => tokenCopy),
@@ -402,6 +403,12 @@ const tokenCopy: P<Steps> = map(
     op: 'token', n, ...how, ...(after ? after[2] : {}), ...(except?.[2].enters ? { enters: except[2].enters } : {}),
     spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except?.[2].mods ? { except: { mods: except[2].mods } } : {}) },
   }],
+);
+
+/** "For each opponent, create a tapped token that's a copy of the exiled card attacking that opponent" (CR 508.4): one for each, each attacking its own. */
+const copyForEachOpponent: P<Steps> = map(
+  seq(lit('for each opponent'), punct(','), word('create'), lit("a tapped token that's a copy of"), copied, lit('attacking that (player|opponent)')),
+  ([, , , , of]): Steps => [{ op: 'token', n: 1, tapped: true, attacking: true, attackingPlayer: true, eachOpponent: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of } }],
 );
 
 /** "Create a token that's a copy of a non-Saga token you control": one of yours, chosen as the effect resolves (CR 608.2d), no target. */

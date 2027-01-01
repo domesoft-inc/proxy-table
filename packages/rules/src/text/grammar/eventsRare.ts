@@ -48,7 +48,7 @@ const spellOfTurn: P<TriggerIR> = map(seq(word('the'), ordinal, lit('spell of a 
 
 /** What a creature does or becomes: CR 701.14, 702.100b, 702.112b. */
 const creatureDeed: P<TriggerIR> = map(
-  seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'becomesRenowned'>[]>(map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
+  seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), alt<P<'fights' | 'evolves' | 'trains' | 'becomesRenowned'>[]>(map(word('trains'), () => 'trains'), map(word('fights', 'fight'), () => 'fights'), map(word('evolves'), () => 'evolves'), map(lit('becomes renowned'), () => 'becomesRenowned'))),
   ([a, ev]) => ({ ev, ...a }),
 );
 

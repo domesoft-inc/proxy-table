@@ -403,7 +403,7 @@ function spendUnderstood(f: ObjectFilter): boolean {
  */
 export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
   if (r.k === 'oneOf') return { ...r, of: r.of.map((x) => restrictionWith(x, c)) };
-  if (r.k === 'manual' || r.k === 'xCosts' || r.filter === undefined) return r;
+  if (r.k === 'manual' || r.k === 'xCosts' || r.k === 'notGeneric' || r.filter === undefined) return r;
   const fill = (f: ObjectFilter): ObjectFilter => {
     const out: ObjectFilter = { ...f };
     if (out.chosenType && out.subtypes === undefined && c.types !== undefined && c.types.length > 0) { delete out.chosenType; out.subtypes = [...c.types]; }
@@ -475,7 +475,7 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   // (Mana a fix added came from nothing: the players answer for it.)
   if (target?.madeOnly?.some((k) => k === 'nothing' || (unit.source !== null && unit[k] !== true))) return false;
   const r = unit.restriction;
-  if (r === null || r.k === 'manual') return true;
+  if (r === null || r.k === 'manual' || r.k === 'notGeneric') return true;
   if (r.k === 'oneOf') return r.of.some((x) => maySpend({ ...unit, restriction: x }, target));
   if (target === null) return r.k === 'notSpells' || (r.k === 'spellsOrAbilities' && r.anyCost === true);
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must

@@ -400,6 +400,7 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
+  if (state.ruleEffects.some((e) => e.rule === 'cantBeSacrificed' && e.objs.includes(id))) return true;
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
 

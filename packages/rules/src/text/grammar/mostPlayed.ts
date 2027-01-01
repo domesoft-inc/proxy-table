@@ -160,4 +160,25 @@ const castFromHand: P<Steps> = map(seq(lit('look at'), alt<P<{ who: PlayerRef }>
   if (f.plural || zone !== 'stack' || only.controller !== undefined || only.onStack !== undefined) return null;
   return [{ op: 'look', who, zone: 'hand', n: 0, by: 'you' }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only: sortFilter(only) } : {}) }];
 });
-export const mostAcross: P<Steps> = alt(returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+/**
+ * "Search your library for an artifact card. If that card's mana value is less than or equal to the sacrificed artifact's mana value, put it
+ * onto the battlefield. If it's greater, you may pay {X}, where X is the difference. If you do, put it onto the battlefield. If you don't, put
+ * it into its owner's graveyard. Then shuffle" (CR 701.23, 608.2h): the card is shown, and lies in the library until it is weighed.
+ */
+const searchedAndWeighed: P<Steps> = map(seq(lit('search your library for'), word('a', 'an'), filterPhrase, punct('.'), lit("if that card's mana value is less than or equal to the sacrificed (artifact's|creature's|permanent's) mana value"), punct(','), lit('put it onto the battlefield'), punct('.'),
+  lit("if it's greater"), punct(','), lit('you may pay {x}'), punct(','), lit('where x is the difference'), punct('.'), lit('if you do'), punct(','), lit('put it onto the battlefield'), punct('.'),
+  lit("if you don't"), punct(','), lit("put it into its owner's graveyard"), punct('.'), lit('then shuffle')), ([, , f]) => {
+  const { zone: _z, ...kind } = f.f;
+  if (f.plural || f.f.controller !== undefined) return null;
+  const cost = (of: Ref): Quantity => ({ stat: 'manaValue', of });
+  const gone: Ref = { t: 'bound', name: 'sacrificed' };
+  const put = (to: 'battlefield' | 'graveyard'): StepIR => ({ op: 'move', what: IT, to });
+  return [
+    { op: 'search', who: 'you', filter: sortFilter(kind), to: 'hand', n: 1, hold: true },
+    { op: 'if', cond: { c: 'is', what: IT, filter: { zone: 'library' } }, then: { steps: [
+      { op: 'if', cond: { c: 'compare', a: cost(IT), cmp: '<=', b: cost(gone) }, then: { steps: [put('battlefield')] }, otherwise: { steps: [
+        { op: 'pay', who: 'you', cost: { mana: [{ kind: 'x' }], parts: [] }, x: { minus: [cost(IT), cost(gone)] }, then: { steps: [put('battlefield')] }, otherwise: { steps: [put('graveyard')] } }] } }] } },
+    { op: 'shuffle', who: 'you' },
+  ];
+});
+export const mostAcross: P<Steps> = alt(searchedAndWeighed, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);

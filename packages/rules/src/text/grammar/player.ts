@@ -33,6 +33,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit("that player or that permanent's controller"), () => 'thatOrController' as const),
   map(lit('that player'), () => 'thatPlayer' as const),
   // The player chosen as the permanent entered (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
+  map(lit('the other chosen player'), () => 'otherChosen' as const),
   map(lit('the chosen player'), () => 'chosenPlayer' as const),
   map(lit('the chosen opponent'), () => 'chosenPlayer' as const),
   map(lit('that opponent'), () => 'thatPlayer' as const),
@@ -70,7 +71,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
   attackedBySource: 'each player ~ attacked this turn', thatPlayer: 'that player', targetOpponent: 'target opponent',
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
+  enchantedPlayer: 'enchanted player', otherChosen: 'the other chosen player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

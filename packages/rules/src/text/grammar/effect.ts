@@ -800,6 +800,7 @@ const ruleWords: P<OneShotRule[]> = alt<P<OneShotRule[]>[]>(
   map(lit("can't be blocked"), () => ['cantBeBlocked'] as OneShotRule[]),
   map(lit("can't block"), () => ['cantBlock'] as OneShotRule[]),
   map(lit("can't attack"), () => ['cantAttack'] as OneShotRule[]),
+  map(lit("can't be sacrificed"), () => ['cantBeSacrificed'] as OneShotRule[]),
 );
 const nextUntap = alt(
   lit("(doesn't|don't) untap during (its|their) (controller's|controllers') next untap (step|steps)"),
@@ -2961,6 +2962,15 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     if (ifYouDo !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: later(ifYouDo) } : null))) return;
     // "If it's a permanent card, you may put it onto the battlefield. If you do, ...": of the choice, which was only offered then.
+    // "If you win the flip, you may exile ~. If you do, ...": of the offer that side of the coin made, the side spoken of last.
+    if (ifYouDo !== null && last?.op === 'flip') {
+      const side = Object.keys(last).filter((k): k is 'win' | 'lose' => k === 'win' || k === 'lose').pop();
+      const offered = side && last[side]?.steps[(last[side]?.steps.length ?? 0) - 1];
+      if (side && offered?.op === 'may' && !offered.ifYouDo && !offered.whenYouDo && !offered.ifYouDont) {
+        out.steps[out.steps.length - 1] = { ...last, [side]: { steps: [...(last[side]?.steps ?? []).slice(0, -1), { ...offered, ifYouDo: later(ifYouDo) }] } };
+        return;
+      }
+    }
     if (ifYouDo !== null && last?.op === 'if' && !last.otherwise) {
       const offered = last.then.steps[last.then.steps.length - 1];
       if (offered?.op === 'may' && !offered.ifYouDo && !offered.whenYouDo && !offered.ifYouDont) {

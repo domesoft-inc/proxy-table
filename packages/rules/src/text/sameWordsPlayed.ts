@@ -217,5 +217,8 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\bWhen you search your library this way, /g, 'When you do, '],
   [/\b(If you do, return it) from your graveyard (to the battlefield)\b/g, '$1 $2'],
   [/\b(target opponent exiles [^,."]* they control, then) they exile\b/g, '$1 exiles'],
+  [/\b(return )(?:~|him|her|them)( to the battlefield transformed under )(?:~'s|his|her|their)( owner's control)/g, '$1it$2its$3'],
+  [/\bthe other chosen player also loses\b/g, 'the other chosen player loses'],
+  [/\b(At the beginning of )each of (enchanted player's postcombat main phase)s\b/g, '$1$2'],
   [/\b(you may cast )cards (exiled with (?:~|this \w+))(?=\.)/g, '$1spells from among cards $2'],
 ];
