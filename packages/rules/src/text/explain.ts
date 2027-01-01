@@ -754,7 +754,7 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
   if (s.spec.copyOf && s.attackingWho === 'thatPlayer' && !s.under) return 'create ' + tokenText(s.spec, s.n) + '. The token enters ' + (s.tapped ? 'tapped and ' : '') + 'attacking that player';
   const maker = s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : s.under ? PLAYER_WORDS[s.under] : null;
   const several = s.underRef?.t === 'target' && s.underRef.req.max > 1 ? s.underRef.req.text + ' each create ' : null;
-  return (several ?? (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ')) + made + (s.attackingPlayer ? ' defending player' : s.attackingWho === 'thatPlayer' ? ' that player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
+  return (several ?? (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ')) + made + (s.blocking ? " that's blocking " + refText(s.blocking) : '') + (s.attackingPlayer ? ' defending player' : s.attackingWho === 'thatPlayer' ? ' that player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
 }
 
 function manaGroup(c: ManaChoice): string {
@@ -1776,6 +1776,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'winGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' win' : ' wins') + ' the game');
     case 'playerRule': {
       const r = s.rule;
+      if (r.k === 'loyaltyTwice') return one(ruleText(r).replace(/^Y/, 'y').replace('each turn', 'this turn'));
       if (r.k === 'extraLandDrops' && r.of !== undefined) return one('you may play ' + amountText(r.of) + ' additional lands this turn');
       if (r.k === 'extraLandDrops') return one(r.n === 1 ? 'you may play an additional land this turn' : 'you may play ' + r.n + ' additional lands this turn');
       if (r.k === 'tapMade' || r.k === 'tapBonus') return one('until end of turn, ' + ruleText(r).replace(/^[A-Z]/, (ch) => ch.toLowerCase()));
@@ -2783,7 +2784,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'sacrificeForLess': return 'As an additional cost to cast ~, you may ' + (r.part ? anyNumberGiven(r.part) : 'sacrifice any number of nonland permanents') + ', each taking {' + (r.n ?? 1) + '} off';
     case 'manaLifeCost': return 'mana abilities of ~ cost an additional ' + r.n + ' life to activate';
     case 'cantBeAttacked': return "can't be attacked";
-    case 'loyaltyTwice': return 'You may activate the loyalty abilities of planeswalkers you control twice each turn';
+    case 'loyaltyTwice': return 'You may activate the loyalty abilities of ' + (r.self ? '~' : 'planeswalkers you control') + ' twice each turn';
     case 'loyaltyAgain': return 'For each planeswalker you control, you may activate one of its loyalty abilities once more';
     case 'loyaltyAnyTime': if (r.yours) return "You may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"; return "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant";
     case 'counterCap': return "~ can't have more than " + r.n + ' ' + r.kind + ' counters on it';

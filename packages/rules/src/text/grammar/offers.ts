@@ -65,7 +65,9 @@ export function afterEither(l: StepIR, part: { then?: EffectIR; otherwise?: Effe
 }
 
 /** "You may sacrifice an artifact or discard a card", "you may forage": a sentence of its own. */
-export const mayEither: P<Pay> = map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two));
+export const mayEither: P<Pay> = alt(map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two)),
+  // "That player may pay {R}{R} or 2 life": of the player the event is about.
+  map(seq(lit('that player may'), eitherDeed), ([, two]) => eitherPay('thatPlayer', two)));
 
 /** "unless they sacrifice a nonland permanent of their choice or discard a card"; who they are, the caller says. */
 export const unlessEither: P<{ you: boolean; named?: PlayerRef; its?: true; that?: true; two: readonly [CostIR, CostIR] }> = map(

@@ -62,6 +62,8 @@ function writtenOut(text: string, card: Card): string {
     ((all.slice(0, at).match(/"/g) ?? []).length % 2 === 1 ? whole : 'unless you pay ' + ownCost));
   text = text.replace(/^Extort[ \t]*(\([^)\n]*\))?[ \t]*$/gim, EXTORT);
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft|reinforce)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  // "Green creatures have 'Cumulative upkeep {1}.'": written out where it is given, too.
+  text = text.replace(/"Cumulative upkeep ((?:\{[^}"]+\})+)\.?"/g, (whole, cost: string) => { const said = cumulativeUpkeep(cost); return said ? '"' + said + '"' : whole; });
   return text.replace(own, (line: string, word: string, rest: string) => {
     // "Cumulative upkeep {W} or {U}": which of the two is chosen for each age counter by itself (CR 702.24a), as for a hybrid symbol.
     const cost = rest.replace(/\.$/, '').trim().replace(/^\{([WUBRG])\} or \{([WUBRG])\}$/, '{$1/$2}');

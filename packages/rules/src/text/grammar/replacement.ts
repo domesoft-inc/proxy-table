@@ -30,7 +30,7 @@ import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
 import { insteadDo, nextDraw, nextLoss } from './insteadDo.js';
-import { moreFirst, moreReplacements } from './replacementMore.js';
+import { moreFirst, moreReplacements, wouldEnter } from './replacementMore.js';
 
 type Rep = ReplacementIR;
 const comma = opt(punct(','));
@@ -342,6 +342,9 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
+/** "Until end of turn, if a creature would enter and it wasn't cast, exile it instead" (CR 614.12). */
+const uncastForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => wouldEnter)), ([, , rep]): Steps | null => (rep.match.notCast ? forNow(rep, 'untilEOT') : null));
+
 const aThings: P<ObjectFilter> = map(filterPhrase, (f) => { const { zone, ...rest } = f.f; return f.plural && (zone === undefined || zone === 'battlefield') ? rest : null; });
 /** "Lands you control enter tapped this turn": also those that come later in it (CR 611.2c: no characteristic is changed). */
 /** "Until your next turn, creatures your opponents control enter tapped": the same for longer. */
@@ -354,4 +357,4 @@ const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), f
 const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
   (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
 
-export const replacementClauses: P<Steps>[] = [entersTappedNow, entersTappedLonger, entersWithNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [entersTappedNow, entersTappedLonger, entersWithNow, dealsUntil, tokensForNow, uncastForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

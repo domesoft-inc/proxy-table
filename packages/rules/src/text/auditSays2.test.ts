@@ -17,7 +17,7 @@ describe('the explanation says what will happen', () => {
     ["The second spell you cast each turn costs {2} less to cast.",
       'same', false],
     ["When ~ enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then ~ deals damage to that player equal to the total mana value of those cards.",
-      "When ~ enters, target opponent may have you draw three cards. If they don't, you mill three cards, then ~ deals damage equal to the total mana value of those cards to that player.", false],
+      "When ~ enters, target opponent may have you draw three cards. If they don't, you mill three cards, then ~ deals damage equal to the total mana value of those cards to target opponent.", false],
     ["When ~ enters, exile the top eight cards of your library. You may cast an Aura spell from among them without paying its mana cost. Then put the rest on the bottom of your library in a random order.",
       "When ~ enters, exile the top eight cards of your library. You may cast an Aura spell from among them without paying its mana cost. Put the rest on the bottom of their owner's library in a random order.", false],
     ["Whenever ~ attacks, mill four cards. You may cast an instant or sorcery spell from your graveyard with mana value 4 or less without paying its mana cost. If that spell would be put into your graveyard, exile it instead.",

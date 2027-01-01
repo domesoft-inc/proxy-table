@@ -487,6 +487,9 @@ const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
 const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Extract<StepIR, { op: 'playerRule' }>['dur']): StepIR => ({ op: 'playerRule', who, rule: r, dur });
 
+/** "You may activate the loyalty abilities of planeswalkers you control twice this turn rather than only once" (CR 606.3): a permission, not something to do. */
+export const loyaltyTwiceNow: P<StepIR[]> = map(seq(lit('you may activate'), opt(word('the')), lit('loyalty abilities of'), alt(map(lit('planeswalkers you control'), () => false), map(lit('~'), () => true)), lit('twice this turn rather than only once')), ([, , , self]) => [ruleStep('you', { k: 'loyaltyTwice', ...(self ? { self: true as const } : {}) }, 'untilEOT')]);
+
 /** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
 export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
 

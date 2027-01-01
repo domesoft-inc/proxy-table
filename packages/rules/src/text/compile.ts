@@ -576,7 +576,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'becomeCopy': { const what = ref(s.what); return { ...s, what, of: ref(s.of) }; }
       case 'token': {
         const made = s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s;
-        const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made;
+        const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made.blocking ? { ...made, blocking: ref(made.blocking) } : made;
         if (copied.under !== 'targetPlayer' && copied.under !== 'targetOpponent') return copied;
         const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under, ...(copied.underRef ? { whoRef: copied.underRef } : {}) });
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
@@ -642,12 +642,19 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife
 /** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
 const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
 
+/** A payment or deed offered to one targeted player. */
+const offeredToTarget = (s: StepIR): s is Extract<StepIR, { op: 'pay' }> => s.op === 'pay' && (s.who === 'targetOpponent' || s.who === 'targetPlayer') && (s.whoRef === undefined || (s.whoRef.t === 'target' && s.whoRef.req.max === 1));
 /**
  * "That player" must be somebody: the player of the trigger event, or a player an earlier
  * instruction targeted. After "return ... to its owner's hand" it is that owner. Anything else is
  * not guessed: the instruction is left to the players.
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
+  // "Target opponent may have you draw a card. If they don't, they lose 4 life": the player it was offered to, whoever the event is about.
+  if ('effect' in body && body.effect.steps.some((x) => offeredToTarget(x) && /"thatPlayer"|"t":"bound","name":"player"/.test(JSON.stringify([x.then ?? 0, x.otherwise ?? 0])))) {
+    const theirs_ = (e: EffectIR, who: string): EffectIR => JSON.parse(JSON.stringify(e).split('"thatPlayer"').join('"' + who + '"').split('{"t":"bound","name":"player"}').join('{"t":"player","p":"' + who + '"}')) as EffectIR;
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: body.effect.steps.map((x) => (offeredToTarget(x) ? { ...x, ...(x.then ? { then: theirs_(x.then, x.who) } : {}), ...(x.otherwise ? { otherwise: theirs_(x.otherwise, x.who) } : {}) } : x)) } } as AbilityBody);
+  }
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && /"who":"thatPlayer"/.test(JSON.stringify(body.ifCond, (_k, v: unknown) => (isGroupCond(v) ? undefined : v)) ?? '');
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.

@@ -10,7 +10,7 @@ import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word } from './kit.js';
-import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
+import { landPermission, loyaltyTwiceNow, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { counted, saidOfPlayer } from './otherPlayers.js';
@@ -307,25 +307,25 @@ const create: P<Steps> = alt(
   }),
   // "For each opponent, you create a 1/1 white Soldier creature token.": as many as there are opponents, all yours.
   map(seq(lit('for each opponent'), punct(','), lit('you create'), tokenPhrase), ([, , , r]) =>
-    (r.attacking || r.attachTo || r.spec.copyOf || typeof r.n !== 'number' ? null : one({ op: 'token', spec: r.spec, n: r.n === 1 ? { players: 'opponents' } : { times: r.n, of: { players: 'opponents' } }, ...(r.tapped ? { tapped: true as const } : {}) }))),
+    (r.attacking || r.blocking || r.attachTo || r.spec.copyOf || typeof r.n !== 'number' ? null : one({ op: 'token', spec: r.spec, n: r.n === 1 ? { players: 'opponents' } : { times: r.n, of: { players: 'opponents' } }, ...(r.tapped ? { tapped: true as const } : {}) }))),
   // "For each hatchling counter on it, create a 1/1 ... token" (CR 122.1, 608.2h).
   map(seq(forEachCounter, punct(','), word('create'), tokenPhrase), ([each, , , r]) => {
     const n = withForEach(r.n, each);
-    return n === null || r.attacking || r.attachTo ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}) });
+    return n === null || r.attacking || r.blocking || r.attachTo ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}) });
   }),
   amass, empowerJace, lazy(() => theirChoice),
   eitherToken, choiceOfToken,
   // "For each creature exiled this way, its controller creates a 2/2 green Boar creature token": each player as many as were theirs (CR 608.2h).
   map(seq(forEachThisWay, opt(punct(',')), lit('its controller creates'), tokenPhrase), ([each, , , r]) => {
-    if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.attachTo || r.spec.copyOf) return null;
+    if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.blocking || r.attachTo || r.spec.copyOf) return null;
     return one({ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'token', spec: r.spec, n: { ...each, filter: sortFilter({ ...(each.filter ?? {}), controller: 'thatPlayer' }) }, under: 'thatPlayer', ...(r.tapped ? { tapped: true as const } : {}) }] } });
   }),
   // "For each opponent, create two ... tokens that attack that opponent this turn if able" (CR 508.1d): each group has its own player to attack.
-  map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, lit('that (attack|attacks) that opponent this turn if able')), ([, , , r]) => (r.attacking || r.attachTo || r.spec.copyOf ? null
+  map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, lit('that (attack|attacks) that opponent this turn if able')), ([, , , r]) => (r.attacking || r.blocking || r.attachTo || r.spec.copyOf ? null
     : one({ op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'token', spec: r.spec, n: r.n, ...(r.tapped ? { tapped: true as const } : {}) }, { op: 'combatRule', what: { t: 'it' }, rule: { k: 'mustAttackYou', who: 'thatPlayer' }, dur: 'untilEOT' }] } }))),
   // "For each opponent you attacked this turn, create a tapped and attacking ... token": the count said first.
   map(seq(forEach, punct(','), word('create'), tokenPhrase), ([each, , , r]) => {
-    const n = r.spec.copyOf || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
+    const n = r.spec.copyOf || r.blocking || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
     return n === null ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}) });
   }),
   lazy(() => aimAtTwo),
@@ -335,7 +335,7 @@ const create: P<Steps> = alt(
   lazy(() => aimBeside),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
-      ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attackingWho ? { attackingWho: r.attackingWho } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}) };
+      ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attackingWho ? { attackingWho: r.attackingWho } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}), ...(r.blocking ? { blocking: r.blocking } : {}) };
     return one(s);
   }),
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
@@ -530,6 +530,8 @@ const pump: P<Steps> = longest(
   // "~ gains "{T}: Add {G}."" with no duration: from then on (CR 611.2a). Only said of the card itself.
   map(seq(lit('~'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'self' }, abilities, dur: 'permanent' })),
   // "Whenever you cast a Dragon creature spell ..., it gains "When this creature dies, exile it."": the spell, and the permanent it becomes (CR 400.7a).
+  // "It gains haste and "When ~ dies, ..."": a keyword with it, for good.
+  map(seq(word('it'), word('gains'), granted), ([, , abilities]) => (abilities.length > 1 && abilities.some((a) => a.kind !== 'keyword') ? one({ op: 'grant', what: { t: 'it' }, abilities, dur: 'permanent' }) : null)),
   map(seq(word('it'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'it' }, abilities, dur: 'permanent' })),
 );
 
@@ -972,7 +974,7 @@ const bothOfYou: P<Steps> = map(seq(lit('you and'), alt(map(lit('that player'), 
 function forBoth(steps: Steps, other: PlayerRef): Steps | null {
   const [s] = steps;
   if (steps.length !== 1 || !s || !EACH_OF_BOTH.includes(s.op) || /"t":|"thatPlayer"|"controller"/.test(JSON.stringify(s))) return null;
-  if (s.op === 'token') return s.under !== undefined || s.attacking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
+  if (s.op === 'token') return s.under !== undefined || s.attacking || s.blocking || s.attachTo || s.spec.copyOf ? null : [s, { ...s, under: other }];
   return 'who' in s && s.who === 'you' ? [s, { ...s, who: other } as StepIR] : null;
 }
 /** "You and target opponent each draw two cards" (CR 608.2c). */
@@ -1552,7 +1554,7 @@ const activateOnlyIf: P<ConditionIR> = alt(
 
 /** What you just did, as an instruction to "that player" about themselves; null for anything that is not plainly the same. */
 function asThatPlayer(s: StepIR): StepIR | null {
-  if (s.op === 'token' && s.under === undefined && !s.attachTo && !s.attacking && typeof s.n === 'number') return { ...s, under: 'thatPlayer' };
+  if (s.op === 'token' && s.under === undefined && !s.attachTo && !s.attacking && !s.blocking && typeof s.n === 'number') return { ...s, under: 'thatPlayer' };
   return s.op === 'draw' && s.who === 'you' && typeof s.n === 'number' ? { ...s, who: 'thatPlayer' } : null;
 }
 
@@ -1767,7 +1769,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // "you may ...": the rest of the sentence is what may be done (CR 603.5 for triggers).
     // "you may have target creature fight ...": you decide, the other does it.
     // "You may play an additional land this turn": a permission for the turn, not an optional instruction (CR 305.2).
-    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? maySacrificeSome(t, i, c) ?? choosesNewTargets(t, i, c) ?? outsideOffer(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
+    const land = landPermission(t, i, c) ?? castPermission(t, i, c) ?? loyaltyTwiceNow(t, i, c) ?? maySacrificeSome(t, i, c) ?? choosesNewTargets(t, i, c) ?? outsideOffer(t, i, c);   // and "you may cast that card this turn" (grammar/casts.ts)
     if (land && (land.i === to || at(t, land.i, joiner, c) !== null || at(t, land.i, end, c) !== null)) { steps.push(...land.v); i = land.i; continue; }
     // "Its controller may search their library ..., put that card ..., then shuffle": the rest of the
     // sentence is what that player may do, all of it or none (CR 608.2d; grammar/otherMay.ts).

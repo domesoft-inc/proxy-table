@@ -15,7 +15,7 @@ import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype,
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander', 'Vibranium', 'Heartwood', 'Walker'];
 
-export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' | 'thatPlayer'; attachTo?: Ref }
+export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' | 'thatPlayer'; attachTo?: Ref; blocking?: Ref }
 
 const tokenWord = word('token', 'tokens');
 
@@ -291,12 +291,14 @@ const nameFirst: P<TokenRead> = (t, i, c) => {
   return r && r.v.spec.name === undefined ? { v: { ...r.v, spec: { name: said.v, ...r.v.spec } }, i: r.i } : null;
 };
 
+/** "that's blocking that creature", "that's blocking target creature attacking you" (CR 509.4). */
+const isBlocking: P<Ref> = map(seq(lit("that's blocking"), objectRef), ([, r]) => (r.t === 'it' || (r.t === 'target' && r.req.max === 1) ? r : null));
 /** "half X Food tokens, rounded up" (CR 107.1a). */
 const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
 
 export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, everyLand, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
-  ([n, tapped, spec, ta, to, each]) => {
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, everyLand, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(isBlocking), opt(forEach)),
+  ([n, tapped, spec, ta, to, blocking, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;
     const out: TokenRead = { spec, n: q };
@@ -308,6 +310,7 @@ export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
       out.attackingWho = ta.attackingWho;
     }
     if (to) out.attachTo = to;
+    if (blocking) { if (out.tapped || out.attacking || to || each || spec.copyOf) return null; out.blocking = blocking; }
     return out;
   },
 ));
@@ -317,7 +320,7 @@ export const severalTokens: P<StepIR[]> = map(
   seq(word('create'), many(tokenPhrase, alt(seq(punct(','), word('and')), punct(','), word('and')), 2)),
   ([, lots]): StepIR[] | null => {
     const [first, ...also] = lots as [TokenRead, ...TokenRead[]];
-    if (lots.some((l) => l.attacking || l.attachTo || l.spec.copyOf || l.tapped !== first.tapped)) return null;
+    if (lots.some((l) => l.attacking || l.attachTo || l.blocking || l.spec.copyOf || l.tapped !== first.tapped)) return null;
     return [{ op: 'token', spec: first.spec, n: first.n, ...(first.tapped ? { tapped: true as const } : {}), also: also.map((l) => ({ spec: l.spec, n: l.n })) }];
   },
 );

@@ -935,6 +935,8 @@ export type StepIR =
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
       attackingWho?: PlayerRef;
+      /** "a token that's blocking that creature": it enters blocking it, where its controller is who that creature attacks (CR 509.4). */
+      blocking?: Ref;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
       /** Incubate: each enters with that many counters (CR 701.53a, 122.6). */
@@ -3258,8 +3260,8 @@ export type RuleModIR =
   /** "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant" (CR 606.3): of the source alone; still one each turn (casting.ts activateProblem). */
   /** Of ~; yours: of every planeswalker its controller has (CR 606.3). */
   | { k: 'loyaltyAnyTime'; yours?: true }
-  /** "You may activate the loyalty abilities of planeswalkers you control twice each turn" (CR 606.3). */
-  | { k: 'loyaltyTwice' }
+  /** "You may activate the loyalty abilities of planeswalkers you control twice each turn" (CR 606.3); self: of ~ alone. */
+  | { k: 'loyaltyTwice'; self?: true }
   /** "For each planeswalker you control, you may activate one of its loyalty abilities once this turn as though none of them had been": one time more for each of these in force (CR 606.3). */
   | { k: 'loyaltyAgain' }
   /** "~ can be attached only to a creature with power 3 or greater": asked as it is attached and ever after (CR 704.5n; sba.ts attachesOnly). */
@@ -3333,7 +3335,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'keepsMana' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' | 'altCostOf' | 'lookAtFaceDown' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'keepsMana' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' | 'loyaltyTwice' | 'altCostOf' | 'lookAtFaceDown' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:

@@ -27,4 +27,6 @@ export const SAME_LOYAL: readonly Pair[] = [
   [/\bRemove an? ([^ ,:]+ counter) or an? ([^ ,:]+ counter) (from [^:,]+?)(?=:)/g, 'Remove a $1 $3 or remove a $2 $3'],
   [/\bDiscard an? ([a-zA-Z]+ card) or an? ([a-zA-Z]+ card)(?=:)/g, 'Discard a $1 or discard a $2'],
   [/\bChoose a color\. Target player adds (two|three|four) mana of the chosen color for each ([a-z]+) sacrificed this way\./g, (_a: string, n: string, kind: string) => 'Target player adds X mana of any one color, where X is ' + ({ two: 'twice', three: 'three times', four: 'four times' } as Record<string, string>)[n] + ' the number of ' + kind + 's sacrificed this way.'],
+  // "Target opponent may pay {2}. If they don't, they lose 2 life": the opponent it was offered to.
+  [/(\b[Tt]arget (?:opponent|player) may [^.\n]*\. If (?:they don't|that player doesn't), )they (lose|discard|draw|sacrifice)\b/g, '$1that player $2s'],
 ];

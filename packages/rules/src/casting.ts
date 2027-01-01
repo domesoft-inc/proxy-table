@@ -467,7 +467,7 @@ export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id
 
 /** What is in force about the loyalty abilities of every planeswalker its controller has (CR 606.3). */
 const loyaltyRules = (state: GameState, lib: CardLibrary, d: Derived): RuleModIR[] => (!d.types.includes('planeswalker') ? []
-  : rulesInForce(state, lib).filter((f) => f.controller === d.controller).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
+  : rulesInForce(state, lib).filter((f) => f.controller === d.controller && !(f.rule.k === 'loyaltyTwice' && f.rule.self && f.source !== d.id)).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
 /** How many times loyalty abilities of a permanent may be activated in a turn: once, or twice, and once more for each effect that says so (CR 606.3). */
 const loyaltyTimes = (state: GameState, lib: CardLibrary, d: Derived): number => {
   const rules = loyaltyRules(state, lib, d);
