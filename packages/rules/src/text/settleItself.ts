@@ -165,6 +165,19 @@ export function pastOffer(steps: readonly StepIR[]): boolean {
   });
 }
 
+/**
+ * "You may exile it. If you do, choose an opponent with the most life. That player faces a villainous choice": with the offer declined nobody
+ * was chosen, so what is said of that player goes with the offer (CR 608.2c).
+ */
+export function withOffer(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const { steps } = body.effect;
+  const at = steps.findIndex((s, i) => s.op === 'may' && s.ifYouDo?.steps[s.ifYouDo.steps.length - 1]?.op === 'choosePlayer' && !s.ifYouDont && (steps[i + 1] as { who?: unknown } | undefined)?.who === 'thatPlayer');
+  const offer = steps[at];
+  if (offer?.op !== 'may' || !offer.ifYouDo) return body;
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), { ...offer, ifYouDo: { ...offer.ifYouDo, steps: [...offer.ifYouDo.steps, ...steps.slice(at + 1)] } }] } };
+}
+
 /** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });

@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, notTheGivenUp, ofEveryTarget, pastOffer, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, notTheGivenUp, ofEveryTarget, pastOffer, settleDealer, settleItself, settleLoneTarget, tokenPastMill, withOffer } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -1009,7 +1009,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const own = settleOwnWords(body);
+  const own = settleOwnWords(withOffer(body));
   const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
   if (past === null) return unread(span.text, span, 'which token "that token" means');
   const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));

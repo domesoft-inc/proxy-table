@@ -1,0 +1,37 @@
+// Faults found by a fifth round of reading what the reader calls automatic against the card's words, and of
+// playing it. One play for each, with invented cards, on a table that throws as soon as anything is left to the players.
+import { expect, it } from 'vitest';
+import { aimAt, both, pick, playedWhole, readCard, say } from './testing/play.js';
+import type { CardSpec } from './testing/scenario.js';
+import { basic } from './testing/scenario.js';
+
+const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
+const libraries = (): CardSpec[][] => [woods(), woods()];
+const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
+
+it('"you may exile it. If you do, choose an opponent .... That player faces a villainous choice": nothing when the offer is declined (CR 608.2c)', () => {
+  for (const taken of [true, false]) {
+    const t = playedWhole({
+      libraries: libraries(), hands: [[readCard('Test Kill', 'Instant', '{B}', 'Destroy target creature.')], []],
+      battlefield: [[readCard('Test Tyrant', 'Creature — Rogue', '{1}', "Whenever a nontoken artifact creature you control dies, you may exile it. If you do, choose an opponent with the most life among your opponents. That player faces a villainous choice — They lose 4 life, or you create a token that's a copy of that card.", '4/3'),
+        readCard('Test Golem', 'Artifact Creature — Golem', '{1}', '', '1/1')], []],
+    });
+    const before = t.life(1);
+    t.cast(0, 'Test Kill', both(aimAt(['Test Golem']), say(taken)));
+    expect([before - t.life(1), t.names(t.sc.state.zones.exile)]).toStrictEqual(taken ? [4, ['Test Golem']] : [0, []]);
+  }
+});
+
+it('"When you do, ~ deals X damage .... If the sacrificed creature was a Hamster, draw X cards": said by the ability that triggers then (CR 603.12)', () => {
+  for (const [kind, drawn] of [['Hamster', 3], ['Bear', 0]] as const) {
+    const t = playedWhole({
+      libraries: libraries(), hands: [[readCard('Test Feast', 'Sorcery', '{B}', "Sacrifice a creature. When you do, Test Feast deals X damage to any target, where X is that creature's power. If the sacrificed creature was a " + 'Hamster, draw X cards.')], []],
+      battlefield: [[bear('Test Pet', '3/1', kind)], []],
+    });
+    const before = t.life(1);
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Feast'), face: 'front' });
+    let early = -1;
+    t.settle(both((p) => { if (p.body.k === 'targets') early = t.hand(0).length; return undefined; }, both(aimAt([1]), pick('Test Pet'))));
+    expect([early, before - t.life(1), t.hand(0).length]).toStrictEqual([0, 3, drawn]);
+  }
+});
