@@ -42,3 +42,20 @@ describe('a keyword given to spells', () => {
     expect([...life, t.life(0)]).toStrictEqual([42, 42, 44]);
   });
 });
+
+describe('what several players do by one instruction', () => {
+  const census = (name: string, text: string) => readCard(name, 'Enchantment', '{W}', text + ', put a charge counter on this enchantment.');
+  const counted = (t: ReturnType<typeof playedWhole>, name: string) => t.sc.find(name).counters.charge ?? 0;
+  const COMES = census('Test Census', 'Whenever one or more creatures enter');
+  const yes = (said: (seat: number) => boolean = () => true) => (p: Parameters<NonNullable<Parameters<ReturnType<typeof playedWhole>['cast']>[2]>>[0]) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: said(p.seat) } : undefined);
+  const one = (text: string, hands: [number, number, number] = [0, 0, 0]) => playedWhole({
+    players: 3, battlefield: [[COMES], [], []], graveyards: [[bear('Test Ox'), bear('Test Elk'), bear('Test Hen')], [bear('Test Cow')], [bear('Test Sow')]],
+    hands: [[readCard('Test Call', 'Sorcery', '{B}', text), ...wood(hands[0])], wood(hands[1]), wood(hands[2])], libraries: [wood(5), wood(5), wood(5)],
+  });
+  const back = 'Tempting offer — Return a creature card from your graveyard to the battlefield. Each opponent may return a creature card from their graveyard to the battlefield. For each opponent who does, return a creature card from your graveyard to the battlefield.';
+  it.each([[() => true, 5, 3], [(seat: number) => seat === 1, 3, 3], [() => false, 1, 1]])('who put a card onto the battlefield is known, and nobody is asked about it (CR 608.2c)', (said, creatures, times) => {
+    const t = one(back);
+    t.cast(0, 'Test Call', yes(said));
+    expect([t.sc.state.zones.battlefield.length - 1, counted(t, 'Test Census'), t.asked.filter((p) => p.body.k === 'yesNo').length]).toStrictEqual([creatures, times, 2]);
+  });
+});

@@ -53,6 +53,9 @@ export function heldBack(steps: readonly StepIR[]): StepIR[] | null {
   const walk = (list: readonly StepIR[]): { steps: StepIR[]; held: boolean } => {
     let held = false;
     const out = list.map((s): StepIR => {
+      // "For each opponent who does, return a creature card from your graveyard": one player chooses again and again from the same
+      // things, so what was chosen first has to be gone before the next choice.
+      if (s.op === 'chooses' && s.who === 'you' && !OF_ONE.test(JSON.stringify(s.filter))) able = false;
       if (held || grouped(s)) { held = true; return { ...s, ...{ held: k++ } }; }
       const was = k;
       const one: Record<string, unknown> = { ...s };
