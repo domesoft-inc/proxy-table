@@ -1555,7 +1555,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.joined) return one('starting with you, each player may pay any amount of mana, X being the total');
       if (s.each) {
         const second = !s.then && s.otherwise?.steps.length === 1 ? s.otherwise.steps[0] : undefined;
-        if (second?.op === 'pay' && !second.then && second.otherwise && second.who === 'thatPlayer') return one(chainText(second.otherwise.steps).replace(/^that player\b/, one1) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
+        if (second?.op === 'pay' && !second.then && second.otherwise && second.who === 'thatPlayer') return one(chainText(second.otherwise.steps).replace(/^that player\b|(?<= to )that player\b/, one1) + ' unless they ' + deedText(s.cost) + ' or ' + deedText(second.cost));
         const head = free ? one1 + ' may have this happen: ' + (s.then ? chainText(s.then.steps) : 'nothing') : one1 + ' may ' + deedText(s.cost);
         const then = !free && s.then ? '. For ' + one1 + ' who does, ' + chainText(s.then.steps) : '';
         const otherwise = s.otherwise ? '. For ' + one1 + " who doesn't, " + chainText(s.otherwise.steps) : '';

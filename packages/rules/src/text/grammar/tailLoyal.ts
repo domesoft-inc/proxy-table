@@ -6,6 +6,7 @@ import { SAID_BEFORE } from '../../ir.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
+import { eitherPay, unlessEither } from './offers.js';
 import { that } from './referents.js';
 import { target } from './target.js';
 
@@ -29,6 +30,11 @@ const freeHand: P<Steps> = map(seq(lit('until end of turn'), punct(','), lit('yo
 /** "Put up to two creature cards from graveyards onto the battlefield under your control": of any graveyards. */
 const raisesSome: P<Steps> = map(seq(lit('put up to'), number, filterPhrase, lit('onto the battlefield under your control')), ([, n, f]): Steps | null =>
   (!f.plural || f.f.zone !== 'graveyard' || f.f.controller !== undefined ? null : [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, controller: 'any' }), n, upTo: true, any: true }, { op: 'move', what: IT, to: 'battlefield', under: 'you' }]));
+/** "Until end of turn, you may look at face-down creatures you don't control any time" (CR 708.5). */
+const looksUnder: P<Steps> = map(seq(lit('until end of turn'), punct(','), lit("you may look at face-down creatures you don't control any time")), (): Steps => [{ op: 'playerRule', who: 'you', rule: { k: 'lookAtFaceDown' }, dur: 'untilEOT' }]);
+/** "For each player, ~ deals 1 damage to that player unless they pay {B} or {3}": each decides for themselves, before anything happens (CR 101.4). */
+const burnsEach: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), punct(','), lit('~ deals'), number, lit('damage to that player'), unlessEither), ([, who, , , n, , { two }]) =>
+  [eitherPay(who === 'player' ? 'eachPlayer' : 'eachOpponent', two, { each: true, otherwise: { steps: [{ op: 'damage', n, to: { t: 'bound', name: 'player' } }] } })]);
 const artifactSize: P<{ power: number; toughness: number }> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { power: Number(tk.p), toughness: Number(tk.t) } : null));
 /** "Put any number of cards from your hand onto the battlefield face down. They're 5/5 artifact creatures" (CR 708.2a). */
 const putsDown: P<Steps> = map(seq(lit("put any number of cards from your hand onto the battlefield face down"), dot, lit("they're"), artifactSize, lit('artifact creatures')), ([, , , size]): Steps =>
@@ -98,4 +104,4 @@ const castsLinked: P<Steps> = map(seq(opt(lit('you may')), lit('cast any number 
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith, turnsUp);
 /** Single instructions. */
-export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff, castsLinked];
+export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff, castsLinked, looksUnder, burnsEach];

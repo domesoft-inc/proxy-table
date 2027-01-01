@@ -9,7 +9,7 @@ import { learnSteps } from './outside.js';
 import type { CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, seq, word } from './kit.js';
+import { alt, lit, map, number, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { amount } from './quantity.js';
 
@@ -33,6 +33,7 @@ export const deed: P<CostIR> = (t, i, c) => {
   return { v: r.v, i: choice ? choice.i : r.i };
 };
 
+const oneWay: P<CostIR> = alt(manaPaid, map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] })));
 const FORAGE: readonly [CostIR, CostIR] = [
   { parts: [{ k: 'exile', what: { t: 'choose', filter: { zone: 'graveyard', controller: 'you' } }, n: 3 }] },
   { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { subtypes: ['Food'] } }, n: 1 }] },
@@ -40,6 +41,8 @@ const FORAGE: readonly [CostIR, CostIR] = [
 /** Two ways to pay. Each is one thing: "sacrifice a creature and discard a card or pay {2}" could be read two ways. */
 export const eitherDeed: P<readonly [CostIR, CostIR]> = alt(
   map(seq(deed, word('or'), deed), ([a, , b]) => (a.parts.length + (a.mana ? 1 : 0) === 1 && b.parts.length + (b.mana ? 1 : 0) === 1 ? [a, b] as const : null)),
+  // "Pays {B} or {3}", "pays {1} or 1 life": one verb for both.
+  map(seq(word('pay', 'pays'), oneWay, word('or'), oneWay), ([, a, , b]) => [a, b] as const),
   map(word('forage', 'forages'), () => FORAGE),
 );
 
@@ -65,9 +68,9 @@ export function afterEither(l: StepIR, part: { then?: EffectIR; otherwise?: Effe
 export const mayEither: P<Pay> = map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two));
 
 /** "unless they sacrifice a nonland permanent of their choice or discard a card"; who they are, the caller says. */
-export const unlessEither: P<{ you: boolean; named?: PlayerRef; two: readonly [CostIR, CostIR] }> = map(
-  seq(word('unless'), alt<P<{ you: boolean; named?: PlayerRef }>[]>(
-    map(word('you'), () => ({ you: true })), map(alt(word('they'), lit('that player'), lit('its controller')), () => ({ you: false })), map(lit('target opponent'), () => ({ you: false, named: 'targetOpponent' as const }))), eitherDeed),
+export const unlessEither: P<{ you: boolean; named?: PlayerRef; its?: true; that?: true; two: readonly [CostIR, CostIR] }> = map(
+  seq(word('unless'), alt<P<{ you: boolean; named?: PlayerRef; its?: true; that?: true }>[]>(
+    map(word('you'), () => ({ you: true })), map(word('they'), () => ({ you: false })), map(lit('that player'), () => ({ you: false, that: true as const })), map(alt(lit('its controller'), lit("that spell's controller")), () => ({ you: false, its: true as const })), map(lit('target opponent'), () => ({ you: false, named: 'targetOpponent' as const }))), eitherDeed),
   ([, who, two]) => ({ ...who, two }));
 
 /** Instructions done once, there and then, that an "unless" after them may call off; a restriction or a change that lasts is asked about as it applies instead (CR 611.3a). */

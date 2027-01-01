@@ -6,6 +6,7 @@ import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.
 import { countsMoved } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
+import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -190,7 +191,7 @@ const zoneEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('is returned to your hand'), opt(lit('from the battlefield'))), ([f]) => (f.owner !== undefined ? null : { ev: 'leaves' as const, filter: f.nameIsSelf ? f : sortFilter({ ...f, owner: 'you' }), to: ['hand' as ZoneName] })),
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere other than the battlefield')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g, from: ELSEWHERE })),
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g })),
-  map(lit('the last time counter is removed from ~'), () => ({ ev: 'counterRemoved' as const, last: true as const, counter: 'time', filter: SELF })),
+  map(seq(lit('the last'), counterKind, lit('counter is removed from ~')), ([, counter]) => ({ ev: 'counterRemoved' as const, last: true as const, counter, filter: SELF })),
   map(seq(cards, lit('are milled')), ([a]) => { const { token: _t, ...f } = a.filter ?? {}; return { ev: 'mills' as const, whose: 'each' as const, oneOrMore: true as const, ...some(f) }; }),
   map(seq(cards, lit('(is|are) put into exile')), ([a]) => ({ ev: 'exiled' as const, ...a })),
 );

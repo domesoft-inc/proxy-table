@@ -116,7 +116,8 @@ export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | nu
 export function seenFaceDown(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
   if (seat === null || nowhere(state) || !objectsIn(state, 'battlefield').some((o) => o.status.faceDown)) return [];
   const board = ruleBoard(state, lib);
-  if (!board.mods.some((m) => m.rule.k === 'lookAtFaceDown' && m.src.controller === seat)) return [];
+  // (Also for the turn, by an effect.)
+  if (!board.mods.some((m) => m.rule.k === 'lookAtFaceDown' && m.src.controller === seat) && !(state.playerRules ?? []).some((e) => e.rule.k === 'lookAtFaceDown' && e.controller === seat)) return [];
   return board.all.filter((d) => d.faceDown && d.types.includes('creature') && d.controller !== seat).map((d) => d.id);
 }
 

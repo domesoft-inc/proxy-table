@@ -215,6 +215,9 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 // ---------------------------------------------------------------------------------------------
 
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities'), opt(lit('except mana abilities'))), ([, , mana]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const, ...(mana ? { exceptMana: true as const } : {}) } }]);
+/** "Lose all land types and abilities" (CR 305.7): basic land types and what they give, then every ability. */
+const losesLand: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all land types and abilities')), (): BecomeMod[] =>
+  [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], landTypes: true } }, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
 const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'protection' || k === 'ward') ? ks : null));
 /** "loses all landwalk abilities" (CR 702.14a). */
@@ -475,6 +478,6 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
 
 /** One change of a static ability: "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature". */
 export const becomeChange = (who: Affected): P<StaticIR[]> => map(
-  longest(losesAll, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, everyKind, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
+  longest(losesAll, losesLand, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, everyKind, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
   (mods): StaticIR[] => mods.map((m) => ({ layer: m.layer, affected: who, modify: m.modify })),
 );

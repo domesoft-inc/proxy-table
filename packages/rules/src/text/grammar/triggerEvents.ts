@@ -189,6 +189,8 @@ const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('an opponent activates an ability of'), onePermanent, lit('they control')), ([, f]) => (f.controller === undefined ? { ev: 'activates' as const, whose: 'opponent' as const, filter: sortFilter({ ...f, controller: 'opponent' }) } : null)),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability of'), onePermanent), ([w, , , f]) => ({ ev: 'activates' as const, whose: w, filter: f })),
+  // "You roll a 1 or 2": a die shows no less than 1.
+  map(seq(whoseWord, word('roll', 'rolls'), lit('a 1 or 2')), ([w]) => ({ ev: 'rolls' as const, whose: w, result: ['<=', 2] as [Comparison, number] })),
   // "You roll a 4 or higher", "you roll a die": once for each die (CR 706.2).
   map(seq(whoseWord, word('roll', 'rolls'), word('a', 'an'), alt(map(word('die'), () => undefined), map(seq(number, opt(alt(map(lit('or (higher|greater|more)'), () => '>=' as const), map(lit('or (lower|less)'), () => '<=' as const)))), ([n, cmp]): [Comparison, number] => [cmp ?? '=', n]))), ([w, , , result]) =>
     ({ ev: 'rolls' as const, whose: w, ...(result ? { result } : {}) })),

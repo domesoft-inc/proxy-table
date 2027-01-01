@@ -2,6 +2,8 @@
 type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
 
 export const SAME_LOYAL: readonly Pair[] = [
+  [/\b(At the beginning of (?:the upkeep of enchanted land's controller|enchanted land's controller's upkeep), destroy) that land unless /g, '$1 enchanted land unless '],
+  [/\b(lose all land types and abilities), and they gain "/g, '$1 and have "'],
   [/\bAn opponent chooses target creature they control\. Create a token that's a copy of that creature\. (?:That token|It) gains haste until end of turn\. Exile (?:the|that) token at /g, "Create a token that's a copy of target creature of an opponent's choice they control. That token gains haste until end of turn. Exile it at "],
   [/\b([Tt]arget [a-z]+) of your choice\b/g, '$1'],
   [/\b([Tt]he next time a source of your choice would deal [^.]*? this turn, that )source deals that damage to ([^.]*? instead)/g, '$1damage is dealt to $2'],

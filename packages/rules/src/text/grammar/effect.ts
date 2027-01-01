@@ -1598,6 +1598,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true;
   unlessTogether,
   // "unless you pay {1} for each card in your hand": the payment so many times over.
   map(seq(word('unless'), lit('you pay'), manaRun, forEach), ([, , mana, per]) => ({ who: 'you' as const, cost: { mana, parts: [] }, per })),
+  // "unless its controller pays {1} and 1 life": both or nothing.
+  map(seq(word('unless'), who, word('pay', 'pays'), lazy(() => manaAndLife)), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   // "unless you pay 1 life".
   map(seq(word('unless'), who, word('pay', 'pays'), alt(lifeCost, energyCost)), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
@@ -2722,6 +2724,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (either && either.i === e) {
         const before = chain(text, toks, s, u, c);
         // "Its controller loses 3 life unless they sacrifice another nonland permanent": other than that creature, which a cost cannot say.
+        // "Counter target spell unless its controller pays {B} or {3}", "destroy target land unless its controller ...": whoever controls what this very sentence aims at.
+        const [aim, second] = either.v.its ? aimedObjects(before) : [];
+        if (aim && !second && aim.max === 1 && before.length === 1 && (calledOff(before) || (before[0]?.op === 'counter' && !before[0].unless)) && !JSON.stringify(either.v.two).includes('"other":true')) {
+          const ofAimed = { who: 'controllerOfIt' as const, ofAimed: true as const };
+          out.steps.push({ op: 'pay', ...ofAimed, cost: either.v.two[0], otherwise: { steps: [{ op: 'pay', ...ofAimed, cost: either.v.two[1], otherwise: { steps: before } }] } });
+          return;
+        }
         if (!calledOff(before) || (!either.v.you && JSON.stringify(either.v.two).includes('"other":true'))) break;
         // "Draw a card unless target opponent sacrifices a creature of their choice or pays 3 life."
         if (either.v.named) {
@@ -2730,6 +2739,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
           return;
         }
         const whose = before.length === 1 && before[0] && 'who' in before[0] ? before[0].who as PlayerRef : undefined;
+        // "At the beginning of enchanted land's controller's upkeep, destroy enchanted land unless that player pays {1} or 1 life": the player of the event.
+        if (either.v.that && whose === undefined && !/"t":"target"|"(?:each|target)(?:Other)?(?:Opponent|Player)|OfIt"/.test(JSON.stringify(before))) { out.steps.push(eitherPay('thatPlayer', either.v.two, { otherwise: { steps: before } })); return; }
         // "They" are the players the sentence began with; of a group each decides for themselves (CR 101.4).
         const group = whose === 'eachOpponent' || whose === 'eachPlayer';
         if (either.v.you ? whose === 'you' || whose === undefined : whose !== undefined && whose !== 'you' && (group || PAYERS.includes(whose))) {
