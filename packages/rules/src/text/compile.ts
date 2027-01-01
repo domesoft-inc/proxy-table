@@ -1826,7 +1826,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // "Whenever a creature blocks this turn, ..." on an instant: no trigger of the card but one it makes (CR 603.7b).
   const th = f.isSpell && /^when(?:ever)? [^,.]* this turn,/i.test(text) ? null : triggerHead(toks, 0, c);
   if (th) {
-    const [heard, , cond] = th.v;
+    const [heard, , asked] = th.v;
+    let cond = asked;
     // "That creature" after "whenever you cast a spell that targets a creature" (grammar/eventsWide.ts).
     const when = aboutTarget(heard, toks.slice(th.i));
     if (when === null) return null;
@@ -1838,6 +1839,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
+    // "..., if it has fewer than four +1/+1 counters on it, put one on it. Then ...": an "if" right after the event is asked
+    // as it would trigger too, and holds for all that follows (CR 603.4), also when only the instructions knew its words.
+    const inner = !cond && modes.length === 0 ? limited.steps[0] : undefined;
+    const before = toks[th.i - 1];
+    const first = toks[th.i];
+    if (inner?.op === 'if' && !inner.otherwise && before?.k === 'punct' && before.p === ',' && first?.k === 'word' && first.w === 'if' && eventAnswers(when, inner.cond)) {
+      limited.steps = [...inner.then.steps, ...limited.steps.slice(1)];
+      cond = [inner.cond, undefined];
+    }
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
     // "At the beginning of the end step, sacrifice it": a step is about no object, so the "it" said first is the permanent itself.

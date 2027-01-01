@@ -81,7 +81,7 @@ export function narrowed(when: TriggerIR, by: Partial<TriggerIR>): TriggerIR | n
 }
 
 /** Events with one object that "it" is, and those that say which player "that player" is. */
-const HAS_IT: readonly string[] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'becomesBlocked', 'cast', 'copies', 'tapped', 'untapped', 'sacrificed', 'discards', 'exiled', 'createsToken'];
+const HAS_IT: readonly string[] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'becomesBlocked', 'cast', 'copies', 'tapped', 'untapped', 'sacrificed', 'discards', 'exiled', 'createsToken', 'turnedFaceUp', 'dealtDamage'];
 const HAS_PLAYER: readonly string[] = ['cast', 'getsCounters', 'draws', 'gainsLife', 'losesLife', 'step', 'discards', 'sacrificed', 'playsLand'];
 
 /** Whether a trigger's event says what the condition asks about; if not, the words are left unread. */
@@ -97,6 +97,8 @@ export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
     if (said.includes('"youCast"') || said.includes('"cameFrom"')) return w.ev === 'enters' && !w.oneOrMore;
     if (said.includes('"playerIs"') || said.includes('"defendingPlayer"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
     if (said.includes('"who":"thatPlayer"')) return HAS_PLAYER.includes(w.ev) || (w.ev === 'enters' && w.filter?.controller === 'opponent');
-    return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore) || w.ev === 'countersPut' || w.ev === 'counterRemoved';   // (Counters: always of one permanent.)
+    return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore) 
+      || (w.ev === 'dealsDamage' && !w.victim && !w.oneOrMore)   // What dealt it. (With a victim "it" may be either.)
+      || w.ev === 'countersPut' || w.ev === 'counterRemoved';   // (Counters: always of one permanent.)
   });
 }
