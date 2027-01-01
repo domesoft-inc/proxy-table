@@ -73,7 +73,7 @@ function writtenOut(text: string, card: Card): string {
       }
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
       // CR 702.107a, 702.97a.
-      case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
+      case 'outlast': return symbols ? 'Outlast \u2014 ' + cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
       case 'scavenge': return symbols ? cost + ", Exile ~ from your graveyard: Put a number of +1/+1 counters equal to ~'s power on target creature. Activate only as a sorcery." : line;
       // CR 702.72a.
       case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
@@ -280,7 +280,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
   // Boast (CR 702.142a) says when, and how often, the ability after it can be activated.
-  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, '$1 Activate only if ~ attacked this turn and only once each turn.'],
+  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, 'Boast \u2014 $1 Activate only if ~ attacked this turn and only once each turn.'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
@@ -615,7 +615,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // "They" is the player chosen in the sentence before.
   [/^(Choose target (?:opponent|player)\. [^\n]*?\b(?:permanents|creatures|artifacts|enchantments|lands)) they control\b/gm, '$1 that player controls'],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
-  [/^(.*?)([Tt]arget [^.:,]*|~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. If you don't, it gets $4 until end of turn$5."],
+  [/^(.*?)([Tt]arget creature(?: [^.:,]*)?) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, that creature gets $4 until end of turn$5."],
+  [/^(.*?)(~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature it's blocking\./gm, '$1~ deals $2 damage to target creature blocked by ~.'],
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
@@ -764,7 +765,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^Counters can't be put on ([a-z]+s(?:, [a-z]+s)*), or ([a-z]+s)\.$/gm, (_all: string, first: string, last: string) => cap(first) + ', and ' + last + " can't have counters put on them."],
   // Two protections in one line, of any two kinds (CR 702.16g).
   [/^Protection from ([^\n,."]+?) and from ([^\n,."]+)$/gm, 'Protection from $1\nProtection from $2'],
-  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. If you don't, enchanted creature gets $3 until end of turn."],
+  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. Or else, enchanted creature gets $3 until end of turn."],
   [/\b([Ee])xile all the cards from your hand\b/g, '$1xile all cards from your hand'],
   [/\byou may play cards exiled this way\b/g, 'you may play the cards exiled this way'],
   [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],

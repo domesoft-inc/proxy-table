@@ -1,7 +1,7 @@
 // Several tokens made at once, the player's choice among named ones, and tokens told by a name (CR 111.2, 111.4, 608.2d).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { playTable, readCard, say } from './testing/play.js';
+import { playTable, readCard, option } from './testing/play.js';
 
 const made = (text: string, extra: string[] = [], answers: Parameters<ReturnType<typeof playTable>['cast']>[2] = undefined): { t: ReturnType<typeof playTable>; tokens: string[] } => {
   const t = playTable({ hands: [[readCard('Test Spell', 'Sorcery', '{R}', text)], []], battlefield: [extra.map((x, i) => readCard('Test Witness ' + i, 'Enchantment', '{1}', x)), []] });
@@ -21,8 +21,8 @@ describe('tokens', () => {
   });
   it('one of several, by choice', () => {
     const text = 'Create your choice of a Clue token, a Food token, or a Treasure token.';
-    expect(made(text, [], say(true)).tokens).toStrictEqual(['Clue']);
-    expect(made(text, [], say(false)).tokens).toStrictEqual(['Treasure']);
+    expect(made(text, [], option(0)).tokens).toStrictEqual(['Clue']);
+    expect(made(text, [], option(2)).tokens).toStrictEqual(['Treasure']);
   });
   it('a name of small words, and the name in its own ability', () => {
     expect(made('Create Ember, Friend to Bears, a legendary 3/3 green Wolf creature token.').tokens).toStrictEqual(['*Ember, Friend to Bears 3/3']);

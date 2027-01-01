@@ -91,6 +91,7 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
     }
   }
   const votes = cast.map(([, v]) => v);
+  emit(state, 'public', { k: 'did', act: 'finishVoting', seat: run.you, votes: cast.flatMap(([seat, v]): [Seat, string][] => (v === null ? [] : [[seat, v]])) });
   const count = (v: string): number => votes.filter((x) => x === v).length;
   run.st.bindings[VOTES_CAST] = { n: votes.filter((v) => v !== null).length };
   // How many each player or thing got; how often each player voted for each word (Quantity said).

@@ -222,7 +222,7 @@ export type EventBody =
       /** Explores: the card revealed was a land card, or was none (CR 701.44a). */
       land?: boolean }
   /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */
-  | { k: 'did'; act: 'searches' | 'facesDilemma' | 'discovers' | 'manifestsDread'; seat: Seat; /** The value discovered for. */ n?: number; /** The card manifesting dread put into the graveyard. */ obj?: ObjId }
+  | { k: 'did'; act: 'searches' | 'facesDilemma' | 'discovers' | 'manifestsDread' | 'finishVoting'; seat: Seat; /** Who voted for what, once all votes are in. */ votes?: [Seat, string][]; /** The value discovered for. */ n?: number; /** The card manifesting dread put into the graveyard. */ obj?: ObjId }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
   | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */

@@ -192,7 +192,7 @@ export const empowerJace: P<StepIR[]> = map(seq(lit('empower jace'), count), ([,
 /** "Create a Food token or a Treasure token": which one is chosen as it is made (CR 608.2d). */
 export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'), predefined, word('token'), word('or'), word('a', 'an'), predefined, word('token')), ([, , a, , , , b]): StepIR[] => {
   const make = (name: string): EffectIR => ({ steps: [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 }] });
-  return [{ op: 'may', who: 'you', body: make(a), ifYouDont: make(b) }];
+  return [{ op: 'may', who: 'you', either: true, body: make(a), ifYouDont: make(b) }];
 });
 
 /** "Create your choice of a Clue token, a Food token, or a Treasure token" (CR 608.2d). */
@@ -200,7 +200,7 @@ export const choiceOfToken: P<StepIR[]> = map(seq(lit('create your choice of'), 
   const make = (name: string): StepIR => ({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 });
   if (new Set(names).size !== names.length) return null;
   const [last, ...before] = [...names].reverse().map(make);
-  return [before.reduce((rest, one): StepIR => ({ op: 'may', who: 'you', body: { steps: [one] }, ifYouDont: { steps: [rest] } }), last as StepIR)];
+  return [before.reduce((rest, one): StepIR => ({ op: 'may', who: 'you', either: true, body: { steps: [one] }, ifYouDont: { steps: [rest] } }), last as StepIR)];
 });
 
 /** A predefined token: "a Treasure token", "two Food tokens", "a Clue artifact token". */

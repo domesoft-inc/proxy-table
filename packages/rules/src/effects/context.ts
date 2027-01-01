@@ -30,7 +30,7 @@ import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmon
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
-import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
+import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -482,6 +482,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const theirs = (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && that.includes(a.target.player)).flatMap((a) => { const o = findObject(state, a.id); return o ? [controllerOf(state, run.lib, o)] : []; });
       return opponentsOf(state, run.you).filter((s) => theirs.includes(s));
     }
+    case 'votedWithYou': case 'votedApart': {
+      // (Who voted more than once is in both when they voted for different things.)
+      const choices = (s: Seat): string[] => Object.keys(run.st.bindings).flatMap((k) => (k.startsWith(BALLOT + s + ':') ? [k.slice((BALLOT + s + ':').length)] : []));
+      const mine = choices(run.you);
+      return opponentsOf(state, run.you).filter((s) => choices(s).some((v) => mine.includes(v) === (who === 'votedWithYou')));
+    }
     case 'ownersOfExiled': {
       const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
       return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
@@ -785,6 +791,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return n === null ? null : n * q.times;
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
+  if ('turnEvents' in q) { syncTurnLog(run.state, run.lib); return eventsThisTurn(run.state, run.lib, q.turnEvents, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('happened' in q && q.who === 'thatPlayer') {
     syncTurnLog(run.state, run.lib);
     const seat = players(run, 'thatPlayer')[0];

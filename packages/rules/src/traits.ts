@@ -100,6 +100,8 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.controllerDid && happened(state, t.controllerDid, 'you', d.controller) === 0) return false;
   const like = t.sharesColor;
   if (like && !(lib && you !== undefined && d.colors.length > 0 && allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.colors.some((c) => d.colors.includes(c)) && matchesFilter(state, like, o, { controller: you, source: null })))) return false;
+  const named = t.sharesName;
+  if (named && !(lib && you !== undefined && d.name !== '' && allChars(state, lib, named.zone ?? 'battlefield').some((o) => o.id !== d.id && o.name === d.name && matchesFilter(state, named, o, { controller: you, source: source ?? null })))) return false;
   const symbol = t.symbol;
   return symbol === undefined || d.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"'));
 }
