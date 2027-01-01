@@ -265,7 +265,7 @@ function refText(r: Ref): string {
       return r.n === 1 ? 'the top card of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' library' : 'the top ' + cardsText(r.n) + ' of ' + (r.who === 'you' ? 'your' : (PLAYER_WORDS[r.who] ?? '') + "'s") + ' library';
     case 'aside': return 'one of them';
     case 'encoded': return 'the encoded card';
-    case 'wasAttached': return article(filterText(r.filter)) + ' that was attached to ~';
+    case 'wasAttached': return r.noted ? 'all ' + filterText(r.filter, true) + ' that were attached to it' : article(filterText(r.filter)) + ' that was attached to ~';
     case 'convoked': return 'each creature that convoked ~';
     case 'voted': if (r.any) return 'each of those with one or more votes';
       return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';

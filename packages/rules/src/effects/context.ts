@@ -25,7 +25,7 @@ import { countersAmong, countersOf, mostOfOpponent, statFor } from '../filterMor
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
-import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
+import type { Binding, ContinuousEffect, CopiableValues, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
@@ -146,6 +146,10 @@ export interface Memo {
   aside?: ObjId[];
   /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
   aimed?: true;
+  /** The copiable values of what was aimed at, as they were then (StepIR aim note); null: nothing the engine can copy. */
+  copied?: CopiableValues | null;
+  /** What was attached to it then. */
+  worn?: ObjId[];
   /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
   nobody?: true;
   hits?: ObjId[];
@@ -357,6 +361,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'player': return [];
     case 'wasAttached': {
+      if (ref.noted) return (run.memo.worn ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
       const was = run.st.source ?? run.self;
       const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));

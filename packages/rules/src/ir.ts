@@ -485,7 +485,7 @@ export type StepIR =
   /** The source remembers what what names as "the chosen creature" for its other abilities (CR 607.2d); nothing else happens. */
   | { op: 'link'; what: Ref; as: 'chosen' }
   /** "Choose target creature you control.", a sentence of its own: nothing happens to it yet, but it is what the next instructions call "that creature", "it" or "the chosen creature" (CR 115.1, 608.2c). */
-  | { op: 'aim'; what: Ref }
+  | { op: 'aim'; what: Ref; /** What is written down about it for after it has gone (CR 608.2h): its copiable values, for a becomeCopy (noted), or what is attached to it, for Ref wasAttached (noted). */ note?: 'copy' | 'attached' }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
   /** to: "if that spell is countered this way, put it on top of its owner's library instead" (CR 701.6a). */
   /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
@@ -1261,7 +1261,7 @@ export type StepIR =
    * token copy; keepName: "except its name is ~" (it keeps the name it has by itself). When of
    * names nothing (the search before found no card), nothing happens.
    */
-  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+  | { op: 'becomeCopy'; what: Ref; of: Ref; /** Of what an aim before wrote down (note), as it was then. */ noted?: true; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
       /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
       keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */
@@ -1643,7 +1643,7 @@ export type Ref =
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
   /** "An Equipment that was attached to ~", after ~ left the battlefield: what was attached to the source as it left and is still there (CR 603.10a, 608.2h). */
-  | { t: 'wasAttached'; filter: ObjectFilter }
+  | { t: 'wasAttached'; filter: ObjectFilter; /** ... to what an aim before wrote it down of (StepIR aim note), whether that has left or not. */ noted?: true }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref; /** "An artifact or creature card from among those cards": only one that fits; with a zone, only one that is there now. */ only?: ObjectFilter }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */

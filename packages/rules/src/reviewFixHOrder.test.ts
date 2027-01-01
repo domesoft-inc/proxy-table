@@ -50,3 +50,45 @@ it.each([true, false])('the name of what was exiled holds for hand and graveyard
   t.cast(0, 'Test Spell', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.battlefield[0] as string }]] } : undefined));
   expect([t.names(t.sc.state.zones.exile), t.names(t.hand(1))]).toStrictEqual([held ? ['Ant', 'Ant', 'Ant'] : ['Ant', 'Ant'], ['Forest']]);
 });
+
+describe('"Destroy target nonblack creature. ... You gain control of all Equipment that were attached to it."', () => {
+  const words = "Destroy target nonblack creature. It can't be regenerated. You gain control of all Equipment that were attached to it.";
+  it.each([["Creatures you control have indestructible.\n", 'battlefield'], ['', 'graveyard']])('destroys first (%j)', (guard, zone) => {
+    const t = playedWhole({ battlefield: [[], [ant, readCard('Sword', 'Artifact — Equipment', '{1}', guard + 'Equip {1}'), readCard('Spare', 'Artifact — Equipment', '{1}', 'Equip {1}')]], hands: [[spell(words)], []] });
+    t.sc.find('Sword').attachedTo = { obj: t.sc.id('Ant') };
+    t.cast(0, 'Test Spell', aimAt(['Ant']));
+    const whose = (name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).controller;
+    expect([t.sc.find('Ant').zone, whose('Sword'), whose('Spare')]).toStrictEqual([zone, 0, 1]);
+  });
+  it('takes the Equipment of a token', () => {
+    const t = playedWhole({ battlefield: [[], [token('Cub', 1, 1), readCard('Sword', 'Artifact — Equipment', '{1}', 'Equip {1}')]], hands: [[spell(words)], []] });
+    t.sc.find('Sword').attachedTo = { obj: t.sc.id('Cub') };
+    t.cast(0, 'Test Spell', aimAt(['Cub']));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Sword')).controller).toBe(0);
+  });
+});
+
+describe('"Return target creature to its owner\'s hand. You may have Shapeshifters you control become copies of that creature"', () => {
+  const words = "Return target creature to its owner's hand. You may have Shapeshifters you control become copies of that creature until end of turn.";
+  const shifter = being('Shifter', '', '1/1', 'Creature — Shapeshifter');
+  const watcher = being('Watcher', 'Whenever another creature leaves the battlefield, you gain 1 life.', '3/4');
+  it('the copies were not there to see it leave', () => {
+    const t = playedWhole({ battlefield: [[shifter], [watcher]], hands: [[spell(words)], []] });
+    const id = t.sc.id('Shifter');
+    t.cast(0, 'Test Spell', both(aimAt(['Watcher']), say(true)));
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.name, d.power, d.toughness, t.life(0), t.hand(1).length]).toStrictEqual(['Watcher', 3, 4, 40, 1]);
+  });
+  it('a token that is nothing any more is copied as it was (CR 608.2h)', () => {
+    const t = playedWhole({ battlefield: [[shifter], [token('Cub', 5, 6)]], hands: [[spell(words)], []] });
+    const id = t.sc.id('Shifter');
+    t.cast(0, 'Test Spell', both(aimAt(['Cub']), say(true)));
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.name, d.power, d.toughness]).toStrictEqual(['Cub', 5, 6]);
+  });
+  it('stays as it is where you decline', () => {
+    const t = playedWhole({ battlefield: [[shifter], [watcher]], hands: [[spell(words)], []] });
+    t.cast(0, 'Test Spell', both(aimAt(['Watcher']), say(false)));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Shifter')).name).toBe('Shifter');
+  });
+});
