@@ -342,10 +342,17 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
 }
 
 export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
-  const { state, memo } = run;
   const said = whole(quantity(run, step.n));
   if (said === null) return MANUAL('Look at the cards (the engine could not work out how many).');
-  const seats = players(run, step.who, step.whoRef);
+  return scryEach(run, step.op === 'surveil', said, players(run, step.who, step.whoRef), answers);
+}
+
+/** The players after one whose scry became something that had a question of its own (CR 101.4). */
+export const scryRest = (run: Run, step: StepOf<'_scryRest'>, answers: Answer[] | null): Out =>
+  scryEach(run, false, step.n, step.seats.filter((seat) => isPlaying(run.state, seat)), answers);
+
+function scryEach(run: Run, surveil: boolean, said: number, seats: readonly Seat[], answers: Answer[] | null): Out {
+  const { state, memo } = run;
   // One player at a time (CR 101.4): how many have finished, and what the one now asked said about the effects on their scry.
   const at = (memo.scr ?? { done: 0, picks: [] }) as { done: number; picks: number[] };
   let { done } = at;
@@ -357,11 +364,15 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
     memo.scr = { done, picks };
     let n = said;
     // A scry of nothing is none to replace (CR 701.22c).
-    if (said > 0 && step.op === 'surveil') n += surveilsMore(state, run.lib, seat);
+    if (said > 0 && surveil) n += surveilsMore(state, run.lib, seat);
     else if (said > 0) {
       const becomes = scryBecomes(run, seat, said, picks);
       if (becomes === 'asked') return 'asked';
-      if (becomes === null) { answers = null; done += 1; picks = []; continue; }
+      if (becomes === null) {
+        // What took its place has a question open (an effect on that draw): the players after this one wait for it.
+        if (state.pending) return [{ op: '_scryRest', seats: seats.slice(done + 1), n: said }];
+        answers = null; done += 1; picks = []; continue;
+      }
       n = becomes;
     }
     const top = topOf(state, seat, n);
@@ -369,20 +380,20 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       if (!answers) {
         // CR 701.22a, 701.25a: look at them, then choose which leave the top.
         showTo(state, top, [seat]);
-        const where = step.op === 'scry' ? 'on the bottom of your library' : 'into your graveyard';
+        const where = !surveil ? 'on the bottom of your library' : 'into your graveyard';
         return askFor(run, makePrompt(state, {
-          seat, title: step.op === 'scry' ? 'scrying' : 'surveilling', private: true,
+          seat, title: !surveil ? 'scrying' : 'surveilling', private: true,
           body: { k: 'chooseObjects', from: top, min: 0, max: top.length, text: 'Choose the cards to put ' + where + '; the rest stay on top in the same order.' },
           default: { k: 'chooseObjects', objs: [] },
         }));
       }
       const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
       answers = null;
-      if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
+      if (!surveil) moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
       else for (const id of moveNoted(run, 'milled', chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
-    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
+    if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(surveil ? { surveil: true as const } : {}), n: top.length });
     done += 1;
     picks = [];
   }

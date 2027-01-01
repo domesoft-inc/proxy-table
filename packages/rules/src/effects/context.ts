@@ -94,6 +94,8 @@ export type QStep = StepIR
   | { op: '_shuffleLibraries'; seats: Seat[] }
   /** What was drawn by these players since that event, once what the draw waited for is settled, is "it" (StepIR draw note, effects/cards.ts). */
   | { op: '_drew'; seats: Seat[]; since: number }
+  /** The players who have yet to scry n cards, once what took the place of another's scry has its answers (effects/cards.ts scry). */
+  | { op: '_scryRest'; seats: Seat[]; n: number }
   /** What counters really came to lie on these permanents, which had so many, once the order of the effects on their number is settled (CR 616.1, effects/counters.ts). */
   | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 

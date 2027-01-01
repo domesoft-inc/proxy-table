@@ -36,7 +36,7 @@ import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
-import { drew, draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
+import { drew, draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, scryRest, search, searchTogether, dig, wheel } from './effects/cards.js';
 import { friendOrFoe, side } from './effects/friendOrFoe.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
@@ -325,6 +325,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   mill,
   scry,
   surveil: scry,
+  _scryRest: scryRest,
   gainLife: life,
   loseLife: life,
   lifeToCreatures: (run) => lifeToCreatures(run), setLife,
