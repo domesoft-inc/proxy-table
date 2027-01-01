@@ -30,8 +30,8 @@ import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
-import { loosen, MAX_SWARM_TRIGGERS, single } from './swarm.js';
+import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
+import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -424,8 +424,11 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
 /** These, a swarm as often as it has tokens to choose from (swarm.ts), up to n: so many are taken out of it before the question (runTask). */
 const apiece = (state: GameState, ids: readonly ObjId[], n: number): ObjId[] => ids.flatMap((id) => {
   const many = howMany(findObject(state, id));
-  return many === 1 ? [id] : Array.from({ length: Math.max(1, Math.min(many, n, MAX_SWARM_TRIGGERS)) }, () => id);
+  return many === 1 ? [id] : Array.from({ length: Math.max(1, Math.min(many, n, MAX_BATTLEFIELD)) }, () => id);
 });
+
+/** How many permanents or cards these are (swarm.ts). */
+const sized = (state: GameState, ids: readonly ObjId[]): number => tally(ids.map((id) => findObject(state, id) ?? {}));
 
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
 export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
@@ -522,7 +525,8 @@ export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part
 /** The cost with the permanent named that part i takes its counters from. */
 const fromOne = (cost: CostIR, i: number, id: ObjId): CostIR => ({ ...cost, parts: cost.parts.map((p, k) => (k === i && p.k === 'removeCounters' ? { ...p, one: id } : p)) });
 
-interface Resolved { part: ObjectPart; objs: ObjId[] }
+/** whole: a swarm among objs goes as it is, not one out of it (swarm.ts). */
+interface Resolved { part: ObjectPart; objs: ObjId[]; whole: boolean }
 /** Whether counters of a kind can be put on the source as a cost: it is on the battlefield and no rule in force forbids it (CR 118.3, 614.17b). */
 export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | null, kind: string): boolean {
   return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
@@ -588,7 +592,7 @@ function checkParts(
       objs = [...(chosen[i] ?? [])];
       // CR 702.122a: crew taps any number, whose power adds up to the total or more.
       const crew = part.k === 'tapOther' ? part.totalPower : undefined;
-      if (crew === undefined && objs.length !== n) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (crew === undefined && objs.length !== n && sized(state, objs) !== n) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.filter)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
       }
@@ -600,7 +604,7 @@ function checkParts(
     if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs) < part.totalPower) {
       return refuse('Tap creatures with total power ' + part.totalPower + ' or more.');
     }
-    objects.push({ part, objs });
+    objects.push({ part, objs, whole: part.all === true || (part.what.t !== 'self' && sized(state, objs) === n) });
   }
   return { ok: true, objects, life, counters, put, mill };
 }
@@ -711,7 +715,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
   if ((cost.tap || cost.untap) && source !== null) single(state, source);
   for (const c of parts.counters) single(state, c.on);
-  for (const { part, objs } of parts.objects) if (!part.all) for (const id of objs) single(state, id);
+  for (const { whole, objs } of parts.objects) if (!whole) for (const id of objs) single(state, id);
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);
@@ -822,7 +826,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
       if (suggestCrew(state, lib, apiece(state, candidatesFor(state, lib, seat, part, source), part.totalPower), part.totalPower) === null) return false;
-    } else if (apiece(state, candidatesFor(state, lib, seat, part, source), n).length < (part.what.t === 'self' ? 1 : n)) return false;
+    } else if (sized(state, candidatesFor(state, lib, seat, part, source)) < (part.what.t === 'self' ? 1 : n)) return false;
   }
   if (!enoughTogether(removals)) return false;
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
@@ -996,7 +1000,7 @@ export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => f
 function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
   if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
   if (n === 0) return [];
-  if (from.length !== n) return null;
+  if (from.length !== n && sized(state, from) !== n) return null;
   return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
 }
 
@@ -1036,16 +1040,17 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     if (isEmptyCost(t.cost)) { finish(state, ctx, emptyPaid()); return; }
     const choose = choosingParts(t.cost, ctx.x);
     const crewOf = (c: (typeof choose)[number]): number | undefined => (c.part.k === 'tapOther' ? c.part.totalPower : undefined);
-    // Several out of one swarm (swarm.ts) are several to choose from; those that stand alone already count.
+    // Several out of one swarm (swarm.ts) are several to choose from. Of very many the most part is not asked about (readyToChoose).
     const wanted = choose.reduce((sum, c) => sum + (crewOf(c) ?? c.n), 0);
-    if (wanted > 1) {
-      const of = [...new Set(choose.flatMap((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)))];
-      loosen(state, of, wanted - of.filter((id) => howMany(findObject(state, id)) === 1).length);
-    }
+    const [one] = choose;
+    const inLots = one !== undefined && choose.length === 1 && crewOf(one) === undefined && one.n > MAX_SWARM_TRIGGERS;
+    const lot = inLots ? readyToChoose(state, candidatesFor(state, lib, ctx.seat, one.part, ctx.source), one.n) : [];
+    const lotOf = sized(state, lot);
+    if (wanted > 1 && !inLots) loosen(state, [...new Set(choose.flatMap((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)))], wanted, MAX_BATTLEFIELD);
     const doable = choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
       const need = crewOf(c);
-      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
+      return need === undefined ? sized(state, from) >= c.n : suggestCrew(state, lib, from, need) !== null;
     });
     const spread = t.cost.parts.flatMap((part, i) => (part.k === 'removeCounters' && spreads(part) ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
     const enough = spread.every((c) => enoughOf(c.part, counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n));
@@ -1069,11 +1074,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const settled = { i: [] as number[], objs: [] as string[][] };
       const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
       // One permanent never pays for two parts, so what is settled for one leaves less for the next: until nothing more is.
-      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !lot.includes(id) && !settled.objs.some((o) => o.includes(id)));
       let openChoose = choose;
       for (let was = -1; was !== openChoose.length;) {
         was = openChoose.length;
-        openChoose = openChoose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, left(c.part), c.n)));
+        openChoose = openChoose.filter((c) => { const only = onlyChoice(state, ctx.seat, c.part, left(c.part), c.n - lotOf); return !settle(c.i, only && [...lot, ...only]); });
       }
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
@@ -1092,12 +1097,12 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
-            default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
+            body: { k: 'chooseObjects', from, min: c.n - lotOf, max: c.n - lotOf, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
+            default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n - lotOf) },
           });
         });
         prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
-        ask(state, prompts, { ...t, stage: 1, memo: { choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
+        ask(state, prompts, { ...t, stage: 1, memo: { ...(lot.length > 0 ? { lot, lotOf } : {}), choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
         return;
       }
     } else memo = {};
@@ -1113,7 +1118,9 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const a = answers[k];
       if (a?.k === 'divide') return a.amounts.flatMap((n, j) => Array.from({ length: n }, () => among[k - (idxs.length - among.length)]?.[j] as ObjId));
       if (!a || a.k !== 'chooseObjects') throw new Error('pay: expected a chooseObjects answer');
-      return a.objs;
+      const part = cost1(t.cost, _i);
+      if (k !== 0 || typeof t.memo.lotOf !== 'number' || !part) return a.objs;
+      return [...refill(state, (t.memo.lot ?? []) as ObjId[], t.memo.lotOf, candidatesFor(state, lib, ctx.seat, part, ctx.source), a.objs), ...a.objs];
     });
     memo = { choose: [...idxs, ...((t.memo.settled ?? []) as number[])], chosen: [...chosen, ...((t.memo.settledAs ?? []) as string[][])] };
   } else if (t.stage >= 3) {
@@ -1137,6 +1144,9 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
   }
   askToPay(state, lib, t, ctx, memo);
 };
+
+/** The part of a cost at that place, when it names objects. */
+const cost1 = (cost: CostIR, i: number): ObjectPart | null => { const part = cost.parts[i]; return part && namesObjects(part) ? part : null; };
 
 /** The objects chosen for each part of the cost, from the task memo. */
 function chosenOf(cost: CostIR, memo: Record<string, Json>): ObjId[][] {

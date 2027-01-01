@@ -255,11 +255,11 @@ function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'atta
   for (const { id, target } of attacks) {
     const d = at(b, id);
     const c = d ? attackCost(state, rb, d, target) : null;
-    // Each of a swarm that attacks pays (swarm.ts): colored symbols only as many as a pool could hold.
+    // Each of a swarm that attacks pays (swarm.ts): colored symbols only one more than a pool could hold, which nobody can pay.
     if (c && howMany(d) > 1) {
       for (const s of c.mana ?? []) {
         if (s.kind === 'generic') costs.push({ ...c, mana: [{ ...s, n: forEach(s.n, d) }] });
-        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL) }, () => ({ ...s })) });
+        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL + 1) }, () => ({ ...s })) });
       }
     } else if (c) costs.push(c);
   }

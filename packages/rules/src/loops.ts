@@ -525,32 +525,56 @@ function forced(e: LoopEntry): boolean {
 const goesNowhere = (delta: Record<string, number>): boolean =>
   !Object.entries(delta).some(([k, d]) => (k.startsWith('~life|') && d < 0) || /^(\+poison|-library|\+damage|\+pcounter)\|/.test(k) || /^\+counter\|\d+\|-\d/.test(k));
 
+/** A number an amount is compared with: of: what is counted (as in a board's keys, null: not told apart); seat: whose, null: anybody's. */
+interface Turning { at: number; of: 'life' | 'poison' | 'counter' | 'token' | null; seat: Seat | null }
+
 /**
  * The numbers that something on the table compares an amount with ("if you have 50 or less life", "ten or more
  * counters"): where a loop passes one of them, a round may come out differently. Read off the abilities, whatever they count.
  */
-function turningPoints(state: GameState, lib: CardLibrary): number[] {
-  const out = new Set<number>();
+function turningPoints(state: GameState, lib: CardLibrary): Turning[] {
+  const out = new Map<string, Turning>();
+  /** Who "you" is for the ability that is read. */
+  let you: Seat = 0;
+  const add = (at: number, of: Turning['of'], seat: Seat | null): void => void out.set([at, of, seat].join('|'), { at, of, seat });
   const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-  const side = (v: unknown): void => {
-    if (typeof v === 'number') out.add(v);
-    else if (plain(v) && typeof v.startingLife === 'number') out.add(state.settings.startingLife + v.startingLife);
+  /** What the other side of a comparison reads: a player's life, or something not told apart here. */
+  const side = (v: unknown, other?: unknown): void => {
+    const at = typeof v === 'number' ? v : plain(v) && typeof v.startingLife === 'number' ? state.settings.startingLife + v.startingLife : null;
+    if (at === null) return;
+    if (plain(other) && 'lifeOf' in other) add(at, 'life', other.lifeOf === 'you' ? you : null);
+    else add(at, null, null);
   };
-  const walk = (v: unknown): void => {
+  const walk = (v: unknown, key = '', owner: Record<string, unknown> = {}): void => {
     if (Array.isArray(v)) {
-      if (v.length === 2 && typeof v[0] === 'string' && /^(<|<=|=|>=|>|!=)$/.test(v[0])) side(v[1]);
+      if (v.length === 2 && typeof v[0] === 'string' && /^(<|<=|=|>=|>|!=)$/.test(v[0]) && typeof v[1] === 'number') {
+        // (A mana value or a number of colors is nothing a round moves.)
+        if (key === 'n' && owner.c === 'controls') add(v[1], 'token', plain(owner.filter) && (owner.filter.controller ?? 'you') !== 'you' ? null : you);
+        else if (key === 'power' || key === 'toughness' || (key === 'n' && typeof owner.kind === 'string')) add(v[1], 'counter', null);
+        else if (key !== 'manaValue' && key !== 'colorCount') add(v[1], null, null);
+      }
       for (const x of v) walk(x);
     } else if (plain(v)) {
-      if ('cmp' in v) { side(v.a); side(v.b); }
-      if (typeof v.reaches === 'number') out.add(v.reaches);
-      if (v.c === 'opponentPoisoned') side(v.poison);
-      for (const x of Object.values(v)) walk(x);
+      if ('cmp' in v) { side(v.a, v.b); side(v.b, v.a); }
+      if (typeof v.reaches === 'number') add(v.reaches, null, null);
+      if (typeof v.poison === 'number') add(v.poison, 'poison', null);
+      for (const [k, x] of Object.entries(v)) walk(x, k, v);
     }
   };
-  for (const id of [...state.zones.battlefield, ...state.zones.command, ...state.zones.graveyard.flat()]) walk(chars(state, lib, id).abilities.map((a) => a.ir));
-  for (const id of state.zones.stack) walk(state.objects[id]?.stack);
-  walk(state.delayed);
-  return [...out];
+  for (const id of [...state.zones.battlefield, ...state.zones.command, ...state.zones.graveyard.flat()]) {
+    const d = chars(state, lib, id);
+    you = d.controller;
+    walk(d.abilities.map((a) => a.ir));
+  }
+  for (const id of state.zones.stack) {
+    you = state.objects[id]?.controller ?? 0;
+    walk(state.objects[id]?.stack);
+  }
+  for (const d of state.delayed) {
+    you = d.controller;
+    walk(d);
+  }
+  return [...out.values()];
 }
 
 /** Whether rounds that change this still come to a number that something asks for: then they may end by themselves (CR 104.4b speaks of loops that cannot). */
@@ -558,7 +582,10 @@ function onItsWay(state: GameState, lib: CardLibrary, delta: Record<string, numb
   if (Object.keys(delta).length === 0) return false;
   const now = (JSON.parse(boardOf(state, lib)) as Board).n;
   const points = turningPoints(state, lib);
-  return Object.entries(delta).some(([k, d]) => points.some((at) => (at - (now[k] ?? 0)) * d >= 0));
+  return Object.entries(delta).some(([k, d]) => {
+    const [what, seat] = k.slice(1).split('|');
+    return points.some((p) => (p.of === null || p.of === what || (p.of === 'counter' && what === 'pcounter')) && (p.seat === null || p.seat === Number(seat)) && (p.at - (now[k] ?? 0)) * d >= 0);
+  });
 }
 
 /** The table at one moment of a chain of automatic passes, and the next event then. */
@@ -882,7 +909,7 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
     }
   }
   const tries = new Set<number>();
-  for (const at of turningPoints(c, lib)) for (const m of moving) {
+  for (const { at } of turningPoints(c, lib)) for (const m of moving) {
     const r = Math.floor((at - m.from) / m.by);
     if (r >= -1 && r <= most) tries.add(Math.max(0, r - 1));
   }

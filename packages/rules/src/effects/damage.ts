@@ -2,7 +2,7 @@
 import { howMany, tally } from '../state.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import { forEach } from '../swarm.js';
+import { forEach, loosen, MAX_SWARM_TRIGGERS } from '../swarm.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -112,6 +112,8 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
+  // "Each ... to another creature chosen at random": each of a swarm (swarm.ts) draws for itself, and may hit one of the others. Of more than are taken out one by one the rest draw together.
+  if (step.random && !memo.random && step.from?.t === 'each') loosen(state, objectsOf(run, step.from), MAX_SWARM_TRIGGERS);
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
   const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).

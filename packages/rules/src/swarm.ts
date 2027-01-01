@@ -12,7 +12,7 @@ import { freshId } from './freshIds.js';
 import type { AbilityIR } from './ir.js';
 import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
-import { findObject, howMany, isSummoningSick, tally } from './state.js';
+import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, tally } from './state.js';
 
 /** The most tokens a table holds, all swarms together: 2^31 - 1. */
 export const MAX_SWARM = 2_147_483_647;
@@ -28,13 +28,16 @@ export function setMany(obj: { many?: number }, n: number): void {
   if (n > 1) obj.many = n; else delete obj.many;
 }
 
+/** Keywords that say no more when a permanent has them several times (CR 702): what each of a swarm gives with any other counts for each. */
+const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstStrike', 'doubleStrike', 'vigilance', 'trample', 'haste', 'lifelink', 'deathtouch', 'menace', 'hexproof', 'shroud', 'indestructible', 'defender', 'flash', 'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'protection', 'changeling']);
+
 /**
  * Whether an ability tells the permanent that has it from the others ("whenever another creature dies"), or changes a rule or an
  * event anew for each: one object cannot stand for many of those. (What a static ability adds is counted for each, statics.ts.)
  */
 function speaksOfOthers(a: AbilityIR): boolean {
   const tells = (v: unknown): boolean => (JSON.stringify(v) ?? '').includes('"other":true');
-  if (a.kind === 'static') return tells(a.cond) || a.mods.some((m) => ('rule' in m ? tells(m) || !('affected' in m.rule) || !('t' in m.rule.affected) || m.rule.affected.t !== 'self' : tells(m.modify)));
+  if (a.kind === 'static') return tells(a.cond) || a.mods.some((m) => ('rule' in m ? tells(m) || !('affected' in m.rule) || !('t' in m.rule.affected) || m.rule.affected.t !== 'self' : tells(m.modify) || (m.modify.k === 'addAbilities' && !('t' in m.affected && m.affected.t === 'self') && !m.modify.abilities.every((x) => x.kind === 'keyword' && ONCE_IS_ENOUGH.has(x.kw)))));
   if (tells(a)) return true;
   return a.kind === 'replacement' && a.rep.match.what !== 'self';
 }
@@ -63,6 +66,8 @@ function nameBeside(v: unknown, from: ObjId, to: ObjId, rest: number): void {
   } else if (isRecord(v)) {
     for (const x of Object.values(v)) nameBeside(x, from, to, rest);
     if (Object.hasOwn(v, from)) v[to] = clone(v[from]);
+    // Counts of the turn about one object are kept under its id and what is counted (turnFacts.ts): what each has done stays done.
+    for (const key of Object.keys(v)) if (key.startsWith(from + ':')) v[to + key.slice(from.length)] = clone(v[key]);
   }
 }
 
@@ -71,6 +76,23 @@ const locks = (e: ContinuousEffect, id: ObjId): boolean => 'locked' in e.affecte
 
 /** Whether an effect or a delayed trigger ("exile it at the beginning of the next end step") speaks of this very object. */
 export const spokenOf = (state: GameState, id: ObjId): boolean => state.delayed.some((d) => bound(d, id)) || state.effects.some((e) => locks(e, id)) || state.ruleEffects.some((r) => r.objs.includes(id));
+
+/**
+ * Of a trigger that speaks of several ("put a counter on them": it with also1, also2, ...; those1, those2, ...), names the other
+ * among them, so that it still happens once. false: it speaks of this one alone, or of two in different parts.
+ */
+function takeIn(bindings: DelayedTrigger['bindings'], from: ObjId, to: ObjId): boolean {
+  const names = Object.entries(bindings).flatMap(([name, b]) => (b && 'obj' in b && b.obj === from ? [name] : []));
+  const family = (name: string): string | null => (/^those\d+$/.test(name) ? 'those' : /^also\d+$/.test(name) || (name === 'it' && 'also1' in bindings) ? 'also' : null);
+  const kinds = new Set(names.map(family));
+  if (names.length === 0 || kinds.has(null)) return false;
+  for (const kind of kinds) {
+    let k = 1;
+    while (kind + String(k) in bindings) k += 1;
+    bindings[kind + String(k)] = { obj: to };
+  }
+  return true;
+}
 
 /** Everything that speaks of one object and lasts, for another just like it: an effect on that one alone is made again, one on several takes it in. */
 export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
@@ -83,6 +105,7 @@ export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
   for (const r of state.ruleEffects) if (r.objs.includes(from)) r.objs.push(to);
   for (const d of [...state.delayed]) {
     if (!bound(d, from)) continue;
+    if (takeIn(d.bindings, from, to)) continue;
     const bindings = JSON.parse(JSON.stringify(d.bindings).split('"' + from + '"').join('"' + to + '"')) as DelayedTrigger['bindings'];
     state.delayed.push({ ...clone(d), id: newId(state, 'd', (id) => state.delayed.some((x) => x.id === id)), bindings });
   }
@@ -122,11 +145,11 @@ export function single(state: GameState, id: ObjId): void {
 }
 
 /** Takes up to n single tokens out of each swarm among these, so that a player who has to choose n has them to choose. */
-export function loosen(state: GameState, ids: readonly ObjId[], n: number): boolean {
+export function loosen(state: GameState, ids: readonly ObjId[], n: number, most = MAX_SWARM_TRIGGERS): boolean {
   let any = false;
   for (const id of ids) {
     let at: ObjId | null = id;
-    for (let i = 0; at !== null && i < Math.min(n, MAX_SWARM_TRIGGERS); i++) {
+    for (let i = 0; at !== null && i < Math.min(n, most); i++) {
       at = separate(state, at, 1);
       any ||= at !== null;
     }
@@ -156,6 +179,26 @@ export function readyToChoose(state: GameState, ids: readonly ObjId[], n: number
   loosen(state, left, Math.min(n, MAX_SWARM_TRIGGERS));
   return lots;
 }
+
+/**
+ * What was chosen already (readyToChoose), once the player has answered: still want of them, also when a fix divided
+ * one of them meanwhile. What is missing comes off the others, which are alike; spare: what the player chose themself.
+ */
+export function refill(state: GameState, lot: readonly ObjId[], want: number, among: readonly ObjId[], spare: readonly ObjId[]): ObjId[] {
+  const out = lot.filter((id) => among.includes(id));
+  const size = (id: ObjId): number => howMany(findObject(state, id));
+  let short = want - out.reduce((n, id) => n + size(id), 0);
+  for (const id of among.filter((x) => !out.includes(x) && !spare.includes(x)).sort((a, b) => size(b) - size(a))) {
+    if (short <= 0) break;
+    separate(state, id, short);
+    out.push(id);
+    short -= size(id);
+  }
+  return out;
+}
+
+/** How many a player who may choose up to n is shown one by one: n, or a good many where there is no such number ("any number of"). */
+export const shownOf = (n: number): number => (n <= MAX_BATTLEFIELD ? n : MAX_SWARM_TRIGGERS);
 
 /** The swarms an answer or an action names, wherever in it. */
 export function singleAll(state: GameState, v: unknown): void {

@@ -110,6 +110,8 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     ['more damage from each source', ['If a source you control would deal damage to an opponent, it deals that much damage plus 1 instead.', '{0}: Each creature you control deals 1 damage to each opponent.']],
     ['an ability of each that does two things', ['Creatures you control have "When this creature becomes tapped, put a +1/+1 counter on it. You gain 1 life."', '{0}: Tap all creatures you control.']],
     ['a cost of thirty', ['Sacrifice thirty creatures: You gain 1 life.']],
+    ['lifelink, and what sees each gain', ['Creatures you control have lifelink.', 'Whenever you gain life, each opponent loses 1 life.', '{0}: Each creature you control deals 1 damage to each opponent.']],
+    ['a limit on how often it triggers', ['Whenever a creature you control becomes tapped, put a +1/+1 counter on it. This ability triggers only twice each turn.', '{0}: Tap all creatures you control.']],
     ['counters taken off', ['{0}: Remove a +1/+1 counter from each creature you control. You gain 1 life for each counter removed this way.']],
   ])('%s', (_name, texts) => {
     const [swarm, single] = [true, false].map((many) => {
@@ -138,6 +140,61 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     }
   });
 
+  it('deals damage at random to others of its own', () => {
+    const spite = device('{0}: Each creature you control deals 1 damage to each creature.');
+    const ir = spite.extra[0]!;
+    if (ir.kind !== 'activated' || ir.effect.steps[0]?.op !== 'damage') throw new Error('not read');
+    ir.effect.steps[0].random = true;
+    const t = table([kiln, spite]);
+    t.crowd(20, true);
+    t.use('Device');
+    expect(tally(t.frogs())).toBeLessThan(20);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('pays a cost of more than are chosen one by one', () => {
+    const t = table([kiln, device('Sacrifice 250 creatures: You gain 1 life.')]);
+    t.crowd(1000, true);
+    t.use('Device');
+    expect([tally(t.frogs()), t.sc.state.players[0]!.life]).toEqual([750, 401]);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('pays for two things, one of them from the hand', () => {
+    const t = table([kiln, device('Sacrifice three creatures, Discard a card: You gain 1 life.')]);
+    t.crowd(3, true);
+    for (const id of t.sc.state.zones.library[0]!.splice(-5)) { t.sc.state.objects[id]!.zone = 'hand'; t.sc.state.zones.hand[0]!.push(id); }
+    stamp(t.sc.state);
+    t.use('Device');
+    expect([tally(t.frogs()), t.sc.state.players[0]!.life]).toEqual([0, 401]);
+  });
+
+  it('keeps what was chosen already when a part of it is taken apart meanwhile', () => {
+    for (const text of ['{0}: Each player sacrifices 400 creatures.', 'Sacrifice 400 creatures: You gain 1 life.']) {
+      const t = table([kiln, device(text)]);
+      t.crowd(1000, true);
+      let cut = false;
+      t.use('Device', () => {
+        const big = t.frogs().filter((o) => howMany(o) === 300)[0];
+        if (big && !cut) { separate(t.sc.state, big.id, 1); cut = true; }
+        return undefined;
+      });
+      expect(cut).toBe(true);
+      expect(tally(t.frogs())).toBe(600);
+    }
+  });
+
+  it('divided, it has done what it did, and a trigger for several happens once', () => {
+    const t = table([kiln]);
+    t.crowd(3, true);
+    const one = t.frogs()[0]!.id;
+    t.sc.state.turn.log = { ...(t.sc.state.turn.log ?? {}), turn: t.sc.state.turn.number, counts: { [one + ':t0']: 2 } } as never;
+    t.sc.state.delayed.push({ id: 'd1', bindings: { it: { obj: 'x' }, also1: { obj: one } } } as never, { id: 'd2', bindings: { it: { obj: one } } } as never);
+    const rest = separate(t.sc.state, one, 1)!;
+    expect((t.sc.state.turn as { log?: { counts?: unknown } }).log?.counts).toEqual({ [one + ':t0']: 2, [rest + ':t0']: 2 });
+    expect(t.sc.state.delayed.map((d) => d.bindings)).toEqual([{ it: { obj: 'x' }, also1: { obj: one }, also2: { obj: rest } }, { it: { obj: one } }, { it: { obj: rest } }]);
+  });
+
   it('what is said of a swarm stays with both parts, and one that tells itself from others stands alone', () => {
     const t = table([kiln]);
     t.crowd(80, true);
@@ -148,6 +205,10 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     expect(canSwarm(one)).toBe(true);
     one.tokenDef!.values.abilities = device('Whenever another creature dies, you gain 1 life.').extra;
     expect(canSwarm(one)).toBe(false);
+    one.tokenDef!.values.abilities = device('Other creatures you control have exalted.').extra;
+    expect(canSwarm(one)).toBe(false);
+    one.tokenDef!.values.abilities = device('Other creatures you control have flying.').extra;
+    expect(canSwarm(one)).toBe(true);
   });
 
   it('also where more must be sacrificed than are chosen one by one', () => {
@@ -226,6 +287,18 @@ describe('a loop repeated by the shortcut comes to the same as by hand', () => {
     t.use('Spring');
     expect(t.sc.state.stage).toBe('playing');
     expect(t.sc.state.players[0]!.life).toBe(413);
+  });
+
+  it('and a number asked of another player does not hide that it is endless', () => {
+    const more = (life: number, name: string) => device('Whenever you gain life, if you have ' + life + ' or more life, you gain 1 life.', name);
+    const asked = (mine: CardSpec[], theirs: CardSpec[]): string => {
+      const t = table([device('{0}: You gain 1 life.', 'Spring'), ...mine], theirs);
+      let text = '';
+      // (The draw that is agreed to ends the game, and nobody is left to pass.)
+      try { t.use('Spring', (p) => { if (p.body.k === 'yesNo') text = p.body.text; return undefined; }); } catch { expect(t.sc.state.stage).toBe('over'); }
+      return text;
+    };
+    expect(asked([device('Whenever you gain life, you gain 1 life.', 'Well')], [more(1_000_000, 'Far Well')])).toContain('never ends');
   });
 
   it('and never uses up a creature that only has the name of what was used up', () => {

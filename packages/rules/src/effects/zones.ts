@@ -25,7 +25,7 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { readyToChoose } from '../swarm.js';
+import { readyToChoose, refill } from '../swarm.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -141,7 +141,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
-  const held = memo.scr as { asked: Seat[]; lots: Record<Seat, ObjId[]> } | null;
+  const held = memo.scr as { asked: Seat[]; lots: Record<Seat, ObjId[]>; lotOf?: Record<Seat, number> } | null;
   /** What goes without being asked about: parts of a swarm (swarm.ts). */
   const lots: Record<Seat, ObjId[]> = answers ? held?.lots ?? {} : {};
   if (!answers) {
@@ -164,7 +164,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
       }));
     }
     if (prompts.length > 0) {
-      memo.scr = { asked, lots };
+      memo.scr = { asked, lots, lotOf: Object.fromEntries(Object.entries(lots).map(([seat, lot]) => [seat, size(lot)])) };
       return askFor(run, prompts);
     }
   }
@@ -173,11 +173,11 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   for (const seat of seats) {
     const most = count(seat);
     if (size(options(seat)) <= most) { all.push(...options(seat)); continue; }
-    const lot = (lots[seat] ?? []).filter((id) => options(seat).includes(id));
+    const k = asked.indexOf(seat);
+    const lot = refill(state, lots[seat] ?? [], held?.lotOf?.[seat] ?? size((lots[seat] ?? []).filter((id) => options(seat).includes(id))), options(seat), k >= 0 ? chosenOf(answers, k) : []);
     all.push(...lot);
     const from = options(seat).filter((id) => !lot.includes(id));
     const n = most - size(lot);
-    const k = asked.indexOf(seat);
     let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
     all.push(...chosen.slice(0, n));

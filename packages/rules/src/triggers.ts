@@ -42,7 +42,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, howMany, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
-import { forEach, MAX_SWARM, MAX_SWARM_TRIGGERS } from './swarm.js';
+import { forEach, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -1542,6 +1542,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
           const once_ = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined;
           const swarm = swarmTimes(ir, c.d, fact.subject, once_ !== undefined && once_ !== false, once_ ? 1 : fact.times, left);
+          // Allowed for only some of a swarm: what it does to "it" is done to those, and the others go on apart (swarm.ts).
+          const allowed = once_ ? left : Math.ceil(left / Math.max(1, fact.times));
+          if (allowed > 0 && fact.subject && fact.subject.id !== c.d.id && howMany(fact.subject) > allowed && !when.oneOrMore && OF_SUBJECT.test(JSON.stringify(ir.effect))) separate(state, fact.subject.id, allowed);
           const stack = howMany(c.d) > 1 || howMany(fact.subject) > 1;
           const times = swarm.times + (wholeByHand ? 0 : swarm.more);
           if (stack && times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
