@@ -2006,6 +2006,8 @@ export type Quantity =
   | { unspentMana: 'you' }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
+  /** "Green mana symbols in those cards' mana costs": the symbols that are that colour, hybrid ones too, each once (CR 107.4, 202.1). */
+  | { symbols: Color; of: Ref }
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
   /** "The damage dealt to target opponent this turn": all of it, whatever dealt it (CR 120.3). */
   | { damageTaken: Ref }

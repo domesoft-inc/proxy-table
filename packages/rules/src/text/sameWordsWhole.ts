@@ -26,6 +26,8 @@ export const SAME_WHOLE: readonly Pair[] = [
   [re('(Put up to one other target card from your graveyard on top of your library\\.) Exile ~\\.<next>(If [^,.\\n]*, instead return those cards to your hand and exile ~\\.)'), '$1 $2'],
   [re('(Put the rest into your graveyard\\.)<next>(If [^,.\\n]*, (?:put up to|you may put) two creature cards )'), '$1 $2'],
   // --- other words ---
+  // Said of the damage before it, whatever stands between (CR 615.12).
+  [/( deals X damage to any target\.)( If a creature dealt damage this way would die this turn, exile it instead\.)( If you have no cards in hand, the damage can't be prevented\.)/g, '$1$3$2'],
   [/\bWhen the permanent you don't control dies this turn,/g, 'When that permanent dies this turn,'],
   [/\bThen for each opponent with three or more poison counters, you create another one of those tokens\./g, 'Create X tokens that are copies of that token, where X is the number of opponents who have three or more poison counters.'],
   [/\b([Tt]arget planeswalker you control deals damage equal to) its loyalty to /g, '$1 the number of loyalty counters on it to '],

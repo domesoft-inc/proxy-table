@@ -333,6 +333,7 @@ export function quantityText(q: Quantity): string {
   if ('unspentMana' in q) return 'the number of unspent mana you have';
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsAmong' in q) return 'the number of colors among ' + filterText(q.colorsAmong, true) + (q.cast ? " and spells you've cast this turn" : '');
+  if ('symbols' in q) return 'the number of ' + COLOR_NAMES[q.symbols] + ' mana symbols in ' + (q.of.t === 'it' ? "those cards'" : "the revealed cards'") + ' mana costs';
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('damageOn' in q) return 'the amount of damage dealt to ' + (q.damageOn.t === 'self' ? '~' : refText(q.damageOn)) + ' this turn';
   if ('damageTaken' in q) return 'the damage dealt to ' + refText(q.damageTaken) + ' this turn';
@@ -2818,7 +2819,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
       return "can't cast " + filterText({ ...r.filter, zone: 'stack' }, true) + (!r.from ? '' : r.from.length === 4 ? ' from anywhere other than hands' : ' from ' + r.from.map((z) => ({ graveyard: 'graveyards', library: 'libraries', hand: 'their hands' } as Record<string, string>)[z] ?? z).join(' or '));
     case 'activate': if (r.loyalty) return "can't activate planeswalkers' loyalty abilities"; if (r.cycling) return "can't cycle cards";
       return "can't activate abilities" + (r.from ? ' of cards in graveyards' : r.filter ? ' of ' + filterText(r.filter, true) : '');
-    case 'playLand': return r.from ? "can't play lands from " + (r.from[0] === 'hand' ? 'their hands' : 'graveyards') : "can't play lands";
+    case 'playLand': return r.from ? "can't play lands from " + (r.from[0] === 'hand' ? 'their hands' : 'graveyards') : "can't play lands" + (r.filter?.chosenName ? ' with that name' : '');
     case 'loseGame': return "can't lose the game";
     case 'loseToLife': return "don't lose the game for having 0 or less life";
     case 'winGame': return "can't win the game";

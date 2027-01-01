@@ -316,6 +316,12 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
         const now = findObject(state, paid) ?? movedTo(run, paid);
         return now?.zone === 'exile' ? [now.id] : [];
       }
+      // "The creature tapped to pay this spell's additional cost": that one, while it is still there (CR 400.7j).
+      if (ref.name === TAPPED_FOR_COST) {
+        const paid = run.st.paid.tapped.find((x) => x !== run.st.source);
+        if (paid === undefined) run.blind = 'what was tapped';
+        return paid !== undefined && findObject(state, paid)?.zone === 'battlefield' ? [paid] : [];
+      }
       const b = run.st.bindings[ref.name];
       // "That player" of a spell is the player it targeted, bound to nothing: playersOfRef finds them, or says that it cannot.
       if (b === undefined && ref.name !== 'player') run.blind = 'which object the text means';
@@ -847,6 +853,10 @@ export function quantity(run: Run, q: Quantity): number | null {
     const cast = q.cast ? (readTurnLog(run.state)?.asCast ?? []).filter((d) => d.controller === run.you) : [];
     return new Set([...cast, ...countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
       .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)))].flatMap((d) => d.colors)).size;
+  }
+  if ('symbols' in q) {
+    const color = q.symbols;
+    return objectsOf(run, q.of).reduce((n, id) => n + (findObject(run.state, id) === undefined ? 0 : chars(run.state, run.lib, id).manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length), 0);
   }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
