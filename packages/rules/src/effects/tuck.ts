@@ -7,7 +7,7 @@ import type { Answer } from '../prompts.js';
 import type { CardKey, MoveRequest, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, moveAll } from './context.js';
+import { askFor, chosenBy, moveAll } from './context.js';
 import { moveNoted } from './results.js';
 
 /** The cards of these for whose order somebody has to be asked: two or more of one owner (a token goes nowhere). */
@@ -32,7 +32,7 @@ export function order(run: Run, step: StepOf<'_order'>, answers: Answer[] | null
       default: { k: 'chooseObjects', objs: [] },
     })), 'parallel');
   }
-  memo.tuck = asks.flatMap(([, ids], k) => { const said = [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id)); return [...said, ...ids.filter((id) => !said.includes(id))]; });
+  memo.tuck = asks.flatMap(([seat, ids]) => { const said = [...new Set(chosenBy(run, answers, seat) ?? [])].filter((id) => ids.includes(id)); return [...said, ...ids.filter((id) => !said.includes(id))]; });
   return 'next';
 }
 

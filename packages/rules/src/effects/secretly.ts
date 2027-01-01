@@ -33,7 +33,8 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
     // One after the other in turn order, each answer told before the next is asked (CR 101.4). Who was asked is kept
     // and not counted: whoever leaves meanwhile chooses nothing, and no answer becomes another player's (CR 800.4a).
     const had = memo.scr as { told: Seat[]; now: Seat } | null;
-    if (!answers) for (const k of Object.keys(run.st.bindings)) if (k.startsWith(SAID)) delete run.st.bindings[k];
+    // (Not where the open question is put again, by a fix: what the others said before it stands.)
+    if (!had) for (const k of Object.keys(run.st.bindings)) if (k.startsWith(SAID)) delete run.st.bindings[k];
     const told = had ? [...had.told] : [];
     if (answers && had) {
       told.push(had.now);

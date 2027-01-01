@@ -16,7 +16,7 @@ import { chars, controllerOf } from './characteristics.js';
 import { ENDURING_STORY, setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
-import { setDayNightByFix, showOtherFace } from './dayNight.js';
+import { hasOtherFace, setDayNightByFix, showOtherFace } from './dayNight.js';
 import { partTurns, partsOf, splitByHand } from './merged.js';
 import { mergeWith } from './mutate.js';
 import { DUNGEONS, DUNGEON_NAMES, setCompletedByFix, setDungeonByFix, setInitiativeByFix } from './dungeons.js';
@@ -201,6 +201,7 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
       if (obj.pile?.some((p) => partTurns(state, lib, p))) return null;
+      if (obj.tokenDef) return hasOtherFace(state, lib, obj) ? null : 'That token has only one face.';
       return def && (hasBack(def) || isFlipCard(def)) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
@@ -633,7 +634,8 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'transform': {
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;
-      if (obj.pile) { showOtherFace(state, lib, obj.id); return; }   // CR 731.2i
+      // CR 731.2i; a token's faces are kept with it (CR 111.10i).
+      if (obj.pile || obj.tokenDef) { showOtherFace(state, lib, obj.id); return; }
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
       // A flip card: flipped by hand, or put right again.
