@@ -2422,7 +2422,8 @@ function changeText(m: StaticIR, many: boolean): string {
     const words = [...m.modify.supertypes, ...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');
     return (many ? 'are ' : 'is ' + (/^[AEIOU]/.test(words) ? 'an ' : 'a ')) + words + (many ? 's' : '') + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
   }
-  if (m.modify.k === 'addColors') return (many ? 'are ' : 'is ') + list(m.modify.colors.map((c) => COLOR_NAMES[c]), 'and') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
+  if ((m.modify.k === 'setColors' || m.modify.k === 'addColors') && m.modify.elsewhere) { const { elsewhere: _e, ...modify } = m.modify; return changeText({ ...m, modify }, many) + sameElsewhere(m.modify); }
+  if (m.modify.k === 'addColors') return (many ? 'are ' : 'is ') + (m.modify.chosenColor ? 'the chosen color' : list(m.modify.colors.map((c) => COLOR_NAMES[c]), 'and')) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
   // CR 613.1b: "You control enchanted creature".
   if (m.modify.k === 'control') return (many ? 'are' : 'is') + ' under your control';
   if (m.modify.k === 'asLastExiled') return m.modify.what === 'size' ? 'has the power and toughness of the last creature card exiled with it' : 'has the creature types of the last creature card exiled with it' + (m.modify.keep ? " and is still a " + m.modify.keep.join(' ') : '');
@@ -2431,8 +2432,8 @@ function changeText(m: StaticIR, many: boolean): string {
 }
 
 /** "The same is true for creature spells you control and creature cards you own ..." */
-const sameElsewhere = (m: { elsewhere?: 'creature' | 'nonlandPermanent' }): string =>
-  (m.elsewhere === undefined ? '' : ', and so are your ' + (m.elsewhere === 'creature' ? 'creature' : 'nonland permanent') + ' spells and cards in other zones');
+const sameElsewhere = (m: { elsewhere?: 'creature' | 'nonlandPermanent' | 'land' | 'all' }): string =>
+  (m.elsewhere === undefined ? '' : m.elsewhere === 'all' ? ', and so are all spells and all cards in other zones' : m.elsewhere === 'land' ? ', and so are your land cards in other zones' : ', and so are your ' + (m.elsewhere === 'creature' ? 'creature' : 'nonland permanent') + ' spells and cards in other zones');
 
 /** Who can't block it: "by creatures with greater power", "except by creatures with flying or Dragons". */
 function blockedByText(r: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: string; ofSource?: true }): string {
