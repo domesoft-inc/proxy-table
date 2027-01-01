@@ -68,7 +68,7 @@ const giftOfTwo: P<Steps> = map(seq(top('look at'), punct(','), lit('exile up to
 /** "Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs" (CR 608.2g). */
 const castsOthers: P<Steps> = map(seq(lit('search your library for up to'), number, filterPhrase, lit('with different names and exile them'), dot, lit('an opponent chooses one of those cards'), dot, lit('shuffle that card into your library'), dot, lit('you may cast the other cards without paying their mana costs')), ([, n, f]): Steps | null => {
   const filter = f.plural ? cardOnly(f.f) : null;
-  return filter === null ? null : [{ op: 'search', who: 'you', filter, to: 'exile', n, reveal: true, differentNames: true, shuffle: true }, aFoe, { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: 'library', other: 'stays', others: 'aside' }, { op: 'shuffle', who: 'you' }, { op: 'castNow', what: ASIDE, free: true, optional: true, any: true }];
+  return filter === null ? null : [{ op: 'search', who: 'you', filter, to: 'exile', n, reveal: true, differentNames: true, hold: true }, { op: 'exile', what: IT }, aFoe, { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: 'library', other: 'stays', others: 'aside' }, { op: 'shuffle', who: 'you' }, { op: 'castNow', what: ASIDE, free: true, optional: true, any: true }];
 });
 
 // --- each card kept or lost for a price ---

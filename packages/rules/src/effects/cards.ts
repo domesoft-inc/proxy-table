@@ -446,7 +446,8 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const begun = memo.searching === true;
   const shuffles = (): void => {
     memo.searching = goesOn;
-    if (goesOn) return;
+    // (Of cards that stay where they are, the instructions after it say when to shuffle, found or not: StepIR search hold.)
+    if (goesOn || step.hold) return;
     zones.shuffleLibrary(state, lib, seat);
     dropShuffle(run, seat);
   };

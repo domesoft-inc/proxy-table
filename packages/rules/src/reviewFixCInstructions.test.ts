@@ -128,6 +128,18 @@ it('the card an opponent chose is shuffled into the library (CR 701.24a)', () =>
   const events = t.cast(0, 'Test Spell', (p, x) => (p.body.k !== 'chooseObjects' ? undefined : p.seat === 1 ? pick('Ant')(p, x) : p.body.from.length === 2 ? pick('Ant', 'Bee')(p, x) : undefined));
   const chosen = events.filter(({ e }) => e.k === 'zone' && e.to === 'library').at(-1)?.seq ?? 0;
   expect([t.sc.find('Ant').zone, shuffles(events.filter((x) => x.seq > chosen), 0)]).toEqual(['library', 1]);
+  // Said once, done once (CR 701.24a).
+  expect(shuffles(events, 0)).toBe(1);
+  expect(t.sc.find('Bee').zone).toBe('exile');
+});
+
+it('the same with nothing found, or nobody allowed to search: shuffled once, and nothing is asked of anybody by hand', () => {
+  const words = 'Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs. Exile Test Spell.';
+  for (const more of [[], [thing('Lock', "Players can't search libraries.")]]) {
+    const t = playedWhole({ hands: [[readCard('Test Spell', 'Sorcery', '{0}', words)], []], battlefield: [more, []], libraries: [more.length === 0 ? deck() : [being('Ant'), ...deck()], deck()] });
+    const events = t.cast(0, 'Test Spell');
+    expect([shuffles(events, 0), t.asked.some((p) => p.body.k === 'resolveByHand')]).toEqual([1, false]);
+  }
 });
 
 describe('put on top or on the bottom by their owner', () => {
