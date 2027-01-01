@@ -174,6 +174,10 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
       (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
   ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
+  // "Has all loyalty abilities of all other planeswalkers on the battlefield", "has the loyalty abilities of ~" (CR 606.3: each once a turn, of the permanent that has them).
+  map(seq(lit('(has|have)'), alt<P<ObjectFilter | null>[]>(map(lit('the loyalty abilities of ~'), () => ({ nameIsSelf: true as const })),
+    map(seq(lit('all loyalty abilities of all'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? f.f : null)))), ([, of]) =>
+    (of === null ? null : [{ layer: '6' as const, affected: who, modify: { k: 'addActivatedOf' as const, of, only: 'loyalty' as const } }])),
   map(lit('(is|are) every land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', ...NONBASIC_LAND_TYPES] } }]),
   map(lit('is every nonbasic land type'), () =>

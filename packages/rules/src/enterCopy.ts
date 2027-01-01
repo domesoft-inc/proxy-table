@@ -16,7 +16,7 @@ import { withExceptions } from './copies.js';
 import { copiableValuesOf } from './copyValues.js';
 import { emit } from './events.js';
 import type { ReplacementIR, ReplacementOutcome } from './ir.js';
-import { matchesObjectFilter } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { enteredTogether, excused } from './replace.js';
@@ -30,7 +30,7 @@ type AsCopy = Extract<ReplacementOutcome, { k: 'entersAsCopy' }>;
 function copyAbility(d: Pick<Derived, 'abilities'>, applies: (rep: ReplacementIR) => boolean = () => true): AsCopy | null {
   for (const a of d.abilities) {
     const ir = a.ir;
-    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy' && applies(ir.rep)) return ir.rep.apply;
+    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy' && ir.rep.apply.fixed === undefined && applies(ir.rep)) return ir.rep.apply;
   }
   return null;
 }
@@ -41,8 +41,25 @@ function models(state: GameState, lib: CardLibrary, c: AsCopy, seat: number, sel
     && matchesObjectFilter(state, c.of, d, seat, self, { lib }));
 }
 
+/** "Creatures you control enter as a copy of ~" on another permanent (CR 614.12): what it says of this one, which enters under seat's control, and what it is a copy of. */
+function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: number, beside: readonly ObjId[] = []): { c: AsCopy; model: ObjId } | null {
+  const d = { ...chars(state, lib, obj.id), controller: seat, zone: 'battlefield' as const };
+  for (const src of allChars(state, lib, 'battlefield')) {
+    if (src.id === obj.id || beside.includes(src.id)) continue;
+    for (const { ir } of src.abilities) {
+      if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'entersAsCopy' || ir.rep.apply.fixed === undefined || typeof ir.rep.match.what !== 'object') continue;
+      if (!matchBody(state, ir.rep.match.what, d, src.controller, src.id)) continue;
+      const on = findObject(state, src.id)?.attachedTo;
+      const model = ir.rep.apply.fixed === 'self' ? src.id : on && 'obj' in on ? on.obj : undefined;
+      if (model !== undefined && model !== obj.id && findObject(state, model)?.zone === 'battlefield') return { c: ir.rep.apply, model };
+    }
+  }
+  return null;
+}
+
 /** Whether a permanent about to enter has a copy to choose: with nothing there to copy it enters as itself. */
 export function entersAsCopy(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): boolean {
+  if (imposed(state, lib, obj, seat) !== null) return true;
   // "If you attacked this turn, you may have ~ enter as a copy ...": asked as it is about to enter.
   const c = copyAbility(chars(state, lib, obj.id), (rep) => !excused(state, lib, rep, seat, null));
   return c !== null && models(state, lib, c, seat, obj.id).length > 0;
@@ -116,6 +133,9 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter:
   const c = copyAbility(d);
   // What enters at the same time is not there yet for it to copy (CR 614.12a).
   const beside = memo.batch === null ? memo.beside ?? [] : enteredTogether(state, memo.batch);
+  // What such a permanent says comes last, whatever it could have chosen: as a copy it is one of those too.
+  const forced = answer === undefined ? imposed(state, lib, obj, obj.controller, beside) : null;
+  if (forced) { enter(obj, memo.stack as StackData | null, become(state, lib, obj, forced.model, forced.c), beside); return; }
   const from = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.includes(x.id));
   if (answer === undefined && c !== null && from.length > 0) {
     const first = suggest(from, d.controller, c);

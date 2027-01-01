@@ -42,6 +42,7 @@ export const SAME_MOST: readonly Pair[] = [
   [/^(~)'s power is equal to the total power of the exiled cards and its toughness is equal to their total toughness\./gm, "$1's power is equal to the total power of cards exiled with ~.\n$1's toughness is equal to the total toughness of cards exiled with ~."],
   [/^(~)'s power and toughness are each equal to the exiled card's mana value\./gm, "$1's power and toughness are each equal to the total mana value of cards exiled with ~."],
   [/^~ must be blocked if able, and ~ must be blocked by two or more creatures if able\./gm, '~ must be blocked by two or more creatures if able.\n~ must be blocked if able.'],
+  [/^When ~ enters attached to a creature, each other nontoken creature you control becomes a copy of that creature\./gm, 'When ~ enters, each other nontoken creature you control becomes a copy of enchanted creature.'],
   // What is done as it enters, with what it enters with (enterDeed.ts).
   [/^You may have (~|this land) enter tapped\. If you do, (you get [a-z]+ [a-z]+ counters\.)/gm, 'As $1 enters, you may tap $1. If you do, $2'],
   [/^As (~|this creature) enters, (you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do) or if (you control an? \3), (\1 enters with [^.\n]*\.)/gm, "As $1 enters, if you don't control a $3, $2, $5\n$1 enters with a +1/+1 counter on it if $4."],

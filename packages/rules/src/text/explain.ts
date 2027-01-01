@@ -2533,7 +2533,7 @@ function changeText(m: StaticIR, many: boolean): string {
     if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + sizesText(each.p, each.t) + each.each;
     return (many ? 'get ' : 'gets ') + sizesText(power, toughness);
   }
-  if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all activated abilities of ' + (m.modify.of === 'topCard' ? 'that card' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
+  if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all ' + (m.modify.only ?? 'activated') + ' abilities of ' + (m.modify.of === 'topCard' ? 'that card' : m.modify.of.nameIsSelf ? '~' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
   if (m.modify.k === 'addKeywordsOf') {
     const { kind, of } = m.modify;
     const what = kind === 'landwalk' ? 'landwalk' : KEYWORDS[kind].name.toLowerCase();
@@ -2758,6 +2758,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
+    case 'keepsCounters': return "Counters remain on ~ as it moves to any zone other than a player's hand or library";
     case 'facesAgain': return 'If an opponent would face a villainous choice, they face that choice an additional time';
     case 'revealsFirstDraw': return (r.may ? 'You may reveal' : 'Reveal') + ' the first card you draw ' + (r.yourTurn ? 'on each of your turns' : 'each turn') + ' as you draw it';
     case 'winOnEmptyDraw': return (r.who === 'you' ? 'If you would draw a card while your library has no cards in it, you win' : 'If a player would draw a card while their library has no cards in it, that player wins') + ' the game instead';
@@ -2930,6 +2931,7 @@ function plainReplacementText(r: ReplacementIR): string {
     case 'sacrificesForCounters': return 'As ~ enters, you may sacrifice any number of ' + filterText(r.apply.filter, true) + '. ~ enters with ' + (r.apply.each === 1 ? '' : r.apply.each + ' times ') + 'that many +1/+1 counters on it';
     case 'entersPrepared': return subject + ' prepared';
     case 'entersAsCopy': {
+      if (r.apply.fixed) return filterText(typeof r.match.what === 'object' ? r.match.what : {}, true).replace(/^[a-z]/, (ch) => ch.toUpperCase()) + ' enter as a copy of ' + (r.apply.fixed === 'self' ? '~' : 'enchanted creature');
       const also = [...(r.apply.keepName ? ['its name is ~'] : []), ...(r.apply.except ? [exceptText(r.apply.except, false).replace(/^, except /, '')] : []),
         ...(r.apply.keepAbilities ? ["it has ~'s other abilities"] : []), ...(r.apply.keepSize ? ["its power and toughness are equal to ~'s power and toughness"] : []),
         ...(r.apply.counters ?? []).map((k) => 'it enters with ' + (k.n === 1 ? 'an additional ' : amountText(k.n) + ' additional ') + k.kind + (k.n === 1 ? ' counter' : ' counters') + ' on it' + (k.ifType ? " if it's " + article(k.ifType) : k.ifYours ? ' if you control that creature' : ''))];

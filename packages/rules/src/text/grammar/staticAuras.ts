@@ -68,4 +68,6 @@ const firstDraw: P<StaticRead> = map(seq(opt(lit('you may')), lit('reveal the fi
 
 const facesAgain: P<StaticRead> = map(seq(lit('if an opponent would face a villainous choice'), punct(','), lit('they face that choice an additional time')), () => ({ mods: [rule({ k: 'facesAgain' })] }));
 
-export const auraStatics: P<StaticRead>[] = [facesAgain, firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];
+const keepsCounters: P<StaticRead> = map(lit("counters remain on ~ as it moves to any zone other than a player's hand or library"), () => ({ mods: [rule({ k: 'keepsCounters' })] }));
+
+export const auraStatics: P<StaticRead>[] = [keepsCounters, facesAgain, firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];

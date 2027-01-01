@@ -1253,7 +1253,7 @@ export type Modification =
    * effects gave them (layers.ts reads them last in layer 6, as it depends on all of those, CR 613.8a); 'topCard': of
    * the top card of its controller's library (statics.ts). except: "except mana abilities".
    */
-  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
+  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty'; /** "All loyalty abilities of ...": no others (CR 606). */ only?: 'loyalty' }
   /**
    * "As long as a card exiled with ~ has protection, ~ has protection": every keyword ability of that kind the named
    * cards have, each with its own quality (CR 702.14a, 702.16a); cards off the battlefield only. statics.ts turns it

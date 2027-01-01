@@ -2922,6 +2922,8 @@ export type RuleModIR =
       damageOnly?: true }
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
   | { k: 'winOnEmptyDraw'; who: PlayerRef }
+  /** "Counters remain on ~ as it moves to any zone other than a player's hand or library" (CR 122.2, 113.6): of the source itself, wherever it is. */
+  | { k: 'keepsCounters' }
   /** "If an opponent would face a villainous choice, they face that choice an additional time" (CR 701.55c). */
   | { k: 'facesAgain' }
   /** "Reveal the first card you draw each turn" (firstDraw in miracle.ts): as it is drawn; may: only if they wish. */
@@ -3387,7 +3389,7 @@ export type ReplacementOutcome =
    * 707.5): of what, whether it may be declined, the exceptions (CR 707.9), counters it enters with
    * besides (each only if the copy is of that type), and dur for one that ends (enterCopy.ts).
    */
-  | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; /** "enter tapped as a copy of": only when it is one. */ tapped?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType; /** "if you control that creature": the one copied. */ ifYours?: true }[]; dur?: 'untilEOT';
+  | { k: 'entersAsCopy'; of: ObjectFilter; /** "Creatures you control enter as a copy of ~", "... of enchanted creature": of that one, and nobody is asked; match.what says which permanents. */ fixed?: 'self' | 'host'; may?: true; /** "enter tapped as a copy of": only when it is one. */ tapped?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType; /** "if you control that creature": the one copied. */ ifYours?: true }[]; dur?: 'untilEOT';
       /** "It has ~'s other abilities": those printed on it, but for this one. */ keepAbilities?: true;
       /** "Its power and toughness are equal to ~'s". */ keepSize?: true;
       /** "When you do, exile that card" (CR 603.12). */ thenExile?: true }
