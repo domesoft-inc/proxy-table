@@ -1874,7 +1874,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
         };
-        const src = dt.source === null ? null : find(dt.source);
+        const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
           delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? clone(fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },

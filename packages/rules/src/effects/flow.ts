@@ -217,9 +217,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     when.seat = seat;
     bindings.player = { player: seat };
   }
+  // "~ deals that much damage" later: the spell is its source, as it is now (CR 603.7d, 608.2h).
+  const spell = run.obj.stack?.kind === 'spell' && JSON.stringify(step.body).includes('"op":"damage"') ? sourceDerived(run) : null;
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    ...(spell ? { spell: clone(spell) } : {}), when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

@@ -1485,6 +1485,8 @@ export interface DelayedTrigger {
   created: number;
   controller: Seat;
   source: ObjId | null;
+  /** Made by a spell, when what it does later includes damage: the spell as it was while it resolved, for it is the source and is gone by then (CR 603.7d, 608.2h). */
+  spell?: Derived;
   when: TriggerIR;
   effect: EffectIR;
   bindings: Record<string, Binding>;

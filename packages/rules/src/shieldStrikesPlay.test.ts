@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { Answer, Prompt } from './prompts.js';
-import { both, playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { both, playTable, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const reads = (text: string, type = 'Instant'): boolean => { const a = written('Test Words', type, '{1}', text).extra; return a.length > 0 && a.every(isAutomatic); };
@@ -48,6 +48,28 @@ describe('damage dealt back by a shield', () => {
     expect([me - life(t, 0), t.sc.find('Test Wall').damage]).toStrictEqual([0, 3]);
     theirs(t, 'Red Pinger', player(0));
     expect([me - life(t, 0), t.sc.find('Test Wall').damage]).toStrictEqual([2, 4]);
+  });
+});
+
+describe('damage a spell deals later, by an ability it made (CR 603.7d, 608.2h)', () => {
+  const ward = spell('Test Ward', 'Prevent the next 3 damage that would be dealt to you this turn. When damage is prevented this way, ~ deals that much damage to any target.');
+  it('the spell is the source, as it last was: with the lifelink it was given, and nobody is asked to deal it', () => {
+    const choir = readCard('Test Choir', 'Enchantment', '{W}', 'Instant and sorcery spells you control have lifelink.');
+    for (const [theirsToo, gained] of [[[], 0], [[placed(choir, {})], 3]] as const) {
+      const t = playedWhole({ hands: [[ward], []], battlefield: [[...theirsToo], [placed(pinger('{R}', 'Red'), {})]] });
+      const [me, them] = [life(t, 0), life(t, 1)];
+      t.cast(0, 'Test Ward');
+      theirs(t, 'Red Pinger', (q) => player(q.seat === 1 ? 0 : 1)(q));
+      expect([life(t, 0) - me, them - life(t, 1)]).toStrictEqual([gained, 3]);
+    }
+  });
+  it('and at the beginning of the next end step', () => {
+    const late = readCard('Test Late', 'Sorcery', '{1}', 'You gain 1 life. At the beginning of the next end step, ~ deals 2 damage to each opponent.');
+    const t = playedWhole({ hands: [[late], []] });
+    const them = life(t, 1);
+    t.cast(0, 'Test Late');
+    for (let i = 0; i < 40 && life(t, 1) === them; i++) { if (t.sc.state.pending) t.settle(); else t.d.pass(t.sc.state.turn.priority ?? 0); }
+    expect(them - life(t, 1)).toBe(2);
   });
 });
 
