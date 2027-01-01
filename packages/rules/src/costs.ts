@@ -597,7 +597,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (part.opponents) return obj.owner !== seat && !obj.status.faceDown;
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && part.alike !== 'yard' && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
-  if (part.k === 'tapOther' && obj.status.tapped) return false;
+  if (part.k === 'tapOther' && (obj.status.tapped || (part.besides && id === source))) return false;
   // "Can't crew Vehicles": not tapped for it, which says nothing of saddling a Mount or of teamwork (CR 702.122a, 702.171a).
   if (part.k === 'tapOther' && part.totalPower !== undefined && !part.team && !part.saddle && objectCant(state, lib, id, 'crewVehicles')) return false;
   // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).

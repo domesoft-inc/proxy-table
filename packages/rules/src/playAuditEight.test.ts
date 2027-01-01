@@ -14,3 +14,20 @@ describe('who does it, and with what', () => {
     expect([asked, t.names(t.sc.state.zones.hand[0] ?? [])]).toStrictEqual([[[1, 3], [2, 2]], ['Test Ox', 'Test Elk']]);
   });
 });
+
+describe('what a cost is paid with', () => {
+  const captain = (cost: string) => readCard('Test Captain', 'Creature — Human Knight', '{W}', cost + ': Draw a card.', '2/2');
+  const knight = (name: string) => readCard(name, 'Creature — Human Knight', '{W}', '', '2/2');
+  const table = (cost: string, others: number) => playedWhole({ hands: [[], []], battlefield: [[captain(cost), ...Array.from({ length: others }, (_, i) => knight('Test Squire ' + (i + 1)))], []], libraries: [wood(5), wood(5)] });
+  const tapped = (t: ReturnType<typeof table>) => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.status.tapped).length;
+  it.each([['{T}, Tap two untapped Knights you control', 2], ['{T}, Tap X untapped Knights you control', 2]])('%s: what is tapped for {T} is not one of them (CR 118.3)', (cost, n) => {
+    const t = table(cost, 2);
+    const most: unknown[] = [];
+    t.activate(0, 'Test Captain', 0, (p) => { if (p.body.k !== 'x') return undefined; most.push(p.body.max); return { k: 'x', x: n }; });
+    expect([tapped(t), t.hand(0).length, most]).toStrictEqual([3, 1, cost.includes('X') ? [2] : []]);
+  });
+  it('and one too few cannot pay', () => {
+    const t = table('{T}, Tap two untapped Knights you control', 1);
+    expect(() => t.activate(0, 'Test Captain', 0)).toThrow();
+  });
+});

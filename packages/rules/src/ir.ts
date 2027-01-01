@@ -327,6 +327,8 @@ export type CostPart =
   /** reveal: "reveal an Elf card from your hand" (CR 701.20); with orYours "behold an Elf" (CR 701.4a), which a permanent the payer controls also pays. */
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard' | 'counterOn' | 'untapOther' | 'reveal' | 'toLibrary'; what: Selection; n: Quantity;
       orYours?: true;
+      /** On tapOther only, in a cost with {T}: not the source itself, which {T} taps (CR 118.3). */
+      besides?: true;
       /** On exile only, "behold an Elf and exile it" as a spell is cast (CR 701.4a, 607.2a): the permanent the spell becomes has exiled it. */
       linked?: true;
       counter?: { kind: string; n: number | /** "Blight X". */ { x: true } };
