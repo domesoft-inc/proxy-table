@@ -69,7 +69,7 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
 function offerCounter(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat, kind: string, n: number): void {
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
-    if (obj && answer?.k === 'yesNo' && answer.yes) putCounters(state, lib, obj.id, kind, n, seat);
+    if (obj && answer?.k === 'yesNo' && answer.yes) putCounters(state, lib, obj.id, kind, n, seat, 0, undefined, false, true);
     return;
   }
   if (!obj) return;
@@ -104,7 +104,7 @@ function chooseUntapped(state: GameState, lib: CardLibrary, t: Task, obj: GameOb
 function chooseCounters(state: GameState, lib: CardLibrary, t: Task, obj: GameObject | null, seat: Seat, kinds: readonly string[], n: number): void {
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
-    if (obj && answer?.k === 'modes') for (const i of new Set(answer.modes)) if (kinds[i] !== undefined) putCounters(state, lib, obj.id, kinds[i] as string, 1, seat);
+    if (obj && answer?.k === 'modes') for (const i of new Set(answer.modes)) if (kinds[i] !== undefined) putCounters(state, lib, obj.id, kinds[i] as string, 1, seat, 0, undefined, false, true);
     return;
   }
   if (!obj) return;
@@ -125,9 +125,9 @@ function countersForShown(state: GameState, lib: CardLibrary, t: Task, obj: Game
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     const objs = answer?.k === 'chooseObjects' ? answer.objs.filter((c) => from.includes(c)) : [];
     if (objs.length === 0) return;
-    for (const c of objs) { const card = findObject(state, c); if (card) card.revealedTo = 'all'; }
+    for (const c of objs) showInHand(state, c, 'all');
     emit(state, 'public', { k: 'reveal', to: 'all', objs });
-    putCounters(state, lib, obj.id, kind, n * objs.length, seat);
+    putCounters(state, lib, obj.id, kind, n * objs.length, seat, 0, undefined, false, true);
     return;
   }
   const name = chars(state, lib, obj.id).name;

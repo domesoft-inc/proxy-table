@@ -786,6 +786,17 @@ export const without = (state: GameState, ids: readonly ObjId[]): GameState => (
 /** What entered in the moves of that number (events.ts), those of one moment. */
 export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
 
+/** What entered at the same moment as this permanent, itself among them: cards moved together, or tokens made together. */
+export function arrivedWith(state: GameState, id: ObjId): ObjId[] {
+  for (const { e, seq } of state.events) {
+    if (e.k === 'zone' && e.to === 'battlefield' && e.new === id) return enteredTogether(state, e.batch);
+    if (e.k !== 'created' || e.obj !== id) continue;
+    const first = e.with ?? seq;
+    return state.events.flatMap((x) => (x.e.k === 'created' && (x.e.with ?? x.seq) === first ? [x.e.obj] : []));
+  }
+  return [id];
+}
+
 /** "If at least three blue mana was spent to cast it", of a spell that is entering: with the amounts it was paid with (CR 106.4, 601.2h). A copy, or what was not cast, was paid with none. */
 function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
   if (cond.c === 'not') return { ...cond, cond: paidAs(cond.cond, from) };
