@@ -330,3 +330,11 @@ it('"whenever you cast a spell that targets this creature, put a +1/+1 counter o
   t.cast(0, 'Test Cheer', aimAt(['Test Champion']));
   expect(countersOf(t, 'Test Champion')).toBe(1);
 });
+
+it('"when this creature is put into your graveyard from the battlefield, at the beginning of the next end step, ... return this card to your hand" (CR 400.7e, 603.7c)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[kill()], []], battlefield: [[readCard('Test Roach', 'Creature — Insect', '{B}', 'When this creature is put into your graveyard from the battlefield, at the beginning of the next end step, you lose 1 life and return this card to your hand.', '1/1')], []] });
+  t.cast(0, 'Test Doom', aimAt(['Test Roach']));
+  advance(t, (s) => s.turn.step === 'end' && s.delayed.length === 0);
+  t.settle();
+  expect([t.life(0), t.names(t.sc.state.zones.hand[0] ?? [])]).toStrictEqual([39, ['Test Roach']]);
+});

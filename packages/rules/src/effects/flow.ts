@@ -220,7 +220,9 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     bindings.player = { player: seat };
   }
   state.delayed.push({
-    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you,
+    // ("When ~ dies, return it to your hand at the beginning of the next end step": the card it became, CR 400.7e.)
+    source: run.self ?? paid ?? objectsOf(run, { t: 'self' })[0] ?? null,
     when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
