@@ -243,7 +243,11 @@ export function aboutTarget(heard: TriggerIR, rest: readonly Token[]): TriggerIR
   const said = (k: number): string => { const x = rest[k]; return x?.k === 'word' ? x.w : ''; };
   // "Those creatures": all it targets. ("A different one of those creatures" is said of copies of the spell.)
   const at = rest.findIndex((_, k) => (said(k) === 'that' && PERMANENTS.includes(said(k + 1))) || (said(k) === 'those' && said(k - 1) !== 'of' && PERMANENTS.includes(said(k + 1).replace(/s$/, ''))));
-  if (at < 0) return heard;
+  if (at < 0) {
+    // "Whenever you cast a spell that targets this creature, put a +1/+1 counter on it": no card counts anything on a spell it did not say so of.
+    const on = rest.findIndex((_, k) => said(k).startsWith('counter') && said(k + 1) === 'on' && said(k + 2) === 'it');
+    return on >= 0 && rest.slice(0, on).every((_, k) => said(k) !== 'on' && said(k) !== 'target' && said(k) !== 'copy') && (w.targets ?? w.more?.targetsOnly)?.nameIsSelf ? { ...w, more: { ...w.more, aboutTarget: true } } : heard;
+  }
   // "Gain control of another target creature. Untap that creature": the ability's own target.
   if (rest.slice(0, at).some((_, k) => said(k) === 'target')) return heard;
   const before = rest.slice(0, at).some((_, k) => [...IT_WORDS, 'they', 'them'].includes(said(k)));

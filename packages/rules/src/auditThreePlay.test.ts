@@ -321,3 +321,12 @@ it('"whenever you cast a spell that targets one or more creatures, those creatur
   t.cast(0, 'Test Gust', aimAt(['Test Cub', 'Test Foe']));
   expect(['Test Cub', 'Test Foe', 'Test Pup'].map((n) => flies(t, n))).toStrictEqual([true, true, false]);
 });
+
+it('"whenever you cast a spell that targets this creature, put a +1/+1 counter on it": on the creature, not on the spell (CR 207.2c, 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), hands: [[readCard('Test Cheer', 'Instant', '{W}', 'Target creature gains flying until end of turn.')], []],
+    battlefield: [[bear('Test Cub'), readCard('Test Champion', 'Creature — Human Soldier', '{W}', 'Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on it.', '1/1')], []],
+  });
+  t.cast(0, 'Test Cheer', aimAt(['Test Champion']));
+  expect(countersOf(t, 'Test Champion')).toBe(1);
+});
