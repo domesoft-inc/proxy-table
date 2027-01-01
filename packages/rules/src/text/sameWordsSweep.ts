@@ -23,6 +23,8 @@ export const SAME_SWEEP: readonly Pair[] = [
   // "This way" is by its escape, and it enters no other way with them (CR 702.138d).
   [/^((?:~|This creature) escapes with [^\n.]+ on it\.) When it enters this way, /gm, '$1\nWhen ~ enters, if it escaped, '],
   [/^Except for creatures named ([^\n.]+?) and artifact creatures, creatures you control can't attack\.$/gm, "Nonartifact creatures you control not named $1 can't attack."],
+  // Who "it" is: what deals the damage, which is ~ where the turn itself set the ability off.
+  [/^(At the beginning of [^\n.,]+, if (?:~|this creature) didn't attack this turn, it deals \w+ damage to you unless )it (came under your control this turn)/gm, '$1~ $2'],
   // "Each time" a target would deal damage this turn is whenever it would (CR 614.1a).
   [/^Each time (target [^\n.,]+) would deal damage to a permanent or player this turn, it deals double that damage/gm, 'If $1 would deal damage to a permanent or player this turn, it deals double that damage'],
   [/^(Return|Destroy) all (creatures) blocking or blocked by target creature( to their owners?'s? hands?)?\./gm, 'Choose target creature. $1 all $2 blocking or blocked by it$3.'],

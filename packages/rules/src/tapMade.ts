@@ -24,23 +24,45 @@ const inForce = (state: GameState, lib: CardLibrary, d: Derived, field?: readonl
   (!libraryFacts(lib).tapMade ? [] : manaRules(state, lib, 'tapMade', field)
     .filter((r) => (!r.rule.youTap || d.controller === r.controller) && matchBody(state, r.rule.of, d, r.controller, r.source ?? '')).map((r) => r.rule));
 
-/**
- * What d tapped for made comes to: each way its controller may have it, with the places of given among it. Two effects
- * that change the type apply in the order that player chooses (CR 616.1), so what the last one makes is what comes out:
- * each of them is a way. "Three times as much" applies after those, which is never less.
- */
-export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: readonly ManaType[], given: readonly number[] = [], field?: readonly Derived[]): { made: ManaType[]; given: number[] }[] {
-  const plain = { made: [...made], given: [...given] };
-  const rules = made.length === 0 ? [] : inForce(state, lib, d, field);
-  if (rules.length === 0) return [plain];
-  const types = rules.filter((r) => r.make !== undefined && made.length >= (r.atLeast ?? 1));
-  const ways = types.length === 0 ? [plain] : types.flatMap((r) => (r.make === 'anyColor' ? COLORS : r.make ?? []).map((t) =>
-    (r.one ? { made: [t as ManaType], given: given.length > 0 ? [0] : [] } : { made: made.map(() => t as ManaType), given: [...given] })));
-  const times = rules.reduce((n, r) => n * (r.times ?? 1), 1);
-  return ways.map((w) => ({
+type Made = { made: ManaType[]; given: number[] };
+
+/** What one of those effects makes of the mana as it is by then: each way its controller may have it. None where it does not apply to it. */
+function changed(r: TapMade, { made, given }: Made): Made[] {
+  if (made.length < (r.atLeast ?? 1)) return [];
+  const ways: Made[] = r.make === undefined ? [{ made, given }] : (r.make === 'anyColor' ? COLORS : r.make).map((t) =>
+    (r.one ? { made: [t as ManaType], given: given.length > 0 ? [0] : [] } : { made: made.map(() => t as ManaType), given }));
+  const times = r.times ?? 1;
+  return times === 1 ? ways : ways.map((w) => ({
     made: Array.from({ length: times }, () => w.made).flat(),
     given: Array.from({ length: times }, (_, i) => w.given.map((g) => g + i * w.made.length)).flat(),
   }));
+}
+
+/**
+ * What d tapped for made comes to: each way its controller may have it, with the places of given among it. The effects
+ * apply one after the other in the order that player chooses, each once and to what the one before it has left (CR 614.5,
+ * 616.1): one that asks for two or more mana may no longer apply, or apply only then. An order that comes to the same types
+ * and less of them than another is not offered.
+ */
+export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: readonly ManaType[], given: readonly number[] = [], field?: readonly Derived[]): Made[] {
+  const plain = { made: [...made], given: [...given] };
+  const rules = made.length === 0 ? [] : inForce(state, lib, d, field);
+  if (rules.length === 0) return [plain];
+  const ends = new Map<string, Made>();
+  const seen = new Set<string>();
+  const go = (now: Made, left: readonly number[]): void => {
+    const key = now.made.join() + '/' + now.given.join();
+    if (seen.has(key + '/' + left.join())) return;
+    seen.add(key + '/' + left.join());
+    let last = true;
+    for (const i of left) for (const next of changed(rules[i] as TapMade, now)) { last = false; go(next, left.filter((j) => j !== i)); }
+    if (last) ends.set(key, now);
+  };
+  go(plain, rules.map((_, i) => i));
+  const ways = [...ends.values()];
+  const count = (w: Made, t: ManaType): number => w.made.filter((m) => m === t).length;
+  const less = (a: Made, b: Made): boolean => a.made.length < b.made.length && b.made.every((t) => count(a, t) > 0) && a.made.every((t) => count(a, t) <= count(b, t));
+  return ways.filter((w) => !ways.some((o) => less(w, o)));
 }
 
 /** The types of mana d could produce when tapped, once those effects have changed each of its outputs, whole (CR 106.7). */

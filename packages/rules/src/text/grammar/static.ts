@@ -252,7 +252,11 @@ const heldWhileOther: P<ConditionIR> = alt<P<ConditionIR>[]>(map(seq(alt(lit('as
   map(alt(lit('during your turn'), lit('on your turn')), () => ({ c: 'yourTurn' as const })), map(alt(lit('during turns other than yours'), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })));
 const heldWhile: P<ConditionIR> = alt<P<ConditionIR>[]>(asLongAs, heldWhileOther);
 /** "Enchanted creature has shroud as long as it's untapped": "it" is that creature. */
-const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>[]>(heldWhileOther, map(asLongAsIt, (k) => JSON.parse(JSON.stringify(k).replaceAll('{"t":"self"}', `{"t":"${t}"}`)) as ConditionIR));
+const itIs = (t: 'enchanted' | 'equipped'): P<ConditionIR> => alt<P<ConditionIR>[]>(heldWhileOther, map(asLongAsIt, (k) => {
+  const said = JSON.stringify(k).replaceAll('{"t":"self"}', `{"t":"${t}"}`);
+  // Whether it ever dealt damage is kept only for a permanent whose own ability asks (turnFacts.ts).
+  return said.includes('"dealtEver"') ? null : JSON.parse(said) as ConditionIR;
+}));
 const whileEnchanted = itIs('enchanted');
 const whileEquipped = itIs('equipped');
 

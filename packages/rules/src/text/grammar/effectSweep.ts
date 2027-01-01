@@ -88,10 +88,9 @@ const symbolsGiven: P<Steps> = map(seq(lit('~ deals damage to'), target, lit('eq
 const sharedShields: P<Steps> = map(seq(lit('prevent the next'), number, lit('damage that would be dealt to target creature and each other creature that shares a color with it this turn')), ([, n]): Steps =>
   [{ op: 'prevent', n, side: 'to', what: { ...creatureTarget('target creature'), alike: { types: ['creature'] }, share: 'color' }, apiece: true }]);
 
-/** "Each player shuffles their hand, graveyard, and all permanents they own into their library" (CR 701.24a). */
+/** "Each player shuffles their hand, graveyard, and all permanents they own into their library" (CR 701.24a): all of it at the same time, as one instruction (CR 608.2c). */
 const allOfIt: P<Steps> = map(lit('each player shuffles their hand , graveyard , and all permanents they own into their library'), (): Steps => [
-  { op: 'move', what: { t: 'each', filter: { zone: 'hand' } }, to: 'library' }, { op: 'move', what: { t: 'each', filter: { zone: 'graveyard' } }, to: 'library' },
-  { op: 'move', what: { t: 'each', filter: {} }, to: 'library' }, { op: 'shuffle', who: 'eachPlayer' }]);
+  { op: 'move', what: { t: 'several', of: [{ t: 'each', filter: { zone: 'hand' } }, { t: 'each', filter: { zone: 'graveyard' } }, { t: 'each', filter: {} }] }, to: 'library' }, { op: 'shuffle', who: 'eachPlayer' }]);
 
 /** "Return target card from your graveyard to your hand if it shares a card type with the card exiled this way" (CR 205.2a): the card its cost exiled. */
 const sharesWithPaid: P<Steps> = map(lit('return target card from your graveyard to your hand if it shares a card type with the card exiled this way'), (): Steps => [

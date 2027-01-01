@@ -42,14 +42,15 @@ describe('coins (CR 705)', () => {
   it('flips until one is lost or the player stops, and a lost one undoes the rest', () => {
     const gambit = spell('Flip a coin until you lose a flip or choose to stop flipping. If you lose a flip, Test Spell has no effect. If you win one or more flips, you gain 3 life. If you win two or more flips, draw a card.');
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 12; seed++) {
-      const t = playedWhole({ hands: [[gambit], []], libraries: [[being('Deep ' + seed), being('Top')], []] });
+    for (let seed = 1; seed <= 24; seed++) {
+      const t = playedWhole({ seed, hands: [[gambit], []], libraries: [[being('Deep'), being('Top')], []] });
       const got = flips(t.cast(0, 'Test Spell', (p) => modes(FLIP_ON_TITLE, flips(t.sc.state.events).length >= 2 ? 1 : 0)(p)));
       const lost = got.includes(false);
-      seen.add(String(lost));
+      seen.add(got.join());
       expect([t.life(0), t.hand(0).length]).toEqual(lost ? [40, 0] : [43, 1]);
     }
-    expect(seen.size).toBeGreaterThan(0);
+    // Lost at once, lost after one won (which then counts for nothing), and stopped with two won.
+    expect([...seen].sort()).toEqual(['false', 'true,false', 'true,true']);
   });
   it('"Otherwise" after a won flip is the lost one; different results of dice are counted', () => {
     expect(understood('Flip a coin. If you win the flip, draw a card. Otherwise, you lose 1 life.')).toBe(true);

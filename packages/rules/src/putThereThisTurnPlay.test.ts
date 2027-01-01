@@ -55,9 +55,9 @@ describe('at the table', () => {
   });
   it("all graveyards, under your control; each player's own under their own", () => {
     const mine = table('Put onto the battlefield under your control all creature cards in all graveyards that were put there from the battlefield this turn.');
-    expect([mine.sc.find('Test Dead').controller, mine.sc.find('Test Foe').controller, countNamed(mine, 'Test Milled')]).toStrictEqual([0, 0, 0]);
+    expect([mine.sc.find('Test Dead', { zone: 'battlefield' }).controller, mine.sc.find('Test Foe', { zone: 'battlefield' }).controller, countNamed(mine, 'Test Milled')]).toStrictEqual([0, 0, 0]);
     const each = table('Each player returns to the battlefield all artifact, creature, enchantment, and land cards in their graveyard that were put there from the battlefield this turn.');
-    expect([each.sc.find('Test Dead').controller, each.sc.find('Test Foe').controller, countNamed(each, 'Test Dust')]).toStrictEqual([0, 1, 0]);
+    expect([each.sc.find('Test Dead', { zone: 'battlefield' }).controller, each.sc.find('Test Foe', { zone: 'battlefield' }).controller, countNamed(each, 'Test Dust')]).toStrictEqual([0, 1, 0]);
   });
   it('a card that left the graveyard and came back is a new object there', () => {
     const t = playTable({ hands: [[doom('Test Doom'), order('Return to your hand all creature cards in your graveyard that were put there from the battlefield this turn.'), readCard('Test Lift', 'Instant', '{G}', 'Return target creature card from your graveyard to your hand.'), readCard('Test Toss', 'Instant', '{G}', 'Discard a card.')]], battlefield: [[bear('Test Dead')], []] });

@@ -6,7 +6,7 @@ import { scryBecomes } from './replace.js';
 import { sourceHere } from './linked.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
-import { namesIn, withinNames } from '../sameNames.js';
+import { isNamed, namesIn, withinNames } from '../sameNames.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
 import type { ObjectFilter, StepIR } from '../ir.js';
@@ -162,6 +162,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   const seat = players(run, step.who)[0];
+  if (step.keepsX && n !== null) run.st.bindings.takenX = { n };
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
   // "The top card of each opponent's library": from each of them, all at once (CR 608.2c).
   const poisoned = step.poisoned;
@@ -478,7 +479,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const limits = step.namesOf === undefined ? undefined : namesIn(run, step.namesOf);
   const seen = scr.lib ? new Set(searchedCards(state, lib, seat, seat)) : null;
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && (limits === undefined || limits[d.name.toLowerCase()] !== undefined) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && (limits === undefined || isNamed(limits, d.name)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
@@ -725,7 +726,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'exile' ? ' The rest are exiled.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: step.of ? 'looking at the top of a library' : 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
+      body: { k: 'chooseObjects', from, min, max, ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : step.whole ? max + ', or none,' : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -740,6 +741,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
   if (step.oneOf) chosen = oneForEach(run, chosen, step.oneOf, seat);
+  if (step.whole && chosen.length < Math.min(take, from.length)) chosen = [];
   if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
   return digRest(run, step, seat, top, chosen);
 }

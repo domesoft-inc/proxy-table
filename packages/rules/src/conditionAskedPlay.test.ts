@@ -3,13 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, fight, playedWhole, readings, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { basic, creature, placed } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
-import type { CardSpec } from './testing/scenario.js';
+import type { CardSpec, Placement } from './testing/scenario.js';
 
 const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
-const table = (mine: CardSpec[], theirs: CardSpec[], hand: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): PlayTable =>
+const table = (mine: Placement[], theirs: Placement[], hand: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): PlayTable =>
   playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
 const gained = (t: PlayTable): number => t.life(0) - 40;
 const bolt = (n: number): CardSpec => written('Test Bolt', 'Instant', '{0}', '~ deals ' + n + ' damage to target creature.');
@@ -64,14 +64,37 @@ describe('of the object of the event', () => {
     fight(t, [['Test Host', 1]]);
     expect(gained(t)).toBe(1);
   });
+  it('asked as it would trigger, also in words only the instructions knew (CR 603.4)', () => {
+    for (const text of [
+      'Whenever ~ attacks, if it has first strike, it gains double strike until end of turn.',
+      "Whenever ~ attacks, if it's not suspected, you may suspect it.",
+      'Whenever ~ deals combat damage to a player, if it has fewer than four +1/+1 counters on it, put a +1/+1 counter on it.',
+      "Whenever ~ is dealt damage, if it's a creature, sacrifice that many permanents.",
+      "Whenever a permanent you control is turned face up, if it's a creature, it gets +2/+2 until end of turn.",
+      'Whenever you discard a card, if it has madness, untap ~.',
+    ]) expect([text, host(text, '2/2').extra.map((a) => a.kind === 'triggered' && a.ifCond !== undefined && a.effect.steps[0]?.op !== 'if')]).toEqual([text, [true]]);
+    // Without first strike as it attacks nothing triggers; with it, it does.
+    for (const own of ['', 'First strike\n']) {
+      const t = table([host(own + 'Whenever ~ attacks, if it has first strike, you gain 1 life.', '2/2')], [], []);
+      const events = fight(t, [['Test Host', 1]]);
+      expect([gained(t), events.some((e) => JSON.stringify(e.e).includes('"trigger'))]).toEqual(own ? [1, true] : [0, false]);
+    }
+    // The card discarded, which madness puts into exile, and what was dealt damage.
+    for (const [cost, want] of [['\nMadness {1}', false], ['', true]] as const) {
+      const t = table([placed(host('Whenever you discard a card, if it has madness, untap ~.', '2/2'), { tapped: true })], [], [written('Test Toss', 'Sorcery', '{0}', 'Discard a card.'), written('Test Rune', 'Sorcery', '{9}', 'You gain 1 life.' + cost)]);
+      t.cast(0, 'Test Toss'); t.settle();
+      expect(t.sc.find('Test Host').status.tapped).toBe(want);
+    }
+    const hurt = table([host("Whenever ~ is dealt damage, if it's a creature, sacrifice that many permanents.", '5/5'), creature('Test Elk', '{G}', 1, 1), creature('Test Cub', '{G}', 1, 1), creature('Test Ox', '{G}', 1, 1)], [], [bolt(3)]);
+    hurt.cast(0, 'Test Bolt', (p, x) => aimAt(['Test Host'])(p, x) ?? (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 3) } : undefined));
+    expect(hurt.sc.state.zones.battlefield).toHaveLength(1);
+  });
   it('a kicked spell', () => {
     const spell = written('Test Charm', 'Sorcery', '{0}', 'Kicker {0}\nYou gain 5 life.');
     for (const yes of [true, false]) {
       const t = table([host('Whenever you cast a spell, if that spell was kicked, you gain 1 life.')], [], [spell]);
       t.cast(0, 'Test Charm', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined)); t.settle();
-      // How the kicker is asked is the casting's own affair: what was noted decides.
-      expect([5, 6]).toContain(gained(t));
-      expect(gained(t) === 6).toBe(t.asked.some((p) => JSON.stringify(p).toLowerCase().includes('kick')) ? gained(t) === 6 : false);
+      expect(gained(t)).toBe(yes ? 6 : 5);
     }
   });
 });

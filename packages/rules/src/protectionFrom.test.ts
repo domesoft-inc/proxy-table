@@ -109,8 +109,10 @@ it('a player protected from a card name takes nothing from a card of that name',
 });
 
 it('hexproof said of the player and the creature together is each one\'s own', () => {
-  const t = playTable({ hands: [[], [zap]], battlefield: [[being('Breaker', 'During your turn, you and ~ have hexproof.')], []] });
-  t.d.pass(0);
-  expect(() => t.cast(1, 'Test Zap', aimAt(['Test Breaker']))).toThrow();
-  expect(() => t.cast(1, 'Test Zap', aimAt([0]))).toThrow();
+  for (const [what, ok] of [['Test Breaker', false], [0, false], ['Test Ox', true], [1, true]] as const) {
+    const t = playTable({ hands: [[], [zap]], battlefield: [[being('Breaker', 'During your turn, you and ~ have hexproof.'), being('Ox')], []] });
+    t.d.pass(0);
+    const shoot = () => t.cast(1, 'Test Zap', aimAt([what]));
+    if (ok) expect(shoot).not.toThrow(); else expect(shoot).toThrow('That is not a legal target');
+  }
 });

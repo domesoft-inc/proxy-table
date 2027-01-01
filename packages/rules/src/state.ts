@@ -215,6 +215,8 @@ export interface Derived {
   madeBy?: ObjId;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
+  /** How often the spell it was had been kicked (kicker.ts timesPaid), for an ability that outlives it (CR 608.2h). Absent for never. */
+  kicks?: number;
   /** What it devoured (GameObject.devoured). */
   devoured?: Eaten[];
   /** And the player it was attacking, when it was a player. */
@@ -281,7 +283,7 @@ export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean; flipped?: true }
 
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
-export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn; begun: that turn has begun, so what untaps after it may come back. */ after?: { seat: Seat; begun?: true } }
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn after turn number since. */ after?: { seat: Seat; since: number } }
 
 /** What a card of a hand is shown for (GameObject.shownFor). */
 export type ShownFor = 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
@@ -790,6 +792,8 @@ export interface PlayerState {
   dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
+  /** The number of the event in which they first had speed: no life lost before it raises it (CR 702.179d). */
+  speedSince?: number;
   /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
   castNames?: Record<string, number>;
   /** The first spell they cast this game: kept only in a game with a card that asks (foretell.ts noteAsCast). */
@@ -823,7 +827,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 
 /** Whether this object attacked during the last turn its controller finished (CR 508.1). */
 export function attackedLastTurn(state: GameState, id: ObjId): boolean {
-  const p = state.players[state.objects[id]?.controller ?? -1];
+  const obj = state.objects[id];
+  const p = state.players[obj?.heldBy ?? obj?.controller ?? -1];
   return p?.attackersOf?.some((a) => a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn) && a.ids.includes(id)) ?? false;
 }
 
@@ -1198,7 +1203,8 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'energySpent') return seats.reduce((n, s) => n + (log.energySpent?.[s] ?? 0), 0);
   if (what === 'plusOnCreatures') return (log.plusPut ?? []).reduce((n, x) => n + (x.creature && x.by !== null && seats.includes(x.by) ? x.n : 0), 0);
   if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
-  if (what === 'creatureAttacked') return log.attacked.length;
+  // Each creature once, for who attacked with it (CR 508.1): the controller it had then; where that was not kept, the player whose turn it is.
+  if (what === 'creatureAttacked') return log.attacked.filter((id) => { const as = (log.asAttacked ?? []).filter((d) => d.id === id); return as.length === 0 ? seats.includes(state.turn.active) : as.some((d) => seats.includes(d.controller)); }).length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
@@ -1694,6 +1700,8 @@ export interface MoveRequest {
   linkTo?: ObjId;
   /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
   shuffle?: true;
+  /** A replacement effect shows the card as it moves it (CR 701.20a). */
+  reveal?: true;
   /** With cause 'discard': the player whose spell or ability makes the owner discard it (CR 701.9); absent for a cost of one's own and at cleanup. */
   by?: Seat;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
@@ -1731,7 +1739,7 @@ export type Task = TaskBase & (
   /** Before the first hands are drawn: the colors of the commanders whose color is chosen (CR 903.4b; opening.ts). */
   | { k: 'commanderColor'; /** The commander the open question is about. */ card?: CardKey }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
-  | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
+  | { k: 'beginGame'; /** The player whose question is open (opening.ts). */ asked?: Seat; /** It is the question which cards of their hand they exile, for that many they put onto the battlefield. */ exiling?: number }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */
   | { k: 'turnBasedAction'; step: Step }
   /** CR 508.1: the active player declares attackers. */

@@ -829,6 +829,8 @@ export interface ManaSourceDetail extends ManaSource {
   snow: boolean;
   creature: boolean;
   made: MadeBy;
+  /** For each of produces: who made the last units of it, those other permanents add (ManaAbilityInfo bonusFrom). None of that is under restriction. */
+  bonus: NonNullable<ManaAbilityInfo['bonusFrom']>;
   restriction: SpendRestrictionIR | null;
   tap: boolean;
   life: number;
@@ -870,7 +872,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
         source: d.id, ability: index, produces, takes: info.removeCounters,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
-        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'), made: madeBy(d),
+        snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'), made: madeBy(d), bonus: info.options.flatMap((o, k) => (o.length > 0 ? [info.bonusFrom?.[k] ?? []] : [])),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
       });
     });

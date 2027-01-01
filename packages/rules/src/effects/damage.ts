@@ -34,25 +34,20 @@ import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
-  if (step.op === 'gainLife' && step.doubles) {
-    // CR 701.10d: gained or lost, whichever makes the total twice what it is.
-    const seat = players(run, step.who, step.whoRef)[0];
-    const has = seat === undefined ? 0 : state.players[seat]?.life ?? 0;
-    if (seat !== undefined && has < 0) {
-      began(run, 'lifeLost');
-      return changeLives(run, false, [{ seat, n: -has }], answers);
-    }
-  }
-  const n = whole(quantity(run, step.n));
+  const total = quantity(run, step.n);
+  // "Double your life total", below zero: twice as far below it (CR 107.1b, 701.10d).
+  const below = step.op === 'gainLife' && step.doubles === true && total !== null && total < 0;
+  const n = below ? -total : whole(total);
   if (n === null) return MANUAL('Change the life totals (the engine could not work out the amount).');
   // After the amount is worked out: "you gain life equal to the life gained this way" speaks of the instruction before.
-  began(run, step.op === 'gainLife' ? 'lifeGained' : 'lifeLost');
+  const gains = step.op === 'gainLife' && !below;
+  began(run, gains ? 'lifeGained' : 'lifeLost');
   if (n === 0) return 'next';
   const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
   // "You gain life rather than lose life from radiation" (CR 729.1a).
   const heals = step.op === 'loseLife' && step.radiation === true && ruleBoard(state, run.lib).mods.some((m) => m.rule.k === 'radHeals' && m.src.controller === run.you);
   if (heals) began(run, 'lifeGained');
-  return changeLives(run, step.op === 'gainLife' || heals, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
+  return changeLives(run, gains || heals, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
 }
 
 /** "For each creature, its controller loses 1 life": what it comes to for each player, changed at once (effects/loop.ts). */
@@ -609,6 +604,8 @@ function sourcesOf(run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 's
 }
 function guard(run: Run, step: StepOf<'prevent'>, n: number, objs: ObjId[], seats: Seat[]): void {
   const { state, memo } = run;
+  // "Any target. If it's a green creature ...": "it" is that target, and no object where a player was chosen (CR 608.2c).
+  if (step.what?.t === 'target' && step.what.req.what === 'any' && objs.length === 0) memo.them = [];
   if (n <= 0 || (objs.length === 0 && seats.length === 0)) return;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {

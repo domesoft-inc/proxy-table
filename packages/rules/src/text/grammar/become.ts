@@ -14,7 +14,7 @@
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
 import { LANDWALKS } from './vocab.js';
-import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
+import { ARTIFACT_SUBTYPES, BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
@@ -268,8 +268,7 @@ const everyKind: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'lose', 'loses')
   [{ layer: '4', modify: verb.startsWith('gain') ? { k: 'everyCreatureType' } : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true } }]);
 
 /** "isn't an artifact": the type goes and with it its subtypes; what else it is stays (CR 205.1a, 205.3g). */
-const ARTIFACT_KINDS = ['Equipment', 'Vehicle', 'Fortification', 'Contraption', 'Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Incubator', 'Spacecraft'];
-const noArtifact: P<BecomeMod[]> = map(lit("isn't an artifact"), () => [{ layer: '4' as const, modify: { k: 'removeTypes' as const, supertypes: [], types: ['artifact' as const], subtypes: ARTIFACT_KINDS } }]);
+const noArtifact: P<BecomeMod[]> = map(lit("isn't an artifact"), () => [{ layer: '4' as const, modify: { k: 'removeTypes' as const, supertypes: [], types: ['artifact' as const], subtypes: [...ARTIFACT_SUBTYPES] } }]);
 /** "becomes an enchantment": that and no other card type, and none of their subtypes (CR 205.1a). */
 const onlyEnchantment: P<BecomeMod[]> = map(seq(word('become', 'becomes'), lit('an enchantment'), not(alt(word('creature', 'with'), lit('in addition')))), () => [{ layer: '4' as const, modify: { k: 'setTypes' as const, supertypes: null, types: ['enchantment' as const], subtypes: [] } }]);
 
@@ -330,7 +329,8 @@ function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
   if (!lands) return mods.every((m) => !m.choice || m.choice.k === 'color') ||  f?.zone === undefined || f.zone === 'battlefield';
   // "That land becomes a Swamp": it says what it speaks of.
   if (what.t === 'it' && what.noun === 'land') return true;
-  return f !== undefined && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
+  // (Of a card in a graveyard nothing but its color is changed here: effects/become.ts.)
+  return f !== undefined && (f.zone ?? 'battlefield') === 'battlefield' && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
 }
 
 // ---------------------------------------------------------------------------------------------

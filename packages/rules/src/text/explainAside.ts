@@ -14,12 +14,14 @@ export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
   return s.hits ? 'if it is still there, put that card ' + to : 'put the rest ' + to.replace("its owner's", "their owner's");
 }
 
+/** "With mana value X or less", "with mana value less than X": X being how many cards were taken. */
+export const keptX = (s: Extract<StepIR, { op: 'castNow' }>): boolean => typeof s.mv?.n === 'object' && 'bound' in s.mv.n && s.mv.n.bound === 'takenX';
 /** "an instant or sorcery card from among them", "any number of cards from among them". */
 export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText: FilterText): string {
   // "Vehicle or artifact creature spell": each kind is said of a spell.
   const kinds = s.only?.anyOf && Object.keys(s.only).length === 1 ? s.only.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, s.any === true)).join(' or ') : null;
   const kind = kinds !== null ? kinds : s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
-  return (s.maxOf !== undefined ? 'up to X ' : s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
+  return (s.maxOf !== undefined ? 'up to X ' : s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + (keptX(s) ? (s.mv?.cmp === '<' ? ' with mana value less than X' : ' with mana value X or less') : '') + ' from among them';
 }
 
 /** "you may put a permanent card from among them onto the battlefield"; null for a choice with anything else after it. */

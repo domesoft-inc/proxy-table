@@ -28,7 +28,7 @@ describe('read', () => {
     [ADD + 'you may sacrifice any number of Spirits.\nTarget creature gets +3/+0 until end of turn. For each Spirit sacrificed this way, that creature gets an additional +3/+0 until end of turn.', '3 times the number of Spirits'],
     [ADD + 'discard X cards at random.\n~ deals X damage to each creature.', 'discard X cards at random'],
     [ADD + 'sacrifice all permanents you control and discard your hand.\nTarget player loses 5 life.', 'sacrifice all permanents you control, Discard your hand'],
-    ["If an opponent had three or more cards put into their graveyard from anywhere this turn, you may pay {0}" + RATHER, '3 or more cards put into a graveyard'],
+    ["If an opponent had three or more cards put into their graveyard from anywhere this turn, you may pay {0}" + RATHER, '3 or more cards put into their graveyard'],
     ["If you've been dealt damage by two or more creatures this turn, you may pay {R}" + RATHER, 'by 2 or more creatures'],
     ['If you have no land cards in hand, you may reveal your hand' + RATHER, 'reveal your hand'],
     ["If you control a Forest, rather than pay this spell's mana cost, you may have an opponent gain 3 life.\nDraw a card.", 'have an opponent gain 3 life'],

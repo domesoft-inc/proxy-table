@@ -12,6 +12,7 @@ import { allChars, chars, controllerOf, countedChars } from '../characteristics.
 import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
+import { timesPaid } from '../kicker.js';
 import { emit } from '../events.js';
 import { showInHand } from '../hidden.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
@@ -1002,7 +1003,11 @@ export function quantity(run: Run, q: Quantity): number | null {
   // How often its source has mutated, or had when it left (CR 608.2h).
   if (!b && q.bound === 'timesMutated') return (run.self !== null ? findObject(run.state, run.self)?.mutated : undefined) ?? run.st.sourceLki?.mutated ?? 0;
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
-  if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;
+  if (!b && q.bound === TIMES_PAID) {
+    if (run.st.kind === 'spell') return timesPaid(run.obj);
+    const from = run.self === null ? undefined : findObject(run.state, run.self);
+    return from ? timesPaid(from) : run.st.sourceLki?.kicks ?? null;
+  }
   return b && 'n' in b ? b.n : null;
 }
 
