@@ -595,6 +595,20 @@ function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
   return (upTo ? 'up to ' : '') + (many ? countText(n) + ' ' + words : upTo ? 'one ' + words : article(words));
 }
 
+/** "It's that player's turn" denied, where a few words are enough for it. */
+function negated(said: string): string {
+  for (const [yes, no] of [["it's ", "it's not "], ["you're ", "you're not "], ['it has ', "it doesn't have "], ['~ has ', "~ doesn't have "], ['there is no ', 'there is a '], ['~ was ', "~ wasn't "], ['it was ', "it wasn't "]] as const) if (said.startsWith(yes)) return no + said.slice(yes.length);
+  const fewer = / is greater than or equal to (\S+)$/.exec(said);
+  return fewer ? said.slice(0, fewer.index) + ' is less than ' + fewer[1] : 'not ' + said;
+}
+
+/** "Target player reveals X cards from their hand": a number that is not fixed, of another player's hand; the number is told after it. */
+function othersShown(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR): { text: string; used: number } | null {
+  if (s.who === 'you' || s.kinds || s.among || s.aside || s.by === 'you' || s.random || s.filter.zone !== 'hand' || Object.keys(s.filter).length > 1 || typeof s.n === 'number') return null;
+  const shown = next?.op === 'revealCards' && next.what.t === 'it';
+  return { text: PLAYER_WORDS[s.who] + (shown ? ' reveals ' : ' chooses ') + (s.upTo ? 'up to ' : '') + cardsText('x' in s.n ? s.n : { x: true }) + ' from their hand' + ('x' in s.n ? '' : ', where X is ' + quantityText(s.n)), used: shown ? 2 : 1 };
+}
+
 /**
  * A choice that is not simply yours (CR 608.2d): another player's, of their own things or of yours ("a
  * nonland card in your graveyard"), or one you make, or chance makes, for each of them. null for one said elsewhere.
@@ -1419,7 +1433,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const put = s.n === 1 || each !== '' ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true) + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : '');
         if (moved.startsWith(lead)) return { text: 'put ' + put + (s.random ? ' at random' : '') + ' onto the battlefield' + moved.slice(lead.length) + each, used: 2 };
       }
-      const others = othersChoiceText(s, next);
+      const others = othersChoiceText(s, next) ?? othersShown(s, next);
       if (others !== null) return others;
       const acted = chosenVerbText(s, next, { filterText, amountText, article });
       if (acted !== null) return { text: acted, used: 2 };
@@ -2230,7 +2244,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'is' && /^(?:it's|~ is) /.test(conditionText(c.cond))) return conditionText(c.cond).replace(/^(it's|~ is) /, '$1 not ');
       if (c.cond.c === 'result' && c.cond.of === 'entered' && !c.cond.n) return conditionText(c.cond).replace(/^you put /, "you didn't put ");
       if (c.cond.c === 'result' && !c.cond.n && !c.cond.was && !c.cond.hand) return conditionText(c.cond).replace(/^(?:an?|the) /, 'no ');
-      return 'not ' + conditionText(c.cond);
+      return negated(conditionText(c.cond));
     case 'yourTurn': return "it's your turn";
     case 'extraTurn': return "it's an extra turn";
     case 'beenAttacked': return "you've been attacked this step";
@@ -2301,6 +2315,7 @@ export function conditionText(c: ConditionIR): string {
       // The count beside it only says that there is one to be the greatest.
       if (c.conds.length === 2 && JSON.stringify(c.conds[1]).includes('"total":"manaValue","of":{"types":["artifact"]},"greatest":true')) return 'you control the artifact with the greatest mana value or tied for the greatest mana value';
       if (c.conds.length === 2 && JSON.stringify(c.conds[0]).includes('{"minus":[{"happened":"spell","who":"you"},{"happened":"noncreatureSpell"')) return "you've cast both a creature spell and a noncreature spell this turn";
+      if (JSON.stringify(c.conds) === '[{"c":"not","cond":{"c":"designated","as":"noMonarch"}},{"c":"not","cond":{"c":"designated","as":"monarch"}}]') return 'an opponent is the monarch';
       return c.conds.map(conditionText).join(' and ');
     case 'any': {
       // grammar/itsStats.ts: the second half is only there for a table with no other creature.

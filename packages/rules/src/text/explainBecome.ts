@@ -29,6 +29,8 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       // A size that is counted ("X/X", "equal to its mana value"): said as the amount it is.
       // The permanent's own number ("its mana value"): each affected permanent's, which is how the layers read "self" here (CR 613.4b).
       if (m.power !== null && typeof m.power === 'object' && 'stat' in m.power && m.power.of.t === 'self') return (many ? 'have' : 'has') + (m.toughness === null ? ' base power equal to ' : ' base power and base toughness each equal to ') + (many ? 'their ' : 'its ') + (m.power.stat === 'manaValue' ? 'mana value' : m.power.stat);
+      // "Equal to that creature's power and toughness": each its own number.
+      if (say && m.power !== null && typeof m.power === 'object' && 'stat' in m.power && m.power.stat === 'power' && m.toughness !== null && typeof m.toughness === 'object' && 'stat' in m.toughness && m.toughness.stat === 'toughness') return (many ? 'have' : 'has') + ' base power and toughness equal to ' + say(m.power) + ' and toughness';
       if (say && m.power !== null && typeof m.power !== 'number') return (many ? 'have' : 'has') + (m.toughness === null ? ' base power equal to ' : ' base power and toughness each equal to ') + say(m.power);
       if (m.power !== null && m.toughness !== null) return (many ? 'have' : 'has') + ' base power and toughness ' + num(m.power) + '/' + num(m.toughness);
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));

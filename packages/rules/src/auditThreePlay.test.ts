@@ -279,3 +279,19 @@ describe('"that creature" beside another thing the engine has acted on or the ev
     expect([t.names(t.sc.state.zones.battlefield), t.life(1)]).toStrictEqual([['Test Cub', 'Test Pup'], 36]);
   });
 });
+
+describe('explanations of what another player reveals and of what is not so', () => {
+  const told = (text: string): string => (readCard('Test Teller', 'Creature — Human', '{B}', text, '1/1') as { extra: Parameters<typeof explainAbility>[0][] }).extra.map((a) => explainAbility(a)).join(' ');
+  it('a counted number of cards from that player\'s hand', () => {
+    expect(told('When Test Teller enters, target player reveals X cards from their hand, where X is the number of Faeries you control. You choose one of those cards. That player discards that card.'))
+      .toContain('target player reveals X cards from their hand, where X is the number of Faeries you control');
+  });
+  it('the power and the toughness of another creature', () => {
+    expect(told("Whenever another colorless creature you control enters, you may have Test Teller's base power and toughness become equal to that creature's power and toughness until end of turn."))
+      .toContain('base power and toughness equal to its power and toughness');
+  });
+  it('a condition that is denied', () => {
+    expect(told("Whenever a player casts a spell, if it's not that player's turn, that player draws a card.")).toContain("if it's not that player's turn");
+    expect(told('At the beginning of your upkeep, if an opponent is the monarch, you gain 1 life.')).toContain('if an opponent is the monarch');
+  });
+});
