@@ -62,3 +62,17 @@ it('a land type is given to a land on the battlefield only', () => {
   expect(conf('Target land card in your graveyard becomes the basic land type of your choice until end of turn.')).toEqual(['none']);
   expect(conf('Target land becomes a Swamp until end of turn.')).toEqual(['understood']);
 });
+
+describe('an additional cost that may be declined (CR 601.2b, 118.8)', () => {
+  const optional = (text: string) => compileText(text + '\nDraw a card.', { isSpell: true }).flatMap((a) => (a.kind === 'static' ? a.mods.map((m) => 'rule' in m && m.rule.k === 'additionalCost' && m.rule.optional === true) : []));
+  it.each([
+    ['As an additional cost to cast this spell, you may discard X cards.', true],
+    ['As an additional cost to cast this spell, you may pay X life.', true],
+    ['As an additional cost to cast this spell, you may sacrifice any number of creatures.', false],
+  ])('%s', (text, yes) => { expect(optional(text)).toEqual([yes]); });
+  it('an X of the mana cost is paid without it', () => {
+    const t = playedWhole({ hands: [[readCard('Surge', 'Sorcery', '{X}', 'As an additional cost to cast this spell, you may pay X life.\nYou draw X cards.')], []], libraries: [deck(), deck()], life: [20, 20] });
+    t.cast(0, 'Surge', both(number(3), option(0), say(false)));
+    expect([t.life(0), t.hand(0).length]).toEqual([20, 3]);
+  });
+});

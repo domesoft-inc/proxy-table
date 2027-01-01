@@ -322,9 +322,9 @@ export const castSpellRules: P<StaticRead>[] = [
   // "Spend only black mana on X.": of the spell's own cost (costs.ts genericOf).
   map(seq(lit('spend only'), colorWord, opt(seq(lit('and/or'), colorWord)), lit('mana on x')), ([, a, b]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], only: { part: 'x', colors: [a, ...(b ? [b[1]] : [])] } } })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
-  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) =>
-    // ("You may sacrifice any number": none is a number, so nothing is asked twice, CR 601.2b.)
-    ({ mods: [rule({ k: 'additionalCost', cost: c, ...(c.parts.length === 1 && c.parts.some((p) => 'n' in p && typeof p.n === 'object' && 'x' in p.n) ? {} : { optional: true as const }) })] })),
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), opt(ahead(seq(word('sacrifice', 'exile', 'tap', 'remove'), lit('any number of')))), cost), ([, , , , anyNumber, c]) =>
+    // ("You may sacrifice any number": none is a number, so nothing is asked twice, CR 601.2b. "You may discard X cards" is asked: the X may be the mana cost's too.)
+    ({ mods: [rule({ k: 'additionalCost', cost: c, ...(anyNumber !== undefined && c.parts.length === 1 && c.parts.some((p) => 'n' in p && typeof p.n === 'object' && 'x' in p.n) ? {} : { optional: true as const }) })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.
   map(seq(lit('you may cast'), thisSpell, lit('from your hand for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond, from: 'hand' })] })),
