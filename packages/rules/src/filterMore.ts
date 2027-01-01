@@ -72,7 +72,7 @@ function cameFrom(state: GameState, f: NonNullable<ObjectFilter['fromSource']>, 
   const st = state.objects[d.id]?.stack;
   if (!st || !env?.lib) return false;
   const from = st.source !== null && state.objects[st.source] ? chars(state, env.lib, st.source) : st.sourceLki;
-  return from !== null && !(f.types && !f.types.some((t) => from.types.includes(t))) && !(f.supertypes && !f.supertypes.some((t) => from.supertypes.includes(t)))
+  return from !== null && !(f.types && !f.types.some((t) => from.types.includes(t))) && !f.not?.types.some((t) => from.types.includes(t)) && !(f.supertypes && !f.supertypes.some((t) => from.supertypes.includes(t)))
     && !(f.colorless && from.colors.length > 0) && !(f.other && from.id === asking) && !(f.commander !== undefined && from.commander !== f.commander);
 }
 

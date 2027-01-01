@@ -1712,7 +1712,7 @@ export interface ObjectFilter {
   /** With zone 'stack', which kinds of things on it: "target activated or triggered ability" (CR 113.3b, 113.3c, 113.7). Without it a spell only (CR 112.1). */
   onStack?: ('spell' | 'activated' | 'triggered')[];
   /** With onStack: "from an artifact source", what the source of the ability is, or last was (CR 113.7, 113.7a); only the few fields filterMore.ts asks. */
-  fromSource?: Pick<ObjectFilter, 'types' | 'supertypes' | 'colorless' | 'other' | 'commander'>;
+  fromSource?: Pick<ObjectFilter, 'types' | 'supertypes' | 'colorless' | 'other' | 'commander'> & { /** "From a noncreature source". */ not?: { types: CardType[] } };
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */
   attached?: 'equipped' | 'enchanted';
   /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */

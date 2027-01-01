@@ -4,7 +4,9 @@ import type { Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, mapAt, opt, punct, seq, word } from './kit.js';
+import { sortFilter } from './filter.js';
 import { target, targetReq } from './target.js';
+import { tokenPhrase } from './token.js';
 
 const theirPower: Quantity = { stat: 'power', of: { t: 'it' } };
 const hits = (from: Ref, to: Ref, more = {}): StepIR => ({ op: 'damage', n: theirPower, from, to, ...more });
@@ -37,4 +39,12 @@ const asMuchAgain: P<StepIR[]> = map(seq(lit('target'), word('player', 'opponent
   return [{ op: 'loseLife', who: 'targetPlayer', whoRef, n: { damageTaken: whoRef } }];
 });
 
-export const tailSpells: P<StepIR[]>[] = [eachDeals, noCombats, asMuchAgain];
+/** "Each player creates a 1/1 green Cat creature token for each untapped Forest they control" (CR 101.4, 111.2): each by what is theirs. */
+const eachCreates: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), word('creates'), lazy(() => tokenPhrase), lit('they control')), ([who, , r]) => {
+  const { spec, n: many, ...rest } = r;
+  const n = typeof many === 'object' && 'count' in many && many.of === undefined && many.count.controller === undefined ? { count: sortFilter({ ...many.count, controller: 'thatPlayer' as const }) } : null;
+  return n === null || Object.keys(rest).length > 0 || spec.copyOf ? null
+    : [{ op: 'eachDoes', who, body: { steps: [{ op: 'token', spec, n, under: 'thatPlayer' }] } }];
+});
+
+export const tailSpells: P<StepIR[]>[] = [eachCreates, eachDeals, noCombats, asMuchAgain];

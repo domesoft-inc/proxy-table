@@ -8,7 +8,7 @@ import { KEYWORDS } from '../keywords.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
 /** "artifact ", "legendary ": what the source of an ability is asked to be. */
-const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...(f.supertypes ?? []), ...(f.colorless ? ['colorless'] : []), ...(f.types ?? [])].map((w) => w + ' ').join('');
+const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...(f.not?.types.map((x) => 'non' + x) ?? []), ...(f.supertypes ?? []), ...(f.colorless ? ['colorless'] : []), ...(f.types ?? [])].map((w) => w + ' ').join('');
 
 /** The alternatives grammar/filterMore.ts and filter.ts read from one word or from two joined by "or": "historic", "modified", "noncreature or Dragon". */
 export function eitherWord(f: ObjectFilter): string | null {

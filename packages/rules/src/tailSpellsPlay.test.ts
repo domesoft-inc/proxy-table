@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { aimAt, countNamed, fight, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
+import { charsOnBoard } from './rules.js';
 
 const spell = (text: string, type = 'Instant') => readCard('Test Word', type, '{0}', text);
 const table = (mine: CardSpec[], theirs: CardSpec[], ...hand: CardSpec[]) => playedWhole({ hands: [hand, []], battlefield: [mine, theirs] });
@@ -25,6 +26,23 @@ describe('several targets', () => {
     t.cast(0, 'Test Word', aimAt(['Cow', 'Ox']));
     expect([t.sc.state.zones.battlefield.length, t.sc.state.zones.hand[1]!.length, t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([1, 1, 1]);
   });
+});
+
+describe('each by what is theirs', () => {
+  it('a token for each Forest of each player', () => {
+    const wood: CardSpec = readCard('Wood', 'Land — Forest', '', '');
+    const t = table([wood], [wood, wood], spell('Each player creates a 1/1 green Cat creature token for each untapped Forest they control.'));
+    t.cast(0, 'Test Word');
+    expect(t.sc.state.zones.battlefield.length).toBe(6);
+  });
+  it('returns with a counter when the condition holds, and without it when not', () => {
+    for (const [lands, size] of [[1, 3], [0, 2]] as const) {
+      const t = playedWhole({ hands: [[spell('Return target creature card from your graveyard to the battlefield. If you control a Forest, that creature enters with an additional +1/+1 counter on it.')], []], battlefield: [lands ? [readCard('Wood', 'Land — Forest', '', '')] : [], []], graveyards: [[cow], []] });
+      t.cast(0, 'Test Word');
+      expect(charsOnBoard(t.sc.state, t.sc.lib, t.sc.find('Cow').id).power).toBe(size);
+    }
+  });
+  it('an ability from a source that is no creature', () => { expect(spell('Counter target activated or triggered ability from a noncreature source.').extra).toHaveLength(1); });
 });
 
 describe('the target itself', () => {

@@ -36,6 +36,17 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^Attacking creatures become blocked\./gm, 'Each attacking creature becomes blocked.'],
   [/\b(, then discard a card\. )If you discarded a (nonland|land|creature) card, /g, '$1If a $2 card was discarded this way, '],
   [/^Until end of turn, whenever (target creature) deals damage, ([^.\n]+)\./gm, 'Choose $1. Whenever that creature deals damage this turn, $2.'],
+  // What returns with a counter if something is so: the condition first, and the card returned one way or the other (CR 614.12).
+  [/^Return (target creature card) from your graveyard to the battlefield\. If ([^.\n]+), that creature enters with (an|two|three) additional (\S+) (counters?) on it\./gm, 'Choose $1 in your graveyard. If $2, return that card to the battlefield with $3 $4 $5 on it. Otherwise, return that card to the battlefield.'],
+  [/^Put (target creature card) from (a graveyard) onto the battlefield under your control\.(\s+)Spell mastery — If ([^.\n]+), that creature enters with (an|two|three) additional (\S+) (counters?) on it\./gm, 'Choose $1 in $2. If $4, put that card onto the battlefield under your control with $5 $6 $7 on it. Otherwise, put that card onto the battlefield under your control.'],
+  [/ with an (?=\+1\/\+1 counter on it\. Otherwise,)/g, ' with a '],
+  // Each basic land type by itself (CR 702.14).
+  [/^(?:Domain — )?For each basic land type among lands you control, (~|this creature) has landwalk of that type\./gim, (_all: string, who: string) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((x) => who + ' has ' + x.toLowerCase() + 'walk as long as you control ' + (x === 'Island' ? 'an ' : 'a ') + x + '.').join('\n')],
+  [/^(~|This creature) is all colors\. This ability doesn't affect its color identity\./gm, '$1 is all colors.'],
+  [/^(Soulshift \d+), s(oulshift \d+)(?= \(|$)/gm, '$1\nS$2'],
+  [/^(~|This creature) has (power and toughness) each equal to /gm, "$1's $2 are each equal to "],
+  [/^Spells you control that target /gm, 'Spells you cast that target '],
+  [/^(As long as your life total is greater than your starting life total, [^.\n]+\.) (~|[A-Z][a-z]+) gets an additional /gm, '$1\n~ gets '],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],
