@@ -2407,6 +2407,7 @@ function changeText(m: StaticIR, many: boolean): string {
     switch (r.k) {
       case 'cantAttack': return r.defender === 'attackedThisTurn' ? "can't attack a player " + (many ? 'they have' : 'it has') + ' already attacked this turn' : r.defender ? "can't attack you" + (r.planeswalkers ? ' or planeswalkers you control' : '') : "can't attack";
       case 'cantBlock': return "can't block";
+      case 'cantBlockThose': return "can't block " + filterText(r.attackers, true);
       case 'cantBeBlocked': return "can't be blocked";
       case 'cantBeBlockedBy':
         if (r.byPower || r.unlessBy) return "can't be blocked " + blockedByText(r);
@@ -2732,6 +2733,9 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
     case 'transform': return "can't transform";
     case 'beTurnedUp': return "can't be turned face up";
     case 'beEquipped': return "can't be equipped";
+    case 'becomeUntapped': return "can't become untapped";
+    case 'beEnchanted': return "can't be enchanted by other Auras";
+    case 'crewVehicles': return "can't crew Vehicles";
     case 'beCountered': return "can't be countered";
     case 'beTargeted': {
       const theirs = r.by?.who !== 'anyone';

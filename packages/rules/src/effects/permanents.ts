@@ -47,7 +47,7 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   for (const id of ids) {
     const o = getObject(state, id);
     const tapped = !untap;
-    if (o.zone !== 'battlefield' || o.status.tapped === tapped) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped === tapped || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     // CR 122.1d: a stun counter is removed instead of untapping.
     if (!tapped && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = tapped;
@@ -68,7 +68,7 @@ export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   for (const id of new Set(step.each.flatMap((ref) => objectsOf(run, ref)))) {
     const o = getObject(state, id);
     const untap = controllerOf(state, run.lib, o) === run.you;
-    if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped !== untap || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = !untap;
     emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id, by: run.you });

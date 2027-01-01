@@ -197,9 +197,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if (typeof q === 'number') return q;
   if ('count' in q && q.of !== undefined) {
     // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
-    if (q.of.t !== 'player' || q.of.p !== 'chosenPlayer') return null;
+    // "Creature cards in its controller's graveyard", of an Aura: whoever controls what it is on.
+    const held = q.of.t === 'enchanted' ? state.objects[source]?.attachedTo : undefined;
+    if (q.of.t !== 'enchanted' && (q.of.t !== 'player' || q.of.p !== 'chosenPlayer')) return null;
     const { of: _of, ...rest } = q;
-    const seat = chosenFor(state, source).player;
+    const seat = held && 'obj' in held ? all.find((p) => p.obj.id === held.obj)?.controller : q.of.t === 'enchanted' ? undefined : chosenFor(state, source).player;
     return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
   // "The number of lands defending player controls" (CR 508.5): while the source attacks nobody there is none.

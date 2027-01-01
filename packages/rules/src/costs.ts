@@ -27,7 +27,7 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, sacrificeBarred, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -589,7 +589,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
     && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
-  if (part.k === 'untapOther' && !obj.status.tapped) return false;
+  if (part.k === 'untapOther' && (!obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped'))) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (part.k === 'sacrifice' && !part.free && sacrificeBarred(state, lib, id)) return false;
   if (filter === null) return true;

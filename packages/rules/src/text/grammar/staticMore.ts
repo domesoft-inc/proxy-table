@@ -45,7 +45,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}')) || (q.of === undefined && q.count.controller === 'you' && printed(q.count));
   if ('countersAmong' in q) return printed(q.countersAmong);
   // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
-  if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;
+  if ('count' in q && q.of !== undefined && !(((q.of.t === 'player' && q.of.p === 'chosenPlayer') || q.of.t === 'enchanted') && !q.counters)) return false;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || handSize(q.count)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
@@ -82,7 +82,9 @@ export const ofItsDefender = (who: { t?: string } | object, q: Quantity): Quanti
 /** "Equipped creature gets +X/+X, where X is its mana value": that creature's (CR 202.3). */
 const itsManaValue: P<Quantity> = map(seq(punct(','), lit('where x is its mana value')), () => ({ ofEach: 'manaValue' }));
 
-export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, alt(itsManaValue, whereX)), ([who, , [p, tg], x]): StaticRead | null => {
+export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, alt(itsManaValue, whereX)), ([who, , [p, tg], said]): StaticRead | null => {
+  // "Its controller's graveyard": of what the Aura is on.
+  const x: Quantity = 't' in who && who.t === 'enchanted' && typeof said === 'object' && 'count' in said && said.of?.t === 'it' ? { ...said, of: { t: 'enchanted' } } : said;
   if (typeof x === 'object' && 'ofEach' in x && 't' in who && who.t === 'self') return null;
   if (!staticAmount(ofItsDefender(who, x))) return null;
   const side = (s: string | number): Quantity => (s === 'X' ? x : s === '-X' ? { times: -1, of: x } : s as number);

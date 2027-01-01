@@ -106,6 +106,8 @@ const attachedWords: P<Ref> = alt<P<Ref>[]>(
  */
 export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(attachedWords, word('is'), isA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
+  map(seq(attachedWords, alt(lit("isn't"), lit('is not')), isA), ([what, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what, filter } })),
+  map(seq(attachedWords, word('has'), word('a', 'an'), counterKind, onIt), ([what, , , kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(attachedWords, word('has'), hasA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(attachedWords, lit('attacked this turn')), ([what]) => ({ c: 'attacked' as const, what })),
   map(seq(attachedWords, alt(lit("didn't attack this turn"), lit('did not attack this turn'))), ([what]) => ({ c: 'not' as const, cond: { c: 'attacked' as const, what } })),

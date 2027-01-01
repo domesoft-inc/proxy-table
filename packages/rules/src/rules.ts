@@ -296,6 +296,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
+    if (m.rule.k === 'cantBlockThose' && affects(state, m.rule, m.src, blocker, rb.all) && matchesObjectFilter(state, m.rule.attackers, attacker, m.src.controller, m.src.id, { all: rb.all })) return false;
     if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, rb.all, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").

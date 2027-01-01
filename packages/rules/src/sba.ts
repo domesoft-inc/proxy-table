@@ -125,6 +125,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
 
 /** Whether the enchant ability of an Aura allows this permanent, by all it says ("Enchant tapped creature": CR 303.4a, 702.5a); without one that was read everything is allowed. */
 export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, host: Derived): boolean {
+  if (host.zone === 'battlefield' && objectCant(state, lib, host.id, 'beEnchanted', aura.id)) return false;
   const enchant = aura.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'enchant' ? [a.ir] : []))[0];
   if (!enchant) return true;
   if (enchant.filter) return matchBody(state, enchant.filter, host, aura.controller, aura.id, { lib });

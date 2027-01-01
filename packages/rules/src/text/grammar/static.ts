@@ -180,7 +180,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(word('is', 'are'), colorWord, lit('in addition to (its|their) other colors')), ([, color]) =>
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
-  map(lit("its activated abilities can't be activated"), () => [rule({ k: 'cantActivate', affected: who })]),
+  map(seq(lit("its activated abilities can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) => [rule({ k: 'cantActivate', affected: who, ...(mana ? { exceptMana: true as const } : {}) })]),
   map(seq(alt(lit('crews vehicles as though its power were'), lit('saddles mounts and crews vehicles as though its power were')), number, word('greater')), ([, n]) => [rule({ k: 'crewBonus', affected: who, n })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
   // "Attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d).

@@ -2,7 +2,8 @@
 // amount, lands that are all one basic type, supertypes given and taken (CR 205.4, 301.5c, 305.7, 402.2, 509.1a, 701.27, 708.7).
 import type { ObjectFilter, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { keywordName } from './vocab.js';
 import { asLongAs, whileFirst } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { equalTo, forEach } from './quantity.js';
@@ -13,7 +14,8 @@ const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 const cant = alt(word("can't"), lit('can not'), word('cannot'));
 
 const objectRules: P<StaticRead> = map(seq(opt(whileFirst), lazy(() => affected), cant, alt(
-  map(word('transform'), () => 'transform' as const), map(lit('be turned face up'), () => 'beTurnedUp' as const), map(lit('be equipped'), () => 'beEquipped' as const)),
+  map(word('transform'), () => 'transform' as const), map(lit('be turned face up'), () => 'beTurnedUp' as const), map(lit('be equipped'), () => 'beEquipped' as const),
+  map(lit('become untapped'), () => 'becomeUntapped' as const), map(lit('be enchanted by other auras'), () => 'beEnchanted' as const), map(lit('crew vehicles'), () => 'crewVehicles' as const)),
 opt(map(lit('during your turn'), () => ({ c: 'yourTurn' as const })))), ([first, who, , what, last]) =>
   (first && last ? null : { mods: [rule({ k: 'objectCant', affected: who, what })], ...((first ?? last) ? { cond: first ?? last } : {}) } as StaticRead));
 
@@ -46,9 +48,25 @@ const supertypes: P<StaticRead> = alt<P<StaticRead>[]>(
   map(lit("~ isn't legendary if it's a token"), () => ({ cond: { c: 'is' as const, what: { t: 'self' as const }, filter: { token: true } }, mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'removeTypes' as const, supertypes: ['legendary' as const], types: [], subtypes: [] } }] })),
 );
 
+/** "Enchanted land is a Swamp", "... is a Mountain, Forest, and Plains" (CR 305.7): its land types and the abilities of its rules text go. */
+const basicType: P<string> = map(word('plains', 'island', 'swamp', 'mountain', 'forest'), (w) => w.charAt(0).toUpperCase() + w.slice(1));
+const attachedLandIs: P<StaticRead> = map(seq(lit('enchanted land is'), word('a', 'an'), many(basicType, alt(seq(punct(','), word('and')), punct(','), word('and')), 1)), ([, , subtypes]) =>
+  ({ mods: [{ layer: '4', affected: { t: 'enchanted' }, modify: { k: 'setTypes', supertypes: null, types: null, subtypes, landTypes: true } }] }));
+/** "Enchanted permanent is legendary", "enchanted land is snow" (CR 205.4b). */
+const attachedSupertype: P<StaticRead> = map(seq(lazy(() => affected), word('is'), word('legendary', 'snow')), ([who, , s]) =>
+  ('t' in who ? { mods: [{ layer: '4', affected: who, modify: { k: 'addTypes', supertypes: [s as 'legendary'], types: [], subtypes: [] } }] } : null));
+/** "Enchanted creature can block only creatures with flying", "can't block creatures you control" (CR 509.1b). */
+const attachedBlocks: P<StaticRead> = map(seq(lit('enchanted creature'), alt<P<ObjectFilter>[]>(
+  map(seq(lit('can block only creatures with'), keywordName), ([, kw]) => ({ types: ['creature' as const], not: { keyword: kw } })),
+  map(seq(lit("can't block"), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? f.f : null)))), ([, attackers]) => ({ mods: [rule({ k: 'cantBlockThose', affected: { t: 'enchanted' }, attackers })] }));
+
+/** "Enchanted creature's activated abilities can't be activated" (CR 602.5). */
+const attachedOff: P<StaticRead> = map(seq(lit("enchanted (creature's|permanent's|artifact's|land's) activated abilities can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) =>
+  ({ mods: [rule({ k: 'cantActivate', affected: { t: 'enchanted' }, ...(mana ? { exceptMana: true as const } : {}) })] }));
+
 /** The land types that are no basic one (CR 205.3i). */
 const NONBASIC = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
 const everyNonbasic: P<StaticRead> = map(lit('~ is every nonbasic land type'), () => ({ mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: NONBASIC } }] }));
 
-export const tailStatics: P<StaticRead>[] = [objectRules, handByAmount, moreBlocks, crewsByToughness, oneBasicIs, supertypes, everyNonbasic];
+export const tailStatics: P<StaticRead>[] = [objectRules, handByAmount, moreBlocks, crewsByToughness, oneBasicIs, attachedLandIs, attachedSupertype, attachedBlocks, attachedOff, supertypes, everyNonbasic];
 

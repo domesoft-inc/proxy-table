@@ -14,7 +14,7 @@ import type { TurnModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { emptyPools } from './mana.js';
-import { drawCards } from './playerRules.js';
+import { drawCards, objectCant } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
 import type { EffectDuration, GameState, Seat, Step, Task, TaskOf } from './state.js';
@@ -201,7 +201,7 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
   for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
-    if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
+    if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped')) continue;
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
     else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });

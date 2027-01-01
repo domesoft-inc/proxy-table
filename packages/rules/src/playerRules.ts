@@ -339,9 +339,9 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 // Sacrificing, countering, targeting, control (CR 701.21, 701.6, 115, 702.11, 702.18)
 // ---------------------------------------------------------------------------------------------
 
-/** Whether a rule of some object keeps this permanent from being transformed, turned face up or equipped (CR 101.2). */
-export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped'): boolean {
-  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what);
+/** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
+export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles', but?: ObjId): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));
   if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
   return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
