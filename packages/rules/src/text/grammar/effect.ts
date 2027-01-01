@@ -1932,7 +1932,7 @@ function saidOfReflexive(steps: StepIR[]): StepIR[] {
 }
 
 /** What is said of a permanent once it is there: "it gains haste", "put a +1/+1 counter on it". */
-const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it');
+const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump' || s.op === 'become') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it');
 /** These steps with more put into the wait their last one ends with, when that wait brings something to the battlefield; null when it does not. */
 function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] | null {
   const last = steps[steps.length - 1];
@@ -1941,6 +1941,9 @@ function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] |
   if (last?.op === 'delayed' && last.when.ev === 'step' && !last.on) {
     const brings = last.body.steps[last.body.steps.length - 1];
     if (brings && ((brings.op === 'move' && brings.to === 'battlefield') || brings.op === 'token')) out = { ...last, body: { ...last.body, steps: [...last.body.steps, ...more] } };
+  } else if (last?.op === 'delayed' && last.dur !== undefined && !last.watch && !last.on && last.when.filter && !steps.slice(0, -1).some((s) => JSON.stringify(s).includes('"what":"object"'))) {
+    // "Whenever a creature you control attacks alone this turn, put a counter on it. It gains trample": the one that attacked, each time.
+    out = { ...last, body: { ...last.body, steps: [...last.body.steps, ...more] } };
   } else if (last?.op === 'may' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const ifYouDo = put(last.ifYouDo); if (ifYouDo) out = { ...last, ifYouDo }; }
   else if (last?.op === 'pay' && last.then && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
   else if (last?.op === 'if' && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
@@ -2616,8 +2619,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(untilEotWhenever, opt(punct(',')))(t, s, c);
+    // ("..., exile the top card of your library. You may play it this turn": one instruction in two sentences.)
+    const turnAll = forTurn && forTurn.i < e ? acrossSentences(all, forTurn.i, c) : null;
+    if (forTurn && turnAll && turnAll.i > e && boundary(turnAll.i)) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: { steps: turnAll.v }, dur: 'untilEOT' }); skipTo = turnAll.i; return; }
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     const forRound = seq(untilNextWhenever, opt(punct(',')))(t, s, c);
+    const roundAll = forRound && forRound.i < e ? acrossSentences(all, forRound.i, c) : null;
+    if (forRound && roundAll && roundAll.i > e && boundary(roundAll.i)) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: { steps: roundAll.v }, dur: 'untilYourNextTurn' }); skipTo = roundAll.i; return; }
     if (forRound && forRound.i < e) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: body(forRound.i), dur: 'untilYourNextTurn' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);

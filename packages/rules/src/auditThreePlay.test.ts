@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, playedWhole, readCard } from './testing/play.js';
+import { advance } from './testing/advance.js';
+import { aimAt, countersOf, fight, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -96,5 +97,29 @@ describe('tokens known by name alone', () => {
     u.cast(0, 'Test Makers');
     const h = chars(u.sc.state, u.sc.lib, u.sc.state.zones.battlefield[0] as string);
     expect([h.types, [...h.colors].sort()]).toStrictEqual([['artifact'], ['G', 'R']]);
+  });
+});
+
+describe('the sentence after an ability that waits is said of what it is about (CR 603.7c, 608.2c)', () => {
+  it('the card exiled each time is the one that may be played', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Waltz', 'Sorcery', '{R}', 'Target creature you control deals damage equal to its power to each other creature. Until end of turn, whenever a creature you control dies, exile the top card of your library. You may play it until the end of your next turn.')], []], battlefield: [[bear('Test Ox', '3/3'), bear('Test Cub'), bear('Test Pup')], []] });
+    t.cast(0, 'Test Waltz', aimAt(['Test Ox']));
+    const gone = t.sc.state.zones.exile;
+    expect(gone).toHaveLength(2);
+    t.d.act(0, { t: 'playLand', obj: gone[0] as string });
+    expect(t.sc.state.zones.exile).toHaveLength(1);
+  });
+  it('the creature that attacked alone is the one that gains trample', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Lone', 'Sorcery', '{G}', 'Whenever a creature you control attacks alone this turn, put three +1/+1 counters on it. It gains trample and lifelink until end of turn.')], []], battlefield: [[bear('Test Cub')], [bear('Test Foe', '1/1')]] });
+    t.cast(0, 'Test Lone');
+    fight(t, [['Test Cub', 1]], [['Test Foe', 'Test Cub']]);
+    expect([countersOf(t, 'Test Cub'), t.life(0), t.life(1)]).toStrictEqual([3, 45, 36]);
+  });
+  it('the creature that comes back is the black Zombie', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[kill()], []], battlefield: [[readCard('Test Grave', 'Enchantment', '{B}', "Whenever a creature you don't control dies, return it to the battlefield under your control with an additional +1/+1 counter on it at the beginning of the next end step. That creature is a black Zombie in addition to its other colors and types.")], [bear('Test Foe')]] });
+    t.cast(0, 'Test Doom', aimAt(['Test Foe']));
+    advance(t, (s) => s.turn.step === 'end' && s.zones.battlefield.length === 2 && !s.pending);
+    const back = of(t, 'Test Foe');
+    expect([back.controller, [...back.subtypes].sort(), [...back.colors].sort(), back.power]).toStrictEqual([0, ['Bear', 'Zombie'], ['B', 'G'], 3]);
   });
 });
