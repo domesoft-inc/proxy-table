@@ -138,14 +138,37 @@ export function outsideCardData(ref: CardRef, index: CardSource): RulesCard[] {
   return [card, ...more.filter((c) => c === back || c.isToken || (c.side !== 'back' && made.has(c.name)))].slice(0, MAX_RELATED);
 }
 
+/** The size of a message as the server counts it: the bytes of its JSON in UTF-8. */
+const bytesOf = (x: unknown): number => new TextEncoder().encode(JSON.stringify(x)).length;
+
 /**
- * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves
- * first, so that what goes over the room's limit is a token's data and never a picked card's.
+ * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves and
+ * their back faces first, then the data of their tokens as far as the room's two limits allow (how many
+ * entries, and how large the message may be). rest: the message without them. null: the picked cards
+ * alone are too much for one message.
  */
-export function outsideCards(picked: readonly (readonly RulesCard[])[]): RulesCard[] {
-  const out = new Map<string, RulesCard>();
-  for (const card of [...picked.flatMap((p) => p.slice(0, 1)), ...picked.flatMap((p) => p.slice(1))]) if (!out.has(card.name)) out.set(card.name, card);
-  return [...out.values()].slice(0, RULES_LIMITS.maxOutsideCards);
+export function outsideCards(picked: readonly (readonly RulesCard[])[], rest: object = {}): RulesCard[] | null {
+  const needed = new Map<string, RulesCard>();
+  const more = new Map<string, RulesCard>();
+  for (const [card] of picked) if (card && !needed.has(card.name)) needed.set(card.name, card);
+  for (const [card, ...others] of picked) for (const c of others) {
+    const into = c.side === 'back' && c.name === card?.transform ? needed : more;
+    if (!into.has(c.name)) into.set(c.name, c);
+  }
+  // (A comma goes with each: one too many at most.)
+  let bytes = bytesOf({ ...rest, cards: [] });
+  const out = [...needed.values()];
+  for (const c of out) bytes += bytesOf(c) + 1;
+  if (out.length > RULES_LIMITS.maxOutsideCards || bytes > RULES_LIMITS.maxOutsideBytes) return null;
+  for (const [name, c] of more) {
+    if (needed.has(name)) continue;
+    const size = bytesOf(c) + 1;
+    if (out.length >= RULES_LIMITS.maxOutsideCards) break;
+    if (bytes + size > RULES_LIMITS.maxOutsideBytes) continue;
+    out.push(c);
+    bytes += size;
+  }
+  return out;
 }
 
 /** Splits card entries into groups whose JSON stays under `budget` bytes (one message each). */

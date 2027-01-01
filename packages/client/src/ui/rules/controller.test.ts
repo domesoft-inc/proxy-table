@@ -24,6 +24,18 @@ describe('the rules controller', () => {
     expect(fakeRules(seatView({ myActions: [] })).controller.primaryAction()).toBeNull();
   });
 
+  it('says so itself where the cards brought from outside are too much for one message, and sends nothing', () => {
+    const body = { k: 'outside', filter: {}, max: 40, from: [], text: 'Choose' };
+    const f = fakeRules(seatView({ myPrompt: prompt(body as never, { k: 'outside', defs: [], objs: [] }) }));
+    const big = { name: 'P', text: 'é'.repeat(4000), typeLine: '', mainType: '', manaCost: '', colors: [], colorIdentity: [], layout: 'normal', side: 'front' as const, isToken: false, related: [] };
+    const answer = (n: number): boolean => {
+      f.controller.draft!.brought = Array.from({ length: n }, (_, i) => ({ ref: { name: 'P' + i, set: '', num: '' }, cards: [{ ...big, name: 'P' + i }] }));
+      return f.controller.answer({ k: 'outside', defs: ['P0'], objs: [] });
+    };
+    expect([answer(40), f.sent.length, f.controller.notice]).toEqual([false, 0, 'The cards you chose have too much text to send at once. Choose fewer of them.']);
+    expect([answer(2), f.sent.length, f.controller.notice]).toEqual([true, 1, null]);
+  });
+
   it('shows a refusal and sends its fix with "Do it anyway"', () => {
     const f = fakeRules(seatView({ v: 4 }));
     const fix = { t: 'fix' as const, op: { op: 'move' as const, obj: 'h1', to: 'battlefield' as const, pos: 'top' as const, controller: 0, tapped: false } };
