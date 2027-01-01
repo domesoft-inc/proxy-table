@@ -195,9 +195,9 @@ const KIND_BEFORE = /\b(?:white|blue|black|red|green|colorless|legendary) $/i;
 function saysOther(src: string, at: number, hit: string, names: SelfNames, whole: boolean): boolean {
   const before = src.slice(Math.max(0, at - 60), at);
   const after = src.slice(at + hit.length, at + hit.length + 80);
-  if (/\bnamed (?:[A-Z][\w'-]* )*$/.test(before) && (!whole || /^(?:'s)? [A-Z]/.test(after) || !before.endsWith('named '))) return true;
+  if (/\bnamed (?:(?:[A-Z][\w'-]*|of|the) )*$/.test(before) && (!whole || /^(?:'s)? [A-Z]/.test(after) || !before.endsWith('named '))) return true;
   // The second name of two: "creatures named Mine Ember and Tower Ember" on Gate Ember.
-  if (!whole && /\bnamed [^.,"]*\b(?:and|or) (?:[A-Z][\w'-]* )+$/.test(before)) return true;
+  if (!whole && /\bnamed [^.,"]*\b(?:and|or) (?:[A-Z][\w'-]* (?:(?:of|the) )?)+$/.test(before)) return true;
   if (/^(?:'s)? tempts you/.test(after)) return true;
   if (TOKEN_AFTER.test(after) && !/\bthis $/i.test(before)) return true;
   // ("Time Lord" on Time Lord Riddle; a name before its title break is the card, whatever type it has too.)
@@ -296,7 +296,7 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 const KEYWORD_SHORT = /^(?:Escape|Echo|Madness|Miracle|Suspend|Evoke|Bestow)$/;
 /** A card named after what it does (CR 701): "Regenerate target creature." on Regenerate, "sacrifice a creature" on Sacrifice. */
 function isTheAction(hit: string, src: string, at: number): boolean {
-  return /^(?:sacrifice|regenerate)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
+  return /^(?:sacrifice|regenerate|exile)$/i.test(hit) && /^ (?:target|an?|another|all|each) /.test(src.slice(at + hit.length));
 }
 
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */

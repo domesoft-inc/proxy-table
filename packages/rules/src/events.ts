@@ -115,7 +115,8 @@ export type EventBody =
       /** One of the cards that lay under a merged permanent that has just left (MoveRequest.part). */
       part?: true }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
-  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
+  /** with: the event of the first of several tokens that were created at the same time, on those after it (CR 603.6a). */
+  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; with?: number }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
@@ -164,6 +165,8 @@ export type EventBody =
   | { k: 'attach'; obj: ObjId; to: Target | null; from?: ObjId }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }
+  /** A regeneration shield something waits on was used up (CR 701.19a). */
+  | { k: 'regenerated'; shield: string; obj: ObjId }
   | { k: 'control'; obj: ObjId; from: Seat; to: Seat }
   /** A step or phase began (CR 500.1, 501-514). */
   | { k: 'step'; step: Step; turn: number; active: Seat }

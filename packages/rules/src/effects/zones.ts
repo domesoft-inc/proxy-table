@@ -17,6 +17,7 @@ import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
 import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
+import { newId } from '../rng.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
@@ -65,10 +66,13 @@ export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | n
 export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  // "When it regenerates this way" (CR 603.7c): the shield has a name the trigger after it waits for.
+  const told = step.told && ids.length === 1 ? newId(state, 'rg', () => false) : null;
+  if (step.told) memo.shield = told;
   for (const id of ids) {
     const o = getObject(state, id);
     const now = o.regeneration?.turn === state.turn.number ? o.regeneration : undefined;
-    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}) };
+    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}), ...(told || now?.told ? { told: [...(now?.told ?? []), ...(told ? [told] : [])] } : {}) };
   }
   memo.them = ids;
   return 'next';

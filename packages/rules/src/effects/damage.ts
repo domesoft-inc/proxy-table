@@ -20,7 +20,7 @@ import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import { noteActed } from './acted.js';
-import type { Out, Run, StepOf } from './context.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
 import { holdsNow } from './flow.js';
 import { makePrompt } from '../agenda.js';
 import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
@@ -131,6 +131,21 @@ function enoughFor(run: Run, hits: readonly Hit[]): Enough {
   return pre;
 }
 
+/** Deals these hits, and with them what was gathered before them, as one event; what is asked about it first, or null when it is done. */
+function deal(run: Run, own: readonly Hit[], answers: Answer[] | null): Out | null {
+  const { state, lib, memo } = run;
+  const hits = [...(memo.gathered ?? []), ...own];
+  const pre = enoughFor(run, hits);
+  const picks = shieldPicks(run, answers);
+  const asked = askShields(run, hits, picks);
+  if (asked) return asked;
+  memo.random = null;
+  delete memo.gathered;
+  began(run, 'damage');
+  noteDealt(run, hits, dealDamage(state, lib, hits, false, picks), pre);
+  return null;
+}
+
 /** What was dealt is remembered for "this way", with how much of it was excess. */
 function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre: Enough): void {
   // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
@@ -158,17 +173,31 @@ function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre
   });
 }
 
+/** From here on damage is gathered, or what was gathered is dealt now (StepIR damage.withNext, effects/loop.ts). */
+export function gather(run: Run, step: StepOf<'_gather'>, answers: Answer[] | null): Out {
+  if (step.on) { run.memo.gathering = true; return 'next'; }
+  delete run.memo.gathering;
+  return deal(run, [], answers) ?? 'next';
+}
+
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
   const group = step.from?.t === 'each' || (step.fromAll && step.from) || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
-  if (group !== null && group.length === 0 && run.blind == null) {
+  // What was gathered before this is dealt all the same.
+  const none = (): Out => {
+    if (step.withNext || memo.gathering) return 'next';
+    if (memo.gathered && memo.gathered.length > 0) return [{ op: '_gather', on: false }];
     began(run, 'damage');
+    return 'next';
+  };
+  const byHand = (text: string): QStep[] => [...(memo.gathered && memo.gathered.length > 0 && !memo.gathering ? [{ op: '_gather' as const, on: false }] : []), ...MANUAL(text)];
+  if (group !== null && group.length === 0 && run.blind == null) {
     // "... deals 1 damage to itself. Tap them": with none of them there, "them" is nothing, not what was spoken of before.
     if (step.to.t === 'it' && step.to.itself === true) memo.them = [];
-    return 'next';
+    return none();
   }
   // "At end of combat, sacrifice it and it deals 5 damage to you": gone before then, it deals the damage all the same, as it last was (CR 603.7c, 608.2h).
   const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) ?? (step.from.t === 'it' && memo.them.length === 0 && run.st.bindings.it !== undefined && !lostTarget(run, step.from) ? derivedOf(run, { t: 'bound', name: 'it' }) : null) : sourceDerived(run);
@@ -194,25 +223,19 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     const spoken = memo.them;
     for (const from of group ?? [src]) { memo.them = [from.id]; each.set(from.id, whole(quantity(run, step.n))); }
     memo.them = spoken;
-    if ([...each.values()].some((x) => x === null)) return MANUAL('Each of them deals its damage (the engine could not work out how much each deals).');
+    if ([...each.values()].some((x) => x === null)) return byHand('Each of them deals its damage (the engine could not work out how much each deals).');
     n = each.get(src.id) ?? 0;
   }
   const amountOf = (from: Derived): number => (own !== null ? ownOf(from) : each !== null ? each.get(from.id) ?? 0 : n ?? 0);
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
-  if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
+  if (shares === null) return byHand('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
   // "Target creature you control deals damage equal to its power to ...": with that creature gone, or no longer a legal
   // target, nothing deals damage and nothing is known of its power (CR 608.2b).
-  if ((!src && step.from !== undefined && lostTarget(run, step.from)) || (n === null && shares === undefined && typeof step.n === 'object' && 'stat' in step.n && lostTarget(run, step.n.of))) {
-    began(run, 'damage');
-    return 'next';
-  }
+  if ((!src && step.from !== undefined && lostTarget(run, step.from)) || (n === null && shares === undefined && typeof step.n === 'object' && 'stat' in step.n && lostTarget(run, step.n.of))) return none();
   // "Equipped creature deals 2 damage to ..." of an Equipment on nothing: there is no creature to deal it (CR 609.3).
-  if (!src && (step.from?.t === 'enchanted' || step.from?.t === 'equipped')) {
-    began(run, 'damage');
-    return 'next';
-  }
-  if ((n === null && shares === undefined) || !src) return MANUAL('Deal the damage (the engine could not work out the amount or its source).');
+  if (!src && (step.from?.t === 'enchanted' || step.from?.t === 'equipped')) return none();
+  if ((n === null && shares === undefined) || !src) return byHand('Deal the damage (the engine could not work out the amount or its source).');
   // "Target creature deals damage to itself": with nothing spoken of before, "it" is the creature dealing the damage.
   // Among several sources each one is that for itself: "each creature deals damage ... to itself" (CR 608.2h).
   // Said in so many words ("to itself") it is that whatever was spoken of before: the creature that entered is not "itself".
@@ -247,19 +270,15 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
     ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
   ]);
-  const pre = enoughFor(run, hits);
-  if (step.spill) spillOver(run, hits, pre, step.spill);
-  const picks = shieldPicks(run, answers);
-  const asked = askShields(run, hits, picks);
-  if (asked) return asked;
-  memo.random = null;
-  const since = memo.struckAt ?? undefined;
-  // The second half of "3 damage to each creature and each player" is the same instruction (CR 608.2c): "this way" speaks of both.
-  if (since === undefined) began(run, 'damage');
-  if (step.withNext) memo.struckAt = since ?? state.eventSeq;
-  else if (since !== undefined) memo.struckAt = null;
-  const dealt = dealDamage(state, lib, hits, false, picks, since);
-  noteDealt(run, hits, dealt, pre);
+  if (step.spill) spillOver(run, hits, enoughFor(run, hits), step.spill);
+  // "3 damage to each creature and each player", "for each creature, ~ deals 1 damage to it": dealt together with what comes next (CR 120.3, 608.2f).
+  if (step.withNext || memo.gathering) {
+    memo.gathered = [...(memo.gathered ?? []), ...hits];
+    memo.random = null;
+  } else {
+    const asked = deal(run, hits, answers);
+    if (asked) return asked;
+  }
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];
   else if (!(step.keepIt && step.from?.t === 'it')) speakOf(run, step.to, objs);

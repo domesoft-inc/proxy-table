@@ -11,7 +11,7 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, beginsWith, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { craftedSuffix, linkedSuffix } from './linked.js';
@@ -86,13 +86,14 @@ export const OUTLAWS: readonly string[] = ['Assassin', 'Mercenary', 'Pirate', 'R
 const outlawNoun = word('outlaw', 'outlaws');
 const commanderNoun = word('commander', 'commanders');
 const subtypes = many(subtype);
+const ringBearer = lazy(() => word('ring-bearer', 'ring-bearers'));
 /** A noun: subtypes, at most one card type, then permanent/spell/card/token words; or "commander" alone. */
 const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
   // CR 701.54a: a creature its controller chose as its Ring-bearer.
-  const bearer = word('ring-bearer', 'ring-bearers')(t, i, c);
+  const bearer = ringBearer(t, i, c);
   if (bearer) return { v: { types: [], subtypes: [], designation: 'ringBearer', plural: bearer.v === 'ring-bearers' }, i: bearer.i };
   const outlaw = outlawNoun(t, i, c);
   const subs = outlaw ? { v: [], i: outlaw.i } : subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
@@ -400,16 +401,16 @@ export function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null
   return { ...f, not: next };
 }
 
-const nonTypeWord: P<CardType> = map(adjectiveWord, (a) => ('nonType' in a ? a.nonType : null));
-const oneSubtype: P<string> = map(subtype, (s) => (s.plural ? null : s.subtype));
+const nonTypeWord: P<CardType> = remembered(map(adjectiveWord, (a) => ('nonType' in a ? a.nonType : null)));
+const oneSubtype: P<string> = remembered(map(subtype, (s) => (s.plural ? null : s.subtype)));
 const cardNoun = word('spell', 'spells', 'card', 'cards', 'permanent', 'permanents');
 
 /** "Commander creature", "noncommander creature" (CR 903.3): a word before a card type; alone it is a noun (nounGroup). */
 const commanderKind = map(word('commander', 'noncommander', 'non-commander'), (w): Adj => ({ more: { commander: w === 'commander' } }));
-const commanderWord: P<Adj> = (t, i, c) => {
+const commanderWord: P<Adj> = beginsWith((t, i, c) => {
   const r = commanderKind(t, i, c);
   return r && typeWord(t, r.i, c) ? r : null;
-};
+}, 'commander', 'noncommander', 'non-commander');
 const anyOfThem = word('an', 'each', 'all', 'target', 'another');
 const manyNoun: P<true> = (t, i, c) => { const n = typeWord(t, i, c) ?? subtype(t, i, c); return n?.v.plural ? { v: true, i: n.i } : null; };
 const snowAnd = seq(word('snow', 'legendary'), word('and'), oneSubtype);
@@ -433,13 +434,13 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   // "Snow and Zombie creatures": either (several of them, so none has to be both).
-  (t, i, c) => { const r = snowAnd(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; },
+  beginsWith((t, i, c) => { const r = snowAnd(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; }, 'snow', 'legendary'),
   // "a red or green creature", "white, blue, or black", "black and/or green" (CR 105.2).
   map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
   // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
   // So with "each equipped creature", "target equipped creature" and the plural, "equipped creatures you control", "equipped Warriors".
-  (t, i, c) => ((i > 0 && anyOfThem(t, i - 1, c)) || manyNoun(t, i + 1, c) ? attachedKind(t, i, c) : null),
+  beginsWith((t, i, c) => ((i > 0 && anyOfThem(t, i - 1, c)) || manyNoun(t, i + 1, c) ? attachedKind(t, i, c) : null), 'enchanted', 'equipped'),
   // "a 1/1 creature": that power and that toughness.
   tok((tk): Adj | null => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { more: { power: ['=', Number(tk.p)], toughness: ['=', Number(tk.t)] } } : null)),
 );

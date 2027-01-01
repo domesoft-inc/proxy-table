@@ -51,6 +51,9 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('has at least'), number, word('fewer'), filterPhrase, lit('in their graveyard than you do')), ([, n, , f]) => (!f.plural || f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null
     : { c: 'compare' as const, a: { minus: [{ count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'you' as const }) }, { count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'thatPlayer' as const }) }] as [Quantity, Quantity] }, cmp: '>=' as const, b: n })),
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
+  // "Each player who controls the most creatures": everyone tied for it (CR 608.2h).
+  map(seq(lit('controls the most'), filterPhrase), ([, f]) => (!f.plural || f.f.controller !== undefined || withoutZone(f.f).zone !== undefined ? null
+    : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '>=' as const, b: { mostOfOpponent: withoutZone(f.f), all: true as const } })),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
   map(seq(alt(lit("doesn't control"), lit("don't control")), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null
     : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '<=' as const, b: 0 })),

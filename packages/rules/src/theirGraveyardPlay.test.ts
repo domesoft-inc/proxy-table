@@ -24,8 +24,12 @@ describe("that player's graveyard", () => {
     t.cast(0, 'Test Word', both(say(yes), pick('Far Ox'), aimAt([1])));
     expect([t.sc.find('Far Ox').zone, t.sc.find('Far Ox').controller, t.sc.find('My Ox').zone]).toStrictEqual(yes ? ['battlefield', 0, 'graveyard'] : ['graveyard', 1, 'graveyard']);
   });
-  it.each(["Exile that player's graveyard.", "Exile target creature. Then exile that player's hand.",
-    "Put target creature card from an opponent's graveyard onto the battlefield under your control, then exile that player's graveyard."])('unread: %s', (text) => { expect(conf(text)).toContain('none'); });
+  it('the card out of it is yours, the others are exiled', () => {
+    const t = playedWhole({ hands: [[word("Put target creature card from an opponent's graveyard onto the battlefield under your control, then exile that player's graveyard.")], []], graveyards: [[ox('My Ox')], [ox('Far Ox'), sorcery('Page', '{1}')]] });
+    t.cast(0, 'Test Word');
+    expect(['Far Ox', 'Page', 'My Ox'].map((n) => t.sc.find(n).zone)).toStrictEqual(['battlefield', 'exile', 'graveyard']);
+  });
+  it.each(["Exile that player's graveyard.", "Exile target creature. Then exile that player's hand."])('unread: %s', (text) => { expect(conf(text)).toContain('none'); });
 });
 
 describe('a card chosen in a graveyard', () => {

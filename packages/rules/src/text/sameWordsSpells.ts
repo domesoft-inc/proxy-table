@@ -61,7 +61,7 @@ export const SAME_SPELLS: readonly Pair[] = [
   // (Not of an ability whose own event names the damage, "Whenever ...": that amount is the event's.)
   [/^(?!When)([^\n]*)\bwhere X is that excess damage\b/gm, '$1where X is the excess damage dealt this way'],
   [/\bthat player loses (\d+) life for each 1 life they gained\b/g, (_all: string, n: string) => 'that player loses ' + (n === '2' ? 'twice that much life' : n + ' life for each 1 life they gained')],
-  [/^Unless target (player|opponent) pays ((?:\{[^}\n]+\})+), that player loses (\d+) life and you gain (\d+) life\./gm, 'Target $1 may pay $2. If that player doesn\'t, they lose $3 life and you gain $4 life.'],
+  [/^Unless (target (?:player|opponent)) pays ((?:\{[^}\n]+\})+), that player loses (\d+) life and you gain (\d+) life\./gm, (_all: string, who: string, cost: string, n: string, m: string) => who.charAt(0).toUpperCase() + who.slice(1) + ' loses ' + n + ' life and you gain ' + m + ' life unless that player pays ' + cost + '.'],
   [/\bSacrifice a creature\. (~ deals damage equal to) that creature's power\b/g, "Sacrifice a creature. $1 the sacrificed creature's power"],
   // --- one thing said in two sentences, or the other way round ---
   [/\bChoose any target(?:\.|, then) ([^\n]*?)to that permanent or player\b/g, (_all: string, mid: string) => mid.charAt(0).toUpperCase() + mid.slice(1) + 'to any target'],
@@ -70,7 +70,6 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\bFor each (creature that died|creature destroyed|land destroyed) this way, (that player creates [^.\n]*)\./g, (_all: string, each: string, makes: string) => makes.charAt(0).toUpperCase() + makes.slice(1) + ' for each ' + each + ' this way.'],
   [/\bIf it wasn't attacking, /g, "If it isn't attacking, "],
   [/\b(reveal an? [A-Z][a-z]+ card or) (nonland permanent card|creature card)\b/g, '$1 a $2'],
-  [/\b([Rr])eturn a card from your graveyard to your hand for each card discarded this way\./g, '$1eturn X cards from your graveyard to your hand, where X is the number of cards discarded this way.'],
   [/\bDuring that player's next untap step, creatures they control don't untap\./g, "Creatures that player controls don't untap during that player's next untap step."],
   [/\b(Draw \w+ cards) instead if ([^.\n]*)\./g, (_all: string, draw: string, cond: string) => 'If ' + cond + ', d' + draw.slice(1) + ' instead.'],
   [/\b([Cc]reate a [^.\n"]*? token|[Pp]ut a \+1\/\+1 counter on target creature you control) if (you weren't the starting player)\./g, (_all: string, does: string, cond: string) => 'If ' + cond + ', ' + does.charAt(0).toLowerCase() + does.slice(1) + '.'],
@@ -110,5 +109,6 @@ export const SAME_SPELLS: readonly Pair[] = [
   // An effect that says no end has none (CR 611.2a).
   [/(^|[:.] )((?:~|[Tt]his creature|It|[Tt]arget [a-z ]*?creature) (?:gets [+-]\d+\/[+-]\d+|(?:gets [+-]\d+\/[+-]\d+ and )?gains ((?:flying|first strike|double strike|trample|vigilance|haste|reach|menace|lifelink|deathtouch|indestructible|hexproof|shroud|defender)(?:(?:,|, and| and) (?:flying|first strike|trample|vigilance|haste|reach|menace|lifelink|deathtouch))*)))\.(?= |$)/gm, '$1$2 for the rest of the game.'],
   [/\bReturn two of them at random to the battlefield and put the other on the bottom of your library\./g, 'Return two of them chosen at random to the battlefield. Put the other on the bottom of your library.'],
+  [/\b(Regenerate target creature\. )You gain control of that creature if it regenerates this way\./g, '$1When it regenerates this way, you gain control of it.'],
   [/\bYou gain 1 life for each creature card in its controller's hand\./g, "You gain life equal to the number of creature cards in its controller's hand."],
 ];

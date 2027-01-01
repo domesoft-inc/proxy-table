@@ -45,6 +45,7 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => (kw === 'suspend' ? null : not(isIt({ keyword: kw })))),
   map(seq(alt<P<unknown>[]>(word("it's", "he's", "she's"), lit('it is'), lit('that creature is')), word('modified')), () =>
     isIt({ anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] })),
+  map(seq(alt(lit('that creature'), word('it')), lit("didn't attack this turn")), () => not(isIt({ attackedThisTurn: true }))),
   // "If that creature is equipped", "if it's enchanted" (CR 301.5, 303.4), "if that spell was all colors" (CR 105.2).
   map(seq(lit('that (creature|permanent|artifact|land) is'), word('equipped', 'enchanted')), ([, w]) => isIt({ attached: w as 'equipped' | 'enchanted' })),
   map(seq(alt(lit('that (creature|permanent|spell|card)'), word('it')), lit('(is|was) all colors')), () => isIt({ colorCount: ['>=', 5] })),

@@ -3,7 +3,7 @@
 //  - "Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice."
 //  - "Reveal the top three cards of your library. An opponent chooses one of them. Put that card into your graveyard and the rest into your hand."
 //  - "Search your library for three cards and reveal them. Target opponent chooses one. Put that card into your hand and the rest into your graveyard. Then shuffle."
-// (Piles an opponent makes are in aside.ts; a face-down pile is not read: what is in it is a secret of the one who made it.)
+// (Piles an opponent makes are in aside.ts.)
 import type { ObjectFilter, PileFate, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
@@ -35,6 +35,10 @@ const madeByYou: P<Steps> = map(
   seq(alt<P<StepIR>[]>(map(topCards, reveal), map(seq(word('exile'), objectRef), ([, what]): StepIR | null => (what.t === 'target' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? { op: 'exile', what } : null))),
     lit('and separate them into two piles'), sentence, chooser, lit('chooses one of those piles'), sentence, lit('put that pile'), place, lit('and the other'), place),
   ([first, , , foe, , , , one, , other]): Steps | null => (one === other ? null : [first, ...foe.steps, { op: 'piles', maker: 'you', who: foe.who, one, other }]));
+/** "Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles ...": what is in the first is a secret of whoever made it. */
+const halfHidden: P<Steps> = map(
+  seq(lit('look at the top'), number, lit('cards of your library and separate them into a face-down pile and a face-up pile'), sentence, chooser, lit('chooses one of (the|those) piles'), sentence, lit('put that pile'), place, lit('and the other'), place),
+  ([, n, , , foe, , , , one, , other]): Steps | null => (one === other ? null : [{ op: 'look', who: 'you', zone: 'library', n }, ...foe.steps, { op: 'piles', maker: 'you', secret: true, who: foe.who, one, other }]));
 
 /** "Two of those cards", "one of them", "a creature card from among them". */
 const some: P<{ n: number; filter?: ObjectFilter }> = alt<P<{ n: number; filter?: ObjectFilter }>[]>(
@@ -76,4 +80,4 @@ const ofTheirs: P<Steps> = map(seq(theirs, sentence, alt<P<PileFate>[]>(
 const ofYourYard: P<Steps> = map(seq(lit('separate all'), filterPhrase, lit('into two piles'), sentence, lit("exile the pile of an opponent's choice and return the other to the battlefield")), ([, f]): Steps | null =>
   (!f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'choosePlayer', from: 'opponent' }, { op: 'piles', maker: 'you', who: 'thatPlayer', of: { t: 'each', filter: f.f }, one: 'exile', other: 'battlefield' }]));
 
-export const pilesAcross: P<Steps> = alt(madeByYou, chosenFrom, chosenFound, ofTheirs, ofYourYard);
+export const pilesAcross: P<Steps> = alt(madeByYou, halfHidden, chosenFrom, chosenFound, ofTheirs, ofYourYard);

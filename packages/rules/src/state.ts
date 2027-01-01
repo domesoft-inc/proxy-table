@@ -333,7 +333,7 @@ export interface GameObject {
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
   /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
-  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true };
+  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true; /** Those among them a delayed trigger waits on, by id; the oldest is used first. */ told?: string[] };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**
