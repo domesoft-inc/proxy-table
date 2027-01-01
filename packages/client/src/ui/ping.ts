@@ -9,7 +9,11 @@ export const PING_MS = 4000;
 registerTableFeature(({ root }) => {
   const pinged = new Map<string, ReturnType<typeof setTimeout>>();
   const paint = (): void => {
-    for (const card of Array.from(root.querySelectorAll?.<HTMLElement>('.card') ?? [])) card.classList.toggle('pinged', pinged.has(card.dataset.iid ?? ''));
+    for (const card of Array.from(root.querySelectorAll?.<HTMLElement>('.card') ?? [])) {
+      // The top of a pile stands for every card in it.
+      const ids = card.dataset.pile?.split(' ') ?? [card.dataset.iid ?? ''];
+      card.classList.toggle('pinged', ids.some((id) => pinged.has(id)));
+    }
   };
   const off = onServerMessage((m) => {
     if (m.t !== 'cue' || m.cue !== 'ping') return;

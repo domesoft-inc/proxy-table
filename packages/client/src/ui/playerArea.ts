@@ -162,6 +162,7 @@ export class Battlefield {
     const card = (c: CardView): HTMLElement => {
       const el = ui.card(slot, c, 'battlefield', small);
       setPile(el, null);
+      delete el.dataset.pile;
       this.offerStack(el, c, 1);
       return el;
     };
@@ -187,6 +188,8 @@ export class Battlefield {
     const w = this.wrapper(`pile:${unit.key}`, 'div.bf-pile', live, () => h('button.pile-badge', { type: 'button', onclick: () => this.fan(this.wrappers.get(`pile:${unit.key}`)?.cards ?? [], true) }));
     w.cards = unit.cards;
     const top = card(first);
+    // For whatever looks for a card that is not drawn of its own: a ping.
+    top.dataset.pile = unit.cards.map((c) => c.iid).join(' ');
     setPile(top, { cards: unit.cards, fanOut: () => this.fan(unit.cards, true) });
     this.offerStack(top, first, count);
     w.el.dataset.count = String(count);

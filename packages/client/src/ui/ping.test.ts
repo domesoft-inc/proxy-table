@@ -17,3 +17,15 @@ describe('pinging a card', () => {
     table.destroy();
   });
 });
+
+describe('a ping on a card inside a pile', () => {
+  it('lights the card that stands for the pile', async () => {
+    await import('./ping.js');
+    const lit = new Set<string>();
+    const top = { dataset: { iid: 'a', pile: 'a b' }, classList: { toggle: (name: string, on: boolean) => void (on ? lit.add(name) : lit.delete(name)) } };
+    const table = features[0]!({ root: { offsetWidth: 0, querySelectorAll: () => [top] } }, {});
+    emitServerMessage({ t: 'cue', cue: 'ping', from: 0, iid: 'b' }, () => true);
+    expect([...lit]).toEqual(['pinged']);
+    table.destroy();
+  });
+});
