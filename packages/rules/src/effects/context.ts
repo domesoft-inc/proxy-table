@@ -414,7 +414,11 @@ export function goneHost(run: Run, step: object): ObjId | null {
   const s = step as { what?: unknown; on?: unknown; to?: unknown };
   const ref = [s.what, s.on, s.to].find((r): r is Ref => typeof r === 'object' && r !== null && ((r as Ref).t === 'enchanted' || (r as Ref).t === 'equipped'));
   if (!ref || objectsOf(run, ref).length > 0) return null;
-  // It fell off as what it was on left ('attach' with nothing to be on), or both left together.
+  return lastHost(run);
+}
+
+/** What the source of this ability was attached to and has left the battlefield: it fell off as that left ('attach' with nothing to be on), or both left together. Null for none. */
+function lastHost(run: Run): ObjId | null {
   const was = run.st.source ?? run.self;
   const off = was === null ? undefined : [...run.state.events].reverse().find((e) => e.e.k === 'attach' && e.e.obj === was)?.e;
   const lki = run.st.sourceLki?.attachedTo ?? null;
@@ -565,7 +569,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const src = run.self === null || run.self === undefined ? undefined : findObject(state, run.self);
       const to = src && src.zone === 'battlefield' ? src.attachedTo : run.st.sourceLki?.attachedTo;
       const host = to && 'obj' in to ? findObject(state, to.obj) : undefined;
-      if (!host) return [];
+      if (!host) {
+        // It has left as well, and is another object by now: who last controlled or owned it (CR 608.2h).
+        const gone = lastHost(run);
+        const was = gone === null ? null : leftAs(state, gone);
+        return was ? alive([who === 'hostOwner' ? was.owner : was.controller]) : [];
+      }
       return alive([who === 'hostOwner' ? host.owner : host.zone === 'battlefield' ? controllerOf(state, run.lib, host) : leftAs(state, host.id)?.controller ?? host.owner]);
     }
     case 'enchantedPlayer': { const seat = enchantedPlayer(state, run.self ?? run.st.source, run.st.sourceLki); return seat === null ? [] : [seat]; }
