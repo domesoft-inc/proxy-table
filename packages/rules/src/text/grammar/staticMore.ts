@@ -39,7 +39,7 @@ export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   // The cards used to craft it (linked.ts linkedValues), whatever is asked of them.
   const of = 'colorsAmong' in q ? q.colorsAmong : 'total' in q && !q.also && q.total !== 'counters' ? q.of : undefined;
-  if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
+  if (of?.linkedTo === 'crafted' || (of?.linkedTo === 'exiled' && 'total' in q)) return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   if ('count' in q && q.count.linkedTo === 'exiled') return q.of === undefined && Object.keys(q.count).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   // Cards in exile are open to all but those face down, and those have no owner's word to count by (CR 406.3).
   if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}')) || (q.of === undefined && q.count.controller === 'you' && printed(q.count));
@@ -51,7 +51,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || handSize(q.count)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
-  if ('party' in q) return true;
+  if ('party' in q || ('yours' in q && q.yours === 'speed')) return true;
   if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
   if ('total' in q && q.total === 'counters') return (q.of.zone === undefined || q.of.zone === 'battlefield') && printed(q.of);

@@ -24,7 +24,7 @@ import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objects
 import { asEntering, orderPrompt } from '../replace.js';
 import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
-import { ableToEnter, asTurned, auraHosts, auraMayGoOn, auraMayGoOnPlayer, thenEnchant } from './aside.js';
+import { ableToEnter, asMade, asTurned, auraHosts, auraMayGoOn, auraMayGoOnPlayer, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -180,6 +180,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   }
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
   const all: ObjId[] = [];
+  // "Each opponent who can't loses 3 life": who has too few of them.
+  memo.missed = seats.filter((seat) => options(seat).length < (step.all ? 1 : count(seat)));
   for (const seat of seats) {
     const from = options(seat);
     const n = count(seat);
@@ -262,8 +264,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.markSource && run.self !== null) over.putBy = run.self;
   // The counters each of them enters with, where that is not the same for all.
   const extra: Record<ObjId, Record<string, number>> = {};
+  const made = { source: run.self, controller: run.you, cda: false, duration: 'permanent' as const, createdTurn: state.turn.number, origin: 'resolved' as const };
   if (step.to === 'battlefield') {
-    if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
+    if (step.onlyTypes) over.effect = { layer: '4', ...made, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: step.asAura ? ['Aura'] : null } };
+    if (step.asAura) over.alsoEffects = [...(step.keeps ? [] : [{ layer: '6' as const, ...made, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]), { layer: '6', ...made, modify: { k: 'addAbilities', abilities: step.asAura } }];
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
       // "under that player's control": the player the effect speaks of; nobody told, nothing guessed.
@@ -308,7 +312,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     hosts = new Map(ids.map((id): [ObjId, Target | null] => [id, goesOn(id)]));
     ids = ids.filter((id) => hosts?.get(id) !== null || !chars(as(id).state, run.lib, id).subtypes.includes('Aura'));
   } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
-    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly, step.transformed ? (id, seat) => asTurned(run, id, seat) : undefined);
+    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly, step.transformed ? (id, seat) => asTurned(run, id, seat) : step.asAura ? (id, seat) => asMade(run, id, seat, [over.effect, ...(over.alsoEffects ?? [])]) : undefined);
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }

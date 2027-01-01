@@ -237,6 +237,8 @@ export type EventBody =
   | { k: 'madness'; obj: ObjId }
   /** An instant or sorcery with haunt was put into a graveyard as it resolved (CR 702.55a). */
   | { k: 'spellBuried'; obj: ObjId }
+  /** A card was revealed as it was drawn because these permanents said so ("reveal the first card you draw each turn"). */
+  | { k: 'shownDrawn'; obj: ObjId; by: ObjId[] }
   /** A card was revealed with its miracle as it was drawn (CR 702.94a). */
   | { k: 'miracle'; obj: ObjId }
   /** A player's venture marker moved into a room (an index; CR 309.4c), of the dungeon that is their run-th. */

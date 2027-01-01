@@ -304,7 +304,7 @@ function activatedNow(pass: Pass, e: ContinuousEffect, d: Derived): Modification
   if (m.k !== 'addActivatedOf' || m.of === 'topCard') return m;
   const of = m.of;
   const theirs = pass.bf.filter((x) => x.id !== d.id && matchesObjectFilter(pass.state, of, x, e.controller, e.source, pass.env)).flatMap((x) => x.abilities.map((a) => a.ir));
-  return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
+  return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && (m.only === undefined || a.loyalty !== undefined || a.loyaltyX !== undefined) && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
 }
 
 const asksQuality = (m: Modification): boolean => m.k === 'addAbilities' && m.abilities.some((a) => a.kind === 'keyword' && a.quality !== undefined);

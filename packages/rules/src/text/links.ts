@@ -143,6 +143,8 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
     out = out.map((a): AbilityIR => {
       if (a.kind === 'replacement') {
         const ap = a.rep.apply;
+        // "As ~ enters, exile an instant or sorcery card from your graveyard" (enterDeed.ts).
+        if (ap.k === 'asEnters') return { ...a, rep: { ...a.rep, apply: { ...ap, effect: markExiles(ap.effect) } } };
         return a.rep.event === 'zoneChange' && ap.k === 'moveInstead' && ap.to === 'exile' ? { ...a, rep: { ...a.rep, apply: { ...ap, linked: true } } } : a;
       }
       return a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? { ...a, effect: markExiles(a.effect) } : a;

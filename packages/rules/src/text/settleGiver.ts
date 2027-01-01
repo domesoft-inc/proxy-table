@@ -39,13 +39,38 @@ function stepsOf(steps: readonly StepIR[]): StepIR[] | null {
   return /"nameIsSelf"|"t":"it"|"other":true|"attachedTo":"self"/.test(text) ? null : JSON.parse(text) as StepIR[];
 }
 
+/**
+ * Words that take "≈" and have a place of their own in what is read: counters on it, attaching it. Where the same words never
+ * stand before "this creature" in the same ability, that place is the giver's and every other "~" is the creature's.
+ */
+const PLACES: readonly (readonly [RegExp, RegExp, string, string])[] = [
+  [/\bcounters? on ≈/gi, /\bcounters? on this\b/i, '{"countersOn":{"t":"self"}', '{"countersOn":{"t":"giver"}'],
+  [/\battach ≈/gi, /\battach this\b/i, '{"op":"attach","what":{"t":"self"}', '{"op":"attach","what":{"t":"giver"}'],
+  [/\bother than ≈/gi, /\bother than this\b|\banother\b|\bother (?!than)/i, '"other":true', '"notRef":{"t":"giver"}'],
+];
+
+/** An ability that speaks of both, with each place of the giver told apart; null when a mention of it has no such place. */
+function placed<A extends Given | Extract<AbilityIR, { kind: 'triggered' }>>(a: A, said: string): A | null {
+  let left = said;
+  let steps = JSON.stringify(a.effect.steps);
+  for (const [words, same, from, to] of PLACES) {
+    const found = left.match(words)?.length ?? 0;
+    if (found === 0) continue;
+    if (same.test(said) || steps.split(from).length - 1 !== found) { return null; }
+    steps = steps.split(from).join(to);
+    left = left.replace(words, '');
+  }
+  return left.includes('≈') ? null : { ...a, effect: { ...a.effect, steps: JSON.parse(steps) as StepIR[] } };
+}
+
 function given(a: Given, said: string): Given | null {
   const own = OWN.test(said);
-  // Beside "this creature" the name may stand only where it is unattached: everything else is the creature's.
-  if (own && /≈/.test(said.replace(/\bunattach ≈/gi, ''))) return null;
+  // Beside "this creature" the name may stand only where it is unattached, or in a place of its own: everything else is the creature's.
+  const both = own && /≈/.test(said.replace(/\bunattach ≈/gi, '')) ? placed(a, said) : a;
+  if (both === null) return null;
   const parts = costOf(a.cost.parts, !own);
   if (parts === null) return null;
-  const steps = own ? a.effect.steps : stepsOf(a.effect.steps);
+  const steps = own ? both.effect.steps : stepsOf(a.effect.steps);
   return steps === null ? null : { ...a, cost: { ...a.cost, parts }, effect: { ...a.effect, steps: [...steps] } };
 }
 
@@ -86,7 +111,7 @@ export function ofGiver(a: AbilityIR, raw: string, name: string): AbilityIR | nu
     if (!('modify' in m) || m.modify.k !== 'addAbilities' || ('t' in m.affected && m.affected.t === 'self')) return m;
     const abilities = m.modify.abilities.map((x) => {
       if (x.kind === 'keyword') return x;
-      const meant = x.kind === 'activated' ? given(x, said) : x.kind === 'triggered' ? sacrificed(x, said) : null;
+      const meant = x.kind === 'activated' ? given(x, said) : x.kind === 'triggered' ? sacrificed(x, said) ?? placed(x, said) : null;
       if (meant === null) ok = false;
       return meant ?? x;
     });

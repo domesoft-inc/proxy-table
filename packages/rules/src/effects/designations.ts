@@ -4,6 +4,7 @@ import { becomePlotted } from '../plot.js';
 import { noteActed } from './acted.js';
 import { emit } from '../events.js';
 import { chars } from '../characteristics.js';
+import { objectCant } from '../playerRules.js';
 import { copiableValuesOf } from '../copyValues.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -68,7 +69,7 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
       }
       continue;
     }
-    if ((o.designations ?? []).includes(step.as)) continue;
+    if ((o.designations ?? []).includes(step.as) || (step.as === 'suspected' && objectCant(state, run.lib, id, 'becomeSuspected'))) continue;
     // CR 723.3a: only a permanent with a prepare spell can become prepared.
     if (step.as === 'prepared' && !copiableValuesOf(state, run.lib, o)?.inset) continue;
     o.designations = [...(o.designations ?? []), step.as];

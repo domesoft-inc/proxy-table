@@ -25,7 +25,7 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^You gain life equal to (target creature)'s power\./gm, 'You gain life equal to the power of $1.'],
   [/^(~|This spell) deals damage to target spell's controller equal to that spell's mana value\./gm, "Choose target spell. ~ deals damage to that spell's controller equal to that spell's mana value."],
   // Conditions said after what hangs on them, and the card told by its name again.
-  [/^Skip your (\w+) step if ([^.\n]+)\./gm, 'As long as $2, skip your $1 step.'],
+  [/^(?:Hellbent — )?Skip your (\w+) step if ([^.\n]+)\./gm, 'As long as $2, skip your $1 step.'],
   [/^(As long as [^.\n]+, you may) play the top card of your library\./gm, '$1 play lands and cast spells from the top of your library.'],
   [/^You may have (~|this creature) assign (?:~|this creature)'s combat damage as though (?:~|this creature) weren't blocked\./gim, "You may have $1 assign its combat damage as though it weren't blocked."],
   [/^(As long as [^.\n]+), prevent all combat damage it would deal and it has (\w+)\./gm, '$1, prevent all combat damage that would be dealt by ~.\n$1, ~ has $2.'],

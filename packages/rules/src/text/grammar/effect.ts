@@ -46,7 +46,7 @@ import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTur
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
-import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, poolToken, tokenPhrase } from './token.js';
+import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, madeAura, poolToken, tokenPhrase } from './token.js';
 import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { tailClauses } from './tailConditions.js';
@@ -74,6 +74,7 @@ import type { ActivationRead } from './activateOnly.js';
 import { activateOnly, anyoneMay, noMoreThan, whoAndWhen } from './activateOnly.js';
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever, untilNextTurnWhenever, untilNextWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
+import { cumulativeDone } from './cumulative.js';
 import { keywordActions } from './keywordsMore.js';
 import { digOf, digs, sinkOf } from './digs.js';
 import { changesAimed, changesTarget } from './changeTarget.js';
@@ -132,6 +133,7 @@ const draw: P<Steps> = alt(
   map(seq(opt(who), word('draw', 'draws'), cards, equalTo), ([p, , , q]) => one({ op: 'draw', who: subjectOr(p), n: q })),
   // "draw that many cards plus one".
   map(seq(opt(who), word('draw', 'draws'), thatMany, cards, word('plus'), number), ([p, , n, , , k]) => one({ op: 'draw', who: subjectOr(p), n: { minus: [n, 0 - k] } })),
+  map(seq(opt(who), word('draw', 'draws'), thatMany, cards, word('minus'), number), ([p, , n, , , k]) => one({ op: 'draw', who: subjectOr(p), n: { minus: [n, k] } })),
   // Several players: each says how many (CR 121.1).
   map(seq(who, word('draws'), lit('up to'), count, word('card', 'cards')), ([p, , , n]) => one({ op: 'draw', who: p, n, upTo: true })),
   map(seq(opt(who), word('mill', 'mills'), cards, equalTo), ([p, , , q]) => one({ op: 'mill', who: subjectOr(p), n: q })),
@@ -756,6 +758,7 @@ const choices: P<Steps> = alt(
   // "Put two cards from your hand on top of your library in any order": the last one chosen ends on top.
   map(seq(lit('put'), count, word('card', 'cards'), lit('from your hand on'), alt(map(lit('top of'), () => 'top' as const), map(lit('the bottom of'), () => 'bottom' as const)), lit('your library'), opt(lit('in any order'))), ([, n, , , pos]): Steps =>
     [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
+  map(seq(opt(word('you')), lit('choose an opponent with the most life among your opponents')), () => one({ op: 'choosePlayer', from: 'opponent', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   // Only after "if a player has more ... than each other player" (sameWords.ts): there is one, and nobody is tied with them.
@@ -1085,7 +1088,8 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 
 /** "That player faces a villainous choice — They ..., or ...": two options, each a whole instruction, "they" being who faces it (CR 701.55a). */
 function villainous(text: string, t: readonly Token[], s: number, e: number, c: Parameters<P<Steps>>[2]): StepIR | null {
-  const head = seq(alt<P<PlayerRef>[]>(map(lit('that player'), () => 'thatPlayer'), map(lit('each opponent'), () => 'eachOpponent'), map(lit('target opponent'), () => 'targetOpponent')), lit('faces a villainous choice'), punct('—'))(t, s, c);
+  if (word('then')(t, s, c)) s += 1;
+  const head = seq(alt<P<PlayerRef>[]>(map(lit('that player'), () => 'thatPlayer'), map(lit('each opponent'), () => 'eachOpponent'), map(lit('target opponent'), () => 'targetOpponent'), map(lit('defending player'), () => 'defendingPlayer')), lit('faces a villainous choice'), punct('—'))(t, s, c);
   if (!head || head.i >= e) return null;
   for (let u = head.i + 1; u < e; u++) {
     const or = at(t, u, seq(punct(','), word('or')), c);
@@ -1405,7 +1409,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...lastClauses,
   ...secretClauses,
   ...chanceClauses,
-  ...keywordActions, ...offerActions, outsideTold, ...temptingClauses, alsoDeals, lifeAsCreatures,
+  ...keywordActions, cumulativeDone, ...offerActions, outsideTold, ...temptingClauses, alsoDeals, lifeAsCreatures,
   map(lit('each opponent chooses a permanent they control of each permanent type and sacrifices the rest'), () => [{ op: 'keepOnly', who: 'eachOpponent', chooser: 'them', kinds: 'permanentTypes' }] as Steps),
   ...libraryClauses, searchMore,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
@@ -1539,7 +1543,8 @@ const PAYERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ta
 const payer: P<PlayerRef> = alt(who, map(word('they'), () => 'thatPlayer' as const));
 /** "Pay an amount of {E} equal to that card's mana value" (CR 107.14): worked out as it is offered (effects/counterspells.ts). */
 const energyCost: P<CostIR> = map(seq(lit('an amount of'), energySymbol, equalTo), ([, , n]): CostIR => ({ parts: [{ k: 'energy', n }] }));
-const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
+const lifeCost: P<CostIR> = alt<P<CostIR>[]>(map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] })),
+  map(seq(lit('half your life'), opt(punct(',')), lit('rounded up')), (): CostIR => ({ parts: [{ k: 'life', n: { half: { lifeOf: 'you' }, up: true } }] })));
 /** "... unless {U} was spent to cast it", "... unless ~ attacked this turn" (CR 608.2c). */
 const unlessSo: P<ConditionIR> = alt(unless,
   // "... unless they control two or more basic lands": the player the event or the instruction is about.
@@ -2234,6 +2239,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'] }];
       return;
     }
+    const aura = lastStep?.op === 'move' && lastStep.to === 'battlefield' ? madeAura(t, s, c) : null;
+    if (aura && aura.i === e && lastStep?.op === 'move') { out.steps = [...out.steps.slice(0, -1), { ...lastStep, onlyTypes: ['enchantment'], ...aura.v }]; return; }
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
     if (lastStep?.op === 'counter' && !lastStep.to) {
       if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, exiles: true }]; return; }
@@ -2828,7 +2835,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const soon = seq(delayedThisTurn, opt(punct(',')))(t, s, c);
     const soonAll = soon && soon.i < e ? acrossSentences(all, soon.i, c) : null;
     if (soon && soonAll && soonAll.i > e && boundary(soonAll.i)) { out.steps.push({ op: 'delayed', when: soon.v[0], body: { steps: soonAll.v }, dur: 'untilEOT' }); skipTo = soonAll.i; return; }
-    if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
+    if (soon && soon.i < e) {
+      const later = body(soon.i);
+      // "When ~ leaves the battlefield this turn, destroy that creature": the one spoken of before, which the event is not about (CR 603.7c).
+      const aboutIt = JSON.stringify((soon.v[0] as { filter?: ObjectFilter }).filter) === '{"nameIsSelf":true}' && out.steps.length > 0 && later.steps.length === 1 && seq(word('destroy', 'sacrifice', 'exile', 'tap'), lit('that creature'))(t, soon.i, c)?.i === e;
+      out.steps.push({ op: 'delayed', when: soon.v[0], body: aboutIt ? { steps: later.steps.map((x) => ('what' in x ? { ...x, what: { t: 'bound', name: 'aimed' } } as StepIR : x)) } : later, dur: 'untilEOT' });
+      return;
+    }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(alt(untilEotWhenever, eachCombatThisTurn), opt(punct(',')))(t, s, c);
     // ("..., exile the top card of your library. You may play it this turn": one instruction in two sentences.)

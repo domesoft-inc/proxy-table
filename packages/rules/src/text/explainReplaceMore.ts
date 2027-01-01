@@ -20,7 +20,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     if (Object.keys(f).length === 0) return 'a permanent';
     if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return thing(i === (f.anyOf ?? []).length - 1 || !controller ? x : rest); }).join(' or ');
     const { other, damagedBySource, ...rest } = f;
-    return (other ? 'another ' + w.a(rest).replace(/^an? /, '') : w.a(rest)) + (damagedBySource ? ' dealt damage by ~ this turn' : '');
+    return (other ? 'another ' + w.a(rest).replace(/^an? /, '') : w.a(rest)) + (damagedBySource ? ' dealt damage by ' + (damagedBySource === 'host' ? 'the creature ~ is attached to' : '~') + ' this turn' : '');
   };
   // Something in the place of damage or of a draw, or besides damage that is prevented (grammar/insteadDo.ts).
   if (r.event === 'damage' && (a.k === 'prevent' || a.k === 'change') && a.then) {

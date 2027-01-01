@@ -538,9 +538,12 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // of what this effect exiled (settleThisWay sees that it did), or of one of those.
   map(seq(alt(map(seq(word('copy'), alt(word('it'), lit('that card'), lit('the exiled card'))), () => ({})), map(lit('choose one of them at random and copy it'), () => ({ random: true as const }))), punct('.'), lit('you may cast the copy'),
     alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })),
-      // "You may cast the copy": for what it costs (CR 707.12, 601.2f).
-      map(ahead(alt(punct('.'), end)), () => ({})))),
+      // Nothing said: for its mana cost (CR 601.2f); "that copy costs {2} less to cast".
+      map(seq(punct('.'), lit('that copy costs'), manaRun, lit('less to cast')), ([, , mana]) => ({ less: mana })), map(ahead(alt(punct('.'), end)), () => ({})))),
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
+  // "Whenever you reveal an instant or sorcery card this way, copy that card and you may cast the copy": the card the event is about, where it is.
+  map(seq(lit('copy that card and you may cast the copy'), opt(map(seq(punct('.'), lit('that copy costs'), manaRun, lit('less to cast')), ([, , mana]) => mana))), ([, less]): Steps =>
+    [{ op: 'castNow', what: IT, optional: true, copy: true, ...(less ? { less } : {}) }]),
   // "Copy those cards. Cast the copies if able without paying their mana costs", "You may cast any number of the copies ...": each of them once.
   map(seq(word('copy'), alt(word('them'), lit('those cards'), lit('the exiled cards')), punct('.'),
     alt(map(seq(lit('you may cast'), opt(lit('any number of')), lit('the copies')), () => ({ optional: true as const })), map(seq(lit('cast the copies if able')), () => ({}))), lit('without paying their mana (cost|costs)')),

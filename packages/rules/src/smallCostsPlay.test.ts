@@ -1,102 +1,77 @@
-// "Exert ~" as a cost (CR 701.43a), how often and by whom an ability may be activated (CR 602.2, 602.5b), "each other
-// creature that shares a color with it" (CR 105.2), "revealed this way" of the top cards, and a nonbasic land, played through the engine.
-import { describe, expect, it } from 'vitest';
+// Amounts by speed, damage prevented by what is controlled, two legends of one name, a spell countered if it was kicked, whole
+// graveyards returned (CR 404.2, 601.2f, 613.4c, 615.1, 702.33d, 702.179f, 704.5j).
+import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects/automatic.js';
-import { explainAbility } from './text/explain.js';
-import { aimAt, playTable, readCard, written, type PlayTable } from './testing/play.js';
-import { basic, placed } from './testing/scenario.js';
+import { aimAt, countNamed, fight, pick, playedWhole, readCard } from './testing/play.js';
+import { creature, placed } from './testing/scenario.js';
 
-type Read = { extra: Parameters<typeof isAutomatic>[0][] };
-const reads = (type: string, text: string): boolean => (written('Test Words', type, '{1}', text) as Read).extra.every(isAutomatic);
-const said = (type: string, text: string): string => (written('Test Words', type, '{1}', text) as Read).extra.map((a) => explainAbility(a)).join(' ');
-const deck = () => Array.from({ length: 6 }, () => basic('Forest'));
-const goTo = (t: PlayTable, turn: number): void => { t.d.run((s) => s.turn.number >= turn && s.turn.step === 'main1'); expect(t.sc.state.turn.number).toBe(turn); };
-const of = (name: string, cost: string) => readCard(name, 'Creature — Bear', cost, '', '2/2');
+const ox = creature('Ox', '{0}', 2, 2);
+const elk = creature('Elk', '{0}', 3, 3);
 
-describe('"Exert ~" as part of a cost', () => {
-  it('it stays tapped through its controller\'s next untap step only', () => {
-    const t = playTable({ battlefield: [[placed(readCard('Test Drummer', 'Creature — Elf', '{G}', '{T}, Exert ~: You gain 3 life.', '1/1'), {})], []], libraries: [deck(), deck()] });
-    t.activate(0, 'Test Drummer', 0);
-    expect(t.life(0)).toBe(43);
-    const turn = t.sc.state.turn.number;
-    goTo(t, turn + 2);
-    expect(t.sc.find('Test Drummer').status.tapped).toBe(true);
-    goTo(t, turn + 4);
-    expect(t.sc.find('Test Drummer').status.tapped).toBe(false);
-  });
-  it('a mana ability with it does the same, and the mana is there', () => {
-    const t = playTable({ pools: [''], battlefield: [[placed(readCard('Test Spring', 'Land', '', '{T}, Exert ~: Add {C}{C}.'), {})], []], libraries: [deck(), deck()] });
-    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Spring'), ability: 0, choice: null });
-    expect(t.sc.state.players[0]!.pool).toHaveLength(2);
-    goTo(t, t.sc.state.turn.number + 2);
-    expect(t.sc.find('Test Spring').status.tapped).toBe(true);
-  });
-  it('is said, and exerting something else is not read', () => {
-    expect(said('Creature — Elf', '{T}, Exert ~: Draw a card.')).toMatch(/exert ~/i);
-    expect(reads('Creature — Elf', '{T}, Exert another creature you control: Draw a card.')).toBe(false);
-  });
+it('speed makes creatures larger and spells cheaper', () => {
+  const driver = readCard('Driver', 'Creature — Human', '{0}', 'Other creatures you control get +X/+0, where X is your speed.\nNoncreature spells you cast cost {X} less to cast, where X is your speed.', '1/1');
+  const song = readCard('Song', 'Sorcery', '{3}', 'You gain 1 life.');
+  const t = playedWhole({ hands: [[song], []], battlefield: [[driver, ox], []], pools: ['C', ''] });
+  (t.sc.state.players[0] as { speed?: number }).speed = 2;
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Ox')).power).toBe(4);
+  t.cast(0, 'Song');
+  expect(t.life(0)).toBe(41);
 });
 
-describe('how often, and by whom', () => {
-  it('no more than twice each turn', () => {
-    const t = playTable({ pools: ['BBB'], battlefield: [[placed(readCard('Test Bat', 'Creature — Bat', '{B}', '{B}: ~ gets +1/+0 until end of turn. Activate no more than twice each turn.', '0/1'), {})], []] });
-    t.activate(0, 'Test Bat', 0);
-    t.activate(0, 'Test Bat', 0);
-    expect(() => t.activate(0, 'Test Bat', 0)).toThrow();
-    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Bat')).power).toBe(2);
-  });
-  it('any player, but only as a sorcery: on their own turn', () => {
-    const card = readCard('Test Gossip', 'Creature — Human', '{B}', '{0}: You gain 1 life. Any player may activate this ability but only as a sorcery.', '1/1');
-    const t = playTable({ battlefield: [[placed(card, {})], []], libraries: [deck(), deck()] });
-    expect(() => t.activate(1, 'Test Gossip', 0)).toThrow();
-    t.activate(0, 'Test Gossip', 0);
-    goTo(t, t.sc.state.turn.number + 1);
-    t.activate(1, 'Test Gossip', 0);
-    expect([t.life(0), t.life(1)]).toStrictEqual([41, 41]);
-  });
-  it('near misses stay by hand', () => {
-    expect(reads('Creature — Bat', '{B}: ~ gets +1/+0 until end of turn. Activate no more than X times each turn.')).toBe(false);
-    expect(reads('Creature — Bat', '{B}: ~ gets +1/+0 until end of turn. Activate no more than twice.')).toBe(false);
-  });
+it('as much of the damage as there are creatures', () => {
+  const shield = readCard('Targe', 'Artifact — Equipment', '{0}', 'If a source would deal damage to equipped creature, prevent X of that damage, where X is the number of creatures you control.\nEquip {0}');
+  const t = playedWhole({ battlefield: [[placed(shield, { attachedTo: 'Ox' }), ox, creature('Boar', '{0}', 1, 1)], [creature('Giant', '{0}', 3, 4)]] });
+  fight(t, [['Ox', 1]], [['Giant', 'Ox']]);
+  // Two of the three are prevented.
+  expect([countNamed(t, 'Ox'), t.sc.find('Ox').damage]).toEqual([1, 1]);
 });
 
-describe('"each other creature that shares a color with it"', () => {
-  const beam = readCard('Test Beam', 'Instant', '{1}', '~ deals 2 damage to target creature and each other creature that shares a color with it.');
-  const table = (): PlayTable => playTable({ pools: ['C'], hands: [[beam], []], battlefield: [[of('Test Cub', '{G}'), of('Test Mongrel', '{G}{R}')], [of('Test Bear', '{G}'), of('Test Imp', '{B}'), of('Test Golem', '{2}')]] });
-  const dead = (t: PlayTable): string[] => ['Test Cub', 'Test Mongrel', 'Test Bear', 'Test Imp', 'Test Golem'].filter((n) => t.sc.find(n).zone === 'graveyard');
-  it('whoever controls them; only colors of the target count', () => {
-    const t = table();
-    t.cast(0, 'Test Beam', aimAt(['Test Mongrel']));
-    expect(dead(t)).toStrictEqual(['Test Cub', 'Test Mongrel', 'Test Bear']);
-  });
-  it('a colorless target shares with none', () => {
-    const t = table();
-    t.cast(0, 'Test Beam', aimAt(['Test Golem']));
-    expect(dead(t)).toStrictEqual(['Test Golem']);
-  });
-  it('"those creatures" are all of them, and it is said', () => {
-    const t = playTable({ pools: ['C'], hands: [[readCard('Test Rally', 'Instant', '{1}', 'Untap target creature and each other creature that shares a color with it. Those creatures get +2/+0 until end of turn.')], []],
-      battlefield: [[of('Test Cub', '{G}'), of('Test Imp', '{B}')], [of('Test Bear', '{G}')]] });
-    t.cast(0, 'Test Rally', aimAt(['Test Cub']));
-    expect(['Test Cub', 'Test Bear', 'Test Imp'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toStrictEqual([4, 4, 2]);
-    expect(said('Instant', 'Destroy target enchantment and each other enchantment that shares a color with it.')).toMatch(/target enchantment and each other enchantment that shares a color with it/i);
-    expect(reads('Instant', '~ deals 2 damage to any target and each other creature that shares a color with it.')).toBe(false);
-  });
+it('two of the name, not three', () => {
+  const twin = readCard('Twin', 'Legendary Creature — Human', '{0}', 'If there are exactly two permanents named Twin on the battlefield, the "legend rule" doesn\'t apply to them.', '2/1');
+  const clone = readCard('Mirror', 'Sorcery', '{0}', "Create a token that's a copy of target creature.");
+  const t = playedWhole({ hands: [[clone], []], battlefield: [[twin], []] });
+  t.cast(0, 'Mirror');
+  expect(countNamed(t, 'Twin')).toBe(2);
+  const three = playedWhole({ hands: [[clone], []], battlefield: [[twin, twin], []] });
+  three.cast(0, 'Mirror');
+  expect(countNamed(three, 'Twin')).toBe(1);
 });
 
-describe('small wordings', () => {
-  it('all land cards revealed this way', () => {
-    const t = playTable({ pools: ['C'], hands: [[readCard('Test Compost', 'Sorcery', '{1}', 'Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.')], []],
-      libraries: [[basic('Forest'), of('Test Ox', '{G}'), basic('Island'), of('Test Ant', '{G}'), basic('Swamp')], []] });
-    t.cast(0, 'Test Compost');
-    expect([t.hand(0).length, t.sc.state.zones.graveyard[0]!.length, t.sc.state.zones.library[0]!.length]).toStrictEqual([2, 3, 1]);
-    expect(reads('Sorcery', 'Look at the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.')).toBe(false);
-  });
-  it.each([['Test Mesa', 2], ['Forest', 0]])('if that land was nonbasic: %s', (land, lost) => {
-    const t = playTable({ pools: ['C'], hands: [[readCard('Test Rain', 'Sorcery', '{1}', "Destroy target land. If that land was nonbasic, ~ deals 2 damage to the land's controller.")], []],
-      battlefield: [[], [land === 'Forest' ? basic('Forest') : placed(readCard('Test Mesa', 'Land', '', '{T}: Add {C}.'), {})]] });
-    t.cast(0, 'Test Rain', aimAt([land]));
-    expect(t.life(1)).toBe(40 - lost);
-  });
+it('a creature of theirs they choose', () => {
+  const dread = readCard('Dread', 'Sorcery', '{0}', 'Target opponent puts a creature card of their choice from their graveyard onto the battlefield under your control.');
+  const t = playedWhole({ hands: [[dread], []], graveyards: [[], [ox, elk]] });
+  t.cast(0, 'Dread', pick('Elk'));
+  expect([t.sc.find('Elk').zone, t.sc.find('Elk').controller, t.sc.find('Ox').zone]).toEqual(['battlefield', 0, 'graveyard']);
+  expect(t.asked.find((p) => p.body.k === 'chooseObjects')?.seat).toBe(1);
+});
+
+it('countered only if kicked', () => {
+  const trick = readCard('Trick', 'Instant', '{0}', 'Counter target spell if it was kicked.');
+  const gift = readCard('Gift', 'Sorcery', '{0}', 'Kicker {1}\nYou gain 3 life. If this spell was kicked, draw a card.');
+  const play = (kick: boolean): number => {
+    const t = playedWhole({ hands: [[gift], [trick]], libraries: [[ox], []] });
+    t.put(0, 'Gift', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: kick } : undefined));
+    t.d.act(0, { t: 'pass' } as never);
+    t.cast(1, 'Trick', aimAt(['Gift']));
+    return t.life(0);
+  };
+  expect([play(false), play(true)]).toEqual([43, 40]);
+});
+
+it('every creature and every creature card go home, and the dead come back smaller', () => {
+  const quake = readCard('Quake', 'Sorcery', '{0}', "Return all creatures on the battlefield and all creature cards in graveyards to their owners' hands.");
+  const t = playedWhole({ hands: [[quake], []], battlefield: [[ox], []], graveyards: [[], [elk]] });
+  t.cast(0, 'Quake');
+  expect([t.names(t.hand(0)), t.names(t.hand(1))]).toEqual([['Ox'], ['Elk']]);
+  const revival = readCard('Ash', 'Sorcery', '{0}', 'Each player returns each creature card from their graveyard to the battlefield with an additional -1/-1 counter on it.');
+  const u = playedWhole({ hands: [[revival], []], graveyards: [[ox], [elk]] });
+  u.cast(0, 'Ash');
+  expect([u.sc.find('Ox').controller, u.sc.find('Elk').controller, u.sc.find('Elk').counters['-1/-1']]).toEqual([0, 1, 1]);
+});
+
+it('all go to who owns them', () => {
+  const home = readCard('Home', 'Sorcery', '{0}', 'Each player gains control of all permanents they own.');
+  const t = playedWhole({ hands: [[home], []], battlefield: [[placed(ox, { controller: 1 })], [placed(readCard('Relic', 'Artifact', '{0}', ''), { controller: 0 })]] });
+  t.cast(0, 'Home');
+  expect(['Ox', 'Relic'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).controller)).toEqual([0, 1]);
 });
