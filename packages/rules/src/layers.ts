@@ -102,8 +102,8 @@ export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
   d.supertypes = [];
   d.types = [...(as?.types ?? []), ...(as?.noCreature ? [] : ['creature' as const])];
   d.subtypes = [...(as?.subtypes ?? [])];
-  d.power = d.basePower = as?.noCreature ? null : 2;
-  d.toughness = d.baseToughness = as?.noCreature ? null : 2;
+  d.power = d.basePower = as?.noCreature ? null : as?.power ?? 2;
+  d.toughness = d.baseToughness = as?.noCreature ? null : as?.toughness ?? 2;
   d.loyalty = null;
   d.abilities = intrinsicAbilities(d);   // of a basic land type (CR 305.6)
   d.keywords = [];

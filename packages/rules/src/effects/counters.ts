@@ -64,7 +64,7 @@ export function loseMana(run: Run, step: StepOf<'loseMana'>): Out {
 export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const obj = objectsOf(run, step.on).find((id) => { const zone = findObject(state, id)?.zone; return zone === 'battlefield' || (step.orRemove === true && zone === 'exile'); });
-  if (step.orRemove) {
+  if (step.orRemove && !step.each) {
     // One question: which counter, and whether it comes off or gets another beside it.
     const kinds = obj === undefined ? [] : Object.entries(getObject(state, obj).counters).flatMap(([k, n]) => (n > 0 ? [k] : []));
     if (obj === undefined || kinds.length === 0) return 'next';
@@ -94,10 +94,18 @@ export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers
     }));
   }
   const a = answers?.[0];
+  if (step.each && step.orRemove && !answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing what loses a counter',
+      body: { k: 'modes', min: 0, max: kinds.length, texts: kinds.map((k) => 'Remove a ' + k + ' counter instead of putting one more.') }, default: { k: 'modes', modes: [] },
+    }));
+  }
+  const off = new Set(step.orRemove && a?.k === 'modes' ? a.modes.map((i) => kinds[i]) : []);
   const one = a?.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = rulesInForce(state, lib);
   for (const kind of step.each ? kinds : [one]) {
+    if (off.has(kind) && 'obj' in on) { if (!counterStays(state, lib, on.obj, kind)) changeCounters(state, on, kind, -1, run.you); continue; }
     if (countersForbidden(state, lib, on, kind, force)) continue;
     if ('obj' in on) putCounters(state, lib, on.obj, kind, 1, run.you);
     else putPlayerCounters(state, lib, on.player, kind, 1, run.you);

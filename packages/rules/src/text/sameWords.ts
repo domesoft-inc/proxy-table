@@ -11,6 +11,7 @@ import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_SPELLS } from './sameWordsSpells.js';
 import { SAME_EFFECTS } from './sameWordsEffects.js';
 import { SAME_WHOLE } from './sameWordsWhole.js';
+import { SAME_LOYAL } from './sameWordsLoyal.js';
 import { SAME_TAIL } from './sameWordsTail.js';
 import { SAME_AS_TOO } from './sameWordsTriggers.js';
 
@@ -61,6 +62,8 @@ function writtenOut(text: string, card: Card): string {
     ((all.slice(0, at).match(/"/g) ?? []).length % 2 === 1 ? whole : 'unless you pay ' + ownCost));
   text = text.replace(/^Extort[ \t]*(\([^)\n]*\))?[ \t]*$/gim, EXTORT);
   const own = /^(cumulative upkeep|transmute|modular|outlast|scavenge|champion|craft|reinforce)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  // "Green creatures have 'Cumulative upkeep {1}.'": written out where it is given, too.
+  text = text.replace(/"Cumulative upkeep ((?:\{[^}"]+\})+)\.?"/g, (whole, cost: string) => { const said = cumulativeUpkeep(cost); return said ? '"' + said + '"' : whole; });
   return text.replace(own, (line: string, word: string, rest: string) => {
     // "Cumulative upkeep {W} or {U}": which of the two is chosen for each age counter by itself (CR 702.24a), as for a hybrid symbol.
     const cost = rest.replace(/\.$/, '').trim().replace(/^\{([WUBRG])\} or \{([WUBRG])\}$/, '{$1/$2}');
@@ -828,5 +831,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_EFFECTS, ...SAME_MOST].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_LOYAL, ...SAME_EFFECTS, ...SAME_MOST].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

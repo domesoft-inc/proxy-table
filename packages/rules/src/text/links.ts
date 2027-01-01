@@ -19,7 +19,7 @@ export function linkWords(text: string): LinkWords {
   return /\bthe chosen (?:creature|permanent)\b/i.test(text) ? { chosen: true } : {};
 }
 
-const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"k":"exiledTypes"|"ownersOfExiled"|"ofSpell":"exiledTypes"/.test(JSON.stringify(v));
+const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"nameOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"k":"exiledTypes"|"k":"lookAtExiled"|"ownersOfExiled"|"ofSpell":"exiledTypes"/.test(JSON.stringify(v));
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
 /** Hideaway links what it exiles by itself (effects/hideaway.ts). */
 const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));
@@ -104,11 +104,12 @@ function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknow
 }
 
 /** Marks every exile under v as linked to its source. */
-function markExiles<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(markExiles) as T;
+function markExiles<T>(v: T, looked = false): T {
+  if (Array.isArray(v)) return v.map((x: unknown) => markExiles(x, looked)) as T;
   if (!isRec(v)) return v;
-  const next = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, markExiles(x)]));
-  if (v.op === 'exile' || v.op === 'impulse') return { ...next, linked: true } as T;
+  const next = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, markExiles(x, looked)]));
+  if (looked && v.op === 'exile' && v.faceDown) return { ...next, linked: true, looked: true } as T;
+  if (v.op === 'exile' || v.op === 'impulse' || ((v.op === 'search' || v.op === 'dig') && v.to === 'exile')) return { ...next, linked: true } as T;
   return next as T;
 }
 
@@ -140,14 +141,15 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
   out = out.map((a) => (!manaOfExiled(a) && (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' || (a.kind !== 'spell' && COUNTS_AT_ONCE.has(k) && plainCount(v)) ? undefined : v)))
     ? unread(a, 'counts linked cards inside an effect, which the engine cannot do once the source has left') : a));
   if (out.some(usesExiled)) {
+    const looked = out.some((a) => JSON.stringify(a).includes('"k":"lookAtExiled"'));
     out = out.map((a): AbilityIR => {
       if (a.kind === 'replacement') {
         const ap = a.rep.apply;
         // "As ~ enters, exile an instant or sorcery card from your graveyard" (enterDeed.ts).
-        if (ap.k === 'asEnters') return { ...a, rep: { ...a.rep, apply: { ...ap, effect: markExiles(ap.effect) } } };
+        if (ap.k === 'asEnters' || ap.k === 'instead') return { ...a, rep: { ...a.rep, apply: { ...ap, effect: markExiles(ap.effect, looked) } } };
         return a.rep.event === 'zoneChange' && ap.k === 'moveInstead' && ap.to === 'exile' ? { ...a, rep: { ...a.rep, apply: { ...ap, linked: true } } } : a;
       }
-      return a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? { ...a, effect: markExiles(a.effect) } : a;
+      return a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? { ...a, effect: markExiles(a.effect, looked) } : a;
     });
     const provided = out.some((a) => hides(a) || /"linked":true/.test(JSON.stringify(a)));
     // CR 607.2a: nothing read on this card exiles, so "the exiled card" would name nothing.

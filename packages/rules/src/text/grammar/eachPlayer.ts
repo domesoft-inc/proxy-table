@@ -113,8 +113,12 @@ const keepsUnder: P<Steps> = map(
 /** "Each player may put a land card from their hand onto the battlefield", "each opponent exiles a card from their hand" (CR 101.4a): chosen in private by all of them, then done at once. */
 const fromHands: P<Steps> = map(
   seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
-    opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const), map(seq(lit('on top of their library'), opt(lit('in any order'))), () => 'top' as const)))),
-  ([who, may, verb, many_, f, , to]): Steps | null => {
+    opt(alt(map(lit('onto the battlefield tapped'), () => 'tapped' as const), map(lit('onto the battlefield'), () => 'play' as const), map(lit('on the bottom of their library'), () => 'bottom' as const), map(seq(lit('on top of their library'), opt(lit('in any order'))), () => 'top' as const), map(lit('face down'), () => 'hidden' as const)))),
+  ([who, may, verb, many_, f, , said]): Steps | null => {
+    // "Exiles a card from their hand face down" (CR 406.3).
+    const hidden = said === 'hidden' ? { faceDown: true as const } : {};
+    const to = said === 'hidden' ? undefined : said;
+    if (said === 'hidden' && !verb.startsWith('exile')) return null;
     if (!TOLD.includes(who) || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined || verb.startsWith('exile') !== (to === undefined) || verb.endsWith('s') !== (may === undefined)) return null;
     const filter = sortFilter({ ...f.f, zone: 'hand' });
     const upTo = may !== undefined || many_.upTo;
@@ -122,7 +126,7 @@ const fromHands: P<Steps> = map(
     const whole = may !== undefined && !many_.upTo && many_.n !== 1;
     const it = { t: 'it' as const };
     return [{ op: 'chooses', who, filter, n: many_.n, ...(upTo ? { upTo: true as const } : {}), ...(whole ? { whole: true as const } : {}) },
-      to === undefined ? { op: 'exile', what: it } : to === 'bottom' || to === 'top' ? { op: 'move', what: it, to: 'library', pos: to } : { op: 'move', what: it, to: 'battlefield', under: 'owner', ...(to === 'tapped' ? { tapped: true as const } : {}) }];
+      to === undefined ? { op: 'exile', what: it, ...hidden } : to === 'bottom' || to === 'top' ? { op: 'move', what: it, to: 'library', pos: to } : { op: 'move', what: it, to: 'battlefield', under: 'owner', ...(to === 'tapped' ? { tapped: true as const } : {}) }];
   },
 );
 
@@ -142,8 +146,8 @@ const fromYards: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), word('a', 'an'), filterPhrase, opt(lit('at random')), word('from'), alt(map(alt(lit('each graveyard'), lit("each player's graveyard")), () => 'eachPlayer' as const), map(lit("each opponent's graveyard"), () => 'eachOpponent' as const))), ([, , f, random, , who]): Steps | null =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
       : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),
-  map(seq(player, word('exiles'), word('a', 'an'), filterPhrase, lit('from their graveyard')), ([who, , , f]): Steps | null =>
-    (!TOLD.includes(who) || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1 }, { op: 'exile', what: { t: 'it' } }])),
+  map(seq(player, word('exiles'), count, filterPhrase, lit('from their graveyard')), ([who, , n, f]): Steps | null =>
+    (!TOLD.includes(who) || f.plural !== (n !== 1) || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n }, { op: 'exile', what: { t: 'it' } }])),
 );
 
 /** One of a few players, or one: who puts away a whole hand and draws as many, or does something with what is theirs. */

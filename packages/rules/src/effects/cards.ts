@@ -3,6 +3,7 @@
 import { controllersOfEach } from './context.js';
 import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
 import { scryBecomes } from './replace.js';
+import { sourceHere } from './linked.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { namesIn, withinNames } from '../sameNames.js';
@@ -264,7 +265,8 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     if (!upTo && chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
     all.push(...chosen.slice(0, n));
   }
-  memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  const gone = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  if (!(step.op === 'discard' && step.keepIt)) memo.them = gone;
   return 'next';
 }
 
@@ -587,6 +589,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (searchedIt()) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
+  exiledWithSource(run, step, memo.them);
   // "Put the exiled card into your hand if it wasn't cast this way" (effects/aside.ts putRest).
   if (step.faceDown) memo.hits = memo.them;
   return thenEnchant(run, moved);
@@ -746,6 +749,12 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
 /** "Look at the top card of your library. If it's an Elf card, you may reveal it": it stays there. */
 const stays = (step: Extract<StepIR, { op: 'dig' }>): boolean => step.to === 'library' && step.rest === 'top';
 
+/** "Exiled with ~" (CR 607.2a): the source remembers what a search or a look at the top of a library exiled. */
+function exiledWithSource(run: Run, step: { linked?: true; to: ZoneName }, moved: readonly ObjId[]): void {
+  const source = step.linked && step.to === 'exile' ? sourceHere(run) : null;
+  if (source !== null) noteLinks(run.state, source, 'exiled', moved);
+}
+
 /** The cards taken go where they go, and the rest after them. */
 function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
   const { state, memo } = run;
@@ -759,6 +768,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {}) : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
+  exiledWithSource(run, step, moved);
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');

@@ -331,14 +331,16 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const to = objectsOf(run, step.attachTo)[0];
     if (to !== undefined) for (const id of made) attach(state, lib, id, to);
   }
-  // CR 509.4, 509.4a: blocking that creature, if it is attacking their controller (or a permanent of theirs) still.
-  const against = step.blocking ? objectsOf(run, step.blocking)[0] : undefined;
-  const attacker = state.turn.combat?.attackers.find((a) => a.id === against);
-  if (attacker) for (const id of made) {
-    if (chars(state, lib, id).controller !== attacker.defender || !chars(state, lib, id).types.includes('creature')) continue;
-    state.turn.combat?.blockers.push({ id, blocking: [attacker.id] });
-    attacker.blockedBy.push(id);
-    if (!attacker.blocked) { attacker.blocked = true; emit(state, 'public', { k: 'becameBlocked', obj: attacker.id }); }
+  if (step.blocking) {
+    // CR 509.4: only a creature attacking its controller (or what they protect) is blocked by it; no creature "blocks" by entering so, but one that was unblocked becomes blocked (CR 509.3c).
+    const combat = state.turn.combat;
+    const met = objectsOf(run, step.blocking).map((id) => combat?.attackers.find((a) => a.id === id)).find((a) => a !== undefined);
+    for (const id of made) {
+      if (!combat || !met || findObject(state, id)?.controller !== met.defender || !chars(state, lib, id).types.includes('creature')) continue;
+      combat.blockers.push({ id, blocking: [met.id] });
+      met.blockedBy.push(id);
+      if (!met.blocked) { met.blocked = true; emit(state, 'public', { k: 'becameBlocked', obj: met.id }); }
+    }
   }
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);

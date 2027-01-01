@@ -11,6 +11,7 @@ import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
+import { settleControl } from './control.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { emptyPools } from './mana.js';
@@ -553,6 +554,8 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   delete state.mirrors;
   // "Until the end of your next turn": this is that turn when it is the controller's and a later one than the effect's own.
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilEndOfYourNextTurn' && e.controller === state.turn.active && e.createdTurn < state.turn.number));
+  // Control that was for the turn goes back now, and "when you lose control of it" is among what waits (CR 108.4a, 514.3a).
+  settleControl(state, lib);
   // CR 514.3a: if a state-based action is performed or a trigger is waiting, players get
   // priority in this cleanup step and another one follows. Otherwise the step just ends (514.3).
   const acted = performSBAs(state, lib);

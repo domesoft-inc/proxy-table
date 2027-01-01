@@ -6,12 +6,12 @@ import { chars } from '../characteristics.js';
 import { emit } from '../events.js';
 import type { Comparison, Ref } from '../ir.js';
 import { matchBody } from '../layers.js';
-import { linkedIds, noteLinks } from '../linked.js';
+import { linkedIds, noteHidden, noteLinks } from '../linked.js';
 import type { ObjId, Seat, ZoneName } from '../state.js';
 import { canSee } from '../view.js';
 import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, filterEnv, moveAll, objectsOf, sourceDerived } from './context.js';
+import { MANUAL, filterEnv, moveAll, objectsOf, showTo, sourceDerived } from './context.js';
 import { began, moveNoted, resultItems, vanished } from './results.js';
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
@@ -53,7 +53,11 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
   const from = new Map<ObjId, ZoneName>();
   for (const x of resultItems(run, 'exiled') ?? []) if (x.now !== null) from.set(x.now, x.lki.zone);
   const held = step.until ? arrived.map((id) => ({ id, to: from.get(id) ?? ('battlefield' as ZoneName) })) : [];
-  if (noteLinks(state, before, 'exiled', arrived, held)) return 'next';
+  if (noteLinks(state, before, 'exiled', arrived, held)) {
+    // "You may look at cards exiled with ~" (CR 406.3): whoever controls it.
+    if (step.looked) { noteHidden(state, before, arrived); showTo(state, arrived, [run.you]); }
+    return 'next';
+  }
   // The source went with what it exiled ("exile all creatures until ..."): the duration ended as it began (CR 610.3).
   if (step.until) {
     for (const h of held) moveAll(run, [h.id], h.to, 'effect');

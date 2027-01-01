@@ -8,7 +8,7 @@ import { ofGiver } from './settleGiver.js';
 import { thoseOfNothing } from './those.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
-import type { Card } from '@proxytable/shared';
+import type { CostSymbol, Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
@@ -576,8 +576,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       // "Target creature becomes a copy of another target creature": two targets, in the order of the words (CR 115.3).
       case 'becomeCopy': { const what = ref(s.what); return { ...s, what, of: ref(s.of) }; }
       case 'token': {
-        const made = { ...(s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s), ...(s.blocking ? { blocking: ref(s.blocking) } : {}) };
-        const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made;
+        const made = s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s;
+        const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made.blocking ? { ...made, blocking: ref(made.blocking) } : made;
         if (copied.under !== 'targetPlayer' && copied.under !== 'targetOpponent') return copied;
         const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under, ...(copied.underRef ? { whoRef: copied.underRef } : {}) });
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
@@ -643,12 +643,25 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife
 /** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
 const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
 
+/** A payment or deed offered to one targeted player. */
+const offeredToTarget = (s: StepIR): s is Extract<StepIR, { op: 'pay' }> => s.op === 'pay' && !s.named && (s.who === 'targetOpponent' || s.who === 'targetPlayer') && (s.whoRef === undefined || (s.whoRef.t === 'target' && s.whoRef.req.max === 1));
 /**
  * "That player" must be somebody: the player of the trigger event, or a player an earlier
  * instruction targeted. After "return ... to its owner's hand" it is that owner. Anything else is
  * not guessed: the instruction is left to the players.
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
+  // "Target opponent may have you draw a card. If they don't, they lose 4 life": the player it was offered to, whoever the event is about.
+  // (Where the event names nobody, "deals damage to that player" finds the one targeted by itself.)
+  const aboutSomebody = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some((e) => NAMES_A_PLAYER.includes(e.ev) && !(e.ev === 'step' && e.whose === 'your'));
+  const saidOfThem = aboutSomebody ? /"thatPlayer"|"t":"bound","name":"player"/ : /"thatPlayer"/;
+  if ('effect' in body && body.effect.steps.some((x) => offeredToTarget(x) && saidOfThem.test(JSON.stringify([x.then ?? 0, x.otherwise ?? 0])))) {
+    const theirs_ = (e: EffectIR, who: string): EffectIR => {
+      const said = JSON.stringify(e).split('"thatPlayer"').join('"' + who + '"');
+      return JSON.parse(aboutSomebody ? said.split('{"t":"bound","name":"player"}').join('{"t":"player","p":"' + who + '"}') : said) as EffectIR;
+    };
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: body.effect.steps.map((x) => (offeredToTarget(x) ? { ...x, ...(x.then ? { then: theirs_(x.then, x.who) } : {}), ...(x.otherwise ? { otherwise: theirs_(x.otherwise, x.who) } : {}) } : x)) } } as AbilityBody);
+  }
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && /"who":"thatPlayer"/.test(JSON.stringify(body.ifCond, (_k, v: unknown) => (isGroupCond(v) ? undefined : v)) ?? '');
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
@@ -1018,7 +1031,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   // "That permanent or player": only of one damage event (CR 120.1).
   if (JSON.stringify(unsettled).includes('"name":"dealtTo"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'dealsDamage' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which permanent or player is meant');
-  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
+  if (ownCastMana(unsettled) && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -1235,17 +1248,19 @@ function colonAt(toks: readonly Token[]): number {
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
 // Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
-const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) (?:less|(more)) to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}(?:\{[wubrg]\})*|(?:\{[wubrg]\})+|\{x\}) (?:less|(more)) to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
-function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR; more?: true } | null {
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; colored?: CostSymbol[]; per?: Quantity; cond?: ConditionIR; more?: true } | null {
   const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
   const mod = read?.mods[0];
   if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
   const { delta, per } = mod.rule;
-  const generic = delta[0];
-  if (delta.length !== 1 || generic?.kind !== 'generic') return null;
-  return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
+  const generic = delta[0]?.kind === 'generic' ? delta[0].n : 0;
+  const colored = delta.slice(delta[0]?.kind === 'generic' ? 1 : 0);
+  // (Mana of a color is taken off once; "for each" with it is not read.)
+  if (colored.some((s) => s.kind !== 'color') || generic + colored.length === 0 || (colored.length > 0 && per !== undefined)) return null;
+  return { n: generic, ...(colored.length > 0 ? { colored } : {}), ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
 }
 
 /**
@@ -1319,7 +1334,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   const less = !said ? null : /\btargets\b/i.test(said[6] as string) ? lessByTarget(said[2] as string, (said[4] ?? said[5] as string).toLowerCase(), said[6] as string, c)
     : abilityLess(said[2] as string, said[4] ?? ', ' + (said[5] as string), said[6] as string, c);
   if (said && !less) return null;
-  if (less && said?.[3]) { if ('targets' in less || 'of' in less) return null; less.more = true; }
+  if (less && said?.[3]) { if ('targets' in less || 'of' in less || ('colored' in less && less.colored)) return null; less.more = true; }
   const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
   let before = toks.slice(0, colon);
@@ -2679,6 +2694,13 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   if (twice) return twice;
   const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
+}
+
+/** Whether it speaks of the mana spent on a spell outside a "whenever you cast a spell" it hands to something: an emblem (CR 114.2) or a permanent; that one was held to it by itself. */
+function ownCastMana(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  if ('bound' in v && v.bound === 'castMana') return true;
+  return Object.entries(v).some(([k, x]) => (k === 'abilities' && Array.isArray(x) ? x.some((a: AbilityIR) => !(a.kind === 'triggered' && a.when.ev === 'cast' && !a.when.or && !a.when.oneOrMore) && ownCastMana(a)) : ownCastMana(x)));
 }
 
 /** The face read once more in the words the reader knows (sameWords.ts), when that understands more of it; never a card somebody wrote an override for, whose lines are known by their numbers. */

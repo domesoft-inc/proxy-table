@@ -33,7 +33,8 @@ export function behold(run: Run, step: StepOf<'behold'>, answers: Answer[] | nul
 
 /** "Reveal any number of green cards in your hand" (CR 701.20a): those chosen are shown to everyone, and counted as "revealed this way". */
 export function revealCards(run: Run, step: StepOf<'revealCards'>): Out {
-  const ids = objectsOf(run, step.what).filter((id) => getObject(run.state, id).zone === 'hand');
+  const ids = objectsOf(run, step.what).filter((id) => getObject(run.state, id).zone === (step.up ? 'exile' : 'hand'));
+  if (step.up) for (const id of ids) { const card = getObject(run.state, id); card.status.faceDown = false; delete card.onlyFor; }
   began(run, 'revealed');
   showTo(run.state, ids, 'all');
   for (const id of ids) noteHere(run, 'revealed', id);

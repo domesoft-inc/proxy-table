@@ -116,7 +116,8 @@ export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | nu
 export function seenFaceDown(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
   if (seat === null || nowhere(state) || !objectsIn(state, 'battlefield').some((o) => o.status.faceDown)) return [];
   const board = ruleBoard(state, lib);
-  if (!board.mods.some((m) => m.rule.k === 'lookAtFaceDown' && m.src.controller === seat)) return [];
+  // (Also for the turn, by an effect.)
+  if (!board.mods.some((m) => m.rule.k === 'lookAtFaceDown' && m.src.controller === seat) && !(state.playerRules ?? []).some((e) => e.rule.k === 'lookAtFaceDown' && e.controller === seat)) return [];
   return board.all.filter((d) => d.faceDown && d.types.includes('creature') && d.controller !== seat).map((d) => d.id);
 }
 
@@ -567,6 +568,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
     if (nextSpellGets(state, seat, d, 'free')) out.push(altWay('alternative', { parts: [] }, { ...p, plain: undefined }));
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
+    // "Until end of turn, you may cast spells from your hand without paying their mana costs": said by an effect that is over, for those players.
+    if ((state.playerRules ?? []).some(({ rule, seats, source }) => rule.k === 'altCostOf' && seats.includes(seat) && rule.cost.parts.length === 0 && rule.cost.mana === undefined && (!rule.from || rule.from.includes(zone)) && fits(state, rule.spells, d, seat, source ?? '', lib)))
+      out.push(altWay('alternative', { parts: [] }, { ...p, plain: undefined }));
     for (const m of ruleBoard(state, lib).mods) {
       const r = m.rule;
       if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;
