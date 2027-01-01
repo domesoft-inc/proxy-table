@@ -693,7 +693,9 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
   of them triggers at most 100 times; the log tells you when that happens, so you can fix the rest by hand.
 - **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
-  draw**, or **I can stop it**. One player who can stop it is enough to play on.
+  draw**, or **I can stop it now**. If you can stop it, for example by sacrificing one of its cards, you can also type how
+  often it is repeated first and choose **I stop it after that**. One player who can stop it is enough to play on. They
+  get a chance to act each time it comes round, and nobody is asked again.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click

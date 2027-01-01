@@ -87,6 +87,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
     const seq0 = draft.eventSeq;
     // Whatever they do answers what their passing stopped for.
     if (action.t !== 'setStops') delete draft.players[seat]!.passStop;
+    loops.acted(draft, seat, action);
     const outcome = carryOut(draft, lib, seat, action, from);
     if (!outcome.ok) {
       // "Do it anyway" (docs section 0.2): the fix that has the same effect, when there is one.
@@ -150,8 +151,8 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
 
 /** Plays the next part of an agreed loop on the draft (loops.ts). */
 function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; events: GameEvent[]; final: boolean } {
-  let final = false;
   const perform = performer(lib);
+  const held = draft.loops?.run?.hold === true;
   const ran = loops.run(draft, lib, (s, seat, action) => {
     const from = s.eventSeq;
     const done = perform(s, seat, action);
@@ -159,7 +160,13 @@ function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; event
     if (done.ok && eventsSince(s, from).some(isFinal)) loops.markShown(s);
     return done;
   });
-  return { ...ran, final: loops.wasShown(ran.state) };
+  const showed = (): boolean => loops.wasShown(ran.state);
+  // Nobody's settings passed while it was played: from here on they do again.
+  if (!held || loops.readyToRun(ran.state)) return { ...ran, final: showed() };
+  const from = ran.state.eventSeq;
+  priority.advance(ran.state, lib);
+  const more = eventsSince(ran.state, from);
+  return { state: ran.state, events: [...ran.events, ...more], final: showed() || more.some(isFinal) };
 }
 
 /** Plays an action on the state itself, for loops.ts. */

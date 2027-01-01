@@ -142,8 +142,9 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     }
     case 'yesNo': {
       const { after } = answer as AnswerOf<'yesNo'>;
-      const most = (body.loop?.times ?? 0) - 1;
-      return after === undefined || (after >= 1 && after <= most) ? null : most < 1 ? 'Let it run, or respond now.' : 'Let it run 1 to ' + most + ' times before you respond.';
+      const draw = body.loop?.draw === true;
+      const most = (body.loop?.times ?? 0) - (draw ? 0 : 1);
+      return after === undefined || (after >= 1 && after <= most) ? null : most < 1 ? (draw ? 'Agree to a draw, or stop it now.' : 'Let it run, or respond now.') : 'Let it run 1 to ' + most + ' times before you respond.';
     }
     // Nothing to check against the body: the asking module decides, or any answer of the right shape is legal.
     case 'mulligan': case 'pay': case 'commanderToCommand': case 'confirmReading': case 'resolveByHand':

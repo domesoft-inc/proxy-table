@@ -638,14 +638,105 @@ describe('a loop that never ends', () => {
     expect(t.sc.state.stage).toBe('over');
   });
 
-  it('goes on for one who can stop it, and asks again only after three more rounds', () => {
+  it('goes on for one who can stop it, and does not ask again', () => {
     const t = sprout(3);
     start(t);
     spin(t);
     t.reply(1, false);
     expect(t.sc.state.pending).toBeNull();
     expect(t.sc.state.stage).toBe('playing');
-    expect(spin(t)).toBeGreaterThan(8);
+    for (let i = 0; i < 60; i++) {
+      t.settle(1, 1);
+      expect(asked(t)).toBe(false);
+    }
+  });
+
+  const altar = readCard('Bone Altar', 'Artifact', '{3}', 'Sacrifice a creature: Add {C}{C}.');
+  /** With the altar on the table; quiet: everybody's settings pass. */
+  const withAltar = (quiet: boolean, players = 2) => {
+    const t = table({ battlefield: put(mix, mound, altar), players, hands: [[basic('Forest')], ...Array.from({ length: players - 1 }, () => [])] });
+    start(t);
+    if (quiet) {
+      for (const p of t.sc.state.players) p.stops = { ...p.stops, onOpponentStack: false };
+      t.d.act(0, { t: 'setStops', stops: { ...t.sc.state.players[0]!.stops, passUntil: { k: 'endOfTurn', turn: t.sc.state.turn.number } } });
+    } else spin(t);
+    return t;
+  };
+  const saprolings = (t: ReturnType<typeof table>): number => tally(t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!).filter((o) => o.kind === 'token'));
+  const sacrificeMound = (t: ReturnType<typeof table>): void => {
+    const id = t.sc.id('Bone Altar');
+    t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.obj === id)!.action);
+    const p = t.sc.state.pending?.prompts[0];
+    if (p) t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'chooseObjects', objs: [t.sc.id('Root Heap')] } });
+  };
+
+  it.each([[false, 1], [false, 7], [false, 5000], [true, 1], [true, 7], [true, 5000]])('runs as often as the one who can stop it says, then waits for them (everybody passing by themselves: %s; %i times)', (quiet, n) => {
+    const t = withAltar(quiet);
+    expect(asked(t)).toBe(true);
+    const before = saprolings(t);
+    t.reply(0, false, n);
+    t.reply(1, true);
+    expect(t.lines).toContain(n === 1 ? 'The loop was repeated once.' : 'The loop was repeated ' + n.toLocaleString('en-US') + ' times.');
+    expect(saprolings(t)).toBe(before + n);
+    expect([t.sc.state.pending, t.sc.state.turn.priority, t.sc.state.stage]).toEqual([null, 0, 'playing']);
+    // Their chance: without what makes the tokens, the last trigger is the end of it.
+    sacrificeMound(t);
+    for (let i = 0; i < 20 && t.sc.state.zones.stack.length > 0; i++) t.settle(1, 1);
+    expect(t.sc.state.zones.stack).toHaveLength(0);
+    expect(saprolings(t)).toBe(before + n + 1);
+    expect(t.sc.state.result).toBeNull();
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('stops for the one who can stop it each round, though their settings pass, and never asks them again', () => {
+    const t = withAltar(true);
+    t.reply(0, false);
+    for (let i = 0; i < 12; i++) {
+      expect([asked(t), t.sc.state.turn.priority]).toEqual([false, 0]);
+      const before = saprolings(t);
+      t.d.pass(0);
+      expect(saprolings(t)).toBe(before + 1);
+    }
+    sacrificeMound(t);
+    t.settle(1);
+    expect([t.sc.state.zones.stack.length, t.sc.state.result]).toEqual([0, null]);
+  });
+
+  it('the earliest to stop it decides, and the question names the loop and how often it can run', () => {
+    const t = withAltar(true, 3);
+    const body = t.sc.state.pending!.prompts[0]!.body;
+    if (body.k !== 'yesNo' || !body.loop) throw new Error('not the question');
+    expect(body.loop.steps.join(' ')).toContain('Root Heap');
+    expect(body.loop.times).toBeGreaterThan(1_000_000);
+    const before = saprolings(t);
+    const p = t.sc.state.pending!.prompts[0]!;
+    expect(t.d.refuse(0, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', yes: false, after: body.loop.times + 1 } })).toContain('times before you respond');
+    t.reply(0, false, 9);
+    t.reply(1, true);
+    t.reply(2, false, 4);
+    expect([saprolings(t) - before, t.sc.state.turn.priority]).toEqual([4, 2]);
+    // They let it go on after all: then the other who can stop it has the chance, without being asked again.
+    t.d.pass(2);
+    expect([asked(t), t.sc.state.turn.priority]).toEqual([false, 0]);
+    sacrificeMound(t);
+    t.settle(1);
+    expect([t.sc.state.zones.stack.length, t.sc.state.result]).toEqual([0, null]);
+  });
+
+  it('the same number twice: each of them gets their chance; at once comes before any number', () => {
+    const same = withAltar(true, 3);
+    const before = saprolings(same);
+    same.reply(0, false, 4);
+    same.reply(1, false, 4);
+    same.reply(2, true);
+    expect([saprolings(same) - before, same.sc.state.turn.priority]).toEqual([4, 0]);
+    same.d.pass(0);
+    expect(same.sc.state.turn.priority).toBe(1);
+    const now = withAltar(true, 3);
+    const had = saprolings(now);
+    now.reply(0, false, 4);
+    now.reply(1, false);
+    expect([saprolings(now) - had, now.sc.state.pending, now.sc.state.turn.priority]).toEqual([0, null, 1]);
   });
 
   it('is found too when everybody passes by themselves', () => {

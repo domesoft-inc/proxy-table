@@ -62,6 +62,7 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
   const seen = new Set<string>();
   /** The table each time the first player passed by themselves with something on the stack. */
   let boards: loops.QuietRound[] = [];
+  let endless: loops.EndlessRound | null = null;
 
   for (;;) {
     if (state.result !== null || state.stage === 'over') return;
@@ -137,9 +138,9 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
     if (autoPass(state, lib, holder)) {
       // CR 104.4b: triggers that go round with everybody passing by themselves. No choice was made on
       // the way here, or the driver would have stopped to ask.
-      if (rounds > HASH_AFTER_ROUNDS && state.turn.passes.length === 0 && state.zones.stack.length > 0 && loops.quietlyEndless(state, lib, boards)) {
+      if (rounds > HASH_AFTER_ROUNDS && state.turn.passes.length === 0 && state.zones.stack.length > 0 && (endless = loops.quietlyEndless(state, lib, boards)) !== null) {
         boards = [];
-        loops.askDraw(state, holder, [], []);
+        loops.askDraw(state, holder, endless);
         continue;
       }
       // An automatic pass leaves no event (events.ts): the log and the cues skip it.
@@ -270,7 +271,7 @@ function passesNow(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   const top = stackTop(state);
   // A step chosen by hand waits for its player to move on: no stop setting passes it.
   if (top === null && t.held === seat) return false;
-  if (loops.mustBeAsked(state, seat)) return false;
+  if (loops.mustBeAsked(state, seat) || state.loops?.hold) return false;
   const st = top?.stack ?? null;
   if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
   let stop: boolean;

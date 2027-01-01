@@ -13,7 +13,8 @@
 // become a swarm, one token that stands for many (swarm.ts).
 //
 // A loop of nothing but triggers, that brings no one closer to losing, makes the game a draw unless a
-// player stops it (CR 104.4b, 733.4): everyone is asked, since only they know what they could do.
+// player stops it (CR 104.4b, 733.4): everyone is asked, since only they know what they could do. One who
+// can stop it may say how often it runs first.
 //
 // Object ids are new each round, so an action is remembered by what its objects are (role), and the
 // table by counts of what is on it (board).
@@ -291,24 +292,32 @@ export function beforeAction(state: GameState, seat: Seat, action: Action): Omit
   return { seat, key: seat + ' ' + keyOf(act) + ' ' + stack, act, stack, top: stackTop(state)?.controller ?? null };
 }
 
-/** Adds an accepted action to the memory of this step, once the table has settled after it. */
-export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<typeof beforeAction>, events: readonly GameEvent[], perform: Perform | null, most = ROUNDS * MAX_PERIOD): void {
-  if (entry === null) return;
-  const old = state.loops;
-  const here = place(state);
-  const waiting = old?.place === here ? (old.ask ?? []).filter((s) => entry === 'break' || entry.seat !== s) : [];
-  const keep = waiting.length > 0 ? { ask: waiting } : {};
-  if (entry === 'break' || state.stage !== 'playing' || events.some(byChance)) {
-    delete state.loops;
-    if ('ask' in keep) state.loops = { place: here, entries: [], ...keep };
-    return;
-  }
+/** The public log lines of what was put on the stack, the first few. */
+function saidIn(state: GameState, lib: CardLibrary, events: readonly GameEvent[]): string[] {
   const said: string[] = [];
   for (const ev of events) {
     if (ev.vis !== 'public' || (ev.e.k !== 'cast' && ev.e.k !== 'activate' && ev.e.k !== 'trigger')) continue;
     const line = describe(state, lib, ev, SEATS);
     if (line !== null && said.length < 8) said.push(line);
   }
+  return said;
+}
+
+/** Adds an accepted action to the memory of this step, once the table has settled after it. */
+export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<typeof beforeAction>, events: readonly GameEvent[], perform: Perform | null, most = ROUNDS * MAX_PERIOD): void {
+  if (entry === null) return;
+  const old = state.loops;
+  const here = place(state);
+  const waiting = old?.place === here ? (old.ask ?? []).filter((s) => entry === 'break' || entry.seat !== s) : [];
+  // (With nothing left on the stack the loop was stopped.)
+  const stops = old?.place === here && state.zones.stack.length > 0 ? (old.stops ?? []).filter((s) => isPlaying(state, s)) : [];
+  const keep = { ...(waiting.length > 0 ? { ask: waiting } : {}), ...(old?.hold ? { hold: true as const } : {}), ...(stops.length > 0 ? { stops } : {}) };
+  if (entry === 'break' || state.stage !== 'playing' || events.some(byChance)) {
+    delete state.loops;
+    if ('ask' in keep || 'stops' in keep) state.loops = { place: here, entries: [], ...keep };
+    return;
+  }
+  const said = saidIn(state, lib, events);
   const entries = old && old.place === here ? old.entries : [];
   entries.push({ ...entry, board: boardOf(state, lib), said });
   // Old passes go first: with many triggers and players they would push out what was done.
@@ -617,14 +626,16 @@ function onItsWay(state: GameState, lib: CardLibrary, delta: Record<string, numb
 }
 
 /** The table at one moment of a chain of automatic passes, and the next event then. */
-export interface QuietRound { board: string; seq: number }
+export interface QuietRound { board: string; seq: number; stack: string; top: Seat | null; holder: Seat }
+/** One round of a loop that goes on by itself: what it changes, what is done in it, and what it is called. */
+export interface EndlessRound { delta: Record<string, number>; round: LoopEntry[]; steps: string[] }
 
 /**
- * Adds the table as it is now, and says whether the last three rounds of automatic play were the same
- * and lead nowhere. The stack is part of the table, so many alike triggers waiting there are no loop.
+ * Adds the table as it is now, and gives the round when the last three of automatic play were the same
+ * and lead nowhere, else null. The stack is part of the table, so many alike triggers waiting there are no loop.
  */
-export function quietlyEndless(state: GameState, lib: CardLibrary, seen: QuietRound[]): boolean {
-  seen.push({ board: boardOf(state, lib), seq: state.eventSeq });
+export function quietlyEndless(state: GameState, lib: CardLibrary, seen: QuietRound[]): EndlessRound | null {
+  seen.push({ board: boardOf(state, lib), seq: state.eventSeq, stack: stackRoles(state), top: stackTop(state)?.controller ?? null, holder: state.turn.priority ?? 0 });
   if (seen.length > ROUNDS * MAX_QUIET + 1) seen.shift();
   const n = seen.length;
   const at = (i: number): Board => JSON.parse((seen[i] as QuietRound).board) as Board;
@@ -634,9 +645,15 @@ export function quietlyEndless(state: GameState, lib: CardLibrary, seen: QuietRo
     let same = true;
     for (let r = 1; same && r < ROUNDS; r++) same = sameDelta(delta, deltaOf(at(n - 1 - (r + 1) * p), at(n - 1 - r * p)));
     const from = (seen[n - 1 - ROUNDS * p] as QuietRound).seq;
-    if (same && !eventsSince(state, from).some(byChance)) return true;
+    if (!same || eventsSince(state, from).some(byChance)) continue;
+    // Everybody passes once for each thing that resolves.
+    const seats = livingSeats(state);
+    const pass = toRefs(state, { t: 'pass' });
+    const round = seen.slice(n - 1 - p, n - 1).flatMap((q) => [...seats.filter((s) => s >= q.holder), ...seats.filter((s) => s < q.holder)]
+      .map((seat): LoopEntry => ({ seat, key: seat + ' ' + keyOf(pass) + ' ' + q.stack, act: pass, stack: q.stack, top: q.top, board: q.board, said: [] })));
+    return { delta, round, steps: [...new Set(saidIn(state, lib, eventsSince(state, (seen[n - 1 - p] as QuietRound).seq)))] };
   }
-  return false;
+  return null;
 }
 
 /** Whose loop it is: who does something in it, else who controls what keeps triggering. */
@@ -663,8 +680,15 @@ export function loopOffer(state: GameState, seat: Seat): LoopOffer | null {
   return { id: found.id, steps: [...(found.round && state.zones.stack.length > 0 ? ['First, everything waiting on the stack resolves.'] : []), ...new Set(round.flatMap((e) => e.said))], changes: words(found.delta), max };
 }
 
-/** Whether the seat asked to respond to a loop, and has not had its chance yet: no setting passes for it. */
-export const mustBeAsked = (state: GameState, seat: Seat): boolean => state.loops?.ask?.includes(seat) === true && state.loops.place === place(state) && state.zones.stack.length > 0;
+/** A player who wanted to respond to a loop does something: they had their chance, and the next one gets theirs. */
+export function acted(state: GameState, seat: Seat, action: Action): void {
+  if (!state.loops?.ask || action.t === 'setStops' || action.t === 'loop' || action.t === 'cancel') return;
+  const rest = state.loops.ask.filter((s) => s !== seat);
+  if (rest.length > 0) state.loops.ask = rest; else delete state.loops.ask;
+}
+
+/** Whether the seat asked to respond to a loop and has not had its chance yet, or is one who can stop it: no setting passes for it. Those who said the lowest number come first. */
+export const mustBeAsked = (state: GameState, seat: Seat): boolean => (state.loops?.ask ?? state.loops?.stops ?? []).includes(seat) && state.loops?.place === place(state) && state.zones.stack.length > 0;
 
 // ---------------------------------------------------------------------------------------------
 // Agreeing (CR 733.2a, 732.2b)
@@ -690,16 +714,18 @@ export function propose(state: GameState, seat: Seat, action: ActionOf<'loop'>):
   return { ok: true };
 }
 
-/** Asks everyone still in the game whether a loop that never ends makes it a draw (CR 104.4b). Any one of them may say they can stop it. */
-export function askDraw(state: GameState, holder: Seat, steps: string[], changes: string[]): void {
+/** Asks everyone still in the game whether a loop that never ends makes it a draw (CR 104.4b). Any one of them may say they can stop it, at once or after so many more rounds. */
+export function askDraw(state: GameState, holder: Seat, { delta, round, steps }: EndlessRound): void {
+  const changes = words(delta);
+  const most = mostTimes(state, delta);
   emit(state, 'public', { k: 'note', text: 'A loop that never ends: the game is a draw unless somebody stops it.' });
-  const text = 'This loop never ends. ' + steps.join(' ') + ' Yes agrees that the game is a draw. No says that you can stop it.';
+  const text = 'This loop never ends. ' + steps.join(' ') + ' Yes agrees that the game is a draw. No says that you can stop it, at once or after as many times as you say.';
   const asked = livingSeats(state).map((s) => makePrompt(state, {
     seat: s, title: 'a loop that never ends', default: { k: 'yesNo', yes: true },
-    body: { k: 'yesNo', text, pick: true, loop: { by: holder, times: 0, steps, changes, draw: true } },
+    body: { k: 'yesNo', text, pick: true, loop: { by: holder, times: most, steps, changes, draw: true } },
   }));
   // Shown anew three times before anyone is asked again.
-  state.loops = { place: place(state), entries: [], proposal: { seat: holder, times: 0 } };
+  state.loops = { place: place(state), entries: [], proposal: { seat: holder, times: most, endless: { delta, round } } };
   ask(state, asked, { ...task({ k: 'custom', module: 'loops', name: 'draw' }), stage: 1 }, 'parallel');
 }
 
@@ -707,8 +733,9 @@ export function askDraw(state: GameState, holder: Seat, steps: string[], changes
 export function offerDraw(state: GameState): boolean {
   const track = state.loops;
   const holder = state.turn.priority;
-  if (!track?.found?.endless || track.ask !== undefined || holder === null || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return false;
-  askDraw(state, holder, [...new Set(track.entries.slice(-track.found.period).flatMap((e) => e.said))], words(track.found.delta));
+  if (!track?.found?.endless || track.ask !== undefined || track.stops?.some((s) => isPlaying(state, s)) || holder === null || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return false;
+  const round = track.entries.slice(-track.found.period);
+  askDraw(state, holder, { delta: track.found.delta, round, steps: [...new Set(round.flatMap((e) => e.said))] });
   return true;
 }
 
@@ -717,7 +744,7 @@ export function answered(state: GameState, seat: Seat, promptId: string, answer:
   const group = state.pending;
   const body = group?.prompts.find((p) => p.id === promptId)?.body;
   if (!group || answer.k !== 'yesNo' || body?.k !== 'yesNo' || !body.loop) return;
-  const said = body.loop.draw ? (answer.yes ? ' agrees to a draw.' : ' wants to stop the loop.') : answer.yes ? ' lets the loop run.'
+  const said = body.loop.draw ? (answer.yes ? ' agrees to a draw.' : answer.after ? ' can stop the loop, and lets it run ' + times(answer.after) + ' first.' : ' wants to stop the loop.') : answer.yes ? ' lets the loop run.'
     : answer.after ? ' lets the loop run ' + times(answer.after) + ', then wants to respond.' : ' wants to respond to the loop.';
   emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + said });
   if (!answer.yes && !answer.after) group.answers = group.answers.map((a) => a ?? { k: 'yesNo', yes: true });
@@ -746,6 +773,14 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
       finishGame(state, []);
       return;
     }
+    // Everyone who can stop it said so once: nobody is asked again about this loop, and they have every chance once the first had theirs.
+    track.stops = limits.flatMap((x, i) => (x < Infinity ? [(prompts[i] as Prompt).seat] : []));
+    if (least > 0 && proposal.endless && prompts.every((p) => isPlaying(state, p.seat))) {
+      // So many rounds first (CR 733.2b), then their chance.
+      const { delta, round } = proposal.endless;
+      track.run = { times: Math.min(least, mostTimes(state, delta)), done: 0, owner: proposal.seat, delta, round, respond: no.map((i) => (prompts[i] as Prompt).seat), hold: true };
+      return;
+    }
     // Play goes on to their next chance to act, where nothing passes for them.
     if (isPlaying(state, stops)) track.ask = [stops];
     return;
@@ -755,8 +790,8 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
     return;
   }
   // Carried out by the engine once this task is done (engine.apply): it plays actions, which a task cannot.
-  const { seat: owner, period, delta, round } = track.found;
-  track.run = { times: Math.min(proposal.times, least), done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(no.length === 0 ? {} : { respond: no.map((i) => (prompts[i] as Prompt).seat) }) };
+  const { seat: owner, period, delta, round, endless } = track.found;
+  track.run = { times: Math.min(proposal.times, least), done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(endless ? { hold: true as const } : {}), ...(no.length === 0 ? {} : { respond: no.map((i) => (prompts[i] as Prompt).seat) }) };
 }
 
 /** An agreed loop is being played: nobody may act until it is done, or a fix ends it. */
@@ -994,6 +1029,7 @@ const copyOf = (state: GameState): GameState => {
 export function run(start: GameState, lib: CardLibrary, perform: Perform): { state: GameState; events: GameEvent[] } {
   const going = (start.loops as LoopTrack).run as LoopRun;
   delete (start.loops as LoopTrack).run;
+  if (going.hold) (start.loops as LoopTrack).hold = true;
   const told: GameEvent[] = [];
   let state = start;
 
@@ -1062,17 +1098,18 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
     state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), run: { ...going, done, played } };
     return { state, events: told };
   }
-  notice(state, lib, perform);
+  if (!going.hold) notice(state, lib, perform);
   const text = why === '' ? 'The loop was repeated ' + times(done) + '.' : 'The loop stopped after ' + digits(done) + ' of ' + digits(going.times) + ' repeats: ' + why + '.';
   told.push(emit(state, 'public', { k: 'note', text }));
   if (going.respond !== undefined) letRespond(going.respond, why === '');
+  if (going.hold && state.loops) state.loops = { place: place(state), entries: [], ...(state.loops.ask ? { ask: state.loops.ask } : {}), ...(state.loops.stops ? { stops: state.loops.stops } : {}) };
   return { state, events: told };
 }
 
 interface Cut { why: string; events: GameEvent[]; undone?: true; whole?: boolean }
 
 /** One round on the state itself; null when it was played to its end. undone: the state is to be thrown away. */
-function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round, owner }: Pick<LoopRun, 'round' | 'owner'>, respond: readonly Seat[] | null): Cut | null {
+function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round, owner, hold }: Pick<LoopRun, 'round' | 'owner' | 'hold'>, respond: readonly Seat[] | null): Cut | null {
   const cut = (why: string): Cut => ({ why, events: [] });
   for (const [i, e] of round.entries()) {
     const act = e.act as { t: string; question?: string; answer?: Json };
@@ -1094,7 +1131,7 @@ function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round
         if (act.t === 'answer' || holder === null || !same) return cut('something else is happening now');
         if (holder !== e.seat) {
           // Everyone else agreed to let it run, so a stop of theirs is passed; its owner's choices are their own.
-          if (act.t !== 'pass' || holder === owner) return cut('the players did not pass as before');
+          if (act.t !== 'pass' || (holder === owner && !hold)) return cut('the players did not pass as before');
           seat = holder;
           action = { t: 'pass' };
         } else action = fromRefs(state, e.act, new Set()) as Action;

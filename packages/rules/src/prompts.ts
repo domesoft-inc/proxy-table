@@ -90,7 +90,7 @@ export type PromptBody =
   /** "You may ...". */
   /** pick: the answer is the player's own to give (a card played for free would be lost by a No they did not mean): a client offers no ready answer on its one-key button. */
   /** loop: whether another player's loop may be repeated (loops.ts); no is "I want to respond". Players are "Seat 1". */
-  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[]; /** The loop never ends: yes agrees that the game is a draw (CR 104.4b). */ draw?: true } }
+  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[]; /** The loop never ends: yes agrees that the game is a draw (CR 104.4b); times is then the most it can run before somebody stops it. */ draw?: true } }
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
@@ -242,7 +242,7 @@ export function isAnswerShape(body: PromptBody, answer: unknown): answer is Answ
     case 'replacement': return has('choice') && isCount(a.choice);
     case 'commanderToCommand': return has('move') && isBool(a.move);
     case 'yesNo':
-      return (has('yes') && isBool(a.yes)) || (body.loop !== undefined && !body.loop.draw && has('yes', 'after') && a.yes === false && isCount(a.after));
+      return (has('yes') && isBool(a.yes)) || (body.loop !== undefined && has('yes', 'after') && a.yes === false && isCount(a.after));
     case 'chooseObjects': return has('objs') && isArrayOf(a.objs, isString);
     case 'choosePlayer': return has('seat') && isCount(a.seat);
     case 'chooseColor': return has('color') && isString(a.color) && ['W', 'U', 'B', 'R', 'G'].includes(a.color);

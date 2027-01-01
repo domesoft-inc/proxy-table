@@ -1513,7 +1513,7 @@ export interface LoopEntry {
 
 /** An agreed loop: done of times rounds are played. respond: after those, on to the next priority of one of those seats. */
 /** played: rounds played one by one since the last that were only counted. */
-export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat[]; /** What waits on the stack resolves first. */ settle?: true }
+export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat[]; /** What waits on the stack resolves first. */ settle?: true; /** A loop that goes on by itself (CR 104.4b): while it is played no setting passes for anybody, or it would run on. */ hold?: true }
 
 /** The memory of the loop shortcut (loops.ts, CR 733.2); of one step only. */
 export interface LoopTrack {
@@ -1524,11 +1524,15 @@ export interface LoopTrack {
   /** Trials since the last thing anybody did found no loop: passing does not change that. */
   tried?: true;
   /** What the others are being asked to agree to. */
-  proposal?: { seat: Seat; times: number };
+  proposal?: { seat: Seat; times: number; /** Of a loop that never ends: the round to play for one who stops it later. */ endless?: { delta: Record<string, number>; round: LoopEntry[] } };
   /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
   run?: LoopRun;
   /** Who wants to respond, until they have acted: no setting passes for them. */
   ask?: Seat[];
+  /** Who said they can stop a loop that never ends: they get each chance to, and nobody is asked about it again, while it goes on. */
+  stops?: Seat[];
+  /** While a loop that goes on by itself is played: no setting passes for anybody. */
+  hold?: true;
 }
 
 /** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */

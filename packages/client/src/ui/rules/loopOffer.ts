@@ -34,8 +34,8 @@ export interface TypedNumber {
 }
 
 /** "Let it run 10 times, then respond" (CR 733.2b). */
-function respondAfter(most: number, typed: TypedNumber): HTMLElement[] {
-  const number = h('input', { type: 'text', inputMode: 'numeric', value: typed.text, ariaLabel: 'How many times before you respond' }) as HTMLInputElement;
+function respondAfter(most: number, typed: TypedNumber, words = { before: 'Or let it run', button: 'Respond after that', label: 'How many times before you respond' }): HTMLElement[] {
+  const number = h('input', { type: 'text', inputMode: 'numeric', value: typed.text, ariaLabel: words.label }) as HTMLInputElement;
   const wrong = h('p.r-loop-wrong', { role: 'alert', hidden: true }, 'Type a whole number from 1 to ' + whole(most) + '.');
   const send = (): void => {
     const after = typedTimes(number.value);
@@ -47,7 +47,7 @@ function respondAfter(most: number, typed: TypedNumber): HTMLElement[] {
     if (e.key === 'Enter') send();
   });
   return [
-    h('div.r-loop-times.r-loop-after', null, h('span', null, 'Or let it run'), number, h('span', null, most === 1 ? 'time, then' : 'times, then'), h('button.btn', { type: 'button', onclick: send }, 'Respond after that')),
+    h('div.r-loop-times.r-loop-after', null, h('span', null, words.before), number, h('span', null, most === 1 ? 'time, then' : 'times, then'), h('button.btn', { type: 'button', onclick: send }, words.button)),
     wrong,
   ];
 }
@@ -56,10 +56,11 @@ function respondAfter(most: number, typed: TypedNumber): HTMLElement[] {
 export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement, typed: TypedNumber): HTMLElement[] {
   if (loop.draw) {
     return [
-      h('p', null, 'Nobody chooses to go on with this loop, and nothing in it ends the game. It is a draw unless somebody can stop it.'),
+      h('p', null, 'This loop goes on by itself, and nothing in it ends the game. It is a draw unless somebody can stop it.'),
       ...describeLoop(names, loop.steps, loop.changes),
-      h('p.r-loop-each', null, 'The game ends in a draw when everyone agrees. If you can stop the loop, play goes on to your next chance to act.'),
-      h('div.r-prompt-actions', null, option('Agree to a draw', { k: 'yesNo', yes: true }), option('I can stop it', { k: 'yesNo', yes: false })),
+      h('p.r-loop-each', null, 'The game ends in a draw when everyone agrees. If you can stop the loop, play goes on to your next chance to act, at once or after as many repeats as you type.'),
+      h('div.r-prompt-actions', null, option('I can stop it now', { k: 'yesNo', yes: false }), option('Agree to a draw', { k: 'yesNo', yes: true })),
+      ...(loop.times > 0 ? respondAfter(loop.times, typed, { before: 'Or repeat it', button: 'I stop it after that', label: 'How many times before you stop it' }) : []),
     ];
   }
   return [

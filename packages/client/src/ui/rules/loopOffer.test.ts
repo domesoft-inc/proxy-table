@@ -79,7 +79,23 @@ describe('the offer to repeat a loop', () => {
     const box = t.dock().find('the question', (x) => x.classList.contains('r-prompt-box'));
     expect(box.textContent).toContain('It is a draw unless somebody can stop it');
     expect(box.button('Agree to a draw')).toBeDefined();
-    expect(box.button('I can stop it')).toBeDefined();
+    expect(box.button('I can stop it now')).toBeDefined();
+    // (No number where it cannot be repeated.)
+    expect(box.elements().some((x) => x.tagName.toLowerCase() === 'input')).toBe(false);
+  });
+
+  it('lets the one who can stop a loop that never ends say how often it runs first', () => {
+    const body = { k: 'yesNo' as const, text: 'x', pick: true as const, loop: { by: 0, times: 500, steps: LOOP.steps, changes: [], draw: true as const } };
+    const t = mountRulesView(seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) }));
+    tables.push(t);
+    const box = t.dock().find('the question', (x) => x.classList.contains('r-prompt-box'));
+    const input = box.find('the number', (x) => x.tagName.toLowerCase() === 'input');
+    input.value = '501';
+    press(box, 'I stop it after that');
+    expect(t.sent).toEqual([]);
+    input.value = '500';
+    press(box, 'I stop it after that');
+    expect(t.sent.at(-1)).toMatchObject({ action: { t: 'answer', answer: { k: 'yesNo', yes: false, after: 500 } } });
   });
 
   it('is not there without a loop', () => {
