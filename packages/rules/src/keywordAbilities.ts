@@ -128,7 +128,7 @@ function hideaway(n: number): AbilityIR[] {
 /** CR 702.134a: a counter on an attacking creature with less power. */
 const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on target attacking creature with lesser power)', {
   kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
-  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], attacking: true, powerVs: { cmp: '<', of: ME } }, min: 1, max: 1, text: 'target attacking creature with lesser power' } } }] },
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], attacking: true, powerVs: { cmp: '<', of: ME } }, min: 1, max: 1, text: 'target attacking creature with lesser power' } } }, { op: 'acted', what: ME, act: 'mentors', given: { t: 'it' } }] },
 })];
 
 const IT = { t: 'it' as const };
@@ -213,7 +213,7 @@ const JOB_SELECT: AbilityIR[] = [made('Job select (when it enters, create a 1/1 
 const echo = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
   kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), when: { ev: 'step', step: 'upkeep', whose: 'your' }, optional: false,
   ifCond: { c: 'sinceLastUpkeep' },
-  effect: { steps: [{ op: 'pay', who: 'you', cost: a.cost, otherwise: { steps: [{ op: 'sacrifice', what: ME }] } }] },
+  effect: { steps: [{ op: 'pay', who: 'you', cost: a.cost, echo: true, otherwise: { steps: [{ op: 'sacrifice', what: ME }] } }] },
 }]);
 
 /** CR 702.110a-b: it exploits a creature as its controller sacrifices one, also when that is itself. */

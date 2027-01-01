@@ -55,7 +55,7 @@ function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackD
   // What a permanent that died was as it died: "distribute a number of counters equal to its power" (CR 603.10a; settleChance.ts lets no other through).
   // "If you gained life this turn, distribute up to that many": as the ability goes on the stack.
   if ('happened' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
-  if ('countersOn' in n || 'stat' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) }); return v === null ? null : Math.max(0, Math.floor(v)); }
+  if ('countersOn' in n || 'stat' in n || 'count' in n) { const v = quantity(state, lib, n, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) }); return v === null ? null : Math.max(0, Math.floor(v)); }
   return null;
 }
 

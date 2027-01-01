@@ -117,14 +117,14 @@ const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   lazy(() => countAmount),   // countsMore.ts
-  amountThisWay, lazy(() => votesAmount),
+  lazy(() => amountThisWay), lazy(() => votesAmount),
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
-  amountSpent, exiledStat,
+  lazy(() => amountSpent), lazy(() => exiledStat),
   lazy(() => turnFactAmount),
   lazy(() => turnedAmount), lazy(() => greatestCast), lazy(() => castAmount),
   map(seq(lit('the number of cards'), opt(lit('that were')), lit('put into your graveyard from your hand or library this turn')), () => ({ happened: 'buriedUnplayed' as const, who: 'you' as const })),
   lazy(() => asCastAmount),
-  chanceAmount,
+  lazy(() => chanceAmount),
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
   // "Where X is the amount of damage dealt.": that of the event.
   map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
@@ -140,7 +140,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), filterPhrase), ([, kind, , , f]) => (f.f.zone === undefined && f.f.controller !== undefined ? { countersAmong: f.f, kind } : null)),
   map(seq(lit('the number of counters'), word('it'), lit('had on it')), () => ({ countersOn: { t: 'it' as const }, kind: '*' })),
   map(seq(lit('the number of'), opt(word('different')), lit('kinds of counters among'), filterPhrase), ([, , , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { countersAmong: f.f, kind: '**' } : null)),
-  map(lit('the number of players being attacked'), () => ({ players: 'attacked' as const })),
+  map(lit("the number of opponents who voted for a choice you didn't vote for"), () => ({ players: 'votedApart' as const })),
+  map(alt(lit('the number of players being attacked'), lit('the number of players you attacked this combat')), () => ({ players: 'attacked' as const })),
   map(lit('the number of permanents you own that your opponents control'), () => ({ count: { owner: 'you' as const, controller: 'opponent' as const } })),
   map(seq(lit('the number of your opponents with'), number, lit('or more cards in hand')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'opponents' as const })),
   map(seq(lit('the number of cards in'), alt(map(lit("that player's hand minus the number of cards in your hand"), () => true), map(lit("your hand minus the number of cards in that player's hand"), () => false))), ([, theirs]) => {
@@ -215,6 +216,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
   map(lit('the total amount of mana paid this way'), () => ({ bound: 'paidEnergy' })),
+  map(lit("that player's life total as the turn began"), () => ({ began: 'life' as const, of: 'thatPlayer' as const })),
+  map(lit('the number of untapped lands they controlled at the beginning of this turn'), () => ({ began: 'untappedLands' as const, of: 'thatPlayer' as const })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the life total of an opponent with the most life'), () => ({ opponentsLife: 'highest' as const })),
@@ -315,6 +318,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each counter among players and permanents'), () => ({ allCounters: true as const })),
   map(seq(lit('for each land your opponents control that could produce {C}')), () => ({ landsMaking: 'C' as const, whose: 'opponents' as const })),
   map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
+  map(lit("for each card type among spells you've cast this turn"), () => ({ castTypes: 'you' as const })),
   map(lit('for each card type among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
@@ -351,12 +355,12 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(lit('for each'), counterKind, lit('counter you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
-  forEachCounter,
+  lazy(() => forEachCounter),
   map(lit('for each unspent mana you have'), () => ({ unspentMana: 'you' as const })),
-  forEachThisWay,
+  lazy(() => forEachThisWay),
   // "for each {R} spent to activate this ability" (spent.ts).
-  forEachSpent,
-  forEachFlip,
+  lazy(() => forEachSpent),
+  lazy(() => forEachFlip),
   // "for each of those cards that are still exiled" (settleExiled.ts keeps it to a delayed trigger after such an exile).
   map(seq(lit('for each of those cards'), alt(lit('that are still exiled'), lit('still exiled'), lit('that remain exiled'))), () => ({ stillExiled: true as const })),
   // "for each of that spell's colors" (CR 105.2).

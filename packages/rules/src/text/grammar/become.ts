@@ -204,8 +204,10 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   }
   // "becomes a 2/2 creature with all creature types": what it was goes, unless the next sentence keeps it.
   else if (s.every) return null;
-  // "becomes a creature" with no creature type: which subtypes go with the old card types is not worked out.
-  else if (s.subtypes.length === 0) return null;
+  // "Becomes an enchantment": the other card types go, and with them the subtypes that were theirs (CR 205.1a; layers.ts).
+  // "Becomes a creature" with no creature type: whether it keeps those it had is not worked out.
+  else if (s.subtypes.length === 0 && s.types.includes('creature')) return null;
+  else if (s.subtypes.length === 0) out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: null } });
   else {
     out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
     // "Becomes a legendary 4/4 red Dragon creature" (CR 205.4b): supertypes it had it keeps.

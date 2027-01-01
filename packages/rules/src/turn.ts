@@ -8,12 +8,13 @@
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
 import { commanderColors, openingActions } from './opening.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
-import { chars, controlledBy } from './characteristics.js';
+import { allChars, chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
 import { settleControl } from './control.js';
 import { emit } from './events.js';
-import type { CardLibrary } from './library.js';
+import { libraryFacts, type CardLibrary } from './library.js';
+import { noteBegan } from './turnFacts.js';
 import { emptyPools } from './mana.js';
 import { drawCards, objectCant } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -370,6 +371,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a
   // permanent that came under control on an earlier turn stops being sick from here on.
   countTurn(state, seat, n);
+  if (libraryFacts(lib).began) noteBegan(state, allChars(state, lib, 'battlefield')); else delete t.began;
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;
   for (const obj of Object.values(state.objects)) {

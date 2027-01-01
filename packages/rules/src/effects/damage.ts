@@ -268,7 +268,10 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // Every source that was dealt its own damage is "them" for the instruction after ("Tap them").
   // "Target creature deals damage ... to each other creature": other than the creature dealing it.
   const spokenBefore = memo.them;
-  if (step.from?.t === 'target' && step.to.t === 'each' && step.to.filter.notRef?.t === 'it') memo.them = [src.id];
+  // "... to its controller": the controller of the creature dealing it, whatever the ability heard of before (CR 608.2c).
+  const itsPlayer = step.to.t === 'player' && (step.to.p === 'controllerOfIt' || step.to.p === 'ownerOfIt');
+  if (step.from?.t === 'target' && group === null && ((step.to.t === 'each' && step.to.filter.notRef?.t === 'it') || itsPlayer)) memo.them = [src.id];
+  const seats = group === null ? playersMeant(run, step.to) : null;
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
@@ -291,7 +294,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
-    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
+    ...(theirOwn ? [from.controller] : seats ?? playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
   ]);
   if (step.spill) spillOver(run, hits, enoughFor(run, hits), step.spill);
   // "3 damage to each creature and each player", "for each creature, ~ deals 1 damage to it": dealt together with what comes next (CR 120.3, 608.2f).

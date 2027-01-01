@@ -53,9 +53,32 @@ const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 
 /** How much mana was spent to cast the spell of a cast event (CR 601.2h). */
 const castFor = (state: GameState, id: ObjId): number => findObject(state, id)?.stack?.paid.mana.length ?? 0;
 
+/** The turn a permanent last fought and a player was last dealt combat damage: what is asked of turns before this one. */
+function noteSince(state: GameState, b: GameEvent['e']): void {
+  const n = state.turn.number;
+  const fought = (id: ObjId, as: 'attack' | 'block'): void => { const obj = findObject(state, id); if (obj) (obj.foughtOn ??= {})[as] = n; };
+  if (b.k === 'attack') fought(b.obj, 'attack');
+  else if (b.k === 'block') { fought(b.obj, 'block'); fought(b.attacker, 'block'); }
+  else if (b.k === 'becameBlocked') fought(b.obj, 'block');
+  else if (b.k === 'damage' && b.combat && b.n > 0 && 'player' in b.to) { const p = state.players[b.to.player]; if (p) p.hurtOn = n; }
+}
+
+/** What later parts of the turn ask of its beginning (CR 500.1): noted before anything untaps. */
+export function noteBegan(state: GameState, field: readonly Derived[]): void {
+  const untapped = field.filter((d) => !state.objects[d.id]?.status.tapped);
+  state.turn.began = {
+    hands: state.players.map((p) => state.zones.hand[p.seat]?.length ?? 0), life: state.players.map((p) => p.life), monarch: state.monarch ?? null,
+    untappedLands: state.players.map((p) => untapped.filter((d) => d.types.includes('land') && d.controller === p.seat).length), untapped: untapped.map((d) => d.id),
+  };
+}
+/** Of the turn this is. null: nothing was noted (a game taken up in the middle of a turn). */
+export const beganNumber = (state: GameState, q: { began: 'life' | 'untappedLands' }, seat: Seat | undefined): number | null => (seat === undefined ? null : state.turn.began?.[q.began][seat] ?? null);
+
 /** Counts an event into the parts of the turn's log this file keeps. find: an object as it is or last was. */
-export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null, asks: { drawnCards: boolean; colorDealt: boolean }): void {
+export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null, asks: { drawnCards: boolean; colorDealt: boolean; since: boolean; hitInCombat: boolean }): void {
   const b = e.e;
+  if (asks.since) noteSince(state, b);
+  if (asks.hitInCombat && b.k === 'damage' && b.combat && b.n > 0 && 'obj' in b.to && find(b.to.obj)?.types.includes('creature')) { const hit = (turnLog(state).hitInCombat ??= []); if (!hit.includes(b.src)) hit.push(b.src); }
   if (asks.drawnCards && b.k === 'zone' && b.to === 'hand' && b.cause === 'draw' && b.new !== null) (turnLog(state).cameBy ??= {})[b.new] = 'draw';
   if (asks.colorDealt && b.k === 'damage' && !b.combat && b.n > 0) {
     const seat = controllerOfSource(state, b.src, find);
@@ -592,8 +615,27 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const id = env.idOf(fact.by);
       return id === undefined ? null : id !== null && (readTurnLog(state)?.counts?.[id + ':mana'] ?? 0) > 0;
     }
+    case 'began': {
+      const { began } = state.turn;
+      if (!began) return null;
+      if (fact.was !== 'untapped') return fact.was === 'monarch' ? began.monarch === env.controller : began.hands[env.controller] === 0;
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && began.untapped.includes(id);
+    }
+    case 'hurtSince': case 'foughtSince': {
+      // The turn of yours before this one: what came after its upkeep, or after it ended, is in that turn or later (CR 500.1).
+      const p = state.players[env.controller];
+      if (!p) return null;
+      const mine = (state.turn.active === env.controller ? p.prevTurn : p.lastTurn) ?? 0;
+      if (fact.k === 'hurtSince') return (p.hurtOn ?? 0) > mine;
+      const id = env.idOf(fact.what);
+      if (id === undefined) return null;
+      const on = id === null ? undefined : state.objects[id]?.foughtOn;
+      return Math.max(on?.block ?? 0, fact.as === 'any' ? on?.attack ?? 0 : 0) >= Math.max(1, mine);
+    }
     case 'hitCreature': {
       const id = env.idOf(fact.by);
+      if (fact.combat) return id === undefined ? null : id !== null && (readTurnLog(state)?.hitInCombat ?? []).includes(id);
       return id === undefined ? null : id !== null && (readTurnLog(state)?.hitCreatures?.[id] ?? []).some((x) => x !== id);
     }
     case 'attackedOrBlocked': {

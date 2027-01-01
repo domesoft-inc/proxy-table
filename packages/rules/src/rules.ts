@@ -157,7 +157,7 @@ export const sentElsewhere = (state: GameState, rb: RuleBoard, d: Derived): Seat
 export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
   state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;
 
-const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (e: RuleEffect): boolean => ( e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
+const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (e: RuleEffect): boolean => ( e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.inTurnOf === undefined || (e.inTurnOf === state.turn.active && state.turn.number > e.createdTurn)) && (e.objs.includes(d.id)
     || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
