@@ -206,6 +206,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(NESTED as readonly string[]).includes(k) && k !== 'modes')));
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
+    // "That source's controller" is known of an event of damage only (CR 608.2h).
+    if (own.includes('"controllerOfSource"') && around.when !== undefined && around.when.ev !== 'dealsDamage' && around.when.ev !== 'dealtDamage') return byHand(step);
     // "One of them" is one of the cards of the event (effects/pick.ts finds them): only an event of cards that move keeps them together.
     // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
     if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
@@ -265,7 +267,7 @@ const comparedOnBoard = (f: unknown): boolean => {
   const n = isRec(f) && isRec(f.manaValueVs) ? f.manaValueVs.n : undefined;
   return isRec(n) && (isRec(n.count) ? Object.keys(n).length === 1 : isRec(n.countersOn) && n.countersOn.t === 'self') && !/"t":"(?!self)|"bound"|"zone"/.test(JSON.stringify(n));
 };
-const WORDS = /topCard|commonColor|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"(?:inCombat|attackedOrBlocked|wasHurt|hitCreature)"|"by":\{"t":"it"\}|"damageOn"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|sharesNameWith|kinOf|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /topCard|"controllerOfSource"|commonColor|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"(?:inCombat|attackedOrBlocked|wasHurt|hitCreature)"|"by":\{"t":"it"\}|"damageOn"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|sharesNameWith|kinOf|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
