@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Room } from './rooms.js';
 import { handleSeated } from './seated.js';
-import { act, drop, namedDeck, registry, sit, spectate } from './testkit.js';
+import { act, drop, namedDeck, peer, registry, sit, spectate } from './testkit.js';
 
 type Got = { got: unknown[] };
 const all = (p: Got, t: string): any[] => (p.got as any[]).filter((m) => m.t === t);
@@ -101,7 +101,13 @@ describe('a player coming back to an empty room', () => {
     t.room.removeSpectator(t.watcher as never);
     drop(t.room, t.ann);
     drop(t.room, t.bob);
-    const back = sit(t.room, 'Ann', t.ann.seatKey);
+    // As the server takes a join: the state first, then everyone else.
+    const joined = t.room.game.join('Ann', t.ann.seatKey);
+    if ('error' in joined) throw new Error(joined.error);
+    const back = peer();
+    t.room.attach(joined.seat, back);
+    t.room.sendState(joined.seat, back);
+    t.room.broadcast(back);
     expect(last(back, 'clocks').running).toEqual([t.seat]);
   });
 });
