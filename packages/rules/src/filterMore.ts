@@ -85,6 +85,9 @@ export function partnerOf(state: GameState, id: ObjId): ObjId | null {
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
+/** The counters of a kind on several permanents together; '**': how many kinds there are among them all (CR 122.1). */
+export const countersAmong = (each: readonly Readonly<Record<string, number>>[], kind: string): number =>
+  (kind === '**' ? new Set(each.flatMap((c) => Object.keys(c).filter((k) => (c[k] ?? 0) > 0))).size : each.reduce((n, c) => n + countersOf(c, kind), 0));
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
   if (kind === '**') return Object.values(counters).filter((v) => v > 0).length;
   if (kind !== '*') return counters[kind] ?? 0;

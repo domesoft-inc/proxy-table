@@ -20,7 +20,7 @@ import type { DoneByEach, Duration, EffectIR, ObjectFilter, PlayerRef, Quantity,
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
-import { countersOf, mostOfOpponent, statFor } from '../filterMore.js';
+import { countersAmong, countersOf, mostOfOpponent, statFor } from '../filterMore.js';
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -780,7 +780,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('mostOfOneType' in q) return mostOfOneType(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOneType, d, run.you, run.self, filterEnv(run))));
   if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
-  if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
+  if ('countersAmong' in q) return countersAmong(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).map((d) => d.counters), q.kind);
   if ('countersOn' in q) {
     const d = derivedOf(run, q.countersOn);
     return d ? countersOf(d.counters, q.kind) : null;

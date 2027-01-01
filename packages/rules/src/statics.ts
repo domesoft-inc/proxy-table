@@ -22,7 +22,7 @@ import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
-import { countersOf, inCombatWith } from './filterMore.js';
+import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
@@ -224,7 +224,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('kindsAmong' in q) {
     const zone = q.kindsAmong.zone;
     const found = zone === 'graveyard' || zone === 'hand' || zone === 'exile' ? (lib ? cardsIn(state, lib, q.kindsAmong, you, source, that) : null) : all.filter((p) => matchesPrinted(q.kindsAmong, p, you, source, that, all));
-    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, manaValue: manaValueOf(p.v.manaCost) })));
+    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, colors: p.v.colors, manaValue: manaValueOf(p.v.manaCost) })));
   }
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
   if ('playerCounters' in q) return q.of === 'thatPlayer' && that === undefined ? null : state.players[q.of === 'you' ? you : that as Seat]?.counters[q.playerCounters] ?? 0;
@@ -292,7 +292,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     }
     return types.size;
   }
-  if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
+  if ('countersAmong' in q) return countersAmong(all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).map((p) => p.obj.counters), q.kind);
   // "The number of slime counters on" the permanent that made the token: none once it is gone.
   if ('countersOn' in q && q.countersOn.t === 'giver') return countersOf(state.objects[q.countersOn.id ?? '']?.counters ?? {}, q.kind);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);

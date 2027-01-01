@@ -191,6 +191,8 @@ const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && t
 function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
+  // "At the beginning of your upkeep, ... target opponent ... that player ...": no card calls you "that player", so it is the one targeted or chosen.
+  if (fact.ev === 'step' && ir.when.whose === 'your') delete out.player;
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
   if ((fact.ev === 'discards' || fact.ev === 'becomesMonstrous' || fact.ev === 'turnedFaceUp') && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x ?? 0 };
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
