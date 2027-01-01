@@ -551,7 +551,7 @@ export type StepIR =
       /** "Move any number of counters": how many of each kind (or of kind) is chosen as it is done (CR 608.2d). */
       any?: true }
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
-  | { op: 'behold'; filter: ObjectFilter }
+  | { op: 'behold'; filter: ObjectFilter; /** What was spoken of before is still "it" afterwards ("untap that land"). */ keepIt?: true }
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
   | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
@@ -1522,7 +1522,8 @@ export type Ref =
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
   | { t: 'several'; of: Ref[] }
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
-  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
+  /** of: with 'controllerOfIt', the one target meant when something else was spoken of since (CR 608.2c, 608.2h). */
+  | { t: 'player'; p: PlayerRef; of?: Extract<Ref, { t: 'target' }>; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   /** yours 'not': "that other players own". */
@@ -2046,6 +2047,8 @@ export type Quantity =
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
+  /** "Each legendary creature you control gets +1/+1 for each other legendary creature you control": other than the one that gets it, of a source that is none of them. counters: how many of these they have. */
+  | { ofEach: 'others'; filter: ObjectFilter; counters?: string }
   /** "Where X is its mana value"; "for each of its creature types, to a maximum of 10". */
   | { ofEach: 'manaValue' } | { ofEach: 'creatureTypes'; max: number }
   /**

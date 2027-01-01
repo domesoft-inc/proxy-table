@@ -19,7 +19,7 @@ describe('reading', () => {
   it.each([
     ['If damage would be dealt to Test Ward, put that many +1/+1 counters on it instead.', 'If damage would be dealt to ~, instead put that many +1/+1 counters on ~'],
     ['If a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards.', 'If a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards'],
-    ['If you would draw a card while your library has no cards in it, skip that draw instead.', 'If you would draw a card while there are 0 or fewer cards in your library, skip that draw instead'],
+    ['If you would draw a card while your library has no cards in it, skip that draw instead.', 'If you would draw a card while there are no cards in your library, skip that draw instead'],
     ['If you would draw a card, you may put a study counter on Test Ward instead.', 'If you would draw a card, you may put a study counter on ~ instead'],
   ])('%s', (text, says) => expect(wall(text).extra.map((a) => explainAbility(a).replace(/\.$/, ''))).toStrictEqual([says]));
   it.each([

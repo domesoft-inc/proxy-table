@@ -27,7 +27,7 @@ export function behold(run: Run, step: StepOf<'behold'>, answers: Answer[] | nul
   if (picked === undefined) return 'next';
   if (getObject(state, picked).zone === 'hand') showTo(state, [picked], 'all');
   noteHere(run, 'beheld', picked);
-  run.memo.them = [picked];
+  if (!step.keepIt) run.memo.them = [picked];
   return 'next';
 }
 

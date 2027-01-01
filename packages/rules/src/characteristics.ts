@@ -161,7 +161,8 @@ function widelySaid(state: GameState, id: ObjId, d: Derived, from: Elsewhere): v
 /** A power or toughness the card's own text defines is defined in every zone, not only on the battlefield (CR 604.3). */
 function definedSizeElsewhere(state: GameState, id: ObjId, d: Derived, from: Elsewhere): void {
   const obj = getObject(state, id);
-  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
+  // (A Vehicle card has the power and toughness printed on it in any other zone, CR 208.3.)
+  if (obj.zone === 'battlefield' || (!d.types.includes('creature') && d.power === null && d.toughness === null)) return;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {

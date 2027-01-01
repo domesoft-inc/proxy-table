@@ -65,14 +65,16 @@ export function namedCards(text: string, byName: ReadonlyMap<string, Card>): str
 
 /**
  * The tokens a text creates by name alone ("create a Lucky Coin token", "two Lucky Coin tokens") that
- * this database has: a card file may lack the link to its token.
+ * this database has: a card file may lack the link to its token. Where it has no such token, the card
+ * of that name says what the token is (CR 111.11).
  */
 export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Card[] {
   const out = new Set<Card>();
   for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
     const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
     // A card of the same name that is no token does not stand in the way of the token.
-    const hit = [byName.get(name), byName.get(name + ' Token')].find((c) => c?.isToken);
+    const plain = byName.get(name);
+    const hit = [plain, byName.get(name + ' Token')].find((c) => c?.isToken) ?? plain;
     if (hit) out.add(hit);
   }
   return [...out].slice(0, MAX_RELATED);

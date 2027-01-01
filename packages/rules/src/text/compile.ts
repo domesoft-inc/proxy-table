@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -648,8 +648,11 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
   const [hit] = body.effect.steps;
-  if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
-    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
+  // "When ~ enters, target creature an opponent controls deals damage equal to its power to that player": its controller, as what entered names no player.
+  const dealerOnly = body.kind === 'triggered' && !body.when.or && body.when.filter?.nameIsSelf === true && body.when.player === undefined && ['dies', 'enters', 'leaves'].includes(body.when.ev)
+    && hit?.op === 'damage' && hit.from?.t === 'target' && hit.from.req.max === 1 && hit.from.req.filter?.controller === 'opponent';
+  if ((theirs || dealerOnly) && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt', ...(dealerOnly && hit.from?.t === 'target' ? { of: hit.from } : {}) } }, ...body.effect.steps.slice(1)] } });
   }
   // "Whenever a creature enchanted player controls enters, that player loses 1 life": that one player. With a target to choose it may be somebody else.
   const named = body.kind === 'triggered' && (body.when.ev === 'enters' || body.when.ev === 'dies') ? body.when.player : undefined;
@@ -909,22 +912,30 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
 /**
  * "Whenever equipped creature attacks, each other attacking creature gets +1/+1": other than the creature
  * that attacks, not than the Equipment, which is none of them anyway (CR 608.2c). Of groups; not in an ability handed on.
+ * "Enchanted creature deals 3 damage to any other target", "fights another target creature": other than
+ * the creature that does it, not than the Aura (CR 115.4, 701.14).
  */
 function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
-  if (body.kind !== 'triggered' || body.when.subject !== 'attached' || body.when.or) return body;
+  if (!('effect' in body)) return body;
+  const about = body.kind === 'triggered' && body.when.subject === 'attached' && !body.when.or;
   const holder: Ref = { t: /\bequipped\b/i.test(text) ? 'equipped' : 'enchanted' };
+  const held = (r: unknown): boolean => { const t = (r as Ref | undefined)?.t; return t === 'enchanted' || t === 'equipped' || (about && t === 'it'); };
+  const but = (f: ObjectFilter): ObjectFilter => { const { other: _other, ...rest } = f; return sortFilter({ ...rest, notRef: holder }); };
+  /** A target "another" or "other" than who does the deed. */
+  const aimed = (to: unknown): unknown => {
+    const ref = to as Ref | undefined;
+    return ref?.t === 'target' && ref.req.filter?.other === true && !ref.req.filter.notRef ? { ...ref, req: { ...ref.req, filter: but(ref.req.filter) } } : to;
+  };
   const visit = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(visit);
     if (typeof v !== 'object' || v === null) return v;
     const r = v as Record<string, unknown>;
     const f = r.filter as ObjectFilter | undefined;
-    if (r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) {
-      const { other: _other, ...rest } = f;
-      return { ...r, filter: sortFilter({ ...rest, notRef: holder }) };
-    }
-    return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
+    if (about && r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) return { ...r, filter: but(f) };
+    const did = r.op === 'damage' && held(r.from) ? { ...r, to: aimed(r.to) } : r.op === 'fight' && held(r.a) ? { ...r, b: aimed(r.b) } : r;
+    return Object.fromEntries(Object.entries(did).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
   };
-  return { ...body, effect: visit(body.effect) as EffectIR };
+  return { ...body, effect: visit(body.effect) as EffectIR } as AbilityBody;
 }
 
 const enlistAbilities = (span: Span): AbilityIR[] => [
@@ -938,7 +949,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const asRead = known ?? asFound;
   const nothing = thoseOfNothing(asRead, span.text);
   if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
-  const unsettled = otherThanAttached(asRead, span.text);
+  const unsettled = notTheGivenUp(hostOfChosen(otherThanAttached(asRead, span.text)));
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
@@ -994,14 +1005,15 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
-  const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
+  const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
+  const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const own = settleOwnWords(body);
   const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
   if (past === null) return unread(span.text, span, 'which token "that token" means');
   const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
-  const dealt = settleDealer(that.body as AbilityBody, span.text);
+  const dealt = settleDealer(ofEveryTarget(that.body as AbilityBody, span.text), span.text);
   if (dealt === null) return unread(span.text, span, 'which of them deals the damage');
   const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(dealt))), { conditionText, effectText }));
   // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.
@@ -1451,6 +1463,99 @@ function elsewhere(piece: Piece, f: FaceCtx, span: Span, said: string, when: str
   if (where.toLowerCase() === 'in your graveyard') return [{ ...one, zone: 'graveyard' }];
   if (one.zone !== undefined) return [unread(span.text, span, 'where the card must be')];
   return [{ ...one, zone: 'exile', ...(where.toLowerCase() === 'suspended' ? { ifCond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind: 'time' }, cmp: '>=' as const, b: 1 } } : {}) }];
+}
+
+/**
+ * "Whenever a Mountain you control enters, if you control at least five other Mountains", "whenever a Zombie you control enters, ... for each other Zombie
+ * that entered this turn": other than the one that entered, not than the source, which may be none of them (CR 603.4, 608.2h).
+ */
+function otherThanEntered(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'triggered' || body.when.ev !== 'enters' || body.when.or || body.when.oneOrMore || !body.when.filter || body.when.filter.nameIsSelf || body.when.filter.other) return body;
+  const { controller: _whose, ...entered } = body.when.filter;
+  const same = JSON.stringify(sortFilter(entered));
+  const besides = (f: ObjectFilter): ObjectFilter => {
+    const { other, ...kind } = f;
+    const { controller: _whoever, ...bare } = kind;
+    return other && !f.notRef && JSON.stringify(sortFilter(bare)) === same ? sortFilter({ ...kind, notRef: { t: 'it' } }) : f;
+  };
+  const walk = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x;
+    if (Array.isArray(x)) return x.map(walk);
+    const r = x as Record<string, unknown>;
+    const f = r.filter as ObjectFilter | undefined;
+    // What entered this turn is counted from what was noted of the turn, with a word of its own for "but not it".
+    if (r.turned === 'entered' && f && besides(f) !== f) { const { other: _it, ...kind } = f; return { ...r, filter: kind, butIt: true }; }
+    const counted = r.c === 'controls' && f ? { ...r, filter: besides(f) } : r;
+    return Object.fromEntries(Object.entries(counted).map(([k, v]) => [k, walk(v)]));
+  };
+  return JSON.stringify(body).includes('"other":true') ? walk(body) as AbilityBody : body;
+}
+
+/**
+ * "Put a +1/+1 counter on target creature you control if you weren't the starting player. Then that creature deals damage equal to its power ...":
+ * the target is spoken of whether or not the condition held, so it is named before the condition is asked (CR 608.2c).
+ */
+function aimedBeforeIf(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'spell') return body;
+  const steps = body.effect.steps;
+  const at = steps.findIndex((s, i) => {
+    const then = s.op === 'if' && !s.otherwise && s.then.steps.length === 1 ? s.then.steps[0] : undefined;
+    const next = steps[i + 1];
+    return then?.op === 'counters' && then.on.t === 'target' && next?.op === 'damage' && next.from?.t === 'it';
+  });
+  const first = steps[at];
+  const put = first?.op === 'if' ? first.then.steps[0] : undefined;
+  if (first?.op !== 'if' || put?.op !== 'counters') return body;
+  const now: StepIR[] = [{ op: 'aim', what: put.on }, { ...first, then: { ...first.then, steps: [{ ...put, on: { t: 'it' } }] } }];
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), ...now, ...steps.slice(at + 1)] } };
+}
+
+/**
+ * "Whenever equipped creature attacks alone, it gets +1/+1 until end of turn for each other creature you control", "target attacking creature
+ * gets +1/+1 for each other attacking creature": other than the one that gets it, not than the source (CR 608.2h). attached: inside such a trigger.
+ */
+function otherThanPumped(x: unknown, attached: boolean): unknown {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map((v) => otherThanPumped(v, attached));
+  const r = x as Record<string, unknown>;
+  const on = (r.when as { subject?: unknown } | undefined)?.subject === 'attached' || (attached && r.when === undefined);
+  const what = r.what as Ref | undefined;
+  if (r.op === 'pump' && what && (what.t === 'target' ? what.req.max === 1 : what.t === 'it' && on)) {
+    const but = (q: unknown): unknown => {
+      if (typeof q !== 'object' || q === null) return q;
+      const n = q as { of?: unknown; times?: number; count?: ObjectFilter };
+      if (n.times !== undefined) return { ...n, of: but(n.of) };
+      if (!n.count?.other || n.count.notRef || !(n.count.types ?? []).includes('creature')) return q;
+      const { other: _other, ...rest } = n.count;
+      return { ...n, count: sortFilter({ ...rest, notRef: what }) };
+    };
+    return { ...r, p: but(r.p), t: but(r.t) };
+  }
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, otherThanPumped(v, on)]));
+}
+
+/**
+ * "Each legendary creature you control gets +1/+1 for each other legendary creature you control", "enchanted creature gets +1/+1 for each other
+ * creature you control": other than the one that gets it, not than the source, which is none of them (CR 611.3a). What the source is itself
+ * ("for each other enchantment", of an Aura) stays other than the source.
+ */
+function otherThanAffected(given: AbilityBody): AbilityBody {
+  const body = JSON.stringify(given).includes('"op":"pump"') ? otherThanPumped(given, false) as AbilityBody : given;
+  if (body.kind !== 'static') return body;
+  const one = (q: Quantity, kin: ObjectFilter): Quantity => {
+    if (typeof q !== 'object') return q;
+    if ('times' in q) return { ...q, of: one(q.of, kin) };
+    const f = 'count' in q && Object.keys(q).length === 1 ? q.count : 'countersAmong' in q ? q.countersAmong : undefined;
+    if (!f || !f.other || (f.zone ?? 'battlefield') !== 'battlefield') return q;
+    const { other: _other, ...rest } = f;
+    const within = [...(f.types ?? []), ...(f.subtypes ?? [])].every((t) => [...(kin.types ?? []), ...(kin.subtypes ?? [])].some((k) => k === t));
+    return !within ? q : { ofEach: 'others', filter: rest, ...('countersAmong' in q ? { counters: q.kind } : {}) };
+  };
+  return { ...body, mods: body.mods.map((m) => {
+    if (!('modify' in m) || m.modify.k !== 'addPT') return m;
+    const kin = 'filter' in m.affected ? m.affected.filter : m.affected.t === 'enchanted' || m.affected.t === 'equipped' ? { types: ['creature' as const] } : undefined;
+    return kin === undefined ? m : { ...m, modify: { ...m.modify, power: one(m.modify.power, kin), toughness: one(m.modify.toughness, kin) } };
+  }) };
 }
 
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {
