@@ -63,8 +63,8 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
   const whose = { self: '~ would be put into a graveyard', yours: 'a card would be put into your graveyard', yoursAll: 'a card or token would be put into your graveyard' } as const;
   if (r.event === 'zoneChange' && r.optional && m.anywhere === 'self') return "If ~ would be put into a graveyard from anywhere, you may put it on top of its owner's library instead";
-  if (r.event === 'zoneChange' && r.optional && m.discardedBy === 'opponent') return 'If a spell or ability an opponent controls causes you to discard a card, you may put it on top of your library instead of into your graveyard';
-  if (r.event === 'zoneChange' && m.discardedBy === 'effect') return 'If an effect causes you to discard a card, you may put it on top of your library instead of into your graveyard';
+  if (r.event === 'zoneChange' && r.optional && m.discardedBy === 'opponent') return 'If a spell or ability an opponent controls causes you to discard a card, you may reveal that card and put it on top of your library instead of putting it anywhere else';
+  if (r.event === 'zoneChange' && m.discardedBy === 'effect') return 'If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard';
   if (r.event === 'zoneChange' && m.discardedBy && a.k === 'moveInstead')
     return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, ' + (a.k === 'moveInstead' && a.shuffle ? "reveal it and shuffle it into its owner's library instead" : 'exile it instead');
