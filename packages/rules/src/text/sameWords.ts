@@ -6,6 +6,7 @@ import type { Card } from '@proxytable/shared';
 import { thisSaid } from './normalize.js';
 import { SAME_RARE } from './sameWordsRare.js';
 import { SAME_FEW } from './sameWordsFew.js';
+import { SAME_LINKS } from './sameWordsLinks.js';
 import { SAME_MOST } from './sameWordsMost.js';
 import { SAME_NEXT } from './sameWordsNext.js';
 import { PLAYED_WORDS } from './sameWordsPlayed.js';
@@ -823,7 +824,7 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
   const short = card.name.split(',')[0] as string;
   return thisSaid([card.name, short].reduce((t, name) => {
     if (name.length < 3 || !/^[A-Z]/.test(name)) return t;
-    const own = new RegExp('(?<![\\w-]|\\b[Nn]amed |\\b[Cc]reate )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![\\w-]|'s [A-Z]| [A-Z])", 'g');
+    const own = new RegExp('(?<![\\w-]|\\b[Nn]amed (?:[A-Z][\\w\'-]* of )?|\\b[Cc]reate )' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(?![\\w-]|'s [A-Z]| [A-Z])", 'g');
     return t.replace(own, '~');
   }, card.text));
 }
@@ -831,5 +832,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_LOYAL, ...SAME_EFFECTS, ...SAME_MOST, ...SAME_NEXT].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_LOYAL, ...SAME_EFFECTS, ...SAME_MOST, ...SAME_NEXT, ...SAME_LINKS].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

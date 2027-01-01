@@ -250,7 +250,9 @@ const GIFT_STEPS: Readonly<Record<keyof typeof GIFTS, StepIR>> = {
 export function giftOf(abilities: readonly AbilityIR[]): { words: string; steps: StepIR[] } {
   const arg = abilities.flatMap((a) => (a.kind === 'keyword' && a.kw === 'gift' ? [a.arg ?? ''] : []))[0] ?? '';
   const step = Object.hasOwn(GIFT_STEPS, arg) ? GIFT_STEPS[arg as keyof typeof GIFTS] : undefined;
-  return step ? { words: GIFTS[arg as keyof typeof GIFTS], steps: [clone(step)] } : { words: 'a card', steps: [{ op: 'draw', who: 'giftee', n: 1 }] };
+  // CR 702.174c: a gift was given once that is done.
+  const given: StepIR = { op: 'did', act: 'givesGift' };
+  return step ? { words: GIFTS[arg as keyof typeof GIFTS], steps: [clone(step), given] } : { words: 'a card', steps: [{ op: 'draw', who: 'giftee', n: 1 }, given] };
 }
 
 /** The task that asks whether a gift is promised, and to whom (CR 702.174a). */

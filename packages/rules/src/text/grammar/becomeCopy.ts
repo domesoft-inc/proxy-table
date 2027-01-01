@@ -12,7 +12,7 @@
 import type { Ref, StepIR } from '../../ir.js';
 import type { Modification } from '../../state.js';
 import { exception, sizeException } from './copies.js';
-import { alt, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { oneExiled } from './linked.js';
 import { objectRef } from './target.js';
@@ -33,13 +33,19 @@ const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 
 const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
 const untilEot = alt(map(alt(lit('until end of turn'), lit('this turn')), () => 'untilEOT' as const), map(lit('until your next turn'), () => 'untilYourNextTurn' as const));
 
+/** "A copy of another creature you control": one the controller picks as the instruction runs (CR 608.2d; effects/pick.ts). */
+const oneYours: P<Ref> = map(seq(opt(word('a', 'an')), lazy(() => filterPhrase)), ([, f]): Ref | null =>
+  (!f.plural && f.f.controller === 'you' && (f.f.zone ?? 'battlefield') === 'battlefield' ? { t: 'oneOf', of: { t: 'each', filter: f.f } } : null));
+
 const becomes: P<Copy> = map(
-  seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), alt(objectRef, oneExiled(filterPhrase)), opt(untilEot), opt(exceptions)),
+  seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), alt(objectRef, oneExiled(filterPhrase), oneYours), opt(untilEot), opt(exceptions)),
   ([lead, what, , , of, tail, except]): Copy | null => {
     // One permanent, or each of a kind, and one thing to copy.
     const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);
     const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
     if (!(each || one(what)) || !(one(of) || of.t === 'oneOf') || (what.t === of.t && what.t !== 'target')) return null;
+    // The pick among yours is "it" from then on, so only ~ can be what becomes that copy; a target is still known beside an exiled card picked.
+    if (of.t === 'oneOf' && what.t !== 'self' && (of.of.t === 'each' || what.t !== 'target')) return null;
     if (lead !== undefined && tail !== undefined) return null;
     const said = except ? except[2] : [];
     if (said.filter((x) => x === 'name').length > 1) return null;

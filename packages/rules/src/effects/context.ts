@@ -29,7 +29,9 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
+import { castTypes } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
+import { beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -46,7 +48,7 @@ export type QStep = StepIR
   | { op: '_chosen'; steps: StepIR[] }
   /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
   | { op: '_list'; list: number; modal: Modal }
-  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
+  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may), of this description only. */ tally?: ResultOf; tallyOf?: ObjectFilter }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref; only?: ObjectFilter }
   /** "That token", where the instruction before made several (effects/pick.ts splitToken): which one it is for the instruction that follows, which the words what are of. handed: of what a "when you do" was handed. */
@@ -905,6 +907,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('othersMost' in q) return null;   // Only a condition about one of several players asks (triggers.ts).
   if ('unspentMana' in q) return run.state.players[run.you]?.pool.length ?? null;
+  if ('began' in q) return beganNumber(run.state, q, players(run, q.of)[0]);
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
@@ -950,8 +953,10 @@ export function quantity(run: Run, q: Quantity): number | null {
     return two ? Math.abs((run.state.players[two[0] as Seat]?.life ?? 0) - (run.state.players[two[1] as Seat]?.life ?? 0)) : 0;
   }
   if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
+  if ('castTypes' in q) return castTypes(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
+    if (q.players === 'votedApart') return players(run, 'votedApart').length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
@@ -1028,7 +1033,7 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped'> & { source: ObjId }): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped' | 'source' | 'inTurnOf'>): void {
   if (objs.length === 0) return;
   state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied ?? {}) });
 }

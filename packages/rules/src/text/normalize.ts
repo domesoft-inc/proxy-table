@@ -308,8 +308,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
   const parts = !s.includes('reate ') && !s.includes('artner with ') ? [s] : s.split(/((?<=\b[Cc]reate )[A-Z][\w'-]*(?: (?:the |of )?[A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
   if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
-  // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
-  const own = !s.includes('token named ') ? [s] : s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
+  // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4); so "a creature named Keeper of Ember" on Ember (CR 201.2).
+  const own = !/(?:token|creature|card) named /.test(s) ? [s] : s.split(/(?<=\b(?:token|creature|card) named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
   if (own.length > 1) return own.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   // "a creature named Orrin Vale, Mara's Herald" on Mara, the Quiet: the other card's name, with this card's name in it as an owner (CR 201.2).
   const named = !s.includes('named ') ? null : /(?<=\bnamed )((?:[A-Z][\w'-]*)(?:,? (?:[A-Z][\w'-]*|of|the))*)/.exec(s);

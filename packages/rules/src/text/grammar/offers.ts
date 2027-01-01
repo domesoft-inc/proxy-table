@@ -38,8 +38,8 @@ export const deed: P<CostIR> = (t, i, c) => {
 
 const oneWay: P<CostIR> = alt(manaPaid, map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] })));
 const FORAGE: readonly [CostIR, CostIR] = [
-  { parts: [{ k: 'exile', what: { t: 'choose', filter: { zone: 'graveyard', controller: 'you' } }, n: 3 }] },
-  { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { subtypes: ['Food'] } }, n: 1 }] },
+  { parts: [{ k: 'exile', what: { t: 'choose', filter: { zone: 'graveyard', controller: 'you' } }, n: 3, forage: true }] },
+  { parts: [{ k: 'sacrifice', what: { t: 'choose', filter: { subtypes: ['Food'] } }, n: 1, forage: true }] },
 ];
 /** Two ways to pay. Each is one thing: "sacrifice a creature and discard a card or pay {2}" could be read two ways. */
 export const eitherDeed: P<readonly [CostIR, CostIR]> = alt(

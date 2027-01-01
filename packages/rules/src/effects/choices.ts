@@ -286,7 +286,8 @@ export function offerText(run: Run, step: StepOf<'may'>, after: { did: boolean; 
   // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
   const seat = players(run, step.who, step.whoRef)[0];
   const gains = step.ifYouDo ?? step.whenYouDo;
-  const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
+  // (That it was championed is only noted, for what watches for it: nothing to tell.)
+  const yes = gains && gains.steps.some((s) => s.op !== 'acted' || s.act === 'connives') && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
   const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
   // "Each opponent who doesn't loses 2 life": said in the next sentence of the card, of the players who chose so.
   if (after && yes + no === '') return 'You may: ' + offered(run, step, body) + whichIt(run, body) + (after.did ? '. If you do: ' : '. If you do not: ') + led(facedWords(run, { steps: after.body.steps.map((s) => amountKnown(run, s)) }), run.you);
@@ -389,7 +390,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'dig' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'dig' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -443,7 +444,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
-  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
+  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}) });
   return [...step.body.steps, ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
@@ -455,6 +456,11 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
+  if (step.same) {
+    const seat = players(run, 'targetPlayer')[0], on = run.self === null ? undefined : findObject(state, run.self);
+    if (seat !== undefined && on?.zone === 'battlefield') writeChosen(on, { ...keptChoice(on), player: seat });
+    return 'next';
+  }
   const host = step.another && run.self !== null ? findObject(state, run.self)?.attachedTo : undefined;
   const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !(host && 'player' in host && host.player === s));
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));

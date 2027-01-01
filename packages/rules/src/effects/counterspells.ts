@@ -1,4 +1,5 @@
 // Counterspells and payments inside an effect (CR 701.6, 118.12).
+import { noteActed } from './acted.js';
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -333,6 +334,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   const paid = (by?: Seat): Out => {
+    // "When ~'s echo cost is paid", "whenever you pay ~'s cumulative upkeep" (CR 702.30a, 702.24a).
+    const upkeep = step.echo ? 'echoPaid' : typeof step.per === 'object' && 'kind' in step.per && step.per.kind === 'age' ? 'upkeepPaid' : null;
+    if (upkeep !== null && run.self !== null) noteActed(state, run.self, upkeep);
     if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
     // "If a player does, ... that player": the one of the group who did.
     if (by !== undefined && step.then && (step.named || step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {

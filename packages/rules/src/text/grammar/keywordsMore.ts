@@ -227,6 +227,7 @@ const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]):
 const champion: P<Steps> = map(seq(word('champion'), word('a', 'an'), filterPhrase), ([, , f]): Steps | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined || f.f.other !== undefined ? null : [{
   op: 'may', who: 'you',
   body: { steps: [{ op: 'chooses', who: 'you', filter: sortFilter({ ...f.f, other: true }), n: 1 }, { op: 'exile', what: { t: 'it' }, linked: true }] },
+  ifYouDo: { steps: [{ op: 'acted', what: { t: 'self' }, act: 'champions', given: { t: 'it' } }] },
   ifYouDont: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] },
 }]));
 

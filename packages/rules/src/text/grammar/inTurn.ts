@@ -175,7 +175,9 @@ export function inTurn(toks: readonly Token[], i: number, c: ParseCtx, read: (to
   if (told) return make(told.v, false, toks.slice(told.i));
   const some = whoOfThem(toks, i, c);
   if (some) return make(some.v, false, [...thatPlayer(from), ...toks.slice(some.i)]);
-  const all = everyone(toks, i, c);
+  // "Each opponent who voted for a choice you voted for may scry 2" (CR 701.38).
+  const voted = player(toks, i, c);
+  const all = voted?.v === 'votedWithYou' && word('may')(toks, voted.i, c) ? { v: voted.v, i: voted.i } : everyone(toks, i, c);
   if (all) {
     const may = word('may')(toks, all.i, c);
     return make({ who: all.v }, may !== null, [...thatPlayer(from), ...(may ? thirdPerson(toks.slice(may.i)) : toks.slice(all.i))]);

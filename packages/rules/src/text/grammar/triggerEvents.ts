@@ -553,5 +553,5 @@ const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', '
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
   if (w.ev === 'dealtDamage' && w.toPlayer) return w.whose !== 'your';
-  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand', 'losesGame', 'clashes', 'searches', 'shuffles', 'facesDilemma', 'paysLife'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['getsCounters', 'spendsMana', 'scries', 'sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand', 'losesGame', 'clashes', 'searches', 'shuffles', 'facesDilemma', 'paysLife', 'becomesMonarch', 'investigates', 'forages', 'givesGift'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

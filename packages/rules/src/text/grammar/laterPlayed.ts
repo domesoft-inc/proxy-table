@@ -116,7 +116,7 @@ const ifStrongest: P<Steps> = map(seq(word('destroy', 'exile'), target, lit('if 
 /** "If it targets one or more other permanents you control, create a token that's a copy of one of those permanents" is said so by sameWordsPlayed.ts, the event asking for the targets. */
 const copyOfTargeted: P<Steps> = map(lit('copy one of those permanents it targets with a token'), (): Steps => [{ op: 'copyOfTargeted', filter: { controller: 'you', other: true } }]);
 /** As sameWords.ts has "as ~ transforms into ..., choose an opponent" say it. */
-const chosenForGood: P<Steps> = map(lit('choose an opponent and keep that choice'), (): Steps => [{ op: 'choosePlayer', from: 'opponent', kept: true }]);
+const chosenForGood: P<Steps> = alt<P<Steps>[]>(map(lit('they become the chosen player'), (): Steps => [{ op: 'choosePlayer', from: 'any', kept: true, same: true }]), map(lit('choose an opponent and keep that choice'), (): Steps => [{ op: 'choosePlayer', from: 'opponent', kept: true }]));
 
 /** A name that may have a comma in it, up to the end of the sentence. */
 const cardName: P<string> = map(many(alt(map(tok((tk) => (tk.k === 'word' ? tk.raw : null)), (w) => ' ' + w), punct(',')), undefined, 1), (ws) => (ws[0]?.startsWith(' ') && ws.at(-1) !== ',' ? ws.join('').slice(1) : null));

@@ -127,7 +127,10 @@ const settledBy = (when: Extract<AbilityBody, { kind: 'triggered' }>['when']) =>
   if ('bound' in n && n.bound === 'amount') return Object.keys(n).length === 1;
   // What has happened this turn is known as the ability goes on the stack.
   if ('happened' in n) return (n as { who?: unknown }).who === 'you';
+  // What is there, and how big ~ is, as the ability goes on the stack: the division is of that much, whatever changes since (CR 601.2d, 603.3d).
+  if ('count' in n && Object.keys(n).length === 1 && !/"(?:it|target|bound|linked|result)"|"thatPlayer"/.test(JSON.stringify(n))) return true;
   const of = 'countersOn' in n ? n.countersOn as Ref : 'stat' in n && 'of' in n ? n.of as Ref : null;
+  if (when.ev !== 'dies' && (of?.t === 'self' || (of?.t === 'it' && !('noun' in of) && when.filter?.nameIsSelf === true))) return true;
   return when.ev === 'dies' && !when.oneOrMore && (of?.t === 'self' ? when.filter?.nameIsSelf === true : of?.t === 'it');
 };
 
