@@ -124,6 +124,36 @@ export const SAME_FEW: readonly Pair[] = [
   [/(~ and up to one other target [^.\n]*? )both gain your choice of\b/g, '$1each gain your choice of'],
   // Of the several things the event was about, one is chosen and then spoken of (CR 608.2c-d).
   [/^(Whenever one or more [^.\n]*?, )(you may )?(create a token that's a copy of|put an? \S+ counter on|return) one of (?:them|those (?:creatures|permanents))\b/gm, (_all, head, may, verb) => head + (may ?? '') + 'choose one of them' + (may ? '. If you do, ' : ', then ') + verb + ' it'],
+  // (Each target gets at least 1, so there are never more than X: CR 601.2d.)
+  [/(?<=\bdeals X damage divided as you choose among )up to X(?= target)/g, 'any number of'],
+  // CR 702.54a.
+  [/^(Whenever you cast an? [^,.\n]*creature spell), it gains bloodthirst (\d+)\.(?: \([^\n]*\))?$/gm, (_all: string, head: string, n: string) => head + ', if an opponent was dealt damage this turn, that creature enters with ' + (n === '1' ? 'an additional +1/+1 counter' : n + ' additional +1/+1 counters') + ' on it.'],
+  [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (that spell's mana value)\./g, 'becomes an X/X $1, where X is $2.'],
+  [/(~ explores\. Then you may have) it (become a copy of another creature you control until end of turn)\./g, '$1 ~ $2.'],
+  [/(~ deals \d+ damage to you) and (attacks this turn if able)\./g, '$1 and ~ $2.'],
+  [/\b(If they do, spells) they cast (this turn cost)\b/g, '$1 that player casts $2'],
+  [/\bIf cards with at least (\w+) different mana values are revealed this way, (that player loses the game)\./g, 'If a card is revealed this way and there are $1 or more mana values among cards in your hand, $2.'],
+  [/\b(If you don't, sacrifice ~) and it deals damage equal to (the number of \+1\/\+1 counters on it) to (each creature without flying and each player)\./g, '$1, then it deals X damage to $3, where X is $2.'],
+  [/\b(If you don't, tap ~) and it deals X damage to you\./g, '$1, then ~ deals X damage to you.'],
+  // A sneak cost is paid as the creature is put onto the battlefield (CR 702.190a), so "this turn" says when it entered.
+  [/\bIf (?:her|his|its|their) sneak cost was paid this turn, instead /g, 'If its sneak cost was paid and ~ entered this turn, instead '],
+  [/^(When [^.\n]+ enters, you may reveal an? [^.\n]+ card from your hand\.) If you do or if (?=you control )/gm, '$1 If a card was revealed this way or '],
+  [/\b(If it's a creature card, )(~ gets \+X\/)\+Y until end of turn, where X is the exiled creature card's power and Y is its toughness\./g, "$1$2+0 until end of turn, where X is the exiled card's power. $1~ gets +0/+X until end of turn, where X is the exiled card's toughness."],
+  [/\b(you may sacrifice another creature\. If you do, reveal cards from the top of your library until you reveal a (?:nonlegendary )?creature card) with lesser mana value, put it onto the battlefield, then put the rest\b/g, "$1 with mana value less than the sacrificed creature's mana value. Put it onto the battlefield and the rest"],
+  // Two coins, and what they show (CR 705.2).
+  [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If you win two or more flips, $2 If you win no flips, '],
+  [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],
+  [/\b(Whenever players finish voting, )you and (each opponent who voted for a choice you voted for) may scry (\d+)\./g, '$1you may scry $3. Then $2 may scry $3.'],
+  [/\b(Whenever players finish voting, [^\n]*?)You scry X, where/g, '$1Scry X, where'],
+  // (The permanent is shared with the one that left, whoever picks it.)
+  [/\b(each opponent sacrifices a permanent) of their choice (that shares a card type with)\b/g, '$1 $2'],
+  [/\b(untap those creatures and )they get (?:an additional )?(?=\+)/g, '$1those creatures get '],
+  [/\b(you may reveal the top that many cards of your library)\. Put (an? [^.\n]+ card revealed this way into your hand and the rest into your graveyard)\./g, '$1. If you do, put $2.'],
+  [/\b(choose a color, then that player reveals their hand) and ~ deals damage to (?:the|that) player equal to the number of cards of that color revealed this way\./g, '$1, then ~ deals damage to that player equal to the number of cards of the chosen color revealed this way.'],
+  [/\bIf the roll was (\d+) or higher\b/g, 'If the result is $1 or higher'],
+  [/\binvestigate an additional time\b/g, 'investigate'],
+  // (What is true when the one before it is not.)
+  [/(?<=\bif you had no cards in hand at the beginning of this turn\. )If you had a card in hand, /g, 'Otherwise, '],
   // ~ is itself a creature with its name (CR 201.2).
   [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
   // The power of the creature given up, as it was (CR 608.2h).

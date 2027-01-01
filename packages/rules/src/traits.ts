@@ -3,8 +3,9 @@
 // numbers against each other, a coloured symbol in its mana cost.
 import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, Trait } from './ir.js';
+import { LAND_SUBTYPES } from './ir.js';
 import { isForetold } from './foretell.js';
-import { wasKicked } from './kicker.js';
+import { paidExtra, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -14,7 +15,7 @@ import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
 import { twoSided } from './cloak.js';
 import { enchantedPlayer } from './enchantPlayer.js';
-import { monarchOf } from './monarch.js';
+import { attackingPlayer, monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
@@ -49,6 +50,24 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const on = enchantedPlayer(state, source ?? null);
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
     if (on === null || !at || !('player' in at) || at.player !== on) return false;
+  }
+  if (t.only) {
+    const f = t.only;
+    if (!lib || allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.controller === d.controller && matchesFilter(state, f, o, { controller: d.controller, source: null }))) return false;
+  }
+  if (t.attackingA) {
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (!at || !('obj' in at) || !(all?.find((x) => x.id === at.obj) ?? (lib && state.objects[at.obj]?.zone === 'battlefield' ? chars(state, lib, at.obj) : undefined))?.types.includes(t.attackingA)) return false;
+  }
+  if (t.attackingWho && !attackingPlayer(state, d.id, t.attackingWho)) return false;
+  if (t.foeProtects) {
+    const by = d.zone === 'battlefield' ? state.objects[d.id]?.protector : undefined;
+    if (by === undefined || you === undefined || by === you) return false;
+  }
+  if (t.noLandTypeOf) {
+    const kin = t.noLandTypeOf;
+    const mine = d.subtypes.filter((s) => LAND_SUBTYPES.has(s.toLowerCase()));
+    if (!lib || you === undefined || allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.subtypes.some((s) => mine.includes(s)) && matchesFilter(state, kin, o, { controller: you, source: source ?? null }))) return false;
   }
   if (t.colorOfHost) {
     const to = source ? state.objects[source]?.attachedTo : undefined;
@@ -90,6 +109,8 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.oneTarget && new Set((spell?.targets ?? []).flat().map((x) => ('obj' in x ? x.obj : x.player))).size !== 1) return false;
   if (t.targetsPlayer && !spell?.targets.some((req) => req.some((x) => 'player' in x))) return false;
   if (t.nthCast !== undefined && (readTurnLog(state)?.asCast ?? [])[t.nthCast - 1]?.id !== d.id) return false;
+  // CR 702.194b: an additional cost of it was paid, and that is teamwork.
+  if (t.teamwork && !(state.objects[d.id]?.stack && paidExtra(state.objects[d.id]) && JSON.stringify(d.abilities).includes('"team":true'))) return false;
   if (t.kicked && !(state.objects[d.id]?.stack && wasKicked(state.objects[d.id]))) return false;
   if (t.colorsAll && !t.colorsAll.every((c) => d.colors.includes(c))) return false;
   if (t.notYours && (you === undefined || d.owner === you)) return false;

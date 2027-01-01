@@ -211,6 +211,8 @@ export interface Derived {
   leftAttacking?: true;
   /** The same of a blocking creature (CR 509.1g). */
   leftBlocking?: true;
+  /** For a token: what made it, as GameObject.madeBy. */
+  madeBy?: ObjId;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
   /** What it devoured (GameObject.devoured). */
@@ -393,6 +395,8 @@ export interface GameObject {
   designations?: string[];
   /** The turn whose upkeep is the first of its controller's since it came under their control; kept only for a permanent with echo (CR 702.30a). */
   echoTurn?: number;
+  /** The last turn it attacked, and the last it blocked or was blocked; kept only in a game with a card that asks. */
+  foughtOn?: { attack?: number; block?: number };
   /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
   /** The same for each instance of such a keyword, where it had several (StackData.timesEach). */
@@ -750,6 +754,8 @@ export interface PlayerState {
   /** While the last upkeep step of theirs was skipped: the number of the turn of the last one they did have (CR 702.30a). Absent otherwise: it was in prevTurn. */
   lastUpkeep?: number;
   turnsTaken?: number;
+  /** The last turn this player was dealt combat damage; kept only in a game with a card that asks. */
+  hurtOn?: number;
   /** The total power of the creatures this player last declared as attackers, as they were declared (CR 508.1). */
   attackedPower?: number;
   /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
@@ -912,6 +918,8 @@ export interface TurnState {
   extraTurnRiders?: (ExtraTurnRider | null)[];
   /** The turn being played is an extra one (CR 500.7); after: the seat the normal turn order goes on from when it is over. */
   extra?: { after: Seat };
+  /** How things stood as the turn began (CR 500.1), by seat; kept only in a game with a card that asks. */
+  began?: { hands: number[]; life: number[]; untappedLands: number[]; monarch: Seat | null; untapped: ObjId[] };
   /** Extra phases still to come directly after the phase being played, next first (CR 500.8: the most recently made first). */
   extraPhases?: ExtraPhase[];
   /** An extra phase has begun this turn. */
@@ -1046,6 +1054,8 @@ export interface TurnLog {
   taken?: Record<ObjId, number>;
   /** The creatures a permanent whose own abilities ask dealt damage to (TurnFactIR hitCreature), by its id. */
   hitCreatures?: Record<ObjId, ObjId[]>;
+  /** Those that dealt combat damage to a creature; kept only in a game with a card that asks. */
+  hitInCombat?: ObjId[];
   /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
   landsFrom?: Record<Seat, ZoneName[]>;
   /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
@@ -1405,6 +1415,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** "During its controller's next turn": it holds only in the turn of that player after the one it was made in (CR 611.2b). */
+  inTurnOf?: Seat;
   /** With mustAttack: it attacks a player other than the controller if able (CR 508.1d). */
   elsewhere?: true;
   /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */

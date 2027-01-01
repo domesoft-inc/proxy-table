@@ -59,8 +59,8 @@ import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
-import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
+import { beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
+import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
@@ -280,6 +280,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('playerCounters' in q) return q.of === 'thatPlayer' && ctx.that === undefined ? null : playerOf(state, q.of === 'you' ? ctx.controller : ctx.that as Seat).counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller, q.here);
+  if ('began' in q) return beganNumber(state, q, q.of === 'you' ? ctx.controller : ctx.that);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
   if ('devoured' in q) return howManyDevoured((ctx.source === null ? undefined : findObject(state, ctx.source)?.devoured) ?? ctx.lki?.devoured, q.devoured);
@@ -312,8 +313,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('turnEvents' in q) return eventsThisTurn(state, lib, q.turnEvents, ctx);
-  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, ctx.controller);
+  if ('happened' in q) return q.who === 'thatPlayer' && ctx.that !== undefined ? happened(state, q.happened, 'you', ctx.that) : (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, ctx.controller);
+  if ('castTypes' in q) return castTypes(state, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  // CR 508.1b: the players being attacked, each once ("target creature card with mana value X or less", as the target is chosen).
+  if ('players' in q && q.players === 'attacked') return new Set((state.turn.combat?.attackers ?? []).flatMap((a) => (a.target && 'player' in a.target ? [a.target.player] : []))).size;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all, q.fewest);
   if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));
@@ -966,7 +970,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
       if (f && b.act === 'dealtExcess') return [{ ...f, combat: b.combat === true, bindings: { ...f.bindings, amount: { n: b.x ?? 0 } } }];
-      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'exploits' && b.given !== undefined ? exploitOf(f, find(b.given)) : b.act === 'turnedFaceUp' && b.by !== undefined ? { ...f, by: b.by, ...(b.x === undefined ? {} : { x: b.x }) } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
+      return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'exploits' && b.given !== undefined ? exploitOf(f, find(b.given)) : (b.act === 'mentors' || b.act === 'champions') && b.given !== undefined ? { ...f, exploited: find(b.given), bindings: { ...f.bindings, it: { obj: b.given } } } : b.act === 'turnedFaceUp' && b.by !== undefined ? { ...f, by: b.by, ...(b.x === undefined ? {} : { x: b.x }) } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];

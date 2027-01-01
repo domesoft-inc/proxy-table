@@ -147,7 +147,7 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   };
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
-  const many = step.tally ? resultItems(run, step.tally) : null;
+  const many = step.tally ? resultItems(run, step.tally, step.tallyOf) : null;
   if (many !== null) bindings.amount = { n: many.length };
   // "Sacrifice a creature. When you do, ... the sacrificed creature's power": the one just sacrificed, as it last was (CR 603.12, 608.2h).
   if (JSON.stringify(step.effect).includes('"name":"' + SACRIFICED + '"')) {
@@ -278,7 +278,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
 
 export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   // What this very effect has done so far this turn counts (CR 608.2h): the log is brought up to date first.
-  if (JSON.stringify(cond).includes('"turned"') || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
+  if (/"(?:turned|happened)"/.test(JSON.stringify(cond)) || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
   // "If you control a creature with greater power than that creature": what the instruction speaks of is known only here.
   if (cond.c === 'controls' && !cond.powers && JSON.stringify(cond.filter).includes('"t":"it"')) {
     const n = quantity(run, { count: { ...cond.filter, controller: cond.filter.controller ?? 'you' } });
