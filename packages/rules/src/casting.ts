@@ -43,7 +43,7 @@ import { extraLandDrops, hasRuleOfOwn, ruleBoard, untargetable, withOneBoard } f
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, task,
+  permanentsOf, playerOf, sameTarget, task, turnLog,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
@@ -1044,6 +1044,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
         const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined);
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
+        // "If you didn't activate a loyalty ability of a planeswalker this turn."
+        if (source && st.ability?.kind === 'activated' && st.ability.loyalty !== undefined && chars(state, lib, source.id).types.includes('planeswalker')) {
+          const by = (turnLog(state).loyaltyActivated ??= state.players.map(() => 0));
+          by[seat] = (by[seat] ?? 0) + 1;
+        }
         if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.powerUp || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.

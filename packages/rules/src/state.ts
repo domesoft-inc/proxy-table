@@ -956,6 +956,8 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Crimes each seat committed (CR 700.13). */
   crimes?: number[];
+  /** Loyalty abilities each seat activated (CR 606.1); absent until one is. */
+  loyaltyActivated?: number[];
   /** How often each seat scried, and surveilled (CR 701.22, 701.25). */
   scried?: number[];
   surveilled?: number[];
@@ -1122,6 +1124,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'surveilled' || what === 'scriedOrSurveilled') return seats.reduce((n, s) => n + (log.surveilled?.[s] ?? 0) + (what === 'surveilled' ? 0 : log.scried?.[s] ?? 0), 0);
+  if (what === 'loyaltyActivated') return seats.reduce((n, s) => n + (log.loyaltyActivated?.[s] ?? 0), 0);
   if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'artifactOrCreatureSacrificed') return happenedCount(state, 'sacrificed', seats, 'artifact|creature');

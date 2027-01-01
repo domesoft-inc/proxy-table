@@ -1272,7 +1272,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'delayed':
       
       // In the card's own words (CR 603.7): the engine waits for it, for the turn or until state-based actions are next checked.
-      if (s.watch === 'object' && s.on && s.when.ev === 'dealsDamage' && s.when.whose === 'each') return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, whenever any of those creatures deals combat damage to a player, ' : 'whenever that creature deals combat damage to a player this ' + (s.dur === 'endOfCombat' ? 'combat, ' : 'turn, ')) + chainText(s.body.steps));
+      if (s.watch === 'object' && s.on && s.when.ev === 'dealsDamage' && s.when.whose === 'each') return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, whenever any of those creatures deals combat damage to a player, ' : 'whenever that creature deals combat damage to a player ' + (s.when.or ? 'or planeswalker ' : '') + 'this ' + (s.dur === 'endOfCombat' ? 'combat, ' : 'turn, ')) + chainText(s.body.steps));
       if (s.watch === 'object' && s.on && ((s.when.ev !== 'dies' && s.when.ev !== 'tapped') || s.dur !== 'untilEOT')) {
         return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, ' : '') + triggerText({ ...s.when, filter: { types: ['creature'] } }).replace(/^When(?:ever)? an? creature /, 'whenever any of those creatures ') + (s.dur === 'untilEOT' ? ' this turn' : '') + ', ' + chainText(s.body.steps));
       }
@@ -1579,6 +1579,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const mine = JSON.stringify(s.only) === '{"owner":"you"}';
         return one((s.dur === 'untilEOT' ? 'until end of turn, ' : '') + 'you may ' + (mine ? 'play cards you own exiled with ~' : narrowText(s, s.play ? 'play' : 'cast', 'cards exiled with ~')) + (s.free ? ' without paying ' + (s.uses === 1 ? 'its mana cost' : 'their mana costs') : ''));
       }
+      if (s.what.t === 'result' && s.what.of === 'milled' && s.uses === 1) return one('until end of turn, you may ' + (s.play ? 'play' : 'cast') + ' one of the cards milled this way');
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? (s.what.t === 'result' ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'top' ? 'leave one of them on top of your library' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
@@ -1595,6 +1596,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'animate': return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
+      if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
       if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player milled this way' + (s.free ? ' without paying its mana cost' : ''));
       if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : 'without paying its mana cost'));
       if (s.optional && next?.op === 'putRest' && next.hits && next.to === 'hand') { const said = stepWords(s).text; return { text: said + ". If you don't, put it into your hand", used: 2 }; }
@@ -2186,6 +2188,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'sameNamed') return conditionText(c.cond).replace('it has the same', "it doesn't have the same");
       if (c.cond.c === 'lastTurn' && c.cond.who === 'aPlayer' && c.cond.what === 'spell' && !c.cond.n) return 'no spells were cast last turn';
       if (c.cond.c === 'happened' && c.cond.what === 'creatureDied' && c.cond.who === 'anyone' && !c.cond.n) return 'no creatures died this turn';
+      if (c.cond.c === 'happened' && c.cond.what === 'loyaltyActivated' && c.cond.who === 'you') return conditionText(c.cond).replace("you've activated", "you didn't activate");
       { const undone = c.cond.c === 'happened' ? notDoneText(c.cond) : null; if (undone !== null) return undone; }
       if (c.cond.c === 'youCast') return c.cond.anyone ? "it wasn't cast" : "you didn't cast it" + (c.cond.fromHand ? ' from your hand' : '');
       if (c.cond.c === 'happened' && c.cond.what === 'landPlayed') return "you haven't played a land this turn";

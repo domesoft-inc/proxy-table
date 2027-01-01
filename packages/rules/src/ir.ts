@@ -1972,6 +1972,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'spellFromHand' | 'spellFromExile' | 'spellFromElsewhere'
   /** crime: crimes the player committed (CR 700.13). */
   | 'crime'
+  /** loyaltyActivated: loyalty abilities of planeswalkers the player activated (CR 606.1). */
+  | 'loyaltyActivated'
   /** How often the player scried or surveilled, or surveilled alone (CR 701.22, 701.25). */
   | 'scriedOrSurveilled' | 'surveilled'
   /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */

@@ -64,6 +64,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'plusOnYours': return 'a +1/+1 counter was put on a permanent under your control this turn';
     case 'leftBattlefield': return 'a permanent ' + (c.who === 'you' ? 'you controlled ' : '') + 'left the battlefield this turn';
     case 'surveilled': case 'scriedOrSurveilled': return (c.who === 'you' ? "you've " : who + ' has ') + (c.what === 'surveilled' ? '' : 'scried or ') + 'surveilled ' + more(c.n, '', 'times ').trim() + (c.n ? ' ' : '') + 'this turn';
+    case 'loyaltyActivated': return (c.who === 'you' ? "you've" : who + ' has') + ' activated ' + more(c.n, 'a loyalty ability', 'loyalty abilities') + ' of a planeswalker this turn';
     case 'crime': return (c.who === 'you' ? "you've" : who + ' has') + ' committed ' + more(c.n, 'a crime', 'crimes') + ' this turn';
     case 'artifactOrCreatureSacrificed': return who + ' sacrificed ' + more(c.n, 'an artifact or creature', 'artifacts or creatures') + ' this turn';
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';

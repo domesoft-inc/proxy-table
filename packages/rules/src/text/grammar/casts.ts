@@ -405,6 +405,14 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     const filter = addNot({ ...said, zone: 'hand' }, { types: ['land'] });
     return filter && [{ op: 'chooses', who: 'you', filter, n: 1, upTo: true }, { op: 'castNow', what: IT, free: true, optional: true }];
   }),
+  // "Until end of turn, you may cast a spell from among those cards", said of cards just milled, whoever's (thisWay.ts asks for a mill before it).
+  map(alt(seq(lit('until end of turn'), punct(','), lit('you may cast a spell from among those cards')), lit('you may cast a spell from among those cards this turn')), (): Steps => [{ op: 'mayCast', what: { t: 'result', of: 'milled' }, dur: 'untilEOT', uses: 1 }]),
+  // "You may cast any number of spells from your hand without paying their mana costs": one after another, each chosen in private (CR 608.2g).
+  map(seq(opt(lit('you may')), lit('cast any number of'), filterPhrase, lit('without paying their mana costs')), ([, , f]): Steps | null => {
+    if (!f.plural || f.f.zone !== 'hand') return null;
+    const { zone: _hand, controller: _you, ...only } = f.f;
+    return [{ op: 'castNow', what: { t: 'each', filter: { controller: 'you', zone: 'hand' } }, free: true, optional: true, any: true, ...(Object.keys(only).length > 0 ? { only } : {}) }];
+  }),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
     [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, ...(verb === 'play' ? { play: true as const } : {}) }]),

@@ -42,7 +42,7 @@ import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
-import { cameThisTurn, cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
+import { cameThisTurn, cardOf, findObject, isCommander, livingSeats, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
 import { canSee } from './view.js';
@@ -137,8 +137,8 @@ function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
 const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): RuleEffect[] =>
   grants(state, seat, obj.id).filter((e) => !e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id));
 
-/** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile (CR 601.2a, 611.2). */
-export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
+/** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile or in any graveyard, for all to see (CR 601.2a, 611.2). */
+export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && grants(state, seat, obj.id).length > 0) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
 
 /** The static abilities that let seat play this exiled card for the counter on it, or as one their permanent exiled. */
 function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): CastFrom[] {
@@ -660,6 +660,8 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
     if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
+  // Another player's card in a graveyard, when an effect lets seat cast that very card (CR 601.2a).
+  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, seat, o.id).length > 0) out.push(o);
   const exiled = mods.some((m) => m.rule.zone === 'exile');
   for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
   const top = topCard(state, seat);

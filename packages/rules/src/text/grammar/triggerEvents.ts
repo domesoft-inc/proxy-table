@@ -491,8 +491,8 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
   map(seq(word('whenever'), lit('(any|either|one) of those creatures deals combat damage to a player this'), word('turn', 'combat')),
     ([, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on: { t: 'it' as const }, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
   // "Whenever that creature deals combat damage to a player this combat", "... this turn" (CR 510.2).
-  map(seq(word('whenever'), alt(thatRef('creature'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('deals combat damage to a player this'), word('turn', 'combat')),
-    ([, on, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
+  map(seq(word('whenever'), alt(thatRef('creature'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('deals combat damage to a player'), opt(lit('or planeswalker')), word('this'), word('turn', 'combat')),
+    ([, on, , walker, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const, ...(walker ? { or: [{ ev: 'dealsDamage' as const, combat: true as const, victim: { types: ['planeswalker' as const] } }] } : {}) }, on, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
 );
 
 /** "that creature", "any of those creatures", "a creature that fought this way": what the instructions before spoke of. */

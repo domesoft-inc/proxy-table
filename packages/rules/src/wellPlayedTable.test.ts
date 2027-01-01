@@ -1,7 +1,7 @@
 // Wordings of much-played cards, read from invented text and played: what an effect did "this way" and more.
 import { describe, expect, it } from 'vitest';
-import { activateProblem } from './casting.js';
-import { castWays } from './castWays.js';
+import { activateProblem, castProblem } from './casting.js';
+import { castWays, castableElsewhere } from './castWays.js';
 import { chars } from './characteristics.js';
 import { goadedBy, ruleBoard } from './rules.js';
 import { isAutomatic } from './effects.js';
@@ -10,7 +10,7 @@ import { inKnownWords } from './text/sameWords.js';
 import type { Target } from './state.js';
 import { validateAnswer } from './answers.js';
 import { basic, commander, placed, type CardSpec } from './testing/scenario.js';
-import { aimAt, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(inKnownWords({ name: 'Test Thing', text } as never), { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
@@ -421,5 +421,54 @@ describe('cards looked for and counted by rarer marks', () => {
     expect([t.life(0), t.sc.find('Gift', { zone: 'exile' }).zone]).toEqual([49, 'exile']);
     expect(auto('If at least three colorless mana was spent to cast this spell, draw a card.', true)).toBe(true);
     expect(auto('Exile the top three cards of your library. Until the end of your next turn, you may play those cards. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs.', true)).toBe(true);
+  });
+});
+
+describe('a hit on a player or a planeswalker, cards cast from the hand or a mill (CR 120.3, 608.2g)', () => {
+  const walker = thing('Walker', '', 'Legendary Planeswalker — Test');
+  const hit = (to: 'player' | 'Walker', hands: CardSpec[], mine: CardSpec[]): PlayTable => {
+    const t = playedWhole({ hands: [hands, []], battlefield: [mine, [placed(walker, { counters: { loyalty: 7 } })]], libraries: [[basic('Forest'), basic('Forest'), basic('Forest'), basic('Forest')], [basic('Forest')]] } as never);
+    if (hands.length > 0) t.cast(0, 'Test Spell', aimAt(['Cub']));
+    t.d.run((s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Cub'), target: to === 'player' ? { player: 1 } : { obj: t.sc.id('Walker') } }] } } as never);
+    fight(t, []);
+    return t;
+  };
+  it('draws for either, once', () => {
+    const cub = being('Cub', '2/2', 'Whenever ~ deals combat damage to a player or planeswalker, draw that many cards.');
+    expect([hit('player', [], [cub]).sc.state.zones.hand[0]!.length, hit('Walker', [], [cub]).sc.state.zones.hand[0]!.length]).toEqual([2, 2]);
+    const text = 'Choose target creature you control. Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards.';
+    expect([hit('player', [spell(text)], [being('Cub')]).sc.state.zones.hand[0]!.length, hit('Walker', [spell(text)], [being('Cub')]).sc.state.zones.hand[0]!.length]).toEqual([2, 2]);
+  });
+  it('any number of creature spells from the hand, free', () => {
+    const t = playedWhole({ hands: [[spell('You may cast any number of creature spells from your hand without paying their mana costs.'), being('One'), being('Two'), thing('Rock', '')], []] } as never);
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(['One', 'Two', 'Rock'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield', 'hand']);
+  });
+  it('one spell of the cards each player milled, this turn', () => {
+    const t = playedWhole({ hands: [[spell('Each player mills a card. Until end of turn, you may cast a spell from among those cards.')], []], libraries: [[being('Mine')], [being('Theirs')]] } as never);
+    t.cast(0, 'Test Spell');
+    const may = (n: string): boolean => castProblem(t.sc.state, t.sc.lib, 0, t.sc.id(n), 'front') === null;
+    expect([may('Mine'), may('Theirs')]).toEqual([true, true]);
+    expect(castableElsewhere(t.sc.state, t.sc.lib, 0).map((o) => o.id).sort()).toEqual([t.sc.id('Mine'), t.sc.id('Theirs')].sort());
+    t.cast(0, 'Theirs');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Theirs')).controller).toBe(0);
+    expect(may('Mine')).toBe(false);
+  });
+  it('a creature one dearer that shares a type with the sacrificed one', () => {
+    const t = playedWhole({ battlefield: [[being('Cub'), thing('Pyre', "{2}, {T}, Sacrifice a creature: Search your library for a creature card that shares a creature type with the sacrificed creature and has mana value equal to 1 plus that creature's mana value. Put that card onto the battlefield, then shuffle.")], []], libraries: [[readCard('Elf', 'Creature — Elf', '{3}', '', '1/1'), readCard('Grown', 'Creature — Bear', '{3}', '', '3/3'), being('Same')], []] } as never);
+    let offered: string[] = [];
+    t.activate(0, 'Pyre', 0, (p) => { if (p.body.k !== 'chooseObjects' || p.body.from.some((id) => t.sc.find('Cub').id === id)) return undefined; offered = p.body.from.map((id) => chars(t.sc.state, t.sc.lib, id).name); return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) }; });
+    expect([offered, t.sc.find('Grown').zone]).toEqual([['Grown'], 'battlefield']);
+  });
+  it('a turn without a loyalty ability costs 2 life', () => {
+    const veil = thing('Veil', "At the beginning of your end step, if you didn't activate a loyalty ability of a planeswalker this turn, you lose 2 life.");
+    const life = (use: boolean): number => {
+      const t = playedWhole({ battlefield: [[veil, placed(thing('Walker', '[+1]: You gain 1 life.', 'Legendary Planeswalker — Test'), { counters: { loyalty: 3 } })], []] } as never);
+      if (use) t.activate(0, 'Walker', 0);
+      t.d.run((s) => s.turn.step === 'cleanup' || s.turn.active !== 0);
+      return t.life(0);
+    };
+    expect([life(true), life(false)]).toEqual([41, 38]);
   });
 });
