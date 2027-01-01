@@ -2,6 +2,7 @@
 // tokens by what made them (CR 608.2h), the creatures that convoked a permanent (CR 702.51c), and generators that choose (CR 608.2d).
 import { expect, it } from 'vitest';
 
+import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
@@ -116,4 +117,78 @@ it('"they" are all that attacked', () => {
   const t = table([elk(), elk('Other Elk'), host('Whenever one or more creatures you control attack, they gain indestructible until end of turn.')], [], [elk('Wall One', 0, 9), elk('Wall Two', 9, 9)]);
   fight(t, [['Test Elk', 1], ['Other Elk', 1]], [['Wall One', 'Test Elk'], ['Wall Two', 'Other Elk']]);
   expect(['Test Elk', 'Other Elk'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield']);
+});
+
+it('batch of other words, read', () => {
+  for (const text of [
+    "At the beginning of your upkeep, you may sacrifice an artifact. If you don't, tap ~ and it deals 2 damage to you.",
+    'At the beginning of your upkeep, unless you sacrifice an Island, sacrifice ~ and it deals 6 damage to you.',
+    "When ~ enters, draw three cards. Then if it wasn't kicked, discard three cards.",
+    'Whenever you cast a noncreature spell, you may pay {1}. If you do, ~ gets +2/+1 and creatures you control gain haste until end of turn.',
+    'Whenever a player casts a spell, that player may pay {2}. If the player does, they draw a card.',
+    'At the beginning of your upkeep, roll a six-sided die. If you roll a 6, sacrifice ~. On a 3 or 4, draw a card.',
+    'When ~ dies, target creature an opponent controls gets -1/-1 until end of turn. That creature gets -4/-4 instead if you control an artifact.',
+    "When ~ enters, you may search your library for a land card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token.",
+    'At the beginning of your upkeep, sacrifice ~ unless any player pays {3}.',
+    'Whenever ~ attacks, for each opponent, you create a 2/2 black Zombie creature token unless that player sacrifices a creature of their choice.',
+    'When ~ enters, draw a card, then choose a color. ~ becomes the chosen color.',
+    'Whenever ~ attacks, untap it and all Samurai you control.',
+  ]) expect([text, readings(host(text, '2/2'))]).toEqual([text, ['understood']]);
+});
+
+it('the creature with the least power, one of those tied', () => {
+  const t = table([elk('Test Giant', 5, 5)], [host('When ~ enters, destroy the creature with the least power. If two or more creatures are tied for least power, you choose one of them.', '3/3')], [elk(), elk('Other Elk')]);
+  t.cast(0, 'Test Host', pick('Other Elk')); t.settle(pick('Other Elk'));
+  expect(['Test Giant', 'Test Elk', 'Other Elk'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield', 'graveyard']);
+});
+
+it('a target with the greatest power among theirs', () => {
+  const t = table([elk('Test Giant', 9, 9)], [host('When ~ enters, destroy target creature with the greatest power among creatures your opponents control.', '1/1')], [elk(), elk('Test Ogre', 4, 4)]);
+  t.cast(0, 'Test Host'); t.settle();
+  expect(['Test Giant', 'Test Elk', 'Test Ogre'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield', 'graveyard']);
+});
+
+it('for each opponent who cannot, so many', () => {
+  for (const [cards, gained, counters] of [[0, 4, 2], [1, 0, 0]] as const) {
+    const t = table([], [host("When ~ enters, each opponent discards a card. For each opponent who can't, you gain 4 life.", '1/1'), host("When ~ enters, each opponent discards a card. For each opponent who can't, put two +1/+1 counters on ~.", '1/1', '{1}', 'Other Host')], [], {});
+    for (const id of [...(t.sc.state.zones.hand[1] ?? [])]) expect(id).toBeUndefined();
+    const before = life(t, 0);
+    const u = cards === 0 ? t : playedWhole({ battlefield: [[], []], hands: [[host("When ~ enters, each opponent discards a card. For each opponent who can't, you gain 4 life.", '1/1'), host("When ~ enters, each opponent discards a card. For each opponent who can't, put two +1/+1 counters on ~.", '1/1', '{1}', 'Other Host')], [basic('Forest', 'H1'), basic('Forest', 'H2')]], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 } });
+    u.cast(0, 'Test Host'); u.settle();
+    u.cast(0, 'Other Host'); u.settle();
+    expect([life(u, 0) - before, countersOf(u, 'Other Host')]).toEqual([gained, counters]);
+  }
+});
+
+it('each creature that blocks beyond the first', () => {
+  const t = table([host('Whenever ~ becomes blocked, it gets -1/-1 until end of turn for each creature blocking it beyond the first.', '5/5')], [], [elk('Wall One', 0, 9), elk('Wall Two', 0, 9), elk('Wall Three', 0, 9)]);
+  const sizes: (number | null)[] = [];
+  fight(t, [['Test Host', 1]], [['Wall One', 'Test Host'], ['Wall Two', 'Test Host'], ['Wall Three', 'Test Host']], () => { sizes.push(chars(t.sc.state, t.sc.lib, t.sc.id('Test Host')).power); return undefined; });
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Host')).power).toBe(3);
+});
+
+it('another of the kind, theirs, and how it was', () => {
+  const t = table([elk()], [host('When ~ enters, tap up to one target creature. If an opponent controls that creature, put a stun counter on it.', '1/1'), host('When ~ enters, put a +1/+1 counter on target creature. If that creature is another Elk, put two +1/+1 counters on it instead.', '1/1', '{1}', 'Other Host'),
+    host('When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield. If that creature had power 2 or less, put a +1/+1 counter on ~.', '1/1', '{1}', 'Third Host')], [elk('Their Elk')]);
+  t.cast(0, 'Test Host', aimAt(['Their Elk'])); t.settle(aimAt(['Their Elk']));
+  expect(countersOf(t, 'Their Elk', 'stun')).toBe(1);
+  t.cast(0, 'Other Host', aimAt(['Test Elk'])); t.settle(aimAt(['Test Elk']));
+  expect(countersOf(t, 'Test Elk')).toBe(2);
+  t.cast(0, 'Third Host', aimAt(['Their Elk'])); t.settle(aimAt(['Their Elk']));
+  expect([t.sc.find('Their Elk').zone, countersOf(t, 'Third Host')]).toEqual(['exile', 1]);
+});
+
+it('that player may have it deal damage to them, or you have your Treasure', () => {
+  for (const [yes, lost, made] of [[true, 2, 0], [false, 0, 1]] as const) {
+    const t = table([host("Whenever an opponent casts a spell, that player may have ~ deal 2 damage to them. If the player doesn't, you create a Treasure token.")], [], [], { hands: [[], [elk()]], turn: { active: 1, step: 'main1', priority: 1 } });
+    const before = life(t, 1);
+    t.cast(1, 'Test Elk', say(yes)); t.settle(say(yes));
+    expect([before - life(t, 1), there(t, 'Treasure')]).toEqual([lost, made]);
+  }
+});
+
+it('a card of either kind from among those milled', () => {
+  const t = table([], [host('When ~ enters, mill three cards. You may put a Plains card or a creature card with mana value 3 or less from among the cards milled this way into your hand.', '1/1')], [], { libraries: [[elk(), basic('Plains'), ...wood('A')], wood('B')] });
+  t.cast(0, 'Test Host', both(say(true), pick('Test Elk'))); t.settle(both(say(true), pick('Test Elk')));
+  expect([t.sc.find('Test Elk').zone, t.sc.find('Plains').zone]).toEqual(['hand', 'graveyard']);
 });

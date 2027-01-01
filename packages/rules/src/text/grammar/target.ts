@@ -148,6 +148,18 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
   return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
 };
 
+/**
+ * "creature with the greatest power among creatures your opponents control", "nonland permanent with the lowest mana value":
+ * the one that has it, or any of those tied (ir.ts Trait extreme). Without "among" it is among all of the kind.
+ */
+export const withExtreme: P<{ f: ObjectFilter; plural: boolean }> = map(
+  seq(filterPhrase, lit('with the'), word('greatest', 'highest', 'least', 'lowest'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), opt(map(seq(word('among'), filterPhrase), ([, g]) => g))),
+  ([f, , w, stat, g]) => {
+    const among = g?.f ?? f.f;
+    if ((g !== undefined && !g.plural) || among.other || /"thatPlayer"|"defendingPlayer"|"t":/.test(JSON.stringify(among)) || (f.f.zone ?? among.zone) !== among.zone) return null;
+    return { f: sortFilter({ ...f.f, ...(among.zone ? { zone: among.zone } : {}), trait: { extreme: { stat, ...(w === 'least' || w === 'lowest' ? { least: true as const } : {}), among } } }), plural: f.plural };
+  });
+
 /** Every kind of target phrase; its words are put to it by targetReq. */
 const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
@@ -183,6 +195,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), alt(spellOrAbility, stackKinds)), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
+  map(seq(word('target'), withExtreme), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f }))),
   kindsOfTarget,
   map(seq(fixed, word('target'), filterPhrase, lit('that share a (card|permanent) type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type from your graveyard')), ([n, , f]) =>
@@ -345,8 +358,8 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
 /** "~ and Drakes you control each get +1/+1": it and every one of those, ~ itself once (CR 608.2c). */
-const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(lit('other')), filterPhrase, opt(word('each'))), ([, , f]): Ref | null =>
-  (!f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
+const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, all, f]): Ref | null =>
+  ((!f.plural && all === undefined) || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
 
 /** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
 const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {

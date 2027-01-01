@@ -3,7 +3,7 @@
 // reads them back. explain.ts adds them to its adjectives and suffixes.
 import { NO_BASIC_LAND } from './grammar/filterMore.js';
 import type { ObjectFilter, Ref } from '../ir.js';
-import { quantityText } from './explain.js';
+import { filterText, quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
@@ -57,6 +57,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.base) out.push('with base power and toughness ' + trait.base.join('/'));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
+  if (trait?.extreme) out.push('with the ' + (trait.extreme.least ? 'least ' : 'greatest ') + (trait.extreme.stat === 'manaValue' ? 'mana value' : trait.extreme.stat) + ' among ' + filterText(trait.extreme.among, true));
   if (trait?.madeBySource) out.push('created with ~');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));

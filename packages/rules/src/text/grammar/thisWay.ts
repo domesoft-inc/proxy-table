@@ -256,6 +256,9 @@ const someMilled: P<{ f: ObjectFilter; pick: Pick | null }> = alt<P<{ f: ObjectF
   map(seq(lit('up to'), number, filterPhrase), ([, n, f]) => (f.plural !== (n !== 1) || n < 1 ? null : { f: f.f, pick: { n, upTo: true } })),
   map(seq(lit('any number of'), filterPhrase), ([, f]) => (f.plural ? { f: f.f, pick: { n: 99, upTo: true } } : null)),
   map(seq(word('all'), filterPhrase), ([, f]) => (f.plural ? { f: f.f, pick: null } : null)),
+  // "A Plains card or a creature card with mana value 3 or less": one of either.
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) => (a.plural || b.plural || [a.f, b.f].some((f) => f.controller !== undefined || (f.zone !== undefined && f.zone !== 'battlefield')) ? null
+    : { f: { anyOf: [a.f, b.f].map(({ zone: _z, ...f }) => f) }, pick: { n: 1 } })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : { f: f.f, pick: { n: 1 } })),
 );
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */

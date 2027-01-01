@@ -12,7 +12,7 @@ import { shareCreatureType } from './creatureTypes.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import { chars, controllerOf } from './characteristics.js';
+import { allChars, chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { cameThisTurn, opponentsOf, readTurnLog } from './state.js';
@@ -151,6 +151,12 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
   if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib)) return false;
+  const extreme = f.trait?.extreme;
+  if (extreme) {
+    if (!env?.lib || !again(extreme.among)) return false;
+    const [own, all] = [d[extreme.stat], (env.all ?? allChars(state, env.lib, d.zone)).filter((x) => x.zone === d.zone && again(extreme.among, x)).flatMap((x) => x[extreme.stat] ?? [])];
+    if (own === null || own !== (extreme.least ? Math.min(...all) : Math.max(...all))) return false;
+  }
   // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
   if (f.trait?.madeBySource) {
     const made = state.objects[d.id]?.madeBy;

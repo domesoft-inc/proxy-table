@@ -212,7 +212,11 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
   // "If that permanent had mana value 3 or less": as it last was (CR 608.2h).
-  map(seq(alt(map(lit('it had'), () => IT), map(seq(itWords, word('had')), ([r]) => r)), lit('mana value'), number, cmpWords), ([what, , n, c]) => ({ c: 'is' as const, what, filter: { manaValue: [c, n] } })),
+  map(seq(alt(map(lit('it had'), () => IT), map(seq(itWords, word('had')), ([r]) => r)), alt(map(lit('mana value'), () => 'manaValue' as const), map(word('power', 'toughness'), (w) => w as 'power' | 'toughness')), number, cmpWords), ([what, stat, n, c]) => ({ c: 'is' as const, what, filter: { [stat]: [c, n] } })),
+  // "Tap target creature. If an opponent controls that creature, ..." (CR 608.2h).
+  map(seq(lit('an opponent controls'), alt(map(seq(word('it'), ahead(alt(punct(',', '.'), end))), () => IT), itWords)), ([, what]): ConditionIR => ({ c: 'is', what, filter: { controller: 'opponent' } })),
+  // "If that creature is another Hero": one that is not ~.
+  map(seq(alt(map(lit('it is'), () => IT), map(word("it's"), () => IT), map(seq(itWords, word('is')), ([r]) => r)), word('another'), filterPhrase), ([what, , f]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { c: 'is' as const, what, filter: sortFilter({ ...f.f, other: true }) })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), hasA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
 );
 

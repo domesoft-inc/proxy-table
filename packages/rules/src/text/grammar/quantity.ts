@@ -288,6 +288,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  // "for each creature blocking it beyond the first": one fewer, and never less than none (CR 107.1b).
+  map(seq(lit('for each'), filterPhrase, lit('beyond the first')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { minus: [{ count: f.f }, 1] as [Quantity, Quantity] })),
   map(lit('for each card type among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
