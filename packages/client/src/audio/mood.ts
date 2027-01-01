@@ -52,14 +52,18 @@ const LEAVE = [0, 1.5, 4.5, 10, 16] as const;
 
 /**
  * The heat a game keeps however quiet it goes: battle while a player still in it is down to a quarter
- * of the starting life, tense at half, or from the seventh table turn on.
+ * of the starting life, tense at half, or from the seventh table turn on. `rules`: what a rules game
+ * adds, its players by seat and the offset of its turn count; a player who is out there keeps their life.
  */
-export function stakesOf(view: Partial<Pick<PlayerView, 'started' | 'players' | 'turn' | 'settings'>>): number {
+export function stakesOf(
+  view: Partial<Pick<PlayerView, 'started' | 'players' | 'turn' | 'settings'>>,
+  rules?: { players: readonly ({ status: string } | undefined)[]; turn: { offset?: number } },
+): number {
   if (!view.started || !view.players) return 0;
   const start = view.settings?.startingLife ?? 0;
-  const lowest = Math.min(...view.players.filter((p) => p.life > 0).map((p) => p.life));
+  const lowest = Math.min(...view.players.filter((p) => p.life > 0 && (rules?.players[p.seat]?.status ?? 'playing') === 'playing').map((p) => p.life));
   if (lowest <= start / 4) return ENTER[2];
-  const late = view.turn ? tableTurn(view.turn.number, view.players.length) >= LATE : false;
+  const late = view.turn ? tableTurn(view.turn.number, view.players.length, rules?.turn.offset) >= LATE : false;
   return lowest <= start / 2 || late ? ENTER[1] : 0;
 }
 

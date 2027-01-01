@@ -69,6 +69,18 @@ describe('how heated the game is', () => {
     expect(level(stakesOf(game([40, 40], 13)))).toBe(1);
   });
 
+  it('takes from a rules game who is still in it and what the turn bar counts', () => {
+    const game = (life: number[], number: number) => ({
+      started: true, turn: { number, phase: 'Main1' as const, activeSeat: 0 }, settings: { startingLife: 40 } as never,
+      players: life.map((l, seat) => ({ ...playerSummary(seat), life: l })),
+    });
+    const playing = { status: 'playing' }, gone = { status: 'lost' };
+    // Conceding leaves the life total as it was.
+    expect(stakesOf(game([5, 40, 40], 1), { players: [gone, playing, playing], turn: {} })).toBe(0);
+    // Turn 13 with 6 passed over is table turn 7, as the turn bar shows it.
+    expect(stakesOf(game([40, 40, 40], 13), { players: [playing, playing, gone], turn: { offset: 6 } })).toBeGreaterThan(0);
+  });
+
   it('is as hot as it was while nobody moves the turn on, and after an undo', () => {
     const at = (number: number, phase: 'Combat' | 'Main1') => phasesPlayed({ number, phase, activeSeat: 0 } as never);
     const mood = new MoodTracker();
