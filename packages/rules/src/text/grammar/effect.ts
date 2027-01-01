@@ -2688,8 +2688,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (ever && ever.i < e) { out.steps.push({ op: 'delayed', when: ever.v[0].when, on: ever.v[0].on, watch: 'object', body: body(ever.i) }); return; }
     const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
     if (those && those.i < e) {
-      const { when, on, dur, fought } = those.v[0];
-      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur };
+      const { when, on, dur, fought, once } = those.v[0];
+      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur, ...(once ? { once } : {}) };
       if (!fought) { out.steps.push(step); return; }
       // "Whenever a creature that fought this way dies this turn": only where they did fight.
       const did = last?.op === 'may' ? last.body.steps : out.steps;

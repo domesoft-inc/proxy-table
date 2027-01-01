@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { charsOnBoard } from './rules.js';
 import { aimAt, playedWhole, readCard } from './testing/play.js';
+import { advance } from './testing/advance.js';
 
 const spell = (text: string) => readCard('Test Word', 'Instant', '{0}', text);
 const body = (name: string, text = '', pt = '2/2') => readCard(name, 'Creature — Bear', '{0}', text, pt);
@@ -63,4 +64,23 @@ it('a creature is sacrificed by who controls it', () => {
   const t = playedWhole({ battlefield: [[body('Goat', '{0}: This creature\'s controller sacrifices it and draws a card.')], []], libraries: [[cub, mole], []] });
   t.activate(0, 'Goat', 0);
   expect([t.sc.state.zones.graveyard[0]?.length, t.hand(0).length]).toStrictEqual([1, 1]);
+});
+
+it('an effect that says no end stays (CR 611.2a)', () => {
+  const t = playedWhole({ battlefield: [[body('Drake', '{0}: This creature gets +2/+0 and gains flying.')], []], libraries: [[cub], [cub]] });
+  t.activate(0, 'Drake', 0);
+  advance(t, (g) => g.turn.active === 1);
+  const c = charsOnBoard(t.sc.state, t.sc.lib, t.sc.find('Drake').id);
+  expect([c.power, c.abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'flying')]).toStrictEqual([4, true]);
+});
+it('two go back on top in the order chosen, the rest into the graveyard (CR 401.4)', () => {
+  const t = playedWhole({ hands: [[spell('Look at the top three cards of your library, then put up to two of them back on top of your library in any order and the rest into your graveyard.')], []], libraries: [[ox, cub, mole, elk], []] });
+  t.cast(0, 'Test Word', (p) => { const from = p.body.k === 'chooseObjects' ? p.body.from : []; return p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: ['Cub', 'Ox'].map((n) => from.find((id) => t.names([id])[0] === n)!) } : undefined; });
+  expect([t.names(t.sc.state.zones.library[0] ?? []), t.names(t.sc.state.zones.graveyard[0] ?? [])]).toStrictEqual([['Elk', 'Ox', 'Cub'], ['Mole', 'Test Word']]);
+});
+it('a creature watched for the turn, and one turned up only where it is face down', () => {
+  expect(() => spell('Target creature gets +2/+2 until end of turn. When that creature becomes blocked this turn, draw a card.')).not.toThrow();
+  const t = playedWhole({ hands: [[spell('Choose target creature you control. Turn it face up if it\'s face down. Then it deals damage equal to its power to each other creature.')], []], battlefield: [[body('Giant', '', '5/5')], [cub]] });
+  t.cast(0, 'Test Word', aimAt(['Giant']));
+  expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Giant']);
 });
