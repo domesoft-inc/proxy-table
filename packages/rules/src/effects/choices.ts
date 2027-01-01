@@ -6,6 +6,7 @@ import { effectSteps, modalMax, modeTexts } from '../casting.js';
 import type { Modal } from '../modes.js';
 import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
+import { ruleBoard } from '../rules.js';
 import type { Derived } from '../state.js';
 import { allChars, chars } from '../characteristics.js';
 import { chosenOf as keptChoice, writeChosen } from '../chosen.js';
@@ -48,6 +49,9 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   }
   const seat = players(run, 'thatPlayer')[0];
   if (seat === undefined) return 'next';
+  // "They face that choice an additional time", once more for each permanent of an opponent's that says so.
+  const again = step.again ? 0 : ruleBoard(state, run.lib).mods.filter((m) => m.rule.k === 'facesAgain' && m.src.controller !== seat).length;
+  if (again > 0 && !answers) return Array.from({ length: again + 1 }, (): QStep => ({ ...step, again: true }));
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: seat === run.you ? 'choosing one' : VILLAINOUS_TITLE,

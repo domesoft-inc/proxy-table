@@ -637,7 +637,11 @@ function abilityEffects(
       if (color === undefined) continue;
       modify = { k: modify.k, colors: [color] };
     }
-    if (modify.k === 'control') modify = { k: 'control', to: you };
+    if (modify.k === 'control') {
+      const to = modify.who === 'monarch' ? monarchOf(state) : you;
+      if (to === null) continue;
+      modify = { k: 'control', to };
+    }
     if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';

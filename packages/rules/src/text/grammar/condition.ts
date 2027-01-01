@@ -351,6 +351,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
     (f.plural || f.f.controller !== undefined || f.f.zone !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: '>=' as const, b: 1 })),
   // "you control a commander": any player's (CR 903.3d).
   map(seq(lit('you control'), atLeast, filterPhrase, lit('with different names')), ([, n, f]) => ({ c: 'compare' as const, a: { distinctNames: { ...f.f, controller: 'you' as const, zone: 'battlefield' as const } }, cmp: n[0], b: n[1] })),
+  map(lit("you control a commander that's a creature or planeswalker"), () => ({ c: 'controls' as const, filter: { commander: true, types: ['creature' as const, 'planeswalker' as const] } })),
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).
   map(lit('you control a creature with the greatest power among creatures on the battlefield'), () => ({ c: 'all' as const, conds: [
@@ -501,7 +502,7 @@ export const effectCondition: P<ConditionIR> = alt(
   // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
   map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
   // "If it's a creature or if {G}{W} was spent to cast this spell": either.
-  map(seq(alt(condition, aboutIt), lit('or if'), condition), ([a, , b]): ConditionIR => ({ c: 'any', conds: [a, b] })),
+  map(seq(alt(condition, aboutIt), word('or'), opt(word('if')), alt(condition, spentCondition)), ([a, , , b]): ConditionIR => ({ c: 'any', conds: [a, b] })),
   condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */

@@ -124,7 +124,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     return [{ ...rest, what: { t: 'it' } }];
   }
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.
-  const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard') && !o.status.faceDown; });
+  const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard' || (o.zone === 'hand' && o.owner === run.you)) && !o.status.faceDown; });
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
   const faceUp = ((step.any === true && step.what.t !== 'each') || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
@@ -252,7 +252,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
-  const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, copy: step.copy === true, ...(step.instead ? { instead: step.instead } : {}), ...(step.as ? { as: step.as } : {}), via: run.self, ...faces, ...(part ? { face: part } : {}),
+  const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, copy: step.copy === true, ...(step.instead ? { instead: step.instead } : {}), ...(step.as ? { as: step.as } : {}), ...(step.less ? { less: step.less } : {}), via: run.self, ...faces, ...(part ? { face: part } : {}),
     // "A creature spell from among them": the Aura a card with bestow could be cast as is none (CR 702.103d).
     fits: (d) => {
       const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : [])];

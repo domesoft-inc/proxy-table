@@ -321,16 +321,19 @@ const twoPuts: P<Steps> = map(
 // ---------------------------------------------------------------------------------------------
 
 /** How many targets an amount is divided among: "any number of", "up to three", "one or two", "one, two, or three". */
-const among: P<{ min: number; max: number }> = alt(
+interface Among { min: number; max: number; upTo?: Quantity; exactly?: true }
+const among: P<Among> = alt<P<Among>[]>(
+  // "Among X target creatures": as many as the X of the spell (CR 601.2c).
+  map(seq(word('x'), ahead(word('target'))), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
   map(lit('any number of'), () => ({ min: 0, max: ANY_NUMBER })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('one , two , or three'), () => ({ min: 1, max: 3 })),
   map(lit('one or two'), () => ({ min: 1, max: 2 })),
   map(number, (n) => (n >= 1 ? { min: n, max: n } : null)),
 );
-const req = (what: TargetReq['what'], n: { min: number; max: number }, extra: Partial<TargetReq> = {}): TargetReq => ({ what, ...extra, min: n.min, max: n.max, text: '' });
+const req = (what: TargetReq['what'], n: Among, extra: Partial<TargetReq> = {}): TargetReq => ({ what, ...extra, ...n, text: '' });
 const wordsOf = (t: readonly Token[], from: number, to: number): string =>
-  t.slice(from, to).map((tk) => (tk.k === 'word' ? tk.w : tk.k === 'num' ? String(tk.n) : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
+  t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.w === 'x' ? 'X' : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
 
 /** The targets of a divided amount: "any number of targets" (CR 115.4), "... target creatures and/or players", "... target creatures". */
 /** "... to any number of targets", with no "among". */

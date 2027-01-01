@@ -125,6 +125,31 @@ export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: An
   const on = (id: ObjId | undefined): id is ObjId => id !== undefined && findObject(state, id)?.zone === 'battlefield';
   const from = objectsOf(run, step.from)[0];
   const to = objectsOf(run, step.to)[0];
+  if (step.any && step.from.t === 'each') {
+    if (!on(to)) return 'next';
+    // "Any number of counters from among creatures you control": of each of them, all asked at once (CR 122.5, 608.2d).
+    const force = rulesInForce(state, run.lib);
+    const all = objectsOf(run, step.from).filter((id) => on(id) && id !== to).flatMap((id) => Object.entries(getObject(state, id).counters)
+      .filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !countersForbidden(state, run.lib, { obj: to }, k, force) && !counterStays(state, run.lib, id, k)).map(([kind, n]) => ({ id, kind, n })));
+    if (all.length === 0) return 'next';
+    if (!answers) {
+      return askFor(run, all.map(({ id, kind, n }) => makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'moving ' + kind + ' counters',
+        body: { k: 'chooseNumber', min: 0, max: n, text: 'Move how many ' + kind + ' counters from ' + chars(state, run.lib, id).name + '?' }, default: { k: 'chooseNumber', n },
+      })));
+    }
+    const sum: Record<string, number> = {};
+    for (const [i, x] of all.entries()) {
+      const a = answers[i];
+      const n = a?.k === 'chooseNumber' ? Math.max(0, Math.min(x.n, Math.floor(a.n))) : x.n;
+      if (n <= 0) continue;
+      changeCounters(state, { obj: x.id }, x.kind, -n, run.you);
+      sum[x.kind] = (sum[x.kind] ?? 0) + n;
+    }
+    for (const [kind, n] of Object.entries(sum)) putCounters(state, run.lib, to, kind, n, run.you);
+    memo.them = [to];
+    return 'next';
+  }
   if (!on(from) || !on(to) || from === to) return 'next';
   const force = rulesInForce(state, run.lib);
   const held = getObject(state, from).counters;

@@ -964,3 +964,32 @@ it('a copy that is a white Zombie only when embalmed (CR 702.128a, 707.9)', () =
   b.activate(0, 'Faces', chars(b.sc.state, b.sc.lib, b.sc.find('Faces', { zone: 'graveyard' }).id).abilities.findIndex((a) => a.ir.kind === 'activated'));
   expect(look(b)).toEqual([['Ox', ['W'], ['Ox', 'Zombie'], 0]]);
 });
+
+it('counters moved from among creatures, as many of each as is said (CR 122.5)', () => {
+  const t = playedWhole({ battlefield: [[placed(being('Ox'), { counters: { '+1/+1': 3 } } as never), placed(being('Elk'), { counters: { '+1/+1': 1, flying: 1 } } as never)], []], hands: [[being('Mover', '1/1', 'When this creature enters, put a hexproof counter on target creature. Then move any number of counters from among creatures you control onto that creature.')], []] });
+  t.cast(0, 'Mover', both(aimAt(['Mover']), (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: Math.min(p.body.max ?? 0, 2) } : undefined)));
+  expect([t.sc.find('Mover').counters, t.sc.find('Ox').counters['+1/+1'], of(t, 'Elk').counters]).toEqual([{ hexproof: 1, '+1/+1': 3, flying: 1 }, 1, {}]);
+});
+
+it('one put onto the battlefield for one sacrificed, of the cards looked at (CR 608.2c)', () => {
+  const text = "At the beginning of your end step, if you control a creature, look at the top three cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order.";
+  const go = (yes: boolean) => {
+    const t = playedWhole({ battlefield: [[thing('Rite', text, 'Enchantment'), being('Ox')], []], libraries: [[being('Giant', '5/5', '', 'Creature — Giant', '{3}{G}'), being('Elk', '3/3', '', 'Creature — Elk', '{2}{G}'), land('Rock'), land('Deep')], []] });
+    const seen: string[] = [];
+    until(t, (s) => s.turn.active === 1, both((p, x) => { if (p.body.k === 'chooseObjects') seen.push(...x.names(p.body.from)); return undefined; }, both(say(yes), (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => ['Elk', 'Ox'].includes(x.names([id])[0] as string)).slice(0, Math.min(1, p.body.max)) } : undefined))));
+    return [t.names(t.sc.state.zones.battlefield).sort(), names(t, 'library', 0).length, top(t, 0, 1), seen.includes('Deep')];
+  };
+  expect(go(true)).toEqual([['Elk', 'Rite'], 3, ['Deep'], false]);
+  expect(go(false)).toEqual([['Ox', 'Rite'], 4, ['Deep'], false]);
+});
+
+it('life lost up to so much in the turn (CR 608.2h)', () => {
+  const text = '−8: You get an emblem with "Whenever an opponent is dealt combat damage by one or more creatures you control, if that player lost less than 8 life this turn, they lose life equal to the difference."';
+  const go = (pt: string) => {
+    const t = playedWhole({ battlefield: [[placed(thing('Queen', text, 'Legendary Planeswalker — Queen', undefined as never), { counters: { loyalty: 8 } } as never), being('Ox', pt)], []] });
+    t.activate(0, 'Queen', 0);
+    fight(t, [['Ox', 1]], []);
+    return life(t, 1);
+  };
+  expect([go('2/2'), go('9/9')]).toEqual([32, 31]);
+});

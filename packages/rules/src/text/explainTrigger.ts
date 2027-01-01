@@ -104,7 +104,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       if (!w.attackers && (!w.defender || w.whose === undefined)) return null;
       const { controller: _c, ...kind } = f ?? {};
       if (w.recheck) return 'Whenever ' + who + ' attack' + s + ' with creatures, if ' + count(w.attackers as NonNullable<TriggerIR['attackers']>) + ' of them are attacking you or a planeswalker you control';
-      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'enchantedOrTheirs' ? ' enchanted player or a planeswalker they control' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
+      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'yours' ? ' a planeswalker you control' : w.defender === 'enchantedOrTheirs' ? ' enchanted player or a planeswalker they control' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
       return 'Whenever ' + who + ' attack' + s + whom + (w.attackers ? ' with ' + count(w.attackers) + ' ' + h.filterText(kind, true) : '');
     }
     case 'blocks': {

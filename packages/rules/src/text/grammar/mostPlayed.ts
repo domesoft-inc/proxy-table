@@ -141,6 +141,24 @@ const notesMana: P<Steps> = map(lit('note the type of mana spent to pay this act
 /** "As many times as you choose, you may exile the top card of your library. If the total mana value of the cards exiled this way is 13 or less, you may cast any number of spells from among those cards without paying their mana costs." */
 const pushLuck: P<Steps> = map(seq(lit('as many times as you choose'), punct(','), lit('you may exile the top card of your library'), punct('.'), lit('if the total mana value of the cards exiled this way is'), number, lit('or less'), punct(','),
   lit('you may cast any number of spells from among'), alt(lit('those cards'), lit('them')), lit('without paying their mana costs')), ([, , , , , max]) => [{ op: 'exileUpToTotal', max }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, any: true }]);
+/** "Move any number of counters from among creatures you control onto that creature" (CR 122.5). */
+const movedFromAmong: P<Steps> = map(seq(lit('move any number of'), opt(counterKind), word('counters'), lit('from among'), filterPhrase, word('onto'), objectRef), ([, kind, , , f, , to]) => (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || to.t === 'each' || to.t === 'several' ? null
+  : [{ op: 'moveCounters', from: { t: 'each', filter: f.f }, to, ...(kind === undefined ? {} : { kind }), any: true }]));
+/** "Look at the top seven cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order." */
+const looksThenGivesUp: P<Steps> = map(seq(lit('look at the top'), number, lit('cards of your library'), punct('.'), lit('then you may sacrifice'), word('a', 'an'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit('you may put'), word('a', 'an'), filterPhrase,
+  lit('from among'), alt(lit('those cards'), word('them')), lit('onto the battlefield'), punct(','), lit('where X is'), number, lit("plus the sacrificed creature's mana value"), punct('.'), lit('put the rest on the bottom of your library in a random order')),
+  ([, n, , , , , given, , , , , , f, , , , , , more]) => {
+    if (given.plural || given.f.zone !== undefined || f.plural || f.f.zone !== undefined || f.f.manaValueX !== '<=') return null;
+    const { manaValueX: _x, ...kind } = f.f;
+    const under = { to: 'battlefield' as const, rest: 'bottom' as const, random: true as const };
+    const dig: StepIR = { op: 'dig', who: 'you', n, take: 1, filter: sortFilter({ ...kind, manaValueVs: { cmp: '<=', n: { minus: [{ stat: 'manaValue', of: { t: 'bound', name: 'sacrificed' } }, -more] } } }), ...under };
+    return [{ op: 'look', who: 'you', zone: 'library', n }, { op: 'may', who: 'you', body: { steps: [{ op: 'playerSacrifices', who: 'you', filter: given.f, n: 1 }] }, ifYouDo: { steps: [dig] }, ifYouDont: { steps: [{ op: 'dig', who: 'you', n, take: 0, ...under }] } }];
+  });
+/** "If that player lost less than 8 life this turn, they lose life equal to the difference" (CR 608.2h). */
+const upToLost: P<Steps> = map(seq(lit('if that player lost less than'), number, lit('life this turn'), punct(','), lit('they lose life equal to the difference')), ([, n]) => {
+  const lost: Quantity = { happened: 'lifeLost', who: 'thatPlayer' };
+  return [{ op: 'if', cond: { c: 'compare', a: lost, cmp: '<', b: n }, then: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: { minus: [n, lost] } }] } }];
+});
 /** "Until your next turn, each creature attacks each combat if able and attacks a player other than you if able" (CR 508.1d). */
 const sentAway: P<Steps> = map(seq(lit('until your next turn'), punct(','), objectRef, lit('(attacks|attack) each combat if able and (attacks|attack) a player other than you if able')), ([, , what]) => (what.t !== 'each' ? null : [{ op: 'rule', what, rule: 'mustAttack', dur: 'untilYourNextTurn', elsewhere: true }]));
 /** "Remove a lore counter from each of any number of Sagas you control": chosen as it is done (CR 608.2d). */
@@ -149,7 +167,7 @@ const offSome: P<Steps> = map(seq(lit('remove a'), counterKind, lit('counter fro
 /** "Each player returns all creature cards from their graveyard that weren't put there this way to the battlefield": of what was sacrificed just before (CR 608.2c). */
 const returnsOld: P<Steps> = map(seq(opt(word('then')), lit('each player returns all'), filterPhrase, opt(lit('from their graveyard')), lit("that weren't put there this way to the battlefield")), ([, , f, yard]) => (!f.plural || (f.f.zone !== 'graveyard') === (yard === undefined) ? null
   : [{ op: 'move', what: { t: 'each', filter: sortFilter({ ...(({ controller: _c, ...x }) => x)(f.f), zone: 'graveyard', notRef: { t: 'result', of: 'sacrificed' } }) }, to: 'battlefield', under: 'owner' }]));
-export const mostClauses: P<Steps>[] = [lazy(() => sentAway), lazy(() => offSome), lazy(() => returnsOld), lazy(() => ontoAnother), adaptsAgain, notesMana,map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
+export const mostClauses: P<Steps>[] = [lazy(() => movedFromAmong), lazy(() => upToLost), lazy(() => sentAway), lazy(() => offSome), lazy(() => returnsOld), lazy(() => ontoAnother), adaptsAgain, notesMana,map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
 /**
  * "Each opponent exiles cards from the top of their library until they exile an instant or sorcery card, then shuffles the rest into
  * their library. You may cast up to X instant and/or sorcery spells from among cards exiled this way without paying their mana costs" (CR 608.2g).
@@ -203,4 +221,4 @@ const ontoAnother: P<Steps> = map(seq(lit('attach ~ to another'), alt(lit('one o
 /** "For each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost" (CR 115.1, 608.2g). */
 const castOfEach: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('you may cast up to one target'), filterPhrase, lit('without paying its mana cost'), opt(seq(punct('.'), lit('if a spell cast this way would be put into a graveyard'), punct(','), lit('exile it instead')))), ([, , , f, , exile]): Steps | null =>
   (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'thatPlayer' ? null : [{ op: 'castNow', what: { t: 'target', i: 0, req: { what: 'object', filter: { ...f.f, controller: 'opponent' }, min: 0, max: 1, onePer: 'opponent', text: 'up to one target ' + (f.f.types ?? ['card']).join(' or ') + (f.f.types ? ' card' : '') + " from that player's graveyard (for each opponent)" } }, any: true, optional: true, free: true, ...(exile ? { exile: true as const } : {}) }]));
-export const mostAcross: P<Steps> = alt(pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+export const mostAcross: P<Steps> = alt(looksThenGivesUp, pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);

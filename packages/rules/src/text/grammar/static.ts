@@ -176,6 +176,10 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
       (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
   ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
+  // "Has all loyalty abilities of all other planeswalkers on the battlefield", "has the loyalty abilities of ~" (CR 606.3: each once a turn, of the permanent that has them).
+  map(seq(lit('(has|have)'), alt<P<ObjectFilter | null>[]>(map(lit('the loyalty abilities of ~'), () => ({ nameIsSelf: true as const })),
+    map(seq(lit('all loyalty abilities of all'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? f.f : null)))), ([, of]) =>
+    (of === null ? null : [{ layer: '6' as const, affected: who, modify: { k: 'addActivatedOf' as const, of, only: 'loyalty' as const } }])),
   map(lit('(is|are) every land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', ...NONBASIC_LAND_TYPES] } }]),
   map(lit('is every nonbasic land type'), () =>
@@ -255,8 +259,8 @@ export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' 
 const OF_SPELLS: readonly string[] = ['cascade', 'storm', 'gravestorm', 'demonstrate', 'convoke', 'improvise', 'delve', 'replicate', 'squad'];
 /** "As long as two or more Equipment are attached to it", "... it's blocking or blocked by a Goblin or Orc" (CR 301.5, 509.1g): of ~ or of what it is attached to. */
 const asLongAsNearIt = (on: 'self' | 'host'): P<ConditionIR> => alt<P<ConditionIR>[]>(
-  map(seq(lit('as long as'), number, lit('or more'), lazy(() => filterPhrase), lit('are attached to it')), ([, n, , f]) =>
-    ((!f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, attachedTo: on } }, cmp: '>=', b: n })),
+  map(seq(lit('as long as'), alt(map(seq(number, lit('or more')), ([n]) => ['>=', n] as const), map(seq(word('exactly'), number), ([, n]) => ['=', n] as const)), lazy(() => filterPhrase), lit('(is|are) attached to it')), ([, [cmp, n], f]) =>
+    ((n > 1 && !f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, attachedTo: on } }, cmp, b: n })),
   map(seq(lit("as long as it's blocking or blocked by"), word('a', 'an'), lazy(() => filterPhrase)), ([, , f]) =>
     (f.plural || f.f.inCombatWith || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare', a: { count: { ...f.f, types: ['creature'], inCombatWith: { t: on === 'self' ? 'self' : 'equipped' } } }, cmp: '>=', b: 1 })),
 );
@@ -409,6 +413,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
   map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(seq(filterPhrase, lit("aren't put into their owners' graveyards for having 0 loyalty")), ([f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLoyaltyRule', affected: { filter: f.f } })] } : null)),
+  map(lit("if there are exactly two permanents named ~ on the battlefield , the legend rule doesn't apply to them"), () => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: { namedAsSelf: true } } })], cond: { c: 'compare' as const, a: { count: { namedAsSelf: true as const } }, cmp: '=' as const, b: 2 } })),
   map(lit("the legend rule doesn't apply"), () => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: {} } })] })),
   map(seq(lit('if you would draw a card while your library has no cards in it'), punct(','), lit('you win the game instead')), () => ({ mods: [rule({ k: 'winOnEmptyDraw', who: 'you' })] })),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),

@@ -18,13 +18,14 @@
 //
 // Every wording is read whole or not at all. "You may ... instead" (but for untapping a permanent
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
-import type { Duration, EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
+import type { Duration, EventFilter, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { condition } from './condition.js';
+import { quantityPhrase } from './quantity.js';
 import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
@@ -172,7 +173,7 @@ const attachedDeals: P<Rep> = alt<P<Rep>[]>(
 
 /** "If a source an opponent controls would deal damage to you, prevent 1 of that damage" (CR 615.1, 615.7). */
 const preventSome: P<Rep> = map(
-  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), number, lit('of that damage')),
+  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), alt<P<Quantity>[]>(map(seq(number, lit('of that damage')), ([n]) => n), map(seq(lit('x of that damage'), comma, lit('where x is'), lazy(() => quantityPhrase)), ([, , , n]) => n))),
   ([, source, , combat, , to, , , n]): Rep => ({ event: 'damage', match: { ...(source !== undefined ? { source } : {}), ...(combat !== undefined ? { combat } : {}), ...(to?.[1] ?? {}) }, apply: { k: 'prevent', n } }));
 
 // --- life, cards, scry, triggers -------------------------------------------------------------
@@ -262,7 +263,7 @@ const preventForOwnCounters: P<Rep> = map(
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
 /** "Creatures entering or dying don't cause abilities to trigger", "... to trigger" of an opponent's permanents. */
 const noTrigger: P<Rep> = map(
-  seq(alt<P<ObjectFilter>[]>(map(word('permanents'), () => ({})), map(filterPhrase, (f) => (f.f.zone !== undefined ? null : f.f))), alt(map(lit('entering or dying'), () => ['enters' as const, 'dies' as const]), map(word('entering'), () => ['enters' as const]), map(word('dying'), () => ['dies' as const])), alt(lit("don't cause abilities"), lit('do not cause abilities')),
+  seq(alt<P<ObjectFilter>[]>(map(word('permanents'), () => ({})), map(lit('artifacts and creatures'), (): ObjectFilter => ({ types: ['artifact', 'creature'] })), map(filterPhrase, (f) => (f.f.zone !== undefined ? null : f.f))), alt(map(lit('entering or dying'), () => ['enters' as const, 'dies' as const]), map(seq(word('entering'), opt(lit('the battlefield'))), () => ['enters' as const]), map(word('dying'), () => ['dies' as const])), alt(lit("don't cause abilities"), lit('do not cause abilities')),
     opt(alt<P<ObjectFilter>[]>(map(lit('of permanents your opponents control'), () => ({ controller: 'opponent' as const })), map(seq(word('of'), filterPhrase), ([, f]) => f.f))), lit('to trigger')),
   ([filter, evs, , of]): Rep => ({ event: 'triggerFires', match: { cause: { ev: evs[0] as 'enters' | 'dies', ...(evs[1] ? { orEv: evs[1] } : {}), what: filter }, ...(of ? { source: of } : {}) }, apply: { k: 'change', by: 0, times: 0 } }));
 

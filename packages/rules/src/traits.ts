@@ -11,6 +11,7 @@ import { attackedLastTurn, happened, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
+import { enchantedPlayer } from './enchantPlayer.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
@@ -37,6 +38,15 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
     if (on === undefined || !at || !('player' in at) || at.player !== on) return false;
   }
+  if (t.isHost) {
+    const on = source ? state.objects[source]?.attachedTo : undefined;
+    if (!on || !('obj' in on) || on.obj !== d.id) return false;
+  }
+  if (t.attackingHost) {
+    const on = enchantedPlayer(state, source ?? null);
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (on === null || !at || !('player' in at) || at.player !== on) return false;
+  }
   if (t.colorOfHost) {
     const to = source ? state.objects[source]?.attachedTo : undefined;
     const host = to && 'obj' in to ? all?.find((x) => x.id === to.obj) ?? (lib ? chars(state, lib, to.obj) : undefined) : undefined;
@@ -48,11 +58,6 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.unpaid && (state.objects[d.id]?.castMana ?? []).length > 0) return false;
   if (t.fromYard && enteredFrom(state, d.id) !== 'graveyard' && castFromZone(state, d.id) !== 'graveyard') return false;
   if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
-  if (t.attackingHost) {
-    const on = source ? state.objects[source]?.attachedTo : undefined;
-    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
-    if (!on || !('player' in on) || !at || !('player' in at) || at.player !== on.player) return false;
-  }
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {
     const { stat, least } = t.most;
@@ -92,6 +97,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const def = o?.card ? lib?.defs[state.cards[o.card]?.def ?? ''] : undefined;
     if ((plain(d.manaCost) === '[]' && (!o || !def || faceOf(def, o.face).noManaCost)) || !t.manaCosts.some((c) => plain(c) === plain(d.manaCost))) return false;
   }
+  if (t.activates && !d.abilities.some((a) => a.ir.kind === 'activated' && (t.activates === 'any' || a.ir.mana !== true))) return false;
   if (t.makesMana && !d.abilities.some((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true)) return false;
   if (t.loyalty) {
     const said = state.objects[d.id]?.stack?.ability;

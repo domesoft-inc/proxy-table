@@ -281,7 +281,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;
       if (req.door !== undefined) created.unlocked = [req.door];
-      if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
+      for (const effect of req.effect ? [req.effect, ...(req.alsoEffects ?? [])] : []) state.effects.push({ ...clone(effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
       created.counters = cleanCounters(req.counters);
       if (req.bestowed) created.designations = [BESTOWED];
       if (req.prototyped) created.designations = [PROTOTYPED];
@@ -297,6 +297,10 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     }
     // "Exile it with a void counter on it" (CR 122.1: a card in exile can have counters).
     if (to === 'exile') created.counters = cleanCounters(req.counters);
+    // "Counters remain on ~ as it moves ..." (CR 122.2): with those it gets there.
+    if (to !== 'hand' && to !== 'library' && Object.keys(old.counters).length > 0 && lki.abilities.some(({ ir }) => ir.kind === 'static' && ir.conf === 'understood' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'keepsCounters'))) {
+      for (const [kind, n] of Object.entries(cleanCounters(old.counters))) created.counters[kind] = (created.counters[kind] ?? 0) + n;
+    }
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
     if (req.faceDown && req.downAs && to === 'battlefield') created.downAs = clone(req.downAs);

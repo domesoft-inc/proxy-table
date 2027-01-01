@@ -249,6 +249,7 @@ const howMuch: P<{ delta: CostSymbol[]; x: string | null }> = alt<P<{ delta: Cos
 
 /** Amounts the engine can count as a cost is worked out (playerRules.ts counted). */
 function countable(q: Quantity): boolean {
+  if (typeof q === 'object' && 'yours' in q) return q.yours === 'speed';
   if (typeof q === 'number') return true;
   if ('count' in q) return q.of === undefined && q.count.controller !== 'defendingPlayer' && q.count.controller !== 'thatPlayer';
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';

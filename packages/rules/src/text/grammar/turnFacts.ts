@@ -225,6 +225,10 @@ const lastTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ), lit('last turn')), ([who, did]) => ({ c: 'lastTurn' as const, who, ...did })),
 );
 
+/** "You attacked with three or more Merfolk this turn", "... with a legendary creature this turn": each as it was declared (CR 508.1). */
+const attackedWithThose: P<ConditionIR> = map(seq(alt(lit('you attacked with'), lit("you've attacked with")), alt<P<[Comparison, number] | 'one'>[]>(atLeast, map(word('a', 'an'), () => 'one' as const)), filterPhrase, thisTurn), ([, n, f]) =>
+  ((n === 'one' && f.plural) || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : { c: 'compare' as const, a: { turned: 'attacked' as const, filter: withoutZone(f.f), who: 'you' as const }, cmp: n === 'one' ? '>=' as const : n[0], b: n === 'one' ? 1 : n[1] }));
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
 const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a permanent was'), alt(lit('put into'), lit('returned to')), lit('your hand from the battlefield'), thisTurn), () => ({ c: 'compare' as const, a: { turned: 'bounced' as const, filter: { owner: 'you' as const }, who: 'anyone' as const }, cmp: '>=' as const, b: 1 })),
@@ -235,6 +239,8 @@ const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you had'), atLeast, filterPhrase, word('enter'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, n, f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
     : { c: 'compare' as const, a: { turned: 'entered' as const, filter: withoutZone(f.f), who: 'you' as const }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('a player'), () => 'aPlayer' as const), map(lit('an opponent'), () => 'anOpponent' as const), map(lit('that player'), () => 'thatPlayer' as const)), wereDealtBy), ([who, cond]) => ({ c: 'forPlayer' as const, who, cond })),
+  map(seq(attackedWithThose, opt(seq(word('or', 'and'), word('a', 'an'), filterPhrase, word('entered'), opt(lit('the battlefield')), lit('under your control'), thisTurn))), ([a, more]): ConditionIR | null => (!more ? a : more[2].plural || more[2].f.controller !== undefined || (more[2].f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : { c: more[0] === 'or' ? 'any' : 'all', conds: [a, { c: 'compare', a: { turned: 'entered', filter: withoutZone(more[2].f), who: 'you' }, cmp: '>=', b: 1 }] })),
   map(seq(atLeast, lit('creatures attacked'), thisTurn), ([n]) => did('creatureAttacked', 'anyone', n)),
   map(seq(lit('one or more cards were put into exile'), thisTurn), () => did('cardExiled', 'anyone')),
   map(seq(lit('an opponent had'), atLeast, lit('cards put into their graveyard from anywhere'), thisTurn), ([, n]) => did('cardBuried', 'opponent', n)),
