@@ -143,6 +143,21 @@ function declined(e: EffectIR): EffectIR {
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
 
+/**
+ * "Create a ... token, then mill two cards. If a black card was milled this way, put a counter on that token":
+ * the cards milled would be what was done last, so the cards are milled first; nobody can act in between (CR 608.2c, 117.2e).
+ * So for a discard. null: something else came between that the engine would take for the token.
+ */
+export function tokenPastMill(e: EffectIR): EffectIR | null {
+  const at = e.steps.findIndex((s) => s.op === 'token');
+  const user = e.steps.findIndex((s, i) => i > at && JSON.stringify(s).includes('"noun":"token"'));
+  if (at < 0 || user < 0) return e;
+  const between = e.steps.slice(at + 1, user);
+  if (between.some((s) => s.op === 'proliferate' || s.op === 'sacrifice' || s.op === 'playerSacrifices')) return null;
+  const given = (s: StepIR): boolean => (s.op === 'mill' || s.op === 'discard') && typeof s.n === 'number';
+  if (!between.some(given)) return e;
+  return between.every(given) ? { ...e, steps: [...e.steps.slice(0, at), ...between, ...e.steps.slice(at, at + 1), ...e.steps.slice(user)] } : null;
+}
 /** "Enchanted creature deals damage equal to its power": "its" is the creature's that deals it, whatever the event was about. */
 const byAttached = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): StepIR => {
   if (s.op !== 'damage' || (s.from?.t !== 'enchanted' && s.from?.t !== 'equipped')) return s;
@@ -213,4 +228,32 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
     return out;
   });
   return { ...body, effect: declined({ ...body.effect, steps }) };
+}
+
+/** "... deals 2 damage to target creature. It deals ..." (never "that creature deals"). */
+const IT_DEALS = /\bdamage (?:equal to [^.]* )?to [^.]*?(?:\. (?:then )?|,? (?:and|then|and then) )it (?:also )?deals\b/i;
+
+/**
+ * "{T}: ~ deals 2 damage to target creature. It deals damage equal to its power to itself": the one that dealt the damage before goes on
+ * dealing, not what was damaged, which the engine holds as "it" (CR 608.2c). Null when it was something else than ~ that dealt
+ * it, or a spell, which has no power and can't be dealt damage: whom the sentence means is not told.
+ */
+export function settleDealer(body: AbilityBody, words: string): AbilityBody | null {
+  if (!('effect' in body) || !IT_DEALS.test(words)) return body;
+  let clear = true;
+  const walk = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR => {
+    const before = e.steps[i - 1];
+    if (s.op === 'damage' && s.from !== undefined && plainIt(s.from) && before?.op === 'damage' && !before.withNext) {
+      const own = before.from === undefined || before.from.t === 'self' || (plainIt(before.from) && body.kind === 'triggered' && events(body.when).every((w) => w.filter?.nameIsSelf === true));
+      if (!own || body.kind === 'spell') { clear = false; return s; }
+      const { from: _it, ...rest } = named(s, { t: 'self' }) as Extract<StepIR, { op: 'damage' }>;
+      return rest;
+    }
+    const rec = { ...(s as unknown as Rec) };
+    for (const k of INNER) if ((rec[k] as EffectIR | undefined)?.steps) rec[k] = walk(rec[k] as EffectIR);
+    if (Array.isArray(rec['modes'])) rec['modes'] = (rec['modes'] as EffectIR[]).map(walk);
+    return rec as unknown as StepIR;
+  }) });
+  const effect = walk(body.effect);
+  return clear ? { ...body, effect } as AbilityBody : null;
 }

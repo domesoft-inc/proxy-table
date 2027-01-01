@@ -1427,6 +1427,8 @@ export interface CombatRuleEffect {
 export interface PreventionShield {
   /** The turn it lasts for. */
   turn: number;
+  /** "Until your next turn": it lasts until this player's next turn begins, whatever turn says (CR 611.2a, 800.4m). */
+  until?: Seat;
   combat: boolean;
   /** null: everything. */
   objs: ObjId[] | null;

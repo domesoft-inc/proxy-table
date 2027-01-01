@@ -92,7 +92,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'artifactOrCreatureSacrificed' ? 'the number of artifacts and creatures ' + (q.who === 'you' ? 'you' : q.who === 'thatPlayer' ? 'that player' : 'players') + ' sacrificed this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"
-    : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
+    : q.happened === 'cardDrawn' ? 'the number of cards ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents ' + (q.who === 'anyone' ? '' : 'you ') + 'sacrificed this turn'
     : q.happened === 'damageToOpponents' ? 'the damage you dealt to opponents this turn'
     : q.happened === 'noncombatTaken' ? 'the total amount of noncombat damage dealt to ' + (q.who === 'opponents' ? 'your opponents' : 'you') + ' this turn'

@@ -102,6 +102,31 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // "The amassed Army" right after amassing (CR 701.47b), "the exiled card" right after exiling one: what was just spoken of.
+  [/\b([Aa]mass [A-Z][a-z]+ \d+), then ([^.\n]*), where X is the amassed Army's power\b/g, '$1. $2, where X is its power'],
+  [/\b([Aa]mass [A-Z][a-z]+ \d+\. When you do, [^.\n]*? deals) X damage to ([^.\n]*), where X is the amassed Army's power\b/g, '$1 damage equal to its power to $2'],
+  [/\b([Aa]mass [A-Z][a-z]+ \d+), then attach ((?:this Equipment|~)) to the amassed Army\b/g, '$1. Attach $2 to it'],
+  [/(?<=\bExile target (?:[a-z]+ )?card from a graveyard\. When you do, [^.\n]*)\bthe exiled card's (?=power|toughness|mana value)/g, 'its '],
+  [/(?<=\btarget (?:[a-z]+ )?(?:creature|permanent)) that has (an? [+\-\/\w]+ counter on it)\b/g, ' with $1'],
+  [/\bPut (an? [+\-]\d\/[+\-]\d counter or an? [+\-]\d\/[+\-]\d counter) on\b/g, 'Put your choice of $1 on'],
+  [/\bUntap all ([a-z ]+) you control and all \1 that player controls\b/g, 'Untap all $1 you control. Untap all $1 that player controls'],
+  [/\b(create an? [^.\n"]* creature token, then mill [a-z]+ cards\. )Put (an? [^.\n]* counter) on the token if ([^.\n]* was milled this way)\./gi, '$1If $3, put $2 on that token.'],
+  // With "If you don't" after it the cast is made now or not at all; alone it might be a leave for later.
+  [/\b([Ee]xile the top card of (?:your|that player's) library\. You may cast (?:it|that card))(?=\. If you don't, )/g, '$1 now or never'],
+  [/\b([Rr]eturn up to [a-z]+ [a-z ]*cards) (with total mana value \d+ or less) (from your graveyard to the battlefield(?: tapped)?)(?=\.)/g, '$1 $3 $2'],
+  [/\bIf (?:that card|it) is snow(?=, you may reveal it)/g, "If it's a snow card"],
+  // One subject, two verbs.
+  [/(?<=: |\. |^)(~|This creature|[A-Z][a-z]+) deals ([^.\n"]*?) and gains ([a-z ]+ until end of turn)(?=\.)/gm, '$1 deals $2. $1 gains $3'],
+  [/(?<=\bLook at the top card of your library\. You may )reveal (?:that card|it) and put it into your hand(?=\. If you do, )/g, 'put that card revealed into your hand'],
+  [/\b[Uu]ntil end of turn, (~|this creature|this artifact)'s base power becomes equal to ([^.,\n"]+)(?=\.)/g, '$1 has base power equal to $2 until end of turn'],
+  [/(?<=\bput one of them into your hand and the (?:rest|other) on the bottom of your library(?: in (?:any|a random) order)?\. If [^.\n]*, )instead put (two|three) of them into your hand and the rest on the bottom of your library(?: in (?:any|a random) order)?(?=\.)/gi, 'put $1 of those cards into your hand instead'],
+  [/(?<=\bExile the top (?:[a-z]+|X) cards of your library\. You may cast )((?:instant|sorcery|creature|artifact)[a-z ]* spells (?:with mana value (?:X|\d+) or less )?from among them without paying their mana costs\. Then put )all cards exiled this way that weren't cast(?= into your graveyard\.)/g, 'any number of $1the rest'],
+  // What the tokens have, said after an amount, is said with them.
+  [/(?<=if any of those cards remain exiled, [^.\n"]*)(creature token)( for each card put into your graveyard this way)\. Those tokens have ("[^"\n]*")/gi, '$1 with $3$2.'],
+  // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".
+  [/^(When(?:ever)? [^,\n]* becomes the target of a spell(?: or ability)?, [^.\n]*?)\bthat spell(?: or ability)?'s controller\b/gm, '$1that player'],
+  [/(?<=^(?:Counter|Change the target of) target (?:[a-z]+ )*spell\b[^\n]*?)\b([Tt])hat spell's controller\b/gm, (_all: string, t: string) => (t === 'T' ? 'Its' : 'its') + ' controller'],
+  [/(?<=^Counter target (?:[a-z]+ )*spell\. [^\n]*?)\bthe spell's mana value\b/gm, 'its mana value'],
   // The one player who has more than each other player is the one with the most.
   [/(\bif a player (?:has|controls) more ([\w -]+?) than each other player, )the player ((?:with|who has|who controls) the most) \2 (?=gains control of )/g, '$1choose the one player $3 $2. That player '],
   [/(\bif that player controls more ([\w -]+?) than each other player, )the player (?=creates )/g, '$1that player '],
@@ -637,6 +662,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\| )Create a (\d+\/\d+ [^.|\n]*? creature) token( with [^.|\n]*)?\.(\n[^|\n]*\| )Create (two|three) of those tokens\.(?:(\n[^|\n]*\| )Create (two|three) of those tokens\.)?/g, (_all, bar = '', what, more = '', next, n, last, m) =>
     bar + 'Create a ' + what + ' token' + more + '.' + next + 'Create ' + n + ' ' + what + ' tokens' + more + '.' + (last === undefined ? '' : last + 'Create ' + m + ' ' + what + ' tokens' + more + '.')],
   // Said shorter than elsewhere (CR 608.2c).
+  [/\b(Return target spell or [a-z ]*permanent(?: an opponent controls| you don't control)? to its owner's hand)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, '$1. You may cast $2 spell with mana value less than or equal to its mana value from'],
   [/\b(Counter target (?:[a-z]+ )?spell)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, "$1. You may cast $2 spell with mana value less than or equal to that spell's mana value from"],
   [/\bChoose up to one creature\. Destroy the rest\./g, 'Choose up to one creature. Destroy all other creatures.'],
   [/\b(You may (?:sacrifice|discard|pay|exile) [^.\n]*\. If you do, [^.\n]*\.) Otherwise, /g, "$1 If you don't, "],

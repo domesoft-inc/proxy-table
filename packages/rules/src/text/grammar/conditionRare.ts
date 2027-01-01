@@ -21,4 +21,11 @@ export const eachColor: P<ConditionIR> = map(lit('you control a permanent of eac
 const someAttacking: P<ConditionIR> = map(seq(word('a', 'an'), filterPhrase, lit('is attacking')), ([, f]) =>
   (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, attacking: true }) }, cmp: '>=' as const, b: 1 }));
 
-export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(topCard, commonColor, someAttacking);
+/** "There is an instant card and a sorcery card in your graveyard": one of each. */
+const oneOfEachInYard: P<ConditionIR> = map(seq(lit('there is'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => {
+  if (a.plural || b.plural || a.f.controller !== undefined || a.f.zone !== undefined || b.f.zone !== 'graveyard' || b.f.controller !== 'you') return null;
+  const some = (f: typeof a.f): ConditionIR => ({ c: 'compare', a: { count: sortFilter({ ...f, zone: 'graveyard', controller: 'you' }) }, cmp: '>=', b: 1 });
+  return { c: 'all' as const, conds: [some(a.f), some(b.f)] };
+});
+
+export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(oneOfEachInYard, topCard, commonColor, someAttacking);
