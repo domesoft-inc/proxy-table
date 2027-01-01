@@ -1,7 +1,7 @@
 // Plinko: balls fall through the pegs into slots, one at a time or many at once. The profile works
 // out each whole fall and pays before the screen shows it.
 import { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type Drop } from '@proxytable/shared';
-import { act } from '../progress/profile.js';
+import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { betRow, n, openRoom, type Room } from './room.js';
@@ -124,15 +124,25 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
     }
   }
 
+  /** The ball does not go: says why. */
+  function refused(why: string): void {
+    room.said.textContent = why;
+    // Nothing left to fall: the next ball starts a new count.
+    if (!balls.length && !waiting) run = { balls: 0, staked: 0, won: 0 };
+    held();
+  }
+
   async function release(bet: number): Promise<void> {
+    // The profile has already paid for the balls still falling, which the player has not seen yet.
+    if (profile().rolls - balls.reduce((sum, b) => sum + b.result.win, 0) < bet) {
+      waiting -= 1;
+      return refused('Not enough Pizza Rolls for that bet.');
+    }
     const came = await act({ k: 'plinko', bet });
     waiting -= 1;
     const result = came.drop;
-    if (!result) {
-      // No money, or no profile: what was still to come is dropped from the list.
-      room.said.textContent = came.reason ?? 'That did not go through.';
-      return held();
-    }
+    // No money, or no profile: what was still to come is dropped from the list.
+    if (!result) return refused(came.reason ?? 'That did not go through.');
     run.balls += 1;
     run.staked += bet;
     const ball: Ball = { result, bet, step: 0, element: make('div', 'cs-ball') };
