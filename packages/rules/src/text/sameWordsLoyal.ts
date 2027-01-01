@@ -15,6 +15,12 @@ export const SAME_LOYAL: readonly Pair[] = [
   [/\bYou may have creatures you control assign their combat damage this turn as though they weren't blocked\./g, 'Creatures you control gain "You may have this creature assign its combat damage as though it weren\'t blocked" until end of turn.'],
   [/(?<=\bWhen you exile a nonland card this way, [^.\n]* deals damage equal to )the exiled card's (?=mana value)/g, 'its '],
   [/\b(When you lose control of )the (?=creature, |artifact, )/g, '$1that '],
+  // --- cards exiled with a permanent, said in other words (CR 607.2a) ---
+  [/\bChoose a card at random that was exiled with ([^.\n]+)\. Put that card into its owner's hand\./g, "Return a card exiled with $1 at random to its owner's hand."],
+  [/\bChoose a card exiled with ([^.\n]+)\. You may play that card this turn\./g, 'You may play a card exiled with $1 this turn.'],
+  [/\breturn the exiled cards to their owner's graveyard\./g, "put all cards exiled with ~ into their owners' graveyards."],
+  [/\bput a card you own exiled with ([^.\n]+) into your hand\./g, "return a card you own exiled with $1 to its owner's hand."],
+  [/\bif there are cards exiled with (?:it|~), you may play one of them without paying its mana cost\./g, 'you may play the exiled card without paying its mana cost.'],
   // "Remove a +1/+1 counter or a charge counter from ...", "discard a Mountain card or a red card": one of two costs (CR 118.12a), each said whole.
   [/\bRemove an? ([^ ,:]+ counter) or an? ([^ ,:]+ counter) (from [^:,]+?)(?=:)/g, 'Remove a $1 $3 or remove a $2 $3'],
   [/\bDiscard an? ([a-zA-Z]+ card) or an? ([a-zA-Z]+ card)(?=:)/g, 'Discard a $1 or discard a $2'],

@@ -86,7 +86,16 @@ const lentWith: P<Steps> = map(seq(lit('you may attach an equipment you control 
   body: { steps: [{ op: 'attach', what: { t: 'each', filter: { subtypes: ['Equipment'], controller: 'you' } }, to: that('creature'), pick: 'what', thenWhat: true }] },
   ifYouDo: { steps: [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: comesOffIt }] } }]);
 
+/** "Turn the exiled card face up. If it's a creature card, put it onto the battlefield under your control" (CR 406.3, 607.2a). */
+const turnsUp: P<Steps> = map(seq(lit('turn the exiled card face up'), dot, lit("if it's"), word('a', 'an'), filterPhrase, punct(','), lit('put it onto the battlefield under your control')), ([, , , , f]): Steps | null => {
+  const filter = f.plural ? null : cardOnly(f.f);
+  return filter === null ? null : [{ op: 'revealCards', what: { t: 'linked', key: 'exiled' }, up: true }, { op: 'move', what: { t: 'linked', key: 'exiled', only: filter }, to: 'battlefield', under: 'you' }];
+});
+/** "Cast any number of cards exiled with ~ without paying their mana costs": one after the other (CR 607.2a, 608.2g). */
+const castsLinked: P<Steps> = map(seq(opt(lit('you may')), lit('cast any number of'), alt(lit('cards exiled with ~'), lit('spells from among cards exiled with ~')), unpaid), (): Steps =>
+  [{ op: 'castNow', what: { t: 'linked', key: 'exiled', all: true }, free: true, optional: true, any: true }]);
+
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith);
+export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith, turnsUp);
 /** Single instructions. */
-export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff];
+export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff, castsLinked];

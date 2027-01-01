@@ -473,7 +473,7 @@ export type StepIR =
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
       /** opponentMonarch: "until an opponent becomes the monarch", whatever becomes of the source (CR 610.3, 726.3). */
-      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
+      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; /** With linked and faceDown: "You may look at cards exiled with ~" is another ability of the source (text/links.ts). */ looked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
       /** On exile only, airbend: while a card stays exiled its owner may cast it for this cost rather than its mana cost (CR 118.9, 701.65a). */
       castFor?: CostSymbol[];   // CR 701
       /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
@@ -563,7 +563,7 @@ export type StepIR =
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
   | { op: 'behold'; filter: ObjectFilter; /** What was spoken of before is still "it" afterwards ("untap that land"). */ keepIt?: true }
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
-  | { op: 'revealCards'; what: Ref }
+  | { op: 'revealCards'; what: Ref; /** "Turn the exiled card face up": cards in exile, which stay there (CR 406.3). */ up?: true }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   /** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four" (CR 122.1, 608.2d): how many is chosen now. */
   /** "The top creature card of your graveyard": the last of those that fit that was put there; nobody chooses it (CR 404.2). */
@@ -606,7 +606,7 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand' | 'exile'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; /** The card exiled is "exiled with ~" for another ability of the source (CR 607.2a; text/links.ts). */ linked?: true; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand' | 'exile'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
       /** Whose library, when who looks at it is another player: "that player's", "target opponent's". The cards go back to it, or to that player's graveyard. */
@@ -1143,7 +1143,7 @@ export type StepIR =
   | { op: 'outside'; /** Only what text/grammar/outside.ts OUTSIDE_FIELDS lists. */ filter: ObjectFilter; n: number; to: 'hand' | 'libraryTop' | 'libraryShuffled'; reveal?: true;
       /** "... or choose a face-up artifact card you own in exile". */
       orExile?: true }
-  | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+  | { op: 'search'; who: PlayerRef; /** What is exiled is "exiled with ~" for another ability of the source (CR 607.2a; text/links.ts). */ linked?: true; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
       /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
@@ -3226,6 +3226,8 @@ export type RuleModIR =
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "You may look at face-down creatures you don't control any time" (CR 708.5): the controller of the rule sees them, nobody else (castWays.ts seenFaceDown). */
   | { k: 'lookAtFaceDown' }
+  /** "You may look at cards exiled with ~" (CR 406.3): whoever controls ~, as of a card hidden away (linked.ts noteHidden; text/links.ts marks what it exiles). */
+  | { k: 'lookAtExiled' }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
   | { k: 'revealTop'; who: PlayerRef }
   /** "Your opponents play with their hands revealed" (CR 402.3, 701.20): everybody sees the hands of these players. */
