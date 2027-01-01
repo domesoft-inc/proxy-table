@@ -35,11 +35,11 @@ const timesWord: P<number> = alt(map(word('twice'), () => 2), map(seq(number, wo
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('two to the power of x'), () => ({ twoToX: true as const })),
+  map(seq(timesWord, word('x')), ([times]) => ({ times, of: { x: true as const } })),
   number,
   // "~ deals X plus 2 damage", "X minus one tokens" (CR 107.1b).
   map(seq(word('x'), word('plus', 'minus'), number), ([, sign, n]): Quantity => ({ minus: [{ x: true }, sign === 'plus' ? 0 - n : n] })),
   map(word('x'), () => ({ x: true as const })),
-  map(seq(timesWord, word('x')), ([times]) => ({ times, of: { x: true as const } })),
   // "That many cards from the top of your library", as sameWords.ts says it: "the top that many cards".
   (t, i, c) => { const before = t[i - 1]; return before?.k === 'word' && before.w === 'top' ? thatMany(t, i, c) : null; },
   // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
@@ -206,6 +206,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the total amount of mana paid this way'), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
+  map(lit('the life total of an opponent with the most life'), () => ({ opponentsLife: 'highest' as const })),
+  map(lit('the number of cards in the hand of the opponent with the most cards in hand'), () => ({ opponentsLife: 'highest' as const, hand: true as const })),
+  map(lit('your life total minus the life total of an opponent with the most life'), () => ({ minus: [{ lifeOf: 'you' as const }, { opponentsLife: 'highest' as const }] as [Quantity, Quantity] })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
   map(lit('the highest life total among all players'), () => ({ opponentsLife: 'highest' as const, all: true as const })),
   map(lit('the lowest life total among all players'), () => ({ opponentsLife: 'lowest' as const, all: true as const })),

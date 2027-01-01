@@ -56,6 +56,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     }
     case 'cardExiled': return 'one or more cards were put into exile this turn';
     case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
+    case 'dieRolled': return "you've rolled " + more(c.n, 'a die', 'dice') + ' this turn';
+    case 'sixRolled': return "you've rolled " + more(c.n, 'a 6', '6s') + ' this turn';
     case 'cardBuried': return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player') + ' had ' + (c.n?.[1] ?? 1) + ' or more cards put into a graveyard from anywhere this turn';
     case 'hurtByCreatures': return (c.who === 'you' ? "you've" : 'a player has') + ' been dealt damage by ' + (c.n?.[1] ?? 1) + ' or more creatures this turn';
     case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into ' + (c.who === 'you' ? 'your graveyard' : c.n ? 'graveyards' : 'a graveyard') + ' from anywhere this turn';
@@ -116,7 +118,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
         + (fact.to === 'player' ? ' to a player' : fact.to === 'opponent' ? ' to an opponent' : '') + ' this turn';
     case 'wasDealtBy': return 'that player was dealt ' + dealtByText(fact, aFilter);
     case 'dealtEver': return name(fact.by) + ' has dealt ' + (fact.combat ? 'combat ' : '') + 'damage since it entered';
-    case 'gotCounter': return 'a counter was put on ' + name(fact.what) + ' this turn';
+    case 'gotCounter': return fact.plusByYou ? "you've put one or more +1/+1 counters on " + name(fact.what) + ' this turn' : 'a counter was put on ' + name(fact.what) + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
     case 'fought': return name(fact.what) + (fact.as === 'attacker' ? ' attacked' : ' attacked or blocked') + ' this combat';

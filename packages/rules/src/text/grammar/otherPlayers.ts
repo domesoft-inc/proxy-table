@@ -58,6 +58,7 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
     ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
   map(seq(word('has', 'have'), number, orBeyond, lit('cards in hand')), ([, n, cmp]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp, b: n })),
+  map(seq(word('has', 'have'), number, orBeyond, lit('poison counters')), ([, n, cmp]) => ({ c: 'compare' as const, a: { poisonOf: 'thatPlayer' as const }, cmp, b: n })),
   map(lit('(has|have) no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(word('has', 'have'), number, orBeyond, word('life')), ([, n, cmp]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n })),
   map(seq(word('drew'), number, lit('or more cards this turn')), ([, n]) => ({ c: 'happened' as const, what: 'cardDrawn' as const, who: 'thatPlayer' as const, n: ['>=', n] as [Comparison, number] })),

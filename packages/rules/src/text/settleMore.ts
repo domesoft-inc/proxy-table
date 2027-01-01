@@ -374,6 +374,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).
           if (k === 'extraBlocks' && only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attachedTo') && only({ affected: rest.affected })) continue;
+          // The other creatures of a declaration are judged with the full matcher, beside the source (combat.ts loneAttacker).
+          if ((k === 'cantAttackUnless' || k === 'cantBlockUnless') && only(mod, 'counters', 'colorCount', 'anyOf', 'powerVs') && comparedWith(mod).every((r) => r.t === 'self')) continue;
           // What is given up is chosen on the battlefield, and the turn's log knows it (costs.ts).
           if ((k === 'additionalCost' || k === 'altCost') && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn', ...(/"manaValueX":"="/.test(JSON.stringify(mod.rule)) ? ['manaValueX'] : []))) continue;
           // The spell is judged with what there is to compare it with (castWays.ts fits).

@@ -267,9 +267,9 @@ export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct
 
 /** "creatures target player controls", "each creature target opponent controls". */
 const theyControl: P<Ref> = map(
-  seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
-  ([, f, players]): Ref | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
-    : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
+  seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const), map(lit('target player owns'), () => 'owner' as const))),
+  ([, f, whose]): Ref | null => { const players = whose === 'owner' ? 'any' as const : whose; return (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
+    : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } }, ...(whose === 'owner' ? { owned: true as const } : {}) }); });
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 /** "each creature that had a +1/+1 counter put on it this way", "each artifact that became a creature this way". */

@@ -16,7 +16,7 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeMadeToSacrifice, cantWin, drawCards, searchedCards, searchForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, cantWin, drawCards, keepsTheirHand, searchedCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, turnLog, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
@@ -202,12 +202,12 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self, filterEnv(run))));
   // "Discard a black card": only the cards of the hand that fit.
   const only = step.op === 'discard' ? step.filter : undefined;
-  const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
+  const handOf = (seat: Seat): ObjId[] => (step.op === 'discard' && keepsTheirHand(state, run.lib, seat, run.you) ? [] : only === undefined ? [...zoneList(state, 'hand', seat)]
     : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   if (step.op === 'discard') memo.missed = seats.filter((seat) => handOf(seat).length === 0);
   // "That player discards that card": the cards chosen before, if they are still in the hand.
   if (step.op === 'discard' && step.what) {
-    const held = new Set(seats.flatMap((seat) => zoneList(state, 'hand', seat)));
+    const held = new Set(seats.flatMap((seat) => (keepsTheirHand(state, run.lib, seat, run.you) ? [] : zoneList(state, 'hand', seat))));
     memo.them = moveNoted(run, 'discarded', objectsOf(run, step.what).filter((id) => held.has(id)), 'graveyard', 'discard');
     return 'next';
   }
@@ -290,7 +290,7 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
   const { state, lib, memo } = run;
   const told = players(run, step.who);
   const seats = apnapOrder(state).filter((s) => told.includes(s) || (step.andYou === true && s === run.you));
-  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
+  const own = (seat: Seat): ObjId[] => [...(keepsTheirHand(state, lib, seat, run.you) ? [] : zoneList(state, 'hand', seat)), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
   if (!answers) {
     const asked = seats.filter((s) => own(s).length > 1);
     if (asked.length > 0) {

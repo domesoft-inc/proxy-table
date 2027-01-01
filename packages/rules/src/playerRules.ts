@@ -37,7 +37,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -400,6 +400,10 @@ export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: Ob
   const d = chars(state, lib, id);
   return by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
 }
+
+/** "Spells and abilities your opponents control can't cause you to discard cards" (CR 101.2), of what this player controls and is carried out now. */
+export const keepsTheirHand = (state: GameState, lib: CardLibrary, seat: Seat, by: Seat): boolean =>
+  seat !== by && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseDiscard' && f.controller === seat);
 
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
 export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat, faceDown = false): boolean {

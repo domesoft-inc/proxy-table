@@ -310,6 +310,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit("that aren't equipped"), () => ({ not: { attached: 'equipped' as const } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(seq(lit('with base power'), number, ahead(not(word('or', 'and')))), ([, n]) => ({ basePower: n })),
+  map(lit('you own or control'), () => ({ anyOf: [{ controller: 'you' as const }, { owner: 'you' as const }] })),
   map(lit('you own and control'), () => ({ owner: 'you' as const, controller: 'you' as const })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   youOwn,

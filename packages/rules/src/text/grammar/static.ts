@@ -107,6 +107,9 @@ const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
     (plural || cardTypes || sharesTypeWith?.t !== 'it' || (zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'kin', filter: f })),
   map(seq(lit('for each'), lazy(() => filterPhrase)), ([, { f: { attachedTo, ...f }, plural }]): Quantity | null =>
     (plural || attachedTo !== 'it' || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'attached', filter: f })),
+  // "For every seven Foods you control": one for each seven of them, the rest counts for nothing (CR 107.1a).
+  map(seq(lit('for every'), number, lazy(() => filterPhrase)), ([, parts, { f, plural }]): Quantity | null =>
+    (!plural || parts < 2 || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { half: { count: f }, parts })),
   map(seq(lit('for each of its creature types'), punct(','), lit('to a maximum of'), number), ([, , , max]): Quantity => ({ ofEach: 'creatureTypes', max })),
 );
 
@@ -117,7 +120,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(word('get', 'gets'), addPT, forEachOwn), ([, [p, t], q]): StaticIR[] | null => {
     const times = (k: Quantity): Quantity | null => (typeof k !== 'number' ? null : k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
     const [power, toughness] = [times(p), times(t)];
-    return ('t' in who && (who.t === 'self' || (typeof q === 'object' && 'ofEach' in q && q.ofEach === 'attached'))) || power === null || toughness === null ? null : [pumpMod(who, [power, toughness])];
+    return ('t' in who && ((who.t === 'self' && !(typeof q === 'object' && 'half' in q)) || (typeof q === 'object' && 'ofEach' in q && q.ofEach === 'attached'))) || power === null || toughness === null ? null : [pumpMod(who, [power, toughness])];
   }),
   // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
   // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.

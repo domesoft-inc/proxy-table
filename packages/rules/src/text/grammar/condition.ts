@@ -479,6 +479,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 export const effectCondition: P<ConditionIR> = alt(
   // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
   map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
+  // "If it's a creature or if {G}{W} was spent to cast this spell": either.
+  map(seq(alt(condition, aboutIt), lit('or if'), condition), ([a, , b]): ConditionIR => ({ c: 'any', conds: [a, b] })),
   condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */

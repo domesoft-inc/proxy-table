@@ -98,6 +98,12 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     // CR 508.1c: checked against the declaration itself.
     map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, alt(lit('is also attacking'), lit('also attacks'))), ([, , f]) =>
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
+    // "... unless a creature with greater power also attacks", "... unless at least two other creatures block": judged on the whole declaration.
+    map(seq(lit("can't"), word('attack', 'block'), word('unless'), alt<P<[ObjectFilter, number] | null>[]>(
+      map(lit('a creature with greater power also'), () => ('t' in who && who.t === 'self' ? [{ types: ['creature'], powerVs: { cmp: '>', of: { t: 'self' } } }, 1] as [ObjectFilter, number] : null)),
+      map(seq(lit('at least'), number, lit('other creatures')), ([, n]) => [{ types: ['creature'] }, n] as [ObjectFilter, number])), word('attack', 'attacks', 'block', 'blocks')), ([, deed, , others, same]) =>
+      (others === null || !same.startsWith(deed) ? null : [rule({ k: deed === 'attack' ? 'cantAttackUnless' : 'cantBlockUnless', affected: who,
+        cond: { c: 'controls', filter: sortFilter({ ...others[0], ...(deed === 'attack' ? { attacking: true } : { blocking: true }) }), ...(others[1] > 1 ? { n: ['>=', others[1]] as [Comparison, number] } : {}) } })])),
     // CR 508.1c, 509.1b, 506.5: only with another creature declared beside it.
     map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
     map(lit('can only attack alone'), () => [rule({ k: 'attacksAlone', affected: who })]),

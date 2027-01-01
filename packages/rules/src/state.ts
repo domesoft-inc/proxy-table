@@ -1012,7 +1012,9 @@ export interface TurnLog {
   /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
   landsFrom?: Record<Seat, ZoneName[]>;
   /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
-  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number }[];
+  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number; /** What they were put on. */ at: ObjId }[];
+  /** Dice rolled, as they count after what changed the roll (CR 706.2). */
+  rolls?: { seat: Seat; result: number }[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
@@ -1119,6 +1121,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'dieRolled' || what === 'sixRolled') return (log.rolls ?? []).filter((x) => seats.includes(x.seat) && (what === 'dieRolled' || x.result === 6)).length;
   if (what === 'cardBuried') return (log.intoGraveyard ?? []).filter((x) => !x.token && seats.includes(x.seat)).length;
   if (what === 'hurtByCreatures') return new Set((log.asDealt ?? []).filter((x) => seats.includes(x.to) && x.by.types.includes('creature')).map((x) => x.by.id)).size;
   if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
@@ -2087,8 +2090,8 @@ export function opponentsOf(state: GameState, seat: Seat): Seat[] {
   return apnapOrder(state, seat).filter((s) => s !== seat);
 }
 /** The highest or lowest life total among the players still in the game, or among this one's opponents (CR 119.1). */
-export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true }): number {
-  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => state.players[s]?.life ?? 0);
+export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true; hand?: true }): number {
+  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => (q.hand ? zoneList(state, 'hand', s).length : state.players[s]?.life ?? 0));
   return lives.length === 0 ? 0 : q.opponentsLife === 'highest' ? Math.max(...lives) : Math.min(...lives);
 }
 /** The next seat in turn order that is still in the game (CR 101.4, 800.4k); from itself if alone. */
@@ -2411,7 +2414,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
 }
 
 /** Half of an amount, or a third, rounded as the card says (CR 107.1a). */
-export const partOf = (q: { up?: true; parts?: 3 }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));
+export const partOf = (q: { up?: true; parts?: number }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));
 
 /** Whether a card in a graveyard or in exile came to be there this turn, in this way: from a library however ('library'), from anywhere but the battlefield ('elsewhere'), or however at all ('anywhere', 'thisTurn'). By the id it has there (CR 400.7). */
 export function cameThisTurn(state: GameState, id: ObjId, way: 'milled' | 'surveilled' | 'library' | 'elsewhere' | 'anywhere' | 'thisTurn'): boolean {

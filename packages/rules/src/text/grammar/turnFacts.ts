@@ -239,7 +239,15 @@ const ofTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a creature card was put into'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit('a graveyard'), () => 'anyone' as const)), lit('from anywhere'), thisTurn), ([, who]) => did('creatureCardBuried', who)),
   map(seq(atLeast, lit('creature cards were put into your graveyard from anywhere'), thisTurn), ([n]) => did('creatureCardBuried', 'you', n)),
 );
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, itsStatIs, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
+/** "You've rolled three or more dice this turn", "you've rolled a 6 this turn" (CR 706), "you've put one or more +1/+1 counters on ~ this turn" (CR 122.6). */
+const rolledOrGrew: P<ConditionIR> = map(seq(youHave, alt<P<ConditionIR>[]>(
+  map(lit('rolled a die'), () => did('dieRolled', 'you')),
+  map(seq(word('rolled'), atLeast, word('dice')), ([, n]) => did('dieRolled', 'you', n)),
+  map(seq(lit('rolled a'), number), ([, n]) => (n === 6 ? did('sixRolled', 'you') : null)),
+  map(lit('put one or more +1/+1 counters on ~'), () => fact({ k: 'gotCounter', what: SELF, plusByYou: true })),
+), thisTurn), ([, c]) => c);
+
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(rolledOrGrew, lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, itsStatIs, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

@@ -103,6 +103,9 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Target player shuffles their graveyard into their library" (CR 701.24).
   map(seq(target, lit('shuffles their graveyard into their library')), ([whose]): Steps | null =>
     (whose.t !== 'target' || whose.req.what !== 'player' || whose.req.max !== 1 ? null : [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose } }])),
+  // "Shuffle all creature cards from target player's graveyard into that player's library".
+  map(seq(lit('shuffle all'), filterPhrase, lit("from target player's graveyard into that player's library")), ([, f]): Steps | null => (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+    : [{ op: 'shuffleInto', what: { t: 'each', filter: sortFilter({ ...f.f, zone: 'graveyard' }), of: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } } } }])),
   // "Target player shuffles up to three target cards from their graveyard into their library" (CR 601.2c, 701.24d).
   map(seq(target, word('shuffles'), target, lit('from their graveyard into their library')), ([by, , what]): Steps | null => {
     if (by.t !== 'target' || by.req.what !== 'player' || by.req.max !== 1 || what.t !== 'target' || what.req.what !== 'object' || what.req.upTo || what.req.filter?.zone !== undefined || !/\bcards?$/.test(what.req.text)) return null;
@@ -133,6 +136,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
+  map(seq(word('put'), objectRef, lit("into its owner's library"), word('fourth', 'fifth', 'sixth', 'seventh'), lit('from the top')), ([, what, , nth]): Steps => [{ op: 'move', what, to: 'library', pos: ['fourth', 'fifth', 'sixth', 'seventh'].indexOf(nth) + 3 }]),
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),
   map(lit('x is the mana value of that card'), (): Steps => [{ op: 'xOfExiled' }]),
