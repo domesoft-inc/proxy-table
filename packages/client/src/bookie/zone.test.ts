@@ -101,6 +101,17 @@ describe('the Bookie Zone screen', () => {
     at.zone.destroy();
   });
 
+  it('takes every bet back at once from somebody who skips', async () => {
+    const { at, saved } = placing();
+    saved();
+    await settle();
+    expect(held.profile.wagers).toHaveLength(2);
+    held.saving = new Promise(() => {});
+    at.press('Play without betting');
+    expect(held.profile.wagers ?? []).toHaveLength(0);
+    at.zone.destroy();
+  });
+
   it('warns once of picks that were not placed, then locks in', () => {
     const at = open();
     at.press('Bo33%');

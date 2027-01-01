@@ -704,7 +704,8 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     picks = [];
     note = '';
     showKnight(at.names[at.mine] ?? 'You');
-    for (const w of placed()) if (!w.locked) await act({ k: 'wagerCancel', id: w.id });
+    // All at once: the game may start, and lock what is left, while the first is being saved.
+    await Promise.all(placed().filter((w) => !w.locked).map((w) => act({ k: 'wagerCancel', id: w.id })));
     say({ t: 'bookie', op: 'skip' });
   }
 
