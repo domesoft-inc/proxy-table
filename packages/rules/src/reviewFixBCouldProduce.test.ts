@@ -16,6 +16,8 @@ describe('with "tapped for two or more mana, it produces {C} instead"', () => {
   it.each([
     ['{T}: Add {G}{G}.', 'G C'], ['{T}: Add {G}.', 'G G'], ['{T}: Add {G}.\n{T}: Add {R}{R}.', 'RG GC'], ['{T}: Add two mana of any one color.', 'WUBRG C'],
     ['{T}: Add one mana of any color.', 'WUBRG WUBRG'],
+    // Not tapped for it (CR 106.12): it stays what it is.
+    ['{1}: Add {G}{G}.', 'G G'], ['{1}: Add {G}{G}.\n{T}: Add {R}{R}.', 'RG GC'],
   ])('%s', (text, both) => { expect(makes(text)).toBe(both); });
   it('an amount that is counted', () => {
     expect(makes('{T}: Add {G} for each artifact you control.', two, [readCard('Test Cup', 'Artifact', '{1}', '')])).toBe('G G');
