@@ -165,6 +165,11 @@ const revealUntil: P<Steps> = alt<P<Steps>[]>(
     if (s === null || (cast !== undefined && (s.to !== 'exile' || s.n !== undefined))) return null;
     return cast ? [s, { op: 'castNow', what: { t: 'it' }, free: true, optional: true }] : [s];
   }),
+  // "You may reveal cards ... until you reveal a creature card that shares a creature type with it. Put that card into your hand and the rest ...": what comes next is of what was revealed.
+  map(seq(lit('you may reveal cards from the top of your library until you reveal'), untilWhat, punct('.'), goes, stop, untilRest), ([, u, , g, , rest]): Steps | null => {
+    const s = untilStep('you', u, g, rest);
+    return s === null ? null : [{ op: 'may', who: 'you', body: { steps: [s] } }];
+  }),
   // "You may reveal cards from the top of your library until ... . If you do, put that card ..., and shuffle all other cards ...": one yes or no.
   map(seq(lit('you may reveal cards from the top of your library until you reveal'), untilWhat, punct('.'), lit('if you do'), opt(punct(',')), goes, stop, untilRest), ([, u, , , , g, , rest]): Steps | null => {
     const s = untilStep('you', u, g, rest);

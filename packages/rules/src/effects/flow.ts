@@ -304,7 +304,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       }
       return turnFact(run.state, cond.fact, {
         controller: run.you,
-        idOf: (ref) => (ref.t === 'self' ? run.self : derivedOf(run, ref)?.id ?? null),
+        idOf: (ref) => (ref.t === 'self' ? run.self ?? run.st.source : derivedOf(run, ref)?.id ?? null),
         fits: (f, id) => matchBody(run.state, f, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run)),
       });
     }

@@ -42,4 +42,7 @@ const tucks: P<Steps> = map(
     map(lit('puts it into their library second from the top or on the bottom'), () => ({ second: true as const })))),
   ([what, where]): Steps | null => (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object' ? null : [{ op: 'ownerTucks', what, ...where }]));
 
-export const shuffleIntoClauses: P<Steps>[] = [alt(tucks, into, drawsFirst, theyPut)];
+/** "Its owner shuffles it into their library", of what the sentence is about (CR 701.24). */
+const ownIn: P<Steps> = map(lit('its owner shuffles it into their library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'it' } }]);
+
+export const shuffleIntoClauses: P<Steps>[] = [alt(tucks, ownIn, into, drawsFirst, theyPut)];

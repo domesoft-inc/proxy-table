@@ -189,6 +189,14 @@ export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<St
   return h.x === undefined ? [step] : defineX([step], h.x);
 });
 
+/** "Put any number of them on the bottom of that library in any order and the rest on top in any order": said of those that stay on top, which is the same choice. */
+const sunk: P<Quantity | 'any'> = map(seq(word('put'), alt<P<Quantity | 'any'>[]>(map(lit('any number'), () => 'any' as const), one), ofThose, lit('on the bottom of'), its, word('library'), opt(lit('in any order')), next, restTheirs),
+  ([, n, , , , , , , r]) => (r.rest === 'top' && r.mine !== true ? n : null));
+export const sinkOf: P<StepIR[]> = map(seq(theirTop, next, sunk), ([h, , n]): StepIR[] | null => {
+  if (h.of === undefined || h.x !== undefined || (n !== 'any' && (typeof n !== 'number' || typeof h.n !== 'number' || n >= h.n))) return null;
+  return [{ op: 'dig', who: 'you', n: h.n, take: n === 'any' ? h.n : (h.n as number) - (n as number), to: 'library', rest: 'bottom', order: true, ...(n === 'any' ? { filter: {} } : {}), of: h.of }];
+});
+
 const either = alt(described, some);
 /** defineX: puts what X is where it is spoken of (effect.ts). */
 const stepsOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]) => (h: Head, t: Take, r: Rest, other?: { cond: ConditionIR; t: Take }): StepIR[] | null => {

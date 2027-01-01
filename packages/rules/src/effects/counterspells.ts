@@ -267,7 +267,7 @@ function timesCost(cost: CostIR, n: number): CostIR | null {
 /** A cost with its {X} given a value (CR 107.3c): X generic mana, or X of one color. */
 function withX(cost: CostIR, x: number, color?: Color): CostIR {
   const mana = (cost.mana ?? []).flatMap((s): CostSymbol[] => (s.kind === 'x' && color !== undefined ? Array.from({ length: x }, (): CostSymbol => ({ kind: 'color', c: color })) : s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
-  return { ...cost, ...(cost.mana ? { mana } : {}), parts: cost.parts.map((p) => (p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n ? { ...p, n: x } : p)) };
+  return { ...cost, ...(cost.mana ? { mana } : {}), parts: cost.parts.map((p) => ((p.k === 'energy' || p.k === 'life') && typeof p.n === 'object' && 'x' in p.n ? { ...p, n: x } : p)) };
 }
 
 /** What comes of paying and of not paying, said with the question: "If you do: draw a card." "If you do not: sacrifice it (Test Calf)." (CR 608.2d) */
@@ -330,7 +330,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (parts.some((p) => p.k === 'energy' && p.n === null)) return !step.then && nothingAtStake(run, step) ? 'next' : MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
-  if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);
+  if (cost.parts.some((p) => (p.k === 'energy' || (p.k === 'life' && step.x === undefined && run.st.x === null)) && typeof p.n === 'object' && 'x' in p.n)) return payChosen(run, step, cost, seats[0], answers);
   if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
@@ -428,8 +428,10 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   const energy = cost.parts.some((p) => p.k === 'energy');
   const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
   if (seat === undefined || !payable(least)) return refusal();
+  const life = cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object');
+  const most = step.most === undefined ? null : whole(quantity(run, step.most));
   let max = least;
-  while (max < (times?.max ?? 99) && payable(max + 1)) max += 1;
+  while (max < Math.min(most ?? Infinity, times?.max ?? (life ? 9999 : 99)) && payable(max + 1)) max += 1;
   const a = answers?.[0];
   if (!a) {
     return askFor(run, makePrompt(state, {
@@ -442,7 +444,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
     if (max > least) {
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'choosing X',
-        body: { k: 'chooseNumber', min: least, max, text: (times ? 'Choose how many times, from ' : energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
+        body: { k: 'chooseNumber', min: least, max, text: (times ? 'Choose how many times, from ' : energy ? 'Choose how much {E} to pay, from ' : life ? 'Choose how much life to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
       }));
     }
   }

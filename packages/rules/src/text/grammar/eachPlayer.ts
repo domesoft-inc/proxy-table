@@ -31,8 +31,8 @@ function theirOwn(f: ObjectFilter): ObjectFilter | null {
 
 /** "Each player returns a creature they control to its owner's hand" (CR 101.4): chosen in turn order, returned together. */
 const groupReturns: P<Steps> = map(
-  seq(player, word('returns', 'chooses'), opt(lit('up to')), count, filterPhrase, opt(lit('they control')), opt(lit('and returns (it|them)')), alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to their hand'))),
-  ([who, verb, upTo, n, f, , and]): Steps | null => {
+  seq(alt(map(seq(word('they'), word('return')), () => ['thatPlayer', 'returns'] as const), seq(player, word('returns', 'chooses'))), opt(lit('up to')), count, filterPhrase, opt(lit('they control')), opt(lit('and returns (it|them)')), alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to their hand'))),
+  ([[who, verb], upTo, n, f, , and]): Steps | null => {
     const filter = theirOwn(f.f);
     if ((!GROUPS.includes(who) && who !== 'thatPlayer') || !filter || (verb === 'chooses') !== (and !== undefined)) return null;
     return [{ op: 'chooses', who, filter, n, ...(upTo !== undefined ? { upTo: true as const } : {}) }, { op: 'returnToHand', what: { t: 'it' } }];

@@ -376,6 +376,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If the player is your opponent and has four or more cards in hand".
   map(seq(lit('the player is your opponent and'), saidOfPlayer), ([, cond]) => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'all' as const, conds: [{ c: 'opponentOfYou' as const }, cond] } })),
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
+  map(lit("it's the first end step of the turn"), () => ({ c: 'firstEndStep' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),
   map(lit("it's your combat phase"), () => ({ c: 'combatPhase' as const, whose: 'your' as const })),

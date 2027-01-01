@@ -41,6 +41,15 @@ describe("the top cards of an opponent's library", () => {
     noHands(t);
     expect([t.names(t.sc.state.zones.library[1] ?? []), t.sc.find('Test Elk').zone, t.sc.find('Test Ox').zone]).toEqual([['Forest', 'Test Owl'], 'exile', 'exile']);
   });
+  it('any number of them under it and the others on top: you say which stay, and both orders', () => {
+    const sink = readCard('Test Sink', 'Sorcery', '{B}', "Look at the top four cards of target player's library. Put any number of them on the bottom of that library in any order and the rest on top of the library in any order.");
+    const t = playTable({ hands: [[sink], []], libraries: [[], [...lib, basic('Swamp')]] });
+    let asked = 0;
+    const aim = aimAt([1]);
+    t.cast(0, 'Test Sink', (p, table) => (p.body.k !== 'chooseObjects' ? aim(p, table) : { k: 'chooseObjects', objs: (asked++ === 0 ? ['Test Ox', 'Test Elk'] : ['Test Owl', 'Forest']).map((n) => t.sc.id(n)) }));
+    noHands(t);
+    expect(t.names(t.sc.state.zones.library[1] ?? []).reverse()).toEqual(['Test Ox', 'Test Elk', 'Swamp', 'Test Owl', 'Forest']);
+  });
   it('a search exiles it face down', () => {
     const grasp = readCard('Test Grasp', 'Sorcery', '{B}', "Search target opponent's library for a card and exile it face down. Then that player shuffles. You may play that card for as long as it remains exiled.");
     const t = playTable({ hands: [[grasp], []], libraries: [[], lib] });

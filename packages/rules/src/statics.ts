@@ -22,13 +22,13 @@ import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
-import { countersOf, inCombatWith } from './filterMore.js';
+import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
-import { isPrime, turnFact } from './turnFacts.js';
+import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -230,7 +230,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('kindsAmong' in q) {
     const zone = q.kindsAmong.zone;
     const found = zone === 'graveyard' || zone === 'hand' || zone === 'exile' ? (lib ? cardsIn(state, lib, q.kindsAmong, you, source, that) : null) : all.filter((p) => matchesPrinted(q.kindsAmong, p, you, source, that, all));
-    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, manaValue: manaValueOf(p.v.manaCost) })));
+    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, colors: p.v.colors, manaValue: manaValueOf(p.v.manaCost) })));
   }
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
   if ('playerCounters' in q) return q.of === 'thatPlayer' && that === undefined ? null : state.players[q.of === 'you' ? you : that as Seat]?.counters[q.playerCounters] ?? 0;
@@ -298,7 +298,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     }
     return types.size;
   }
-  if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
+  if ('countersAmong' in q) return countersAmong(all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).map((p) => p.obj.counters), q.kind);
   // "The number of slime counters on" the permanent that made the token: none once it is gone.
   if ('countersOn' in q && q.countersOn.t === 'giver') return countersOf(state.objects[q.countersOn.id ?? '']?.counters ?? {}, q.kind);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
@@ -310,7 +310,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.who !== 'thatPlayer') {
     const log = readTurnLog(state);
-    return ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
+    return turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;
@@ -363,6 +363,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
@@ -394,7 +395,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       if (blocking !== undefined && (combat?.blockers.some((b) => b.id === source) ?? false) !== blocking) return false;
       return matchesPrinted(f, me, you, source, undefined, all);
     }
-    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, you) >= (c.n ?? 1);
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, you, source) >= (c.n ?? 1);
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {

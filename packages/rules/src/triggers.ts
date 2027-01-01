@@ -56,7 +56,7 @@ import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
-import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
@@ -191,6 +191,8 @@ const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && t
 function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
+  // "At the beginning of your upkeep, ... target opponent ... that player ...": no card calls you "that player", so it is the one targeted or chosen.
+  if (fact.ev === 'step' && ir.when.whose === 'your') delete out.player;
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
   if ((fact.ev === 'discards' || fact.ev === 'becomesMonstrous' || fact.ev === 'turnedFaceUp') && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x ?? 0 };
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
@@ -283,6 +285,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
     return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('damageOn' in q) return q.damageOn.t === 'self' && ctx.source !== null ? readTurnLog(state)?.taken?.[ctx.source] ?? 0 : q.damageOn.t === 'it' && ctx.it ? readTurnLog(state)?.taken?.[ctx.it.id] ?? 0 : null;
   if ('total' in q && q.also) {
     const { also, ...one } = q;
     const [a, b] = [quantity(state, lib, one, ctx), quantity(state, lib, { ...one, of: also }, ctx)];
@@ -339,7 +342,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx, it?: ObjId): number {
   const log = readTurnLog(state);
-  const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  const all = turnedObjects(state, q.turned).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
   // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
   const total = (of: readonly { manaValue: number }[]): number => (q.sum ? of.reduce((n, d) => n + d.manaValue, 0) : of.length);
   if (q.butIt === 'self') return total(all.filter((d) => d.id !== ctx.source));
@@ -419,6 +422,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       // An object without a name shares it with nothing (CR 201.2a).
       return !it ? null : it.name !== '' && c.among.some((f) => characteristics.countedChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
     }
+    case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'somePlayerHand': return state.players.some((p, s) => p.status === 'playing' && (state.zones.hand[s]?.length ?? 0) <= c.atMost);
     case 'opponentPoisoned': return opponentsOf(state, ctx.controller).some((s) => (state.players[s]?.poison ?? 0) >= c.poison);
@@ -458,7 +462,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', ctx.that as Seat, c.of) : happened(state, c.what, c.who, ctx.controller, c.of);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
-    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, ctx.controller) >= (c.n ?? 1);
+    case 'lastTurn': return happenedLastTurn(state, c.what, c.who, ctx.controller, ctx.source) >= (c.n ?? 1);
     case 'turnFact': return turnFact(state, c.fact, factEnv(state, lib, ctx));
     case 'attacked': {
       if ((c.what.t === 'enchanted' || c.what.t === 'equipped') && ctx.source !== null) {
