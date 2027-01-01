@@ -46,6 +46,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit('~ came under your control this turn'), lit('it came under your control this turn')), (): ConditionIR => ({ c: 'where', is: 'cameUnder' })),
   map(lit("~ didn't attack or come under your control this turn"), (): ConditionIR => ({ c: 'all', conds: [not({ c: 'attacked', what: { t: 'self' } }), not({ c: 'where', is: 'cameUnder' })] })),
   map(seq(number, lit('or more creature cards are above'), alt(lit('~'), lit('this card'))), ([n]): ConditionIR => ({ c: 'where', is: 'above', n })),
+  map(seq(lit("that player doesn't have any"), counterKind, word('counters')), ([, kind]): ConditionIR => ({ c: 'forPlayer', who: 'thatPlayer', cond: compare({ playerCounters: kind, of: 'thatPlayer' }, '<=', 0) })),
   map(lit('there are no cards in your graveyard'), () => compare({ cards: 'graveyard', of: 'you' }, '<=', 0)),
   map(seq(lit('there are'), atLeast, alt(lit('cards in a single graveyard'), lit('cards in a graveyard'))), ([, [cmp, n]]): ConditionIR | null => (cmp !== '>=' ? null : { c: 'forPlayer', who: 'aPlayer', cond: compare({ cards: 'graveyard', of: 'thatPlayer' }, cmp, n) })),
   // "you control creatures named Mine Ember and Gate Ember": one of each (CR 201.2).

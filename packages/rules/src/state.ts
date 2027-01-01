@@ -1363,7 +1363,7 @@ export interface RuleEffect {
     /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
     only?: ObjectFilter; uses?: number;
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
-    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;

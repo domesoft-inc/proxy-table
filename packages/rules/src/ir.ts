@@ -605,6 +605,8 @@ export type StepIR =
       anyMana?: true | 'color'; castOnly?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
+      /** "During any turn you attacked with a token (with three or more creatures)": only on turns its player attacked with so many different ones of them, each as it was when it was declared (CR 508.1). */
+      attackTurns?: { with: ObjectFilter; n: number };
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
       faceDown?: true;
       /** "Each opponent who has three or more poison counters": only their libraries. */

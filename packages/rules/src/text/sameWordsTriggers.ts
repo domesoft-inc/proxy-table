@@ -151,4 +151,13 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/^(When ~ enters), if it's on the battlefield, it becomes an Aura with "enchant creature put onto the battlefield with [^"\n]+?\." Put target creature card from a graveyard onto the battlefield under your control and attach ~ to it\. (When ~ leaves the battlefield), (?:that creature's controller sacrifices it|sacrifice enchanted creature by its controller)\./gm, '$1, raise target creature card from a graveyard with ~.\n$2, sacrifice enchanted creature by its controller.'],
   [/^(At the beginning of (?:the upkeep of enchanted creature's controller|enchanted creature's controller's upkeep), that player may pay (?:\{[^}]*\})+\. If [a-z ]+, untap) that creature\b/gm, '$1 enchanted creature'],
   [/\bif ~ has counters on it, /g, 'if ~ has one or more counters on it, '],
+  [/\b(Whenever (?:~|this creature) attacks, )you may have it become a copy of\b/g, '$1you may have ~ become a copy of'],
+  // Two events, each an ability of its own; the card is taken from a graveyard, where either of them put it.
+  [/^Whenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under your control\./gm, 'Whenever an opponent sacrifices a nontoken permanent, you may put that card from a graveyard onto the battlefield under your control.\nWhenever an opponent discards a permanent card, you may put that card from a graveyard onto the battlefield under your control.'],
+  [/\b(you may cast spells from your graveyard this turn), and if a card would be put into your graveyard from anywhere this turn, exile it instead\b/g, '$1. If a card would be put into your graveyard from anywhere this turn, exile that card instead'],
+  [/(?<=each turn, )you recruit\b/g, 'recruit'],
+  [/^(Whenever a player taps an? [a-z]+ for mana), (that player adds one mana of any type that land produced), and ~ deals (\d+) damage to (?:the|that) player\./gm, '$1, $2.\n$1, ~ deals $3 damage to that player.'],
+  [/\b(that player gets (?:two|\d+|an?) ([a-z]+) counters?) if they don't have any \2 counters\./g, "if that player doesn't have any $2 counters, $1."],
+  [/\b(if defending player has more cards in hand than you, exile the top card of )their library\b/g, "$1defending player's library"],
+  [/\bexile the top card of your library\. During any turn you attacked with (?:this creature|~)/g, 'exile the top card of your library. During any turn you attacked with ~'],
 ];

@@ -3,6 +3,7 @@
 import { expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
+import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
@@ -313,4 +314,79 @@ it('a creature that must attack, but not in the turn it came', () => {
   t.cast(0, 'New Host');
   advance(t, (g) => g.turn.active === 1);
   expect(before - life(t, 0)).toBe(2);
+});
+
+it('what an opponent sacrifices or discards is yours, but only out of a graveyard', () => {
+  const text = 'Whenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under your control.';
+  const edict = (): CardSpec => written('Test Edict', 'Sorcery', '{1}', 'Target player sacrifices a creature.');
+  const claw = (): CardSpec => written('Test Claw', 'Sorcery', '{1}', 'Target player discards a card.');
+  const t = table([host(text)], [edict(), claw()], [elk('Their Elk')], { hands: [[edict(), claw()], [elk('Held Elk')]] });
+  t.cast(0, 'Test Edict', both(aimAt([1]), say(true)));
+  t.cast(0, 'Test Claw', both(aimAt([1]), say(true)));
+  expect(['Their Elk', 'Held Elk'].map((n) => [t.sc.find(n).zone, t.sc.find(n).controller])).toEqual([['battlefield', 0], ['battlefield', 0]]);
+  const u = table([host(text), host('If a card or token would be put into a graveyard from anywhere, exile it instead.', undefined, '{1}', 'Test Void')], [edict()], [elk('Their Elk')]);
+  u.cast(0, 'Test Edict', both(aimAt([1]), say(true)));
+  expect(where(u, 'Their Elk')).toEqual(['exile']);
+});
+
+it('the damage of several creatures together, one copy of each token, and two or nothing', () => {
+  const herd = (n: string): CardSpec => written(n, 'Creature \u{2014} Ox', '{1}', 'Trample', { pt: '2/2' });
+  const t = table([host('Whenever one or more creatures you control with trample deal combat damage to a player, create an X/X green Dinosaur Beast creature token with trample, where X is the amount of damage those creatures dealt to that player.'), herd('Ox A'), herd('Ox B'), elk()]);
+  fight(t, [['Ox A', 1], ['Ox B', 1], ['Test Elk', 1]]);
+  const made = t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.tokenDef).map((id) => chars(t.sc.state, t.sc.lib, id).power);
+  expect(made).toEqual([4]);
+  const u = table([host("Whenever one or more tokens your opponents control enter, for each of them, create a tapped token that's a copy of it. This ability triggers only once each turn.")], [], [], { hands: [[], [written('Test Den', 'Sorcery', '{1}', 'Create two 1/1 red Goblin creature tokens.')]], turn: { active: 1, step: 'main1', priority: 1 } });
+  u.cast(1, 'Test Den');
+  const mine = u.sc.state.zones.battlefield.map((id) => u.sc.state.objects[id]).filter((o) => o?.tokenDef && o.controller === 0);
+  expect(mine.map((o) => [o && chars(u.sc.state, u.sc.lib, o.id).power, o?.status.tapped])).toEqual([[1, true], [1, true]]);
+  const v = table([host("Whenever ~ deals combat damage to a player, that player gets two rad counters if they don't have any rad counters. Otherwise, draw a card.", '1/1')]);
+  fight(v, [['Test Host', 1]]);
+  expect([v.sc.state.players[1]?.counters?.rad, v.hand(0).length]).toEqual([2, 0]);
+});
+
+it('reads these too', () => {
+  for (const text of [
+    'When ~ enters, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.',
+    'Whenever an opponent casts their first noncreature spell each turn, you recruit.',
+    'Whenever ~ attacks, you may have it become a copy of another target Dinosaur you control, except it has this ability.',
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
+});
+
+it('all the cards that were put into a graveyard at one time are moved on, and no other', () => {
+  const wood = (n: string): CardSpec => written(n, 'Basic Land \u{2014} Forest', '', '');
+  const t = playedWhole({
+    battlefield: [[host('Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.')], []],
+    hands: [[written('Test Flood', 'Sorcery', '{1}', 'Mill three cards.')], []],
+    libraries: [[wood('Wood A'), elk('Mid Elk'), wood('Wood B'), wood('Wood C')], []],
+    graveyards: [[wood('Old Wood')], []],
+    turn: { active: 0, step: 'main1', priority: 0 },
+  });
+  t.cast(0, 'Test Flood');
+  expect(['Wood A', 'Wood B', 'Mid Elk', 'Wood C', 'Old Wood'].map((n) => t.sc.find(n).zone)).toEqual(['battlefield', 'battlefield', 'graveyard', 'library', 'graveyard']);
+  expect([t.sc.find('Wood A').status.tapped, t.sc.find('Wood B').status.tapped]).toEqual([true, true]);
+});
+
+it('a card that may be played only on turns of such an attack (CR 508.1)', () => {
+  const pit = (): CardSpec => written('Test Pit', 'Creature \u{2014} Ox', '{1}', 'When ~ enters, exile the top card of your library. During any turn you attacked with two or more Elks, you may play that card.', { pt: '1/1' });
+  const t = playedWhole({
+    battlefield: [[elk('Elk A'), elk('Elk B'), elk('Elk C'), host('Whenever two or more creatures you control attack, draw a card.', undefined, '{1}', 'Test Drum')], []],
+    hands: [[pit()], []], libraries: [[basic('Forest', 'top'), ...wood('A')], wood('B')], turn: { active: 0, step: 'main1', priority: 0 },
+  });
+  t.cast(0, 'Test Pit');
+  const may = (): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'playLand' && t.sc.state.objects[h.action.obj]?.zone === 'exile');
+  expect([t.sc.state.zones.exile.length, may()]).toEqual([1, false]);
+  fight(t, [['Elk A', 1]]);
+  advance(t, (s) => s.turn.step === 'main2');
+  expect(may()).toBe(false);
+  advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1' && s.turn.number > 1);
+  fight(t, [['Elk B', 1], ['Elk C', 1]]);
+  advance(t, (s) => s.turn.step === 'main2');
+  expect(may()).toBe(true);
+  advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+  expect(may()).toBe(false);
+  for (const text of [
+    'Whenever one or more tokens you control attack a player, exile the top card of your library. During any turn you attacked with a token, you may play that card.',
+    'When this creature enters, exile the top card of your library. During any turn you attacked with this creature, you may play that card.',
+    'Whenever this creature attacks, if defending player has more cards in hand than you, exile the top card of their library. During any turn you attacked with a Rogue, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.',
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
 });

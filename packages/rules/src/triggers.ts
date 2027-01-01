@@ -1176,7 +1176,8 @@ function timedEvents(def: object): readonly string[] {
   const out: string[] = [];
   const look = (v: unknown): void => {
     if (typeof v !== 'object' || v === null) return;
-    const w = v as { ev?: unknown; more?: { time?: unknown } | null };
+    const w = v as { ev?: unknown; attackTurns?: unknown; more?: { time?: unknown } | null };
+    if (w.attackTurns !== undefined) out.push('attacks');
     if (typeof w.ev === 'string' && typeof w.more === 'object' && w.more?.time) out.push(w.ev);
     for (const x of Object.values(v)) look(x);
   };
@@ -1808,6 +1809,17 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const with_ = new Set<ObjId>();
             for (const x of events) if (x.e.k === (fact.ev === 'attacks' ? 'attack' : 'unblocked')) for (const f of factsOf(x, find, around)) {
               if (f.ev === fact.ev && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
+            }
+            [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
+          }
+          // "Whenever one or more tokens enter, for each of them ...", "... leave your graveyard, exile them": every one that moved with it (CR 603.2c).
+          if (when.oneOrMore && (e.e.k === 'zone' || e.e.k === 'created') && /"t":"it"/.test(JSON.stringify(ir.effect))) {
+            const batch = e.e.k === 'zone' ? e.e.batch : null;
+            const own = fact.bindings.it;
+            const with_ = new Set<ObjId>();
+            for (const x of events) if (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null) for (const f of factsOf(x, find, around)) {
+              const it = f.bindings.it;
+              if (f.ev === fact.ev && f.subject && it && 'obj' in it && !(own && 'obj' in own && own.obj === it.obj) && triggerMatches(state, when, f, ctx, lib)) with_.add(it.obj);
             }
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
