@@ -2812,6 +2812,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'enchant' && a.arg !== undefined && !a.filter) return 'Enchant ' + a.arg;
   if (a.kw === 'suspend' && a.x !== undefined) return name + ' X—' + costText(a.cost as CostIR) + ". X can't be 0";
   if (a.kw === 'suspend' || a.kw === 'impending' || a.kw === 'awaken') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
+  if (a.kw === 'kicker' && a.xMin !== undefined) return name + ' ' + costText(a.cost as CostIR) + ". X can't be 0";
   if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
   if (a.kw === 'devour' && (a.x !== undefined || a.filter)) return a.x !== undefined ? 'Devour X, where X is the number of creatures devoured this way' : 'Devour ' + filterText(a.filter as ObjectFilter) + ' ' + a.n;
   if (a.x !== undefined && ['firebending', 'annihilator', 'afflict', 'bushido', 'mobilize', 'ward'].includes(a.kw)) return name + (a.kw === 'ward' ? ' {X}' : ' X') + ', where X is ' + quantityText(a.x);

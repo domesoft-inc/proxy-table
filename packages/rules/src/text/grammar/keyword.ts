@@ -8,7 +8,7 @@ import { alt, lazy, lit, map, many, number, opt, punct, seq, word } from './kit.
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
-import { moreGrantable, moreKeywordReads, wardX } from './keywordsMore.js';
+import { kickerX, moreGrantable, moreKeywordReads, wardX } from './keywordsMore.js';
 import { castKeywordReads } from './casts.js';
 import { copyKeywordReads } from './copyKeywords.js';
 import { designationKeywords } from './designations.js';
@@ -54,6 +54,7 @@ const equipKind: P<KeywordRead> = map(seq(word('equip'), filterPhrase, dash, cos
   });
 
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
+  kickerX,
   // "Ward—Pay life equal to ~'s power": as it is when the ward ability resolves (CR 702.21a, 608.2h).
   map(seq(word('ward'), dash, lit("pay life equal to ~ 's power")), () => ({ kw: 'ward' as const, cost: { parts: [{ k: 'life' as const, n: { stat: 'power' as const, of: { t: 'self' as const } } }] } })),
   lazy(() => wardX),

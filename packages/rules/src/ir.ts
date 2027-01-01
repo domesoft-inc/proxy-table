@@ -173,7 +173,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
+  | { kind: 'keyword'; kw: KeywordId; n?: number; /** Kicker only: "X can't be 0". */ xMin?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
       /** Equip only: what is said of the ability after its cost, as on any activated ability. */

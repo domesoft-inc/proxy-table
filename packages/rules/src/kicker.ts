@@ -28,6 +28,11 @@ export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): Cost
   return out;
 }
 
+/** "Kicker {X}. X can't be 0": the least X of a spell that was kicked for it. */
+export function leastKickedX(state: GameState, lib: CardLibrary, obj: GameObject): number | undefined {
+  return (obj.stack?.kicked ?? []).length > 0 ? chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'kicker' && a.ir.xMin !== undefined ? [a.ir.xMin] : []))[0] : undefined;
+}
+
 /** Whether a kicker cost can be asked for and paid by the engine: nothing in it was left unread. */
 const readable = (c: CostIR): boolean => c.parts.every((part) => part.k !== 'unread');
 

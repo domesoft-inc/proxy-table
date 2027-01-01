@@ -54,7 +54,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { assistPayers, assistTask, runAssist } from './assist.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
-import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, leastKickedX, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
@@ -912,8 +912,9 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           if (only?.length === 0) { endCast(state, 'cancelled'); return; }
           const max = only ? Math.max(...only) : Math.min(could, ...mostXs(state, lib, seat, obj));
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
-          if (st.ability?.kind === 'activated' && (st.ability.xMin ?? 0) > max) { endCast(state, 'cancelled'); return; }
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(only ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: only ? only[0] as number : st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
+          const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastKickedX(state, lib, obj);
+          if ((least ?? 0) > max) { endCast(state, 'cancelled'); return; }
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(only ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }
@@ -1335,7 +1336,9 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
   const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
   const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
-  const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
+  // "Kicker {X}": asked for when it was kicked, for whatever the spell itself is cast (CR 107.3a, 601.2b).
+  const kicked = d ? withKicker(state, lib, obj, { mana: [], parts: [] } as CostIR).mana ?? [] : [];
+  const mana = d ? [...kicked, ...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
     || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));
