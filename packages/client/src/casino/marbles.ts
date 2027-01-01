@@ -100,10 +100,14 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   /** A course to look at before anything is raced. */
   const showcase = makeRace(10, MARBLE_LENGTHS[0]!.seconds, Math.random);
   let preview = true;
+  /** Draws the finish of the last race again, once there is one. */
+  let finish: (() => void) | null = null;
   // A few seconds in, so that there is something to see.
   for (let i = 0; i < 4 / STEP; i++) step(showcase);
   const show = (): void => {
-    if (preview && canvas.isConnected) painter.paint(showcase, [], '', true);
+    if (!canvas.isConnected) return;
+    if (preview) painter.paint(showcase, [], '', true);
+    else finish?.();
   };
 
   const room: Room = openRoom(root, () => {
@@ -152,11 +156,15 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       for (let i = 0; i < steps && race.winner === null; i++) step(race);
     };
     const settle = (): void => {
+      // At the size the course has now: it may just have left the whole window.
+      finish = () => painter.paint(race, backers);
+      finish();
       stand();
       done(race.winner ?? race.leader);
     };
     clearTimeout(timer);
     preview = false;
+    finish = null;
     if (motionLevel() !== 'full') {
       // A few milliseconds at a time: thousands of marbles take long enough to freeze the screen.
       const slice = (): void => {
@@ -170,7 +178,6 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           return;
         }
         // Only the finish is drawn: with motion off nothing is shown moving.
-        painter.paint(race, backers);
         settle();
       };
       return slice();
