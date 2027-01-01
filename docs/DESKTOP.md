@@ -43,9 +43,9 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
   On the first start after an update the home screen shows what is new since the version the player had
   (`showNewsAfterUpdate` in `screens.ts`). The notes are `docs/PATCH-NOTES.md`, which is built into the app.
-- **Decks.** "My decks" live in the app's own storage, and nowhere else unless the player
-  chooses a folder for copies ("Open…" in the deck editor; `deckCopies.ts`). Then each is also written there
-  as a `.cod` file, and a `.cod` file put there by hand becomes one of My decks; the app never writes over or
+- **Decks.** "My decks" live in the app's own storage. Each is also written as a `.cod` file, into `decks` in the
+  app's data folder or a folder the player chose instead ("Open…" in the deck editor; `deckCopies.ts`), and a
+  `.cod` file put there by hand becomes one of My decks; the app never writes over or
   removes it (`deckFolder.ts`). Exports ask where to save (`data/saveFile.ts`, `exportDecks.ts`). The app has
   no access to the Documents folder: up to 0.1.23 it kept copies in **Documents\Proxy Table Decks** unasked,
   and those files are left as they are.

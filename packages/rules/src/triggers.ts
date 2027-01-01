@@ -41,7 +41,7 @@ import { dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, howMany, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
+import { ANNOUNCED_X, happened, howMany, MAX_BATTLEFIELD, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
 import { forEach, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
@@ -964,35 +964,34 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
   return compare(tally(left.map((a) => findObject(state, a.id) ?? {})), when.attackers[0], when.attackers[1]);
 }
 
-/** Said of the swarm itself, or of an amount it made up together: done once, it is done for all of them. */
+/** Done to the swarm itself, or to what the event is about: done once, it is done to all of them. */
 const OF_ITSELF = /"t":"(self|bound)"|"bound":/;
 const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
+/** What instructions do, without what they only read: an amount ("equal to its power"), what deals the damage, what is copied. */
+const doing = (v: unknown): string => JSON.stringify(v, function (this: { op?: unknown }, k, x: unknown) {
+  return (k === 'n' && typeof x === 'object') || (k === 'from' && this.op === 'damage') || k === 'copyOf' || k === 'like' ? undefined : x;
+}) ?? '';
 
 /**
- * How often an ability triggers because the permanent that has it, or the one the event is about, stands
- * for many (swarm.ts): each of them is an event, and has the ability (CR 603.2c). "Whenever a creature
+ * How often an ability triggers because the permanent that has it (has), or the one the event is about (about), stands for
+ * more than are told apart (swarm.ts): each of them is an event, and has the ability (CR 603.2c). "Whenever a creature
  * dies, each opponent loses 1 life" is wanted once for each; what is done to the swarm itself ("put a
  * counter on it") once does it for them all. times: how often it triggers with its whole effect; more: how
- * often besides, with the part of it (rest) that speaks of neither ("put a counter on it. You gain 1 life"
+ * often besides, with the part of it (rest) that does nothing to either ("put a counter on it. You gain 1 life"
  * gives 1 life for each); many: how many times the rules would have it. events: how many there were for each.
- * left: how often each of them may still trigger this turn; used: how often each did.
+ * own: each sees only what happens to itself. left: how often each of them may still trigger this turn.
  */
-function swarmTimes(ir: AbilityOf<'triggered'>, source: Derived, subject: Derived | null, together: boolean, events: number, left: number): { times: number; more: number; rest: EffectIR | null; many: number; used: number } {
-  const has = howMany(source);
-  const about = together || subject === null || subject.id === source.id ? 1 : howMany(subject);
-  if (has === 1 && about === 1) { const n = Math.min(events, left); return { times: n, more: 0, rest: null, many: n, used: n }; }
-  const effect = JSON.stringify(ir.effect);
-  const own = subject?.id === source.id && OF_SUBJECT.test(effect);
-  const times = Math.min(events * (OF_SUBJECT.test(effect) ? 1 : about), left) * (own || OF_ITSELF.test(effect) ? 1 : has);
-  const used = Math.min(events * about, left);
-  const many = Math.min(MAX_SWARM, used * has);
-  const rest = times < many ? ofNeither(ir.effect) : null;
-  return { times: Math.min(times, MAX_SWARM_TRIGGERS), more: rest ? Math.max(0, Math.min(many, MAX_SWARM_TRIGGERS) - times) : 0, rest, many, used };
+function swarmTimes(effect: EffectIR, has: number, about: number, own: boolean, events: number, left: number): { times: number; more: number; rest: EffectIR | null; many: number } {
+  const does = doing(effect);
+  const times = Math.min(events * (OF_SUBJECT.test(does) ? 1 : about), left) * ((own && OF_SUBJECT.test(does)) || OF_ITSELF.test(does) ? 1 : has);
+  const many = Math.min(MAX_SWARM, Math.min(events * about, left) * has);
+  const rest = times < many ? ofNeither(effect) : null;
+  return { times: Math.min(times, MAX_SWARM_TRIGGERS), more: rest ? Math.max(0, Math.min(many, MAX_SWARM_TRIGGERS) - times) : 0, rest, many };
 }
 
-/** The instructions of an effect that speak of neither the source nor the subject, when they do not hang on one that does. */
+/** The instructions of an effect that do nothing to the source or the subject, when they do not hang on one that does. */
 function ofNeither(effect: EffectIR): EffectIR | null {
-  const steps = effect.steps.filter((s) => { const text = JSON.stringify(s); return !OF_ITSELF.test(text) && !OF_SUBJECT.test(text); });
+  const steps = effect.steps.filter((s) => { const text = doing(s); return !OF_ITSELF.test(text) && !OF_SUBJECT.test(text); });
   if (steps.length === 0 || steps.length === effect.steps.length) return null;
   return /"t":"(result|aside)"|"c":"(result|couldNot|unpaid|nobodyChosen|castThisWay|stillThere|dealtThisWay)"|"result":|"samePut"/.test(JSON.stringify(steps)) ? null : { ...effect, steps };
 }
@@ -1342,6 +1341,34 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     added += times;
   };
 
+  /** Swarms of which tokens were told apart, each for a trigger of its own: those, what is left of it, and how many it stood for. */
+  const parts = new Map<ObjId, { ids: ObjId[]; rest: ObjId | null; of: number }>();
+  const sizeOf = (d: Derived): number => Math.max(howMany(d), parts.get(d.id)?.of ?? 1);
+  const allOf = (id: ObjId): ObjId[] => { const p = parts.get(id); return p ? [...p.ids, ...(p.rest === null ? [] : [p.rest])] : [id]; };
+  /** n single tokens of a swarm on the battlefield; null when it has left: nothing can be done to those any more. */
+  const apart = (id: ObjId, n: number): ObjId[] | null => {
+    if (findObject(state, id)?.zone !== 'battlefield') return null;
+    const p = parts.get(id) ?? { ids: [id], of: howMany(findObject(state, id)), rest: separate(state, id, 1) };
+    parts.set(id, p);
+    while (p.ids.length < n && p.rest !== null) {
+      const next = p.rest;
+      p.rest = separate(state, next, 1);
+      p.ids.push(next);
+    }
+    return p.ids;
+  };
+  const oneOf = (d: Derived, id: ObjId): Derived => { const { many: _many, ...one } = clone(d); return { ...one, id }; };
+  /** What a trigger was told, with the one token it is about in place of its swarm; all: with every part of a swarm beside what it speaks of. */
+  const meaning = (from: ObjId | undefined, it: ObjId | null, all: boolean, told: Record<string, Binding>): Record<string, Binding> => {
+    if (from !== undefined && it !== null && it !== from) {
+      for (const [name, b] of Object.entries(told)) if ('obj' in b && b.obj === from) told[name] = { ...b, obj: it };
+    } else if (all && parts.size > 0) {
+      const them = Object.entries(told).flatMap(([name, b]) => ((name === 'it' || /^also\d+$/.test(name)) && 'obj' in b ? [b.obj] : []));
+      [...new Set(them.flatMap(allOf))].filter((id) => !them.includes(id)).forEach((id, i) => { told['also' + (them.length + i)] = { obj: id }; });
+    }
+    return told;
+  };
+
   /** How many of this declaration's attackers fit a "one or more ... attack" trigger (per attacked player when it triggers for each). */
   const declaredTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
     const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
@@ -1540,23 +1567,47 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               together['put:' + x.e.kind] = { n: x.e.delta + (had && 'n' in had ? had.n : 0) };
             }
           }
-          const once_ = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined;
-          const swarm = swarmTimes(ir, c.d, fact.subject, once_ !== undefined && once_ !== false, once_ ? 1 : fact.times, left);
-          // Allowed for only some of a swarm: what it does to "it" is done to those, and the others go on apart (swarm.ts).
-          const allowed = once_ ? left : Math.ceil(left / Math.max(1, fact.times));
-          if (allowed > 0 && fact.subject && fact.subject.id !== c.d.id && howMany(fact.subject) > allowed && !when.oneOrMore && OF_SUBJECT.test(JSON.stringify(ir.effect))) separate(state, fact.subject.id, allowed);
-          const stack = howMany(c.d) > 1 || howMany(fact.subject) > 1;
+          const whole = when.oneOrMore === true || when.last !== undefined || when.reaches !== undefined || when.nth !== undefined;
+          const source = c.d.id;
+          const subject = fact.subject;
+          // Each of a swarm (swarm.ts) has the ability, and is an event: each has triggers of its own (CR 603.2c).
+          const own = subject?.id === source && (!when.filter || when.filter.nameIsSelf === true);
+          const has = sizeOf(c.d);
+          const about = own || whole || limited || !subject ? 1 : sizeOf(subject);
+          const perEvent = whole || limited ? 1 : fact.times;
+          const each = Math.min(perEvent * about, left);
+          const does = doing(effect);
+          const toSubject = OF_SUBJECT.test(does);
+          const toSource = OF_ITSELF.test(does) || (own && toSubject);
+          const swarms = has > 1 || (subject !== null && sizeOf(subject) > 1);
+          // Few enough: one trigger for each, and where something is done to one of them, one token for each to do it to.
+          const few = swarms && has * each <= MAX_SWARM_TRIGGERS && state.zones.battlefield.length + has + each < MAX_BATTLEFIELD;
+          const sources = few && has > 1 && toSource ? apart(source, has) : null;
+          const subjects = few && !own && !whole && subject && toSubject && sizeOf(subject) > 1 ? apart(subject.id, Math.ceil(each / perEvent)) : null;
+          // Allowed for only some of a great many: what it does to "it" is done to those, and the others go on by themselves.
+          if (swarms && !few && !own && !whole && subject && toSubject && !parts.has(subject.id)) {
+            const allowed = limited ? 1 : Math.ceil(left / Math.max(1, perEvent));
+            if (allowed < howMany(subject)) separate(state, subject.id, allowed);
+          }
+          const swarm = swarms && !few ? swarmTimes(effect, has, about, own, perEvent, left) : { times: has * each, more: 0, rest: null, many: has * each };
           const times = swarm.times + (wholeByHand ? 0 : swarm.more);
-          if (stack && times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
-          if (several) noteTriggered(state, c.d.id, index, several, fact.player, swarm.used);
+          if (times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
+          // What each of them has used up, also of those told apart before.
+          for (const id of allOf(source)) {
+            if (several) noteTriggered(state, id, index, several, fact.player, each);
+            const used = limited && findObject(state, id)?.usedAbilities;
+            if (used && !used.includes(index)) used.push(index);
+          }
           for (let i = 0; i < times; i++) {
-            const does = i < swarm.times || swarm.rest === null ? effect : swarm.rest;
+            const by = sources?.[i % has] ?? source;
+            const it = own ? by : subjects?.[Math.floor(i / has / perEvent)] ?? null;
+            const part = i < swarm.times || swarm.rest === null ? effect : swarm.rest;
             add({
-              controller: ctx.controller, source: c.d.id, sourceLki: clone(c.d), abilityIndex: index,
-              ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect: does }),
+              controller: ctx.controller, source: by, sourceLki: sources ? oneOf(c.d, by) : clone(c.d), abilityIndex: index,
+              ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect: part }),
               delayed: null, builtin: null, event: e.seq, confidence: wholeByHand ? 'none' : confidence, text: ir.span.text,
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
-              bindings: {
+              bindings: meaning(subject?.id, it, whole && toSubject, {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
@@ -1571,7 +1622,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...thatPlayer,
                 ...struck,
                 ...together,
-              },
+              }),
             }, causedBy(when, fact, e, ctx), lent);
           }
         });

@@ -2,7 +2,7 @@
 import { howMany, tally } from '../state.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import { forEach, loosen, MAX_SWARM_TRIGGERS } from '../swarm.js';
+import { forEach, loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -163,7 +163,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // "Target creature deals damage ... to each other creature": other than the creature dealing it.
   const spokenBefore = memo.them;
   if (step.from?.t === 'target' && step.to.t === 'each' && step.to.filter.notRef?.t === 'it') memo.them = [src.id];
-  const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
+  let objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
@@ -171,7 +171,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     memo.random = {};
     for (const from of sources) {
       const able = objs.filter((id) => id !== from.id);
-      const drawn = drawAtRandom(run, able, 1)[0];
+      let drawn: ObjId | undefined;
+      // What the one drawn came off may be hit by the next.
+      objs = withParts(state, objs, () => { drawn = drawAtRandom(run, able, 1)[0]; });
       if (drawn !== undefined) memo.random[from.id] = drawn;
     }
   }

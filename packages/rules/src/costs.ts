@@ -31,7 +31,7 @@ import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
-import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, single } from './swarm.js';
+import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -713,9 +713,15 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
 
   // 2. Doing it.
   // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
-  if ((cost.tap || cost.untap) && source !== null) single(state, source);
-  for (const c of parts.counters) single(state, c.on);
-  for (const { whole, objs } of parts.objects) if (!whole) for (const id of objs) single(state, id);
+  // Where a swarm is given as a whole for another part of the cost, what that leaves of it goes with it.
+  const one = (id: ObjId): void => {
+    const rest = separate(state, id, 1);
+    if (rest !== null) for (const { whole, objs } of parts.objects) if (whole && objs.includes(id)) objs.push(rest);
+  };
+  if ((cost.tap || cost.untap) && source !== null) one(source);
+  for (const tap of plan.taps) one(tap.source);
+  for (const c of parts.counters) one(c.on);
+  for (const { whole, objs } of parts.objects) if (!whole) for (const id of objs) one(id);
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
     const info = checkActivation(state, lib, seat, tap.source, tap.ability);

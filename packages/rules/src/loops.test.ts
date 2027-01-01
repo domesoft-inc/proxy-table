@@ -409,6 +409,23 @@ describe('repeating a loop', () => {
     }
   });
 
+  it('gives everyone who said the same number their chance, whatever their stops', () => {
+    const t = four();
+    for (const seat of [1, 2, 3]) t.d.act(seat, { t: 'setStops', stops: { ...t.sc.state.players[seat]!.stops, own: [], opponents: [], onOpponentStack: false } });
+    t.propose(100);
+    t.reply(1, true);
+    t.reply(2, false, 10);
+    t.reply(3, false, 10);
+    expect(t.life()[0]).toBe(53);
+    expect(t.sc.state.turn.priority).toBe(2);
+    t.d.pass(2);
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    expect(t.sc.state.turn.priority).toBe(3);
+    t.d.pass(3);
+    t.settle(1);
+    expect(t.life()[0]).toBe(54);
+  });
+
   it('is stopped at once by a plain no, whatever number another said', () => {
     const t = four();
     t.propose(100);

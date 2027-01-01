@@ -144,6 +144,20 @@ export function single(state: GameState, id: ObjId): void {
   if (howMany(findObject(state, id)) > 1) separate(state, id, 1);
 }
 
+/** These, each followed by the tokens that dividing takes out of it: a list of what an effect speaks of keeps them all. */
+export function withParts(state: GameState, ids: readonly ObjId[], divide: () => void): ObjId[] {
+  const before = new Set(state.zones.battlefield);
+  divide();
+  // (A part is put right behind what it came off: separate.)
+  const parts = new Map<ObjId, ObjId[]>();
+  let of: ObjId | null = null;
+  for (const id of state.zones.battlefield) {
+    if (before.has(id)) of = id;
+    else if (of !== null) parts.set(of, [...(parts.get(of) ?? []), id]);
+  }
+  return ids.flatMap((id) => [id, ...(parts.get(id) ?? [])]);
+}
+
 /** Takes up to n single tokens out of each swarm among these, so that a player who has to choose n has them to choose. */
 export function loosen(state: GameState, ids: readonly ObjId[], n: number, most = MAX_SWARM_TRIGGERS): boolean {
   let any = false;
@@ -207,6 +221,16 @@ export function singleAll(state: GameState, v: unknown): void {
   else if (isRecord(v)) for (const x of Object.values(v)) singleAll(state, x);
 }
 
+/** What the turn has counted about each object (turnFacts.ts), as words to compare: two that did different things are not alike. */
+export function countedOf(state: GameState): Map<ObjId, string> {
+  const out = new Map<ObjId, string>();
+  for (const [key, n] of Object.entries(state.turn.log?.counts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const at = key.indexOf(':');
+    if (at > 0) out.set(key.slice(0, at), (out.get(key.slice(0, at)) ?? '') + key.slice(at) + '=' + n);
+  }
+  return out;
+}
+
 /** Every id something speaks of, but for the object itself, its place on the battlefield, and what is only remembered. */
 function idsSpokenOf(state: GameState): Set<string> {
   const found = new Set<string>();
@@ -242,11 +266,12 @@ export function gather(state: GameState): void {
   if (alone.length <= CROWD) return;
   const named = idsSpokenOf(state);
   const entered = new Set(state.turn.log?.entered ?? []);
+  const counted = countedOf(state);
   const alike = new Map<string, GameObject[]>();
   for (const o of alone) {
     if (named.has(o.id)) continue;
     const { echoTurn, ...rest } = o;   // (Of an earlier turn it says nothing any more.)
-    const key = JSON.stringify({ ...rest, id: '', timestamp: 0, controlSinceTurn: isSummoningSick(state, o) ? o.controlSinceTurn : 0 }) + entered.has(o.id) + (echoTurn === state.turn.number);
+    const key = JSON.stringify({ ...rest, id: '', timestamp: 0, controlSinceTurn: isSummoningSick(state, o) ? o.controlSinceTurn : 0 }) + entered.has(o.id) + (echoTurn === state.turn.number) + (counted.get(o.id) ?? '');
     const same = alike.get(key);
     if (same) same.push(o); else alike.set(key, [o]);
   }

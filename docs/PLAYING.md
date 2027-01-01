@@ -679,13 +679,13 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   on the stack: they resolve first, then the loop is repeated. Type how many
   times to repeat it, and the others are shown the loop and what it does each time. You can go up to
   9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
-  2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to 500,
-  because each round has to be played. You can keep playing with the pop-up open;
+  2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to
+  2,000,000,000, but each round has to be played, so a great many take long: **Fix…** or **Undo** ends it. You can keep playing with the pop-up open;
   **Not now** shrinks it to the **Repeat this loop…** button. When everyone
   chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond now**, nothing is
   repeated: the loop goes on only until that player can act. They can also type a number and choose
   **Respond after that**: the loop runs that many times, and then they can act. If several players want to
-  respond, the earliest one decides. It stops early when a player is out or something comes
+  respond, the earliest one decides; those who typed the same number each get their chance. It stops early when a player is out or something comes
   out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the
   offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
 - **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack

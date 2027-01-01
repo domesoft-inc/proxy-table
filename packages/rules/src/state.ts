@@ -1511,9 +1511,9 @@ export interface LoopEntry {
   said: string[];
 }
 
-/** An agreed loop: done of times rounds are played. respond: after those, on to that seat's next priority. */
+/** An agreed loop: done of times rounds are played. respond: after those, on to the next priority of one of those seats. */
 /** played: rounds played one by one since the last that were only counted. */
-export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat; /** What waits on the stack resolves first. */ settle?: true }
+export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat[]; /** What waits on the stack resolves first. */ settle?: true }
 
 /** The memory of the loop shortcut (loops.ts, CR 733.2); of one step only. */
 export interface LoopTrack {
@@ -1528,7 +1528,7 @@ export interface LoopTrack {
   /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
   run?: LoopRun;
   /** Who wants to respond, until they have acted: no setting passes for them. */
-  ask?: Seat;
+  ask?: Seat[];
 }
 
 /** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */

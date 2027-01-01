@@ -32,7 +32,7 @@ import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUn
 import { attachmentsOf, howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
-import { canSwarm, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
+import { canSwarm, countedOf, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
 import { canSee } from './view.js';
 
 /** Rounds played by hand before the shortcut is offered, and the most actions one round may take. */
@@ -269,7 +269,8 @@ export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<t
   if (entry === null) return;
   const old = state.loops;
   const here = place(state);
-  const keep = old && old.place === here && old.ask !== undefined && (entry === 'break' || entry.seat !== old.ask) ? { ask: old.ask } : {};
+  const waiting = old?.place === here ? (old.ask ?? []).filter((s) => entry === 'break' || entry.seat !== s) : [];
+  const keep = waiting.length > 0 ? { ask: waiting } : {};
   if (entry === 'break' || state.stage !== 'playing' || events.some(byChance)) {
     delete state.loops;
     if ('ask' in keep) state.loops = { place: here, entries: [], ...keep };
@@ -636,7 +637,7 @@ export function loopOffer(state: GameState, seat: Seat): LoopOffer | null {
 }
 
 /** Whether the seat asked to respond to a loop, and has not had its chance yet: no setting passes for it. */
-export const mustBeAsked = (state: GameState, seat: Seat): boolean => state.loops?.ask === seat && state.loops.place === place(state) && state.zones.stack.length > 0;
+export const mustBeAsked = (state: GameState, seat: Seat): boolean => state.loops?.ask?.includes(seat) === true && state.loops.place === place(state) && state.zones.stack.length > 0;
 
 // ---------------------------------------------------------------------------------------------
 // Agreeing (CR 733.2a, 732.2b)
@@ -702,14 +703,15 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
   // CR 733.2b: whoever wants to act soonest decides how far it goes.
   const limits = answers.map((a) => (a.k === 'yesNo' && !a.yes ? a.after ?? 0 : Infinity));
   const least = Math.min(...limits);
-  const no = least === Infinity ? -1 : limits.indexOf(least);
+  // Several who said the same number each get their chance.
+  const no = least === Infinity ? [] : limits.flatMap((x, i) => (x === least ? [i] : []));
   const track = state.loops;
   const proposal = track?.proposal;
   if (track) delete track.proposal;
   if (t.name === 'draw') {
     // Fixed by hand meanwhile: play goes on, and it is noticed again if it still never ends.
     if (!track || !proposal) return;
-    const stops = prompts[no]?.seat;
+    const stops = prompts[no[0] ?? -1]?.seat;
     // Somebody left meanwhile, and what they had with them: whether it still goes on for ever is another question (CR 800.4a).
     if (stops === undefined && prompts.some((p) => !isPlaying(state, p.seat))) return void delete state.loops;
     if (stops === undefined) {
@@ -718,16 +720,16 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
       return;
     }
     // Play goes on to their next chance to act, where nothing passes for them.
-    if (isPlaying(state, stops)) track.ask = stops;
+    if (isPlaying(state, stops)) track.ask = [stops];
     return;
   }
-  if (!track || !proposal || !track.found || !isPlaying(state, proposal.seat) || state.turn.priority !== proposal.seat || prompts.some((p, i) => i !== no && !isPlaying(state, p.seat))) {
+  if (!track || !proposal || !track.found || !isPlaying(state, proposal.seat) || state.turn.priority !== proposal.seat || prompts.some((p, i) => !no.includes(i) && !isPlaying(state, p.seat))) {
     emit(state, 'public', { k: 'note', text: 'The table changed, so the loop is not repeated.' });
     return;
   }
   // Carried out by the engine once this task is done (engine.apply): it plays actions, which a task cannot.
   const { seat: owner, period, delta, round } = track.found;
-  track.run = { times: Math.min(proposal.times, least), done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(no < 0 ? {} : { respond: (prompts[no] as Prompt).seat }) };
+  track.run = { times: Math.min(proposal.times, least), done: 0, owner, delta, round: round ?? track.entries.slice(-period), ...(round ? { settle: true as const } : {}), ...(no.length === 0 ? {} : { respond: no.map((i) => (prompts[i] as Prompt).seat) }) };
 }
 
 /** An agreed loop is being played: nobody may act until it is done, or a fix ends it. */
@@ -780,6 +782,12 @@ function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, numb
       const like = state.zones.battlefield.map((id) => state.objects[id] as GameObject).reverse()
         .find((o) => o.kind === 'token' && o.many === undefined && tokenKey(state, o, (o.status.faceDown || !canSee(state, o, null) ? null : printedName(state, lib, o)) ?? 'a face-down card', true) === key);
       if (!like || like.attachedTo !== null || like.paired || like.linked) return false;
+      // Those of a kind that did different things this turn ("triggers only twice each turn") are not alike: what a new one would have done is not known.
+      const counted = countedOf(state);
+      const kin = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => o.kind === 'token' && o.controller === like.controller && JSON.stringify(o.tokenDef) === JSON.stringify(like.tokenDef));
+      const did = (o: GameObject): string => (counted.get(o.id) ?? '') + JSON.stringify(o.usedAbilities);
+      if (kin.some((o) => did(o) !== did(like))) return false;
+      const own = Object.entries(log?.counts ?? {}).filter(([k]) => k.startsWith(like.id + ':'));
       const wanted = rounds * d;
       const swarms = wanted > MIN_LEAP && canSwarm(like);
       const alone = swarms ? LOOSE : wanted;
@@ -799,6 +807,7 @@ function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, numb
           setMany(was, many);
           log?.asEntered?.push(was);
         }
+        if (log?.counts) for (const [k, n] of own) log.counts[id + k.slice(like.id.length)] = n;
         speakAlso(state, like.id, id);
       };
       for (let i = 0; i < alone; i++) add(1);
@@ -893,7 +902,8 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   for (const m of climbsOf(start, b, c, copyOf(c))) {
     // Exact numbers only, and nobody's life is counted past zero: the round that ends it is played (CR 704.5a).
     exact = Math.min(exact, Math.floor((Number.MAX_SAFE_INTEGER - Math.abs(m.from)) / Math.abs(m.by)) - LANDING);
-    if (m.life && m.by < 0 && m.from > 0) most = Math.min(most, Math.floor((m.from - 1) / -m.by) - LANDING);
+    // (Counters too: one permanent may lose what another of its name gets, which the counts of the table do not show.)
+    if (m.by < 0 && m.from > 0) most = Math.min(most, Math.floor((m.from - 1) / -m.by) - LANDING);
   }
   const full = exact < most;
   most = Math.min(most, exact);
@@ -960,13 +970,14 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   const told: GameEvent[] = [];
   let state = start;
 
-  /** On to the next chance to act of the player who wants to respond, where nothing passes for them. */
-  const letRespond = (seat: Seat, play: boolean): void => {
-    if (state.stage !== 'playing' || !isPlaying(state, seat)) return;
-    state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), ask: seat };
+  /** On to the next chance to act of the first player who wants to respond; nothing passes for any of them. */
+  const letRespond = (wanting: readonly Seat[], play: boolean): void => {
+    const seats = wanting.filter((s) => isPlaying(state, s));
+    if (state.stage !== 'playing' || seats.length === 0) return;
+    state.loops = { ...(state.loops ?? { place: place(state), entries: [] }), ask: seats };
     if (!play) return;
     const safe = copyOf(state);
-    const r = going.settle ? settle(state, lib, perform, seat) : playRound(state, lib, perform, going, seat);
+    const r = going.settle ? settle(state, lib, perform, seats) : playRound(state, lib, perform, going, seats);
     if (r?.undone) state = safe;
     else told.push(...(r?.events ?? []));
   };
@@ -1034,7 +1045,7 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
 interface Cut { why: string; events: GameEvent[]; undone?: true; whole?: boolean }
 
 /** One round on the state itself; null when it was played to its end. undone: the state is to be thrown away. */
-function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round, owner }: Pick<LoopRun, 'round' | 'owner'>, respond: Seat | null): Cut | null {
+function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round, owner }: Pick<LoopRun, 'round' | 'owner'>, respond: readonly Seat[] | null): Cut | null {
   const cut = (why: string): Cut => ({ why, events: [] });
   for (const [i, e] of round.entries()) {
     const act = e.act as { t: string; question?: string; answer?: Json };
@@ -1049,7 +1060,7 @@ function playRound(state: GameState, lib: CardLibrary, perform: Perform, { round
         else action = { t: 'answer', prompt: prompt.id, answer: answerNow(state, prompt, act.answer as Json) };
       } else {
         const holder = state.turn.priority;
-        if (respond !== null && holder === respond && state.zones.stack.length > 0) return cut('');
+        if (respond !== null && holder !== null && respond.includes(holder) && state.zones.stack.length > 0) return cut('');
         const same = stackRoles(state) === e.stack;
         // Someone who passed by hand before may have a setting that does it now.
         if (act.t === 'pass' && !same && holder !== e.seat) break;
@@ -1086,11 +1097,11 @@ function playOne(state: GameState, lib: CardLibrary, perform: Perform, seat: Sea
 }
 
 /** Everyone passes until nothing is on the stack (null), or respond has priority, or something else comes up. */
-function settle(state: GameState, lib: CardLibrary, perform: Perform, respond: Seat | null): Cut | null {
+function settle(state: GameState, lib: CardLibrary, perform: Perform, respond: readonly Seat[] | null): Cut | null {
   for (let i = 0; state.zones.stack.length > 0; i++) {
     const holder = state.turn.priority;
     if (isWaiting(state)) return { why: 'there is a new decision to make', events: [] };
-    if (respond !== null && holder === respond) return { why: '', events: [] };
+    if (respond !== null && holder !== null && respond.includes(holder)) return { why: '', events: [] };
     if (holder === null || i >= MAX_SETTLE) return { why: 'the stack does not come to an end', events: [] };
     const end = playOne(state, lib, perform, holder, { t: 'pass' });
     if (end) return end;

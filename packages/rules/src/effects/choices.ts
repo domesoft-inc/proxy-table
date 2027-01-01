@@ -28,7 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
-import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, shownOf } from '../swarm.js';
+import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -570,8 +570,12 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   // One out of a swarm is one permanent chosen (swarm.ts); the part of it nobody is asked about is held in the memo.
   let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
   if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
-    if (step.upTo) loosen(state, from, shownOf(n), MAX_BATTLEFIELD);
-    else if (!step.random) lot = readyToChoose(state, from, n);
+    const divide = (): void => {
+      if (step.upTo) loosen(state, from, shownOf(n), MAX_BATTLEFIELD);
+      else if (!step.random) lot = readyToChoose(state, from, n);
+    };
+    // "Choose one of them": what comes off one of them is one of them too.
+    if (step.among) memo.them = withParts(state, memo.them, divide); else divide();
     from = choiceAmong(run, step, seat, memo.q[1]).filter((id) => !taken.includes(id));
     if (lot.length > 0) memo.scr = { ...scr, lot, lotOf: tally(lot.map((id) => getObject(state, id))) };
   }
