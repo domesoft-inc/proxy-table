@@ -136,7 +136,18 @@ type LeaveSaid = { spells: ObjectFilter; from?: ZoneName[]; one: boolean };
 const leave = (often: { once: true; ownTurn?: true } | undefined, f: LeaveSaid, cost: CostIR): StaticRead | null =>
   // One spell is said with how often, and only then.
   (f.one !== (often !== undefined) ? null : { mods: [rule({ k: 'altCostOf', who: 'you', spells: f.spells, cost, ...(often ?? {}), ...(f.from ? { from: f.from } : {}) })] });
+/** The permanents an offering takes: "a Fox", "an artifact" (CR 702.48a). */
+const offered: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== undefined ? null : withoutZone(f.f)));
+/** Offering in its own words (CR 702.48a): "You may cast this spell any time you could cast an instant by sacrificing a Fox and paying the difference in mana costs between this and the sacrificed Fox." */
+const offering: P<StaticRead> = map(seq(lit('you may cast'), thisSpell, alt(lit('any time you could cast an instant'), lit('as though it had flash')), lit('by sacrificing'), offered,
+  lit('and paying the difference in mana costs between this and the sacrificed'), filterPhrase, punct('.'), lit('mana cost includes color')), ([, , , , what, , again]) =>
+  (JSON.stringify(withoutZone(again.f)) === JSON.stringify(what) ? { mods: [rule({ k: 'offering', what })] } : null));
+
 const altCostOf: P<StaticRead> = alt<P<StaticRead>[]>(
+  offering,
+  // "You may pay {X} rather than pay the mana cost for Samurai spells you cast, where X is that spell's mana value" (CR 118.9).
+  map(seq(lit('you may pay {X} rather than pay the mana cost for'), filterPhrase, lit('you cast'), punct(','), lit("where x is that spell's mana value")), ([, f]) =>
+    (!f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { mods: [rule({ k: 'altCostOf', who: 'you', spells: withoutZone(f.f), cost: { parts: [] }, value: true })] })),
   plainAltCostOf,
   // "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile" (CR 118.9, 601.2a).
   map(seq(howOften, lit('you may pay'), manaRun, lit('rather than pay the mana cost for'), leaveFor), ([often, , mana, , f]) => leave(often, f, { mana, parts: [] })),
@@ -161,6 +172,7 @@ export const castStatics: P<StaticRead>[] = [
     const { zone, controller, ...cards } = f.f;
     return zone === 'graveyard' && controller === 'you' ? { mods: [rule({ k: 'yardFlashback', cards: sortFilter(cards), who: 'you' })] } : null;
   }),
+  map(lit('you may cast aura spells with enchant creature as though they had flash'), () => ({ mods: [rule({ k: 'flashFor', spells: { subtypes: ['Aura'], trait: { enchants: 'creature' } }, who: 'you' })] })),
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   map(seq(lit('you may cast'), eitherSpells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
@@ -283,6 +295,7 @@ export const castSpellRules: P<StaticRead>[] = [
     : { mods: [rule({ k: 'cantCauseDiscard' }), ...(more ? [rule({ k: 'cantCauseSacrifice', what: {} })] : [])] })),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
+  map(seq(lit('you may cast'), thisSpell, lit('as though it had flash if x is'), number, lit('or less')), ([, , , n]) => ({ mods: [rule({ k: 'flashIf', xMost: n })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), alt(word('if'), lit('as long as')), lazy(() => condition)), ([, , , , cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   map(seq(alt(word('if'), lit('as long as')), lazy(() => condition), punct(','), lit('you may cast'), thisSpell, lit('as though it had flash')), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
@@ -319,8 +332,8 @@ export const castSpellRules: P<StaticRead>[] = [
   // spell's mana cost", "If you control a commander, you may cast this spell without paying its mana cost" (CR 118.9).
   map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), opt(seq(word('pay'), manaRun, word('and'))), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , pay, c]) =>
     (c.parts.some((p) => p.k === 'unread') || c.tap || c.untap || (pay && c.mana) ? null : { mods: [rule({ k: 'altCost', cost: pay ? { ...c, mana: pay[1] } : c, ...(when ? { cond: when[1] } : {}) })] })),
-  map(seq(word('if'), altCondition, punct(','), lit('you may cast'), thisSpell, lit('without paying its mana cost')), ([, cond]) =>
-    ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
+  map(seq(word('if'), altCondition, punct(','), lit('you may cast'), thisSpell, lit('without paying its mana cost'), opt(lit('and as though it had flash'))), ([, cond, , , , , quick]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond, ...(quick === undefined ? {} : { quick: true as const }) })] })),
   map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
   // "... Spend only mana produced by Treasures to cast it this way." (CR 106.6).

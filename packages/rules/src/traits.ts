@@ -52,6 +52,12 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!host || !host.colors.some((c) => d.colors.includes(c))) return false;
   }
   if (t.nameless && d.name !== '') return false;
+  if (t.enchants && !d.abilities.some((a) => a.ir.kind === 'keyword' && a.ir.kw === 'enchant' && JSON.stringify(a.ir.filter) === JSON.stringify({ types: [t.enchants] }))) return false;
+  if (t.controllerYard !== undefined && (state.zones.graveyard[d.controller]?.length ?? 0) < t.controllerYard) return false;
+  if (t.colorOfLastSpell) {
+    const last = (readTurnLog(state)?.asCast ?? []).at(-1);
+    if (!last || !last.colors.some((c) => d.colors.includes(c))) return false;
+  }
   if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
   if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;

@@ -62,6 +62,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
   if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
   if (trait?.attackedLastTurn) out.push("that attacked during " + (many ? "their controller's" : "its controller's") + ' last turn');
+  if (trait?.enchants) out.push('with enchant ' + trait.enchants);
+  if (trait?.controllerYard !== undefined) out.push('whose controller has ' + trait.controllerYard + ' or more cards in their graveyard');
+  if (trait?.colorOfLastSpell) out.push('that shares a color with the spell most recently cast this turn');
   if (trait?.attackingChosen) out.push('attacking the last chosen player');
   if (trait?.isHost) out.push('~ is attached to');
   if (f.not?.trait?.isHost) out.push('other than the one ~ is attached to');

@@ -192,7 +192,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (sneakWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (ownTimedWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -213,15 +213,19 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   return faceDownWays(state, lib, seat, obj, abilities, down);
 }
 
-/** The ways seat could cast this card for its sneak cost at a time when it could not be cast otherwise (CR 702.190a): what else forbids it still does. */
-function sneakWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
-  if (!sneakTime(state, seat) || obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+/** Whether a card of these abilities has a way to be cast that may be used at times its other ways may not. */
+const ownTimed = (state: GameState, seat: Seat, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => (a.kind === 'keyword' ? a.kw === 'sneak' && sneakTime(state, seat)
+  : a.kind === 'static' && a.mods.some((m) => 'rule' in m && (m.rule.k === 'offering' || (m.rule.k === 'altCost' && m.rule.quick === true)))));
+
+/** The ways seat could cast this card at a time when it could not be cast otherwise: for its sneak cost (CR 702.190a), by an offering (CR 702.48a), or by a cost that gives it flash. What else forbids it still does. */
+function ownTimedWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
   const info = faceInfo(state, lib, obj, 'front');
   if (info === null) return [];
   const { d, abilities } = faceChars(state, lib, obj, 'front', info);
-  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'sneak')) return [];
+  if (!ownTimed(state, seat, abilities)) return [];
   if (castForbidden(state, lib, seat, d, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
-  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG);
+  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG || w.way?.quick === true);
 }
 
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
@@ -396,9 +400,9 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
   const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
-  const sneaking = face === 'front' ? sneakWays(state, lib, seat, obj) : [];
+  const sneaking = face === 'front' ? ownTimedWays(state, lib, seat, obj) : [];
   if (down.length + aura.length + inset.length + sneaking.length === 0) return up();
-  // (Among the ways of the card face up the sneak cost is already there.)
+  // (Among the ways of the card face up these are there already.)
   return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : sneaking), ...down, ...aura, ...inset];
 }
 
@@ -1268,7 +1272,10 @@ const MAX_PLUS_X = 99;
 /** What the spell itself says its X can't be greater than (CR 107.3a, 601.2b); an amount the engine cannot work out bounds nothing. */
 function mostXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): number[] {
   if (obj.stack?.kind !== 'spell') return [];
-  return chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+  const d = chars(state, lib, obj.id);
+  return d.abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+    // "As though it had flash if X is 3 or less": cast at a time when only that allows it (CR 601.3b).
+    if ('rule' in m && m.rule.k === 'flashIf' && m.rule.xMost !== undefined) return timelyAnyway(state, lib, seat, { ...d, abilities: d.abilities.filter((a) => a.ir !== ir) }) ? [] : [m.rule.xMost];
     const n = 'rule' in m && m.rule.k === 'mostX' ? amountOf(state, lib, m.rule.n, { controller: seat, source: obj.id, lki: null, lib }) : null;
     return n === null ? [] : [Math.max(0, n)];
   })));

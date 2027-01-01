@@ -225,6 +225,7 @@ export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   // (Of an enchantment that exiled one card, or of one that goes on exiling: any of them, CR 607.2a.)
   map(seq(alt(map(lit('your opponents'), () => 'eachOpponent' as const), map(lit('players'), () => 'eachPlayer' as const)), CANT, lit('cast spells with the same name as'), alt(lit('the exiled card'), lit('a card exiled with ~'))),
     ([who]) => ({ mods: [{ rule: { k: 'playerCant' as const, who, what: 'cast' as const, filter: { nameOfExiled: true as const } } }] })),
+  lazy(() => notTheLastColor),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
   map(seq(whileFirst, parts, lit('during your turn')), ([cond, mods]) => ({ mods, cond: { c: 'all' as const, conds: [cond, { c: 'yourTurn' as const }] } })),
   map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
@@ -275,6 +276,8 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(alt(lit('for each 1 life your opponents have lost this turn'), lit('for each life your opponents have lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'opponents' as const })),
   map(lit('for each target beyond the first'), () => ({ targets: 'beyondFirst' as const })),
+  map(lit('for each target'), () => ({ targets: 'all' as const })),
+  map(seq(lit('for each'), filterPhrase, lit('it targets')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofSpell: 'targets' as const, filter: f.f })),
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
   // (Each creature once, however often it attacked.)
@@ -369,11 +372,34 @@ const manaChange: P<Pick<Change, 'delta' | 'reduce' | 'per'>> = map(
 const change: P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>> = alt<P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>>[]>(
   // "cost an additional 3 life to cast" (CR 118.8).
   map(seq(lit('an additional'), number, lit('life to cast')), ([, n]) => (n > 0 ? { delta: [], reduce: false, life: n } : null)),
+  map(seq(number, lit('life more to cast'), perEach), ([n, , per]) => (n > 0 && countable(per) ? { delta: [], reduce: false, life: n, per } : null)),
   manaChange,
 );
 
 /** One permanent a spell can target. */
 const aimed = (f: { f: ObjectFilter; plural: boolean }): boolean => !f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield');
+
+/** What a spell targets that needs more words than a description: a creature of a player with a full graveyard, a spell that itself targets something. */
+const hardTarget: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(lit('a creature whose controller has'), number, lit('or more cards in their graveyard')), ([, n]) => ({ types: ['creature' as const], trait: { controllerYard: n } })),
+  map(seq(lit('a spell or ability that targets'), word('a', 'an'), filterPhrase), ([, , f]) => (aimed(f) ? { zone: 'stack' as const, onStack: ['spell' as const, 'activated' as const, 'triggered' as const], targets: withoutZone(f.f) } : null)),
+);
+const costByHardTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), hardTarget), ([, , ch, , f]) =>
+  (ch.per !== undefined ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: f })] }));
+/** "~ costs {1} less to cast for each creature type among creatures you control. This effect can't reduce the amount of mana this spell costs by more than {5}." */
+const cappedCost: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, punct('.'), lit("this effect can't reduce the amount of mana"), self, lit('costs by more than'), manaRun), ([, , ch, , , , , cap]) => {
+  const [each, top] = [ch.delta[0], cap[0]];
+  return ch.per === undefined || !ch.reduce || ch.delta.length !== 1 || each?.kind !== 'generic' || cap.length !== 1 || top?.kind !== 'generic' || top.n % each.n !== 0 ? null
+    : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, most: top.n / each.n })] };
+});
+/** "Each instant and sorcery spell you cast costs {1} less to cast for each creature it targets" (CR 601.2c, 601.2f). */
+const costByAims: P<PlayerRuleRead> = map(seq(word('each'), filterPhrase, lit('you cast costs'), manaChange), ([, f, , ch]) =>
+  (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || typeof ch.per !== 'object' || !('ofSpell' in ch.per) || ch.per.ofSpell !== 'targets' ? null : { mods: [rule({ k: 'costChange', spells: withoutZone(f.f), who: 'you', ...ch })] }));
+/** "As long as ~ is on the stack, spells that target it cost {2} more to cast" (CR 113.6, 601.2f). */
+const whileOnStack: P<PlayerRuleRead> = map(seq(lit('as long as ~ is on the stack'), punct(','), castSpells, lit('that target'), word('it', '~'), lit('cost'), manaChange), ([, , s, , , , ch]) =>
+  (ch.reduce || ch.per !== undefined ? null : { mods: [rule({ k: 'costChange', ...s, targetsSelf: true, ...ch })], zone: 'stack' as const }));
+/** "Players can't cast spells that share a color with the spell most recently cast this turn" (CR 101.2, 105.2). */
+const notTheLastColor: P<PlayerRuleRead> = map(seq(group, CANT, lit('cast spells that share a color with the spell most recently cast this turn')), ([who]) => ({ mods: [rule({ k: 'playerCant', who, what: 'cast', filter: { trait: { colorOfLastSpell: true } } })] }));
 
 /** "~ costs {3} less to cast if it targets a tapped creature" (CR 601.2c, 601.2f): the spell itself, by what it targets. */
 const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
@@ -439,7 +465,7 @@ const costThisWay: P<PlayerRuleRead> = map(seq(self, word('costs'), howMuch, lit
   (amount.x !== counted.letter || !countable(counted.q) ? null : { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, delta: amount.delta, reduce: true, per: counted.q, by: 'flashback' })] }));
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, firstInYours, firstFlash, theirsInYours, afterAnother, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
+export const costChangeStatic: P<PlayerRuleRead> = longest(outOfTurn, eachBefore, costByHardTarget, cappedCost, costByAims, whileOnStack, firstInYours, firstFlash, theirsInYours, afterAnother, costInYourTurn, costAndSafe, costThisWay, lazy(() => plainCost));
 const plainCost: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))),
   opt(alt(map(seq(alt(word('if'), lit('as long as')), lazy(() => condition)), ([how, k]) => ({ k, standing: how !== 'if' })), map(lit('during your turn'), () => ({ k: { c: 'yourTurn' } as ConditionIR, standing: true }))))), ([s, , ch, colored, held]) => {

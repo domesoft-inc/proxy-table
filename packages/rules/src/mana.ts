@@ -429,6 +429,7 @@ export function isOfSort(ir: AbilityOf<'activated'>, sort: AbilitySort | 'turnUp
     case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
     case 'equip': return isEquip(ir);
     case 'exhaust': return ir.exhaust === true;
+    case 'boast': return ir.called === 'boast';
     case 'powerUp': return ir.powerUp === true;
     case 'loyalty': return ir.loyalty !== undefined;
     case 'ninjutsu': return (ir.shown === true || ir.zone === 'command') && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);

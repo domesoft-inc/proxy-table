@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.plusByYou || x.notYours || x.attackingHost || x.isHost || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.enchants || x.controllerYard !== undefined || x.colorOfLastSpell || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.plusByYou || x.notYours || x.attackingHost || x.isHost || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'kinOf' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -377,7 +377,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
           // (That a card has an Adventure is printed on it, traits.ts.)
           const { targets, ...rest } = k === 'costChange' && isRec(mod.rule.spells) && JSON.stringify(mod.rule.spells.trait) === '{"adventure":true}' ? { ...mod.rule, spells: { ...mod.rule.spells, trait: undefined } } : mod.rule;
-          if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
+          if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached', ...(JSON.stringify(targets).includes('"controllerYard"') ? ['traitSeen'] : []))) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attached') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).

@@ -24,7 +24,7 @@ const activatedBy: P<'you' | 'opponents'> = alt(map(lit('you activate'), () => '
 const aimed: P<NonNullable<Change['aimed']>> = map(seq(lit('that target'), alt<P<ObjectFilter | 'self' | 'holder' | null>[]>(map(lit('~'), () => 'self' as const), holder,
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (there(f, false) ? f.f : null)))), ([, a]) => a);
 const sort: P<NonNullable<Change['sort']> | 'any'> = alt<P<NonNullable<Change['sort']> | 'any'>[]>(
-  map(seq(word('cycling', 'equip', 'exhaust', 'loyalty', 'ninjutsu', 'power-up'), word('abilities')), ([w]) => (w === 'power-up' ? 'powerUp' : w) as NonNullable<Change['sort']>),
+  map(seq(word('boast', 'cycling', 'equip', 'exhaust', 'loyalty', 'ninjutsu', 'power-up'), word('abilities')), ([w]) => (w === 'power-up' ? 'powerUp' : w) as NonNullable<Change['sort']>),
   map(alt(lit('activated abilities'), word('abilities')), () => 'any' as const));
 const amount: P<number | 'x'> = alt<P<number | 'x'>[]>(
   map(manaRun, (m): number | 'x' | null => (m.length !== 1 ? null : m[0]?.kind === 'generic' ? m[0].n : m[0]?.kind === 'x' ? 'x' as const : null)), map(word('x'), () => 'x' as const));
@@ -86,6 +86,7 @@ const keywordCosts: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt<P<{ mods: 
   // {0} in their place.
   map(seq(opt(lazy(() => whileFirst)), lit('you may pay {0} rather than pay'), alt<P<StaticIR>[]>(
     map(seq(lit('the equip cost of the first equip ability you activate'), alt(map(lit('each turn'), () => 'turn' as const), map(lit('during each of your turns'), () => 'yourTurn' as const))), ([, first]) => ({ rule: { k: 'payNothing' as const, sort: 'equip' as const, first } })),
+    map(seq(lit('the power-up cost of the first power-up ability you activate'), alt(map(lit('each turn'), () => 'turn' as const), map(lit('during each of your turns'), () => 'yourTurn' as const))), ([, first]) => ({ rule: { k: 'payNothing' as const, sort: 'powerUp' as const, first } })),
     map(lit('the cycling cost of the first card you cycle each turn'), () => ({ rule: { k: 'payNothing' as const, sort: 'cycling' as const, first: 'turn' as const } })),
     map(lit('cycling costs'), () => ({ rule: { k: 'payNothing' as const, sort: 'cycling' as const } })))), ([cond, , mod]) => ({ mods: [mod], ...(cond ? { cond } : {}) })),
   map(seq(opt(seq(lit('during your turn'), punct(','))), lit('you may activate equip abilities any time you could cast an instant')), ([yours]) =>

@@ -292,6 +292,8 @@ export const OTHER_KEYWORDS: readonly string[] = [
 /** A CR keyword without a KeywordId: its name, or null. */
 export function otherKeyword(text: string): string | null {
   const t = strip(text).toLowerCase();
+  // "Boast abilities you activate cost ..." speaks of them, and has none.
+  if (/^boast abilities\b/.test(t)) return null;
   for (const k of OTHER_KEYWORDS) if (t === k || t.startsWith(k + ' ') || t.startsWith(k + '—') || t.startsWith(k + '-')) return k;
   return null;
 }

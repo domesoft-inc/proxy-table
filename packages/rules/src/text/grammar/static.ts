@@ -393,6 +393,10 @@ const neverBlockThem: P<StaticRead> = (t, i, c) => {
 const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('spells you cast that share a card type with the exiled card'), word('cost', 'costs'), manaRun, word('less'), opt(lit('to cast'))), ([, , delta]) =>
     ({ mods: [rule({ k: 'costChange', spells: { typeOfExiled: true }, who: 'you', delta, reduce: true })] })),
+  // CR 609.4b.
+  map(seq(lit('you may spend'), colorWord, lit('mana as though it were'), colorWord, word('mana')), ([, mana, , as]) => (mana === as ? null : { mods: [rule({ k: 'colorAs', mana, as })] })),
+  map(lit("you may spend mana as though it were mana of any color to cast spells you don't own or to activate abilities of permanents you control but don't own"), () =>
+    ({ mods: [rule({ k: 'anyMana', who: 'you', color: true, only: { k: 'oneOf', of: [{ k: 'spells', notOwned: true }, { k: 'abilities', filter: { zone: 'battlefield', not: { owner: 'you' } } }] } })] })),
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(seq(lit('if you would roll one or more dice'), punct(','), lit('instead roll that many dice plus one and ignore the lowest roll')), () => ({ mods: [rule({ k: 'extraDie' })] })),
@@ -636,7 +640,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), word('pay'), manaRun, word('or'), cost), ([, , , , mana, , other]) => ({ mods: [rule({ k: 'additionalCost', cost: other, or: { parts: [], mana } })] })),
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), cost), ([, , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c })] })),
   // What the card says of its own cost (CR 113.6d), and a spell's rule that works on the stack (CR 113.6): grammar/playerRules.ts.
-  map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
+  map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.zone === 'stack' || r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
   lazy(() => assist), lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
   lazy(() => castSelfFrom),

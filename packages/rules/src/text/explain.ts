@@ -2756,8 +2756,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'keywordLess': return r.kw.charAt(0).toUpperCase() + r.kw.slice(1) + ' costs' + (r.who === 'you' ? ' you pay' : r.who === 'opponents' ? ' your opponents pay' : '') + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} ' + (r.more ? 'more' : 'less') + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n));
     case 'payNothing': {
       if (r.sort === 'foretell') return 'The first card you foretell each turn costs {0} to foretell';
-      const what = r.sort === 'equip' ? 'equip ability you activate' : 'card you cycle';
-      return 'You may pay {0} rather than pay ' + (r.first ? 'the ' + r.sort + ' cost of the first ' + what + (r.first === 'yourTurn' ? ' during each of your turns' : ' each turn') : r.sort + ' costs');
+      const what = r.sort === 'equip' ? 'equip ability you activate' : r.sort === 'powerUp' ? 'power-up ability you activate' : 'card you cycle';
+      return 'You may pay {0} rather than pay ' + (r.first ? 'the ' + (r.sort === 'powerUp' ? 'power-up' : r.sort) + ' cost of the first ' + what + (r.first === 'yourTurn' ? ' during each of your turns' : ' each turn') : r.sort + ' costs');
     }
     case 'anyTime': return r.sort === 'equip' ? 'You may activate equip abilities any time you could cast an instant' : "Foretelling cards from your hand can be done on any player's turn";
     case 'equipLess': return 'Equip abilities you activate' + (r.self ? ' that target ~' : '') + ' cost {' + r.n + '} less to activate';
@@ -2779,7 +2779,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       return (r.who === 'eachPlayer' ? 'Any player may cast ' : 'You may cast ') + filterText({ ...r.spells, zone: 'stack' }, true) + (r.from ? ' from the top of your library' : '') + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'revealHands': return r.who === 'you' ? 'Play with your hand revealed' : (r.who === 'eachPlayer' ? 'Players' : 'Your opponents') + ' play with their hands revealed';
-    case 'flashIf': return 'You may cast ~ as though it had flash' + (r.cond ? ' if ' + conditionText(r.cond) : '') + (r.ifLate ? ". If you cast it any time a sorcery couldn't have been cast, its controller sacrifices it at the beginning of the next cleanup step" : '');
+    case 'flashIf': return 'You may cast ~ as though it had flash' + (r.xMost !== undefined ? ' if X is ' + r.xMost + ' or less' : '') + (r.cond ? ' if ' + conditionText(r.cond) : '') + (r.ifLate ? ". If you cast it any time a sorcery couldn't have been cast, its controller sacrifices it at the beginning of the next cleanup step" : '');
     case 'searchTop': return 'If an opponent would search a library, that player searches the top ' + r.n + ' cards of that library instead';
     case 'cantCauseSearch': return "Spells and abilities your opponents control can't cause their controller to search their library";
     case 'payBan': return "Players can't pay life" + (r.sacrifice ? ' or sacrifice ' + filterText(r.sacrifice, true) : '') + ' to cast spells or activate abilities' + (r.notMana ? " that aren't mana abilities" : '');
@@ -2793,6 +2793,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
           : lead + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + " rather than pay ~'s mana cost";
       }
       return 'You may cast ~ ' + (r.from ? 'from your ' + r.from + ' ' : '') + (r.cost.parts.length === 0 && !r.cost.mana ? 'without paying its mana cost' : 'for ' + costText(r.cost)) + (r.cond ? ' if ' + conditionText(r.cond) : '');
+    case 'colorAs': return 'You may spend ' + COLOR_NAMES[r.mana] + ' mana as though it were ' + COLOR_NAMES[r.as] + ' mana';
+    case 'offering': return 'You may cast ~ any time you could cast an instant by sacrificing ' + aFilter(r.what) + ' and paying the difference in mana costs';
     case 'mostX': return "X can't be greater than " + quantityText(r.n);
     case 'anyMana': return (r.who === 'you' ? 'You may' : 'Players may') + ' spend mana ' + (r.color ? 'as though it were mana of any color' : 'of any type') + (r.own ? " to activate ~'s abilities" : r.only ? ' to ' + spendText(r.only) : '');
     case 'leastCost': return 'Each spell that would cost less than ' + String(r.n) + ' mana to cast costs ' + String(r.n) + ' mana to cast';
@@ -2825,6 +2827,7 @@ const counterChoiceText = (kinds: readonly string[], n: Quantity): string => '~ 
 function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
   const free = r.cost.mana === undefined && r.cost.parts.length === 0;
   if (r.firstOfTurn) return 'The first spell each player casts during each of their turns may be cast without paying its mana cost';
+  if (r.value) return 'You may pay {X} rather than pay the mana cost for ' + filterText({ ...r.spells, zone: 'stack' }, true) + " you cast, where X is that spell's mana value";
   const often = !r.once ? '' : r.ownTurn ? 'once during each of your turns, ' : 'once each turn, ';
   const one = filterText({ ...r.spells, zone: 'stack' }, !r.once);
   const spells = (r.once ? (/^[aeiou]/i.test(one) ? 'an ' : 'a ') : '') + one + (r.who === 'you' && !free ? ' you cast' : '') + (r.from ? ' from ' + r.from.map((z) => (z === 'hand' ? 'your hand' : z)).join(' or ') : '');
@@ -2899,6 +2902,7 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
 /** A cost change (CR 601.2f); turn: one made by an effect for the turn. */
 function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolean): string {
   if (r.notOwnTurn) { const { notOwnTurn: _n, ...rest } = r; return costChangeText(rest, turn) + " except during its controller's turn"; }
+  if (r.most !== undefined) { const { most, ...rest } = r; return costChangeText(rest, turn) + ". This effect can't reduce its cost more than " + most + ' times over'; }
   if (r.by) { const { by: _b, ...rest } = r; return costChangeText(rest, turn).replace(' to cast', ' to cast by ' + r.by); }
   const spells = filterText({ ...r.spells, zone: 'stack' }, r.nth === undefined && !r.next);
   if (r.forLife !== undefined) return 'As an additional cost to cast ' + spells + ', you may pay ' + r.forLife + ' life. Those spells cost ' + r.delta.map(symbolText).join('') + ' less to cast if you paid life this way. This effect reduces only the amount of colored mana you pay';
@@ -2906,14 +2910,14 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   if (r.self && r.targets) return '~ costs ' + r.delta.map(symbolText).join('') + (r.reduce ? ' less' : ' more') + ' to cast if it targets ' + aFilter(r.targets) + (r.targetsA ? ' that target ' + article(filterText(r.targetsA)) : '');
   const subject = r.self ? '~ costs' : r.next ? 'The next ' + spells + ' you cast this turn costs' : r.nth !== undefined ? 'The ' + (['first', 'second', 'third'][r.nth - 1] ?? r.nth + 'th') + ' ' + spells + (r.who === 'eachOpponent' ? ' each opponent casts' : r.who === 'eachPlayer' ? ' each player casts' : ' you cast') + ' each turn costs' : cap(spells) + cast + (turn && cast !== '' ? ' this turn' : '') + ' cost';
   const dir = r.reduce ? ' less' : ' more';
-  if (r.life !== undefined) return subject + ' an additional ' + r.life + ' life to cast';
+  if (r.life !== undefined) return subject + ' an additional ' + r.life + ' life to cast' + (r.per === undefined ? '' : typeof r.per === 'object' && 'targets' in r.per ? ' for each target' + (r.per.targets === 'all' ? '' : ' beyond the first') : ' for each of ' + quantityText(r.per));
   const amount = r.delta.map(symbolText).join('');
   const end = turn && cast === '' ? ' this turn' : '';
   const per = r.per;
   if (per === undefined) return subject + ' ' + amount + dir + ' to cast' + end + (r.coloredOnly ? '. This effect reduces only the amount of colored mana you pay' : '');
   if (typeof per === 'object' && 'x' in per) return subject + ' {X}' + dir + ' to cast' + end;
-  if (typeof per === 'object' && 'ofSpell' in per) return subject + ' ' + amount + dir + ' to cast for each ' + (per.ofSpell === 'named' ? 'card with its name in your graveyard' : per.ofSpell === 'exiledTypes' ? 'card type it shares with cards exiled with ~' : filterText(per.filter) + ' its caster controls');
-  if (typeof per === 'object' && 'targets' in per) return subject + ' ' + amount + dir + ' to cast for each target beyond the first';
+  if (typeof per === 'object' && 'ofSpell' in per) return subject + ' ' + amount + dir + ' to cast for each ' + (per.ofSpell === 'named' ? 'card with its name in your graveyard' : per.ofSpell === 'exiledTypes' ? 'card type it shares with cards exiled with ~' : per.ofSpell === 'targets' ? filterText(per.filter) + ' it targets' : filterText(per.filter) + ' its caster controls');
+  if (typeof per === 'object' && 'targets' in per) return subject + ' ' + amount + dir + ' to cast for each target' + (per.targets === 'all' ? '' : ' beyond the first');
   if (typeof per === 'object' && 'happened' in per && per.happened === 'creatureAttacked') return subject + ' ' + amount + dir + ' to cast for each creature that attacked this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'lifeGained') return subject + ' ' + amount + dir + ' to cast for each 1 life you gained this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'spell' && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each spell your opponents have cast this turn';

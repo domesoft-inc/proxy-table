@@ -1675,6 +1675,12 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "With enchant creature": an Aura whose enchant ability names this type and nothing else (CR 702.5a). */
+  enchants?: CardType;
+  /** "Whose controller has eight or more cards in their graveyard". */
+  controllerYard?: number;
+  /** "That shares a color with the spell most recently cast this turn": by the turn's log, as it was cast (CR 105.2). */
+  colorOfLastSpell?: true;
   /** "The active player has controlled continuously since the beginning of the turn" (CR 102.1, 302.6). */
   activeHeld?: true;
   /** "Whose controller controls an Island": that player controls something of this description. */
@@ -2065,7 +2071,7 @@ export type Quantity =
    * caster's graveyard, the card types it shares with the cards exiled with the source (CR 205.2a), or the
    * permanents of a description its caster controls.
    */
-  | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter }
+  | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter } | /** "For each creature it targets" (CR 601.2c, 601.2f). */ { ofSpell: 'targets'; filter: ObjectFilter }
   /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
   | { opponentsLife: 'highest' | 'lowest'; all?: true; /** "The number of cards in the hand of the opponent with the most cards in hand": of their hands instead. */ hand?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
@@ -2128,7 +2134,8 @@ export type Quantity =
   /** "The number of colors in your commanders' color identity" (CR 903.4). */
   | { commanderColors: 'you' }
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
-  | { targets: 'beyondFirst' }
+  /** 'all': "for each target". */
+  | { targets: 'beyondFirst' | 'all' }
   /**
    * Mana spent (CR 106.4, 601.2h): of that type, or of any; 'colors': how many colors were among it. of 'this': to cast this spell or to
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
@@ -2717,7 +2724,7 @@ export type StaticIR =
   | { rule: RuleModIR };
 
 /** The sorts of activated ability, and of special action written as one, that a cost change can name. */
-export type AbilitySort = 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp' | 'unlock' | 'plot' | 'foretell' | 'morph';
+export type AbilitySort = 'boast' | 'cycling' | 'equip' | 'exhaust' | 'loyalty' | 'ninjutsu' | 'powerUp' | 'unlock' | 'plot' | 'foretell' | 'morph';
 /** The keywords with a cost paid as a spell is cast that a cost change can name (RuleModIR keywordLess). */
 export type PricedKeyword = 'flashback' | 'buyback' | 'dash' | 'blitz';
 
@@ -2877,7 +2884,9 @@ export type RuleModIR =
       /** "~ costs {X} less to cast this way", of flashback: only when it is cast by that keyword. */
       by?: 'flashback';
       /** "Except during its controller's turn": only for who casts it in another player's turn. */
-      notOwnTurn?: true }
+      notOwnTurn?: true;
+      /** With per: "this effect can't reduce the amount of mana ~ costs by more than {5}": the change is made no more often than this. */
+      most?: number }
   /**
    * Something a player can't do (CR 101.2: "can't" beats "can"). filter: for cast, the spells; for
    * activate, the sources of the abilities. limitPerTurn: "can't cast more than one spell each
@@ -2942,7 +2951,8 @@ export type RuleModIR =
       /** "Once each turn, you may pay {0} rather than ..." (CR 118.9): one spell a turn by this ability. */ once?: true;
       /** "Once during each of your turns", "during each of their turns": only in the caster's own turns. */ ownTurn?: true;
       /** "For a spell you cast from exile": only spells cast from one of these zones (CR 601.2a). */ from?: ZoneName[];
-      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true }
+      /** "The first spell each player casts during each of their turns": only while its caster has cast none this turn. */ firstOfTurn?: true;
+      /** "You may pay {X} ..., where X is that spell's mana value": that much generic mana in place of cost (CR 107.3i, 202.3). */ value?: true }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
@@ -3098,7 +3108,7 @@ export type RuleModIR =
    * "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn" (CR 118.9): for its controller.
    * first: only the first of the turn, or of each of their own turns. must: it costs {0}, and nothing else can be paid.
    */
-  | { k: 'payNothing'; sort: 'equip' | 'cycling' | 'foretell'; first?: 'turn' | 'yourTurn'; must?: true }
+  | { k: 'payNothing'; sort: 'equip' | 'cycling' | 'foretell' | 'powerUp'; first?: 'turn' | 'yourTurn'; must?: true }
   /** "You may activate equip abilities any time you could cast an instant" (CR 602.5d), "foretelling cards can be done on any player's turn" (CR 702.143a): for its controller. */
   | { k: 'anyTime'; sort: 'equip' | 'foretell' }
   /**
@@ -3121,7 +3131,10 @@ export type RuleModIR =
    * On the card itself: "You may cast ~ for {W}{U} if ..." (CR 118.9): a cost that may be paid
    * rather than the mana cost while cond holds, from the zone from when said.
    */
-  | { k: 'altCost'; cost: CostIR; cond?: ConditionIR; from?: ZoneName }
+  /** quick: "and as though it had flash", of the spell cast this way alone (CR 601.3b). */
+  | { k: 'altCost'; cost: CostIR; cond?: ConditionIR; from?: ZoneName; quick?: true }
+  /** "Fox offering" (CR 702.48a): cast at instant speed with one of these sacrificed, whose mana cost comes off the total. */
+  | { k: 'offering'; what: ObjectFilter }
   /** On the spell itself (the static ability's zone is 'stack'): CR 101.2, "can't be countered". */
   | { k: 'cantBeCountered' }
   /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
@@ -3153,7 +3166,7 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "You may cast this spell as though it had flash if you control a Human" (CR 601.3b): asked as it is cast. */
   /** ifLate: "if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step". cond absent: always. */
-  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice' }
+  | { k: 'flashIf'; cond?: ConditionIR; ifLate?: 'sacrifice'; /** "If X is 3 or less": then no more than that may be announced (CR 601.2b, 601.3b). */ xMost?: number }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
   /** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1; zones.ts). */
@@ -3192,6 +3205,8 @@ export type RuleModIR =
   | { k: 'moreDevotion'; n: number }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
   | { k: 'lifeForColor'; color: Color }
+  /** "You may spend white mana as though it were red mana" (CR 609.4b, anyMana.ts). */
+  | { k: 'colorAs'; mana: Color; as: Color }
   /** "Each spell that would cost less than three mana to cast costs three mana to cast": after every other change of its cost (CR 601.2f). */
   | { k: 'leastCost'; n: number }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
