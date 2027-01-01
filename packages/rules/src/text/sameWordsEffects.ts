@@ -26,7 +26,6 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\b([Ee]xcept )(?:his|her) name is\b/g, '$1its name is'],
   [/\bChoose up to (two|three) creatures, then destroy the rest\./g, 'Choose up to $1 creatures. Destroy all other creatures.'],
   [/\bUntil end of turn, target creature can't be blocked by (creatures with power 2 or less) and\/or ([A-Z][a-z]+)s\./g, "Target creature can't be blocked this turn by $1. It can't be blocked by $2s this turn."],
-  [/\bUntil end of turn, target creature has base power (\d+) or base toughness (\d+)\./g, 'Choose one —\n• Until end of turn, target creature has base power $1.\n• Until end of turn, target creature has base toughness $2.'],
   [/\b([Tt]arget player) sacrifices a permanent(?: of their choice)? for each (\w+ counter on (?:~|this Equipment|this artifact))\./g, (_all: string, who: string, per: string) => who + ' sacrifices X permanents, where X is the number of ' + per.replace(' counter ', ' counters ') + '.'],
   [/\b(Target (?:opponent|player)) sacrifices a creature(?: of their choice)?\. If they can't, they lose (\d+) life and you draw a card\. Then repeat this process for an (\w+) and a (\w+)\./g, (_all: string, who: string, n: string, a: string, b: string) => {
     const or = ". If they can't, that player loses " + n + ' life and you draw a card.';

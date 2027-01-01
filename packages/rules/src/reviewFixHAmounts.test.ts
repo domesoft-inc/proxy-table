@@ -60,6 +60,23 @@ describe('"Counter target spell if it has the same mana value as the discarded c
   it('is not read where no card is discarded', () => { expect(understood('{2}{U}: Counter target spell if it has the same mana value as the discarded card.', 'Creature')).toBe(false); });
 });
 
+describe('one of two sizes is chosen as it is done (CR 608.2d)', () => {
+  it.each([[0, [1, 9]], [1, [3, 1]]])('base power or base toughness: %i', (at, now) => {
+    const t = playedWhole({ battlefield: [[], [ox]], hands: [[spell('Until end of turn, target creature has base power 1 or base toughness 1.')], []] });
+    t.put(0, 'Test Spell', aimAt(['Ox']));
+    t.settle(option(at));
+    expect([t.asked.filter((p) => p.body.k === 'modes').length, size(t, 'Ox')]).toStrictEqual([1, now]);
+  });
+  it('4/1 or 1/4', () => {
+    const t = playedWhole({ battlefield: [[readCard('Imp', 'Creature — Test', '{1}', "{1}: Imp's base power and toughness become 4/1 or 1/4 until end of turn.", '2/2')], []] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Imp'), ability: 0 });
+    while (t.sc.state.casting) t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: t.sc.state.pending!.prompts[0]!.default! });
+    expect([t.sc.state.zones.stack.length, size(t, 'Imp')]).toStrictEqual([1, [2, 2]]);
+    t.settle(option(1));
+    expect([t.asked.filter((p) => p.body.k === 'modes').length, size(t, 'Imp')]).toStrictEqual([1, [1, 4]]);
+  });
+});
+
 describe('counters of a kind removed this way (CR 608.2c)', () => {
   it.each([
     ['Remove all counters from target permanent. Draw a card for each +1/+1 counter removed this way.', false],

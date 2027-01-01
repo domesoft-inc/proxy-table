@@ -145,7 +145,13 @@ const sizeBecomes: P<StepIR[]> = map(seq(lit("~ 's base"), word('power', 'toughn
 /** "~'s base power and toughness become 4/1 or 1/4 until end of turn": one of the two, chosen as it is done. */
 const eitherSize: P<StepIR[]> = map(seq(lit("~ 's base power and toughness become"), SIZE, word('or'), SIZE, lit('until end of turn')), ([, a, , b]): StepIR[] => {
   const as = ([p, t]: readonly [number, number]): EffectIR => ({ steps: [{ op: 'become', what: ME, mods: [{ layer: '7b', modify: { k: 'setPT', power: p, toughness: t } }], dur: 'untilEOT' }] });
-  return [{ op: 'modal', min: 1, max: 1, modes: [as(a), as(b)] }];
+  return [{ op: 'modal', who: 'you', min: 1, max: 1, modes: [as(a), as(b)] }];
+});
+
+/** "Until end of turn, target creature has base power 1 or base toughness 1": one target, and one of the two chosen as it is done (CR 608.2d, 613.4b). */
+const eitherBase: P<StepIR[]> = map(seq(lit('until end of turn'), punct(','), target, lit('has base power'), number, lit('or base toughness'), number), ([, , what, , p, , t]): StepIR[] | null => {
+  const as = (power: number | null, toughness: number | null): EffectIR => ({ steps: [{ op: 'become', what: IT, mods: [{ layer: '7b', modify: { k: 'setPT', power, toughness } }], dur: 'untilEOT' }] });
+  return what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 ? null : [{ op: 'aim', what }, { op: 'modal', who: 'you', min: 1, max: 1, modes: [as(p, null), as(null, t)] }];
 });
 
 /** "Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands": one instruction, so all of them at once (CR 608.2c, 603.2c). */
@@ -189,6 +195,6 @@ const growsBy: P<StepIR[]> = map(seq(lit('discard any number of'), alt(filterPhr
   return !what ? null : [{ op: 'discard', who: 'you', n: 99, upTo: true, ...(Object.keys(what).length > 0 ? { filter: what } : {}), ...(on === IT ? { keepIt: true as const } : {}) }, { op: 'counters', kind, n: n === 1 ? { result: 'discarded' } : { times: n, of: { result: 'discarded' } }, on }];
 });
 
-export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, everythingGoes, theyPickMine, burnsOrGoes, ownerCasts, backIfHere, goWithMe, sizeOfMine];
+export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, eitherBase, everythingGoes, theyPickMine, burnsOrGoes, ownerCasts, backIfHere, goWithMe, sizeOfMine];
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy, halfToStop, eitherAtRandom);
