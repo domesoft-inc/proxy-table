@@ -825,7 +825,8 @@ export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
 
 /** Whether this object attacked during the last turn its controller finished (CR 508.1). */
 export function attackedLastTurn(state: GameState, id: ObjId): boolean {
-  const p = state.players[state.objects[id]?.controller ?? -1];
+  const obj = state.objects[id];
+  const p = state.players[obj?.heldBy ?? obj?.controller ?? -1];
   return p?.attackersOf?.some((a) => a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn) && a.ids.includes(id)) ?? false;
 }
 
@@ -1200,7 +1201,8 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'energySpent') return seats.reduce((n, s) => n + (log.energySpent?.[s] ?? 0), 0);
   if (what === 'plusOnCreatures') return (log.plusPut ?? []).reduce((n, x) => n + (x.creature && x.by !== null && seats.includes(x.by) ? x.n : 0), 0);
   if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
-  if (what === 'creatureAttacked') return log.attacked.length;
+  // Each creature once, for who attacked with it (CR 508.1): the controller it had then; where that was not kept, the player whose turn it is.
+  if (what === 'creatureAttacked') return log.attacked.filter((id) => { const as = (log.asAttacked ?? []).filter((d) => d.id === id); return as.length === 0 ? seats.includes(state.turn.active) : as.some((d) => seats.includes(d.controller)); }).length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
