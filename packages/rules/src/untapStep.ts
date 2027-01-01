@@ -61,7 +61,7 @@ function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: read
     const { rule, src } = limits[i] as (typeof limits)[number];
     const pool = controlledBy(state, lib, seat).flatMap((o) => {
       const d = o.status.tapped && !kept.includes(o.id) ? rb.byId.get(o.id) : undefined;
-      return d && !hasRule(state, rb, 'doesntUntap', d) && matchesObjectFilter(state, rule.filter, d, src.controller, src.id, { all: rb.all }) ? [d] : [];
+      return d && !hasRule(state, rb, 'doesntUntap', d) && !objectCant(state, lib, d.id, 'becomeUntapped') && matchesObjectFilter(state, rule.filter, d, src.controller, src.id, { all: rb.all }) ? [d] : [];
     });
     if (pool.length <= rule.n) continue;
     const ids = pool.map((d) => d.id);

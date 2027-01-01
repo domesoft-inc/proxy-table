@@ -8,6 +8,7 @@ const times = (n: Quantity | undefined, say: (q: Quantity) => string): string =>
   if (n === undefined || n === 1) return '';
   if (n === 2) return ' twice';
   if (typeof n === 'number') return ' ' + n + ' times';
+  if ('x' in n && Object.keys(n).length === 1) return ' X times';
   if ('bound' in n && n.bound === 'castBefore') return ' for each spell cast before it this turn';
   if ('bound' in n) return ' that many times';
   if ('turned' in n) return ' for each other ' + say({ ...n, butIt: true }).replace(/^the number of (.*?) spells\b/, '$1 spell').replace(/ this turn$/, (n.butIt === 'before' ? ' before it' : '') + ' this turn');
@@ -21,10 +22,16 @@ export function copySpellText(s: Extract<StepIR, { op: 'copySpell' }>, refText: 
   const who = by === null ? 'You' : 'They';
   if (s.aim && 'each' in s.aim) {
     const { controller, ...f } = s.aim.each;
-    return subject + what + ' for each other ' + filterWords(f) + (s.aim.players ? ' or player' : '') + (controller === undefined ? '' : by === null ? ' you control' : ' they control') + ' that spell could target. Each copy targets a different one of them';
+    return subject + what + ' for each other ' + filterWords(f) + (s.aim.players ? ' or player' : '') + (controller === undefined ? '' : by === null ? ' you control' : ' they control') + ' that spell could target. Each copy targets a different one of them' + aimedExcept(s.except, true);
   }
-  if (s.aim) return subject + what + '. The copy targets ' + (s.aim.at.t === 'it' ? 'that token' : refText(s.aim.at));
+  if (s.aim) return subject + what + '. The copy targets ' + (s.aim.at.t === 'it' ? 'that token' : refText(s.aim.at)) + aimedExcept(s.except, false);
   return subject + what + times(s.n, say) + exceptText(s.except, many) + (s.newTargets ? '. ' + who + ' may choose new targets for the ' + (many ? 'copies' : 'copy') : '');
+}
+
+/** The exceptions of a copy whose target is said in a sentence of its own: another sentence after that one. */
+function aimedExcept(mods: readonly Modification[] | undefined, many: boolean): string {
+  const said = exceptText(mods, many).replace(/^, except /, '');
+  return said === '' ? '' : '. ' + said.replace(/^(?:it|they)\b/, many ? 'The copies' : 'The copy');
 }
 
 /** ", except it isn't legendary and it's a 1/1" (CR 707.9); '' with no exceptions. */

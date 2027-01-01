@@ -75,7 +75,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.isHost) out.push('~ is attached to');
   if (f.not?.trait?.isHost) out.push('other than the one ~ is attached to');
   if (trait?.colorOfHost) out.push((many ? 'that share' : 'that shares') + ' a color with what ~ is attached to');
-  if (trait?.activeHeld) out.push('the active player has controlled since the turn began');
+  if (trait?.activeHeld) out.push('the active player has controlled continuously since the beginning of the turn');
   if (trait?.hostHas) out.push('whose controller controls ' + (/^[aeiou]/i.test(filterText(trait.hostHas)) ? 'an ' : 'a ') + filterText(trait.hostHas));
   if (trait?.monarchs) out.push('the monarch controls');
   if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
@@ -133,7 +133,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.manaValueIs) out.push('with an ' + f.manaValueIs + ' mana value');
   if (f.damagedBySource) out.push('dealt damage by ' + (f.damagedBySource === 'host' ? 'the creature ~ is attached to' : '~') + ' this turn');
   if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
-  if (f.powerIs) out.push('with ' + (f.powerIs.of === 'total' ? 'total power and toughness' : f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
+  if (f.powerIs?.of === 'total' && typeof f.powerIs.n === 'number' && (f.powerIs.cmp === '<=' || f.powerIs.cmp === '>=')) out.push('with total power and toughness ' + f.powerIs.n + (f.powerIs.cmp === '<=' ? ' or less' : ' or greater'));
+  else if (f.powerIs) out.push('with ' + (f.powerIs.of === 'total' ? 'total power and toughness' : f.powerIs.of ?? 'power') + ' ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
   if (f.not?.namedAsSelf) out.push('not named ~');

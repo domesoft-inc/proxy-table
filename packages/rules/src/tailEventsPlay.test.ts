@@ -14,7 +14,7 @@ const EVENTS: [string, string][] = [
   ["Whenever a spell you've cast is countered", 'is countered'],
   ['Whenever you activate an ability of a card in your graveyard', 'card in your graveyard'],
   ['Whenever you cast a spell that targets an opponent or a creature an opponent controls', 'targets an opponent or a creature'],
-  ['Whenever you activate an ability that targets a creature or player', 'targets a creature or a player'],
+  ['Whenever you activate an ability that targets a creature or player', 'targets a creature or player'],
   ['Whenever you activate an ability that targets only Test Bell', 'targets only ~'],
   ['Whenever another double-faced artifact you control enters', 'double-faced'],
   ['Whenever a permanent you control enters transformed', 'enters transformed'],

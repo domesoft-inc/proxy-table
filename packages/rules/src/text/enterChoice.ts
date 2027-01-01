@@ -354,7 +354,7 @@ export function enterChoiceText(c: Choice): string {
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? (c.options ? c.options.slice(0, -1).join(', ') + ', or ' + c.options[c.options.length - 1] : (c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
     : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : c.options?.join() === landTypesToChoose(true).join() ? 'a basic land type' : c.options?.join() === landTypesToChoose(false).join() ? 'a land type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
-    : c.of === 'cardName' ? nameKindText(c.kind) : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
+    : c.of === 'cardName' ? nameKindText(c.kind) : c.of === 'player' ? ((c.n ?? 1) === 1 ? 'a player' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' players') : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
   return 'As ~ enters, choose ' + what + (c.random ? ' at random' : '');
 }

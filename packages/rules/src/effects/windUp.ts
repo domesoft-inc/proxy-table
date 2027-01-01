@@ -21,7 +21,7 @@ export function windUp(run: Run, step: StepOf<'windUp'>, answers: Answer[] | nul
     }));
   }
   const many = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, a.n)) : max;
-  if (many > 0) putCounters(state, lib, me.id, step.kind, many, run.you);
+  if (many > 0) putCounters(state, lib, me.id, step.kind, many, run.you, 0, undefined, false, false, step.total);
   run.memo.them = [me.id];
   return 'next';
 }

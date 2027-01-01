@@ -69,7 +69,9 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   if (s.exileRest) return 'search your library ' + (s.zones?.includes('graveyard') ? 'and graveyard ' : '') + 'for ' + String(s.n) + ' cards and exile the rest, then put the cards found on top of your library in any order';
   if (s.to === 'library' && s.who !== 'you') {
     const two = s.whoRef?.t === 'target' && s.whoRef.req.max === 2;
-    return (two ? 'two target players each search' : PLAYER_WORDS[s.who] + ' searches') + ' their library for ' + w.article((w.filterText(s.filter, false).replace(/ ?card$/, '') + ' card').trim()) + ', then ' + (two ? 'shuffle and put' : 'shuffles and puts') + ' that card on top';
+    const noun = (w.filterText(s.filter, false).replace(/ ?card$/, '') + ' card').trim();
+    const found = s.n === 1 ? w.article(noun) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + noun + 's';
+    return (two ? 'two target players each search' : PLAYER_WORDS[s.who] + ' searches') + ' their library for ' + found + ', then ' + (two ? 'shuffle and put' : 'shuffles and puts') + (s.n === 1 ? ' that card' : ' those cards') + ' on top';
   }
   if (!s.zones && !s.anyNumber && !s.split && s.to !== 'library' && s.to !== 'exile' && !s.sameName && !s.counters && !s.oneOf && !eitherCard(s.filter) && !kinds(s.filter)) return null;
   const many = s.anyNumber || s.n !== 1;

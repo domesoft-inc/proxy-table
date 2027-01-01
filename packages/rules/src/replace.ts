@@ -541,7 +541,8 @@ export function tokenPlan(
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
-    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token', lands: groups.some((g) => g.def.values.types.includes('land')) || cands.some((c) => JSON.stringify(c.rep.apply).includes('"land"')) }));
+    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token', lands: groups.some((g) => g.def.values.types.includes('land')) || cands.some((c) => JSON.stringify(c.rep.apply).includes('"land"')),
+      own: [...groups.flatMap((g) => g.def.values.abilities), ...cands.flatMap((c) => (c.rep.apply.k === 'also' ? c.rep.apply.token.abilities : []))] }));
     if (!next) break;
     if ('ask' in next) return { groups, ask: next.ask, byHand, applied };
     const c = next.one;
@@ -1040,7 +1041,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   if (elsewhere && obj.kind === 'card') {
     const own = chars(state, lib, obj.id);
     own.abilities.forEach(({ ir }, i) => {
-      if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.match.anywhere === 'self') inForce.push({ key: own.id + '#' + i, source: own.id, src: own, controller: obj.owner, name: own.name, rep: ir.rep, self: false });
+      if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.match.anywhere === 'self' && !excused(state, lib, ir.rep, obj.owner, own.id)) inForce.push({ key: own.id + '#' + i, source: own.id, src: own, controller: obj.owner, name: own.name, rep: ir.rep, self: false });
     });
   }
   // CR 702.35a: a card with madness that is discarded is exiled instead; its owner may choose another effect over it (CR 616.1).

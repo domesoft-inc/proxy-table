@@ -134,7 +134,7 @@ const emblemsAgain: P<Rep> = map(seq(word('if'), eitherKind, happened, lit('caus
 /** "A triggered ability of equipped creature", "... of ~ or an Equipment attached to it" (CR 301.5, 603.2d). */
 const hostAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<Pick<EventFilter, 'source' | 'sourceHost'>>[]>(
   map(lit('equipped creature'), () => ({ sourceHost: true as const })),
-  map(lit('enchanted creature'), () => ({ sourceHost: true as const })),
+  map(alt(lit('enchanted creature'), lit('the permanent ~ is attached to')), () => ({ sourceHost: true as const })),
   map(seq(lit('~ or an'), word('aura', 'equipment'), lit('attached to'), alt(word('it'), lit('~'))), ([, kind]) => ({ source: { anyOf: [{ nameIsSelf: true as const }, { subtypes: [kind === 'aura' ? 'Aura' : 'Equipment'], attachedTo: 'self' as const }] } })),
 ), word('triggers'), comma, again), ([, of]): Rep => ({ event: 'triggerFires', match: of, apply: { k: 'change', by: 1 } }));
 /** "... triggers while you control six or more Shrines, that ability triggers an additional time". */
