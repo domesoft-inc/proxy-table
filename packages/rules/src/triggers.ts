@@ -1545,6 +1545,13 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
 
+  /** "The total power of those creatures" after "whenever one or more creatures ... die": each as it last was on the battlefield (CR 603.10a, 608.2h). */
+  const totalTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx, stat: 'power' | 'toughness' | 'manaValue'): number => {
+    let n = 0;
+    for (const x of events) if (x.e.k === 'zone' && e.e.k === 'zone' && x.e.batch === e.e.batch) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += f.subject ? statFor(f.subject, stat) : 0;
+    return n;
+  };
+
   /** How much the ones a "one or more ... deal damage to a player" trigger speaks of dealt this player in this event (CR 603.2c). */
   const dealtTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
     let n = 0;
@@ -1820,6 +1827,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),
                 ...(countsMoved(when) ? { amount: { n: movedTogether(when, fact, e, ctx) } } : {}),
+                ...(when.oneOrMore && when.ev === 'dies' ? Object.fromEntries((['power', 'toughness', 'manaValue'] as const).filter((s) => JSON.stringify(ir.effect.steps[0]).includes('{"totalOf":{"t":"it"},"sum":"' + s + '"}')).map((s) => ['total:' + s, { n: totalTogether(when, fact, e, ctx, s) }])) : {}),
                 ...(when.more?.aboutTarget ? aimedAtBy(when, fact, ctx) : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,

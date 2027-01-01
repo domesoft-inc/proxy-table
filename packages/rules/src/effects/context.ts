@@ -785,6 +785,9 @@ export function quantity(run: Run, q: Quantity): number | null {
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
+  // Of the creatures that died together: worked out as the ability triggered (triggers.ts totalTogether).
+  const together = 'totalOf' in q && q.totalOf.t === 'it' ? run.st.bindings['total:' + q.sum] : undefined;
+  if (together && 'n' in together) return together.n;
   if ('totalOf' in q) return objectsOf(run, q.totalOf).reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), q.sum) ?? 0), 0);
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));

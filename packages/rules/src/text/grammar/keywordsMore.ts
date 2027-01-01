@@ -122,7 +122,7 @@ const connivesHow: P<Quantity> = alt<P<Quantity>[]>(atLeastOne, map(word('x'), (
 const connive: P<Steps> = alt<P<Steps>[]>(
   map(seq(conniver, word('connives', 'connive'), opt(connivesHow)), ([what, , n]): Steps => connives(what, n)),
   // "Up to one target creature you control connives", "target creature connives": whoever controls it draws and discards (CR 701.50a, effects/inTurn.ts eachOne); with no target, or with one that is not legal any more, nobody does (CR 608.2b).
-  map(seq(target, word('connives'), opt(atLeastOne)), ([what, , n]): Steps | null =>
+  map(seq(target, word('connives'), opt(connivesHow)), ([what, , n]): Steps | null =>
     (what.t === 'target' && what.req.what === 'object' && what.req.max === 1 && what.req.filter && (what.req.filter.zone ?? 'battlefield') === 'battlefield' ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),
   // "Each creature that convoked this spell connives", "each creature you control connives": one after the other (CR 701.50a).
   map(seq(objectRef, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps | null =>
