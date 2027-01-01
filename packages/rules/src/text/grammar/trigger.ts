@@ -250,7 +250,11 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you fully unlock a room'), () => ({ ev: 'unlocks' as const, filter: { subtypes: ['Room'], controller: 'you' as const }, full: true as const })),
   map(lit('you unlock a door'), () => ({ ev: 'unlocks' as const, filter: { controller: 'you' as const } })),
   map(lit('you unlock this door'), () => ({ ev: 'unlocks' as const, filter: SELF })),
+  map(seq(word('a', 'an'), filterPhrase, lit("entering under an opponent's control causes a triggered ability of that creature to trigger")), ([, f]) =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== undefined || !f.f.types?.includes('creature') ? null : { ev: 'entryTriggers' as const, filter: { ...f.f, controller: 'opponent' as const } })),
   map(lit('an attacking ability of a creature you control triggers'), () => ({ ev: 'attackTriggers' as const, filter: { types: ['creature' as const], controller: 'you' as const } })),
+  // Who loses control of it also does as it leaves the battlefield (CR 400.7).
+  map(lit('you lose control of ~'), () => ({ ev: 'losesControl' as const, filter: SELF, whose: 'your' as const, or: [{ ev: 'leaves' as const, filter: SELF }] })),
   map(seq(subject, lit('becomes crewed')), ([f]) => ({ ev: 'crewed' as const, filter: f })),
   map(seq(subject, lit('becomes tapped')), ([f]) => ({ ev: 'tapped' as const, filter: f })),
 );
@@ -290,6 +294,8 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, alt(lit('commit a crime'), lit('commits a crime'))), ([w]) => ({ ev: 'crime' as const, whose: w })),
   map(seq(whoseWord, word('cast', 'casts'), lit("a spell they don't own")), ([w]) => ({ ev: 'cast' as const, whose: w, notOwned: true as const })),
   map(lit('a nonland permanent an opponent owns enters under your control'), () => ({ ev: 'enters' as const, filter: { controller: 'you' as const, not: { types: ['land' as const] } }, notOwned: true as const })),
+  // "casts a spell from their hand" (CR 601.2a): only its owner has it there.
+  map(seq(whoseWord, word('casts'), lit('a spell from their hand')), ([w]) => ({ ev: 'cast' as const, whose: w, from: ['hand' as const] })),
   // "casts a spell from anywhere other than their hand" (CR 601.2a).
   map(seq(whoseWord, word('cast', 'casts'), lit('a spell from anywhere other than'), word('your', 'their'), word('hand')), ([w]) => ({ ev: 'cast' as const, whose: w, notFromHand: true as const })),
   // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".

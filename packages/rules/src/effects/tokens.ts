@@ -16,12 +16,12 @@ import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
+import { emit } from '../events.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
-import { emit } from '../events.js';
 
 /** The most tokens one instruction makes, and the most permanents the engine will fill a battlefield to (docs section 7). */
 export const MAX_TOKENS = 100;
@@ -297,7 +297,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
   // With those a loop made before them (CR 608.2f).
-  const others = [...before, ...(memo.madeHere ?? [])];
+  const others = [...before, ...(step.withLast ? memo.them : []), ...(memo.madeHere ?? [])];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
     const room = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);

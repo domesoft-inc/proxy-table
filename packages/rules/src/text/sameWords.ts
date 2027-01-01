@@ -215,6 +215,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Tt]arget [^.,']*?|[Tt]hat creature)'s controller sacrifices it\b/g, 'sacrifice $1 by its controller'],
   [/\b([Cc])hoose a color\. Add (one|two|three|four|five) mana of that color\./g, 'Add $2 mana of any one color.'],
   [/\bchoose a color\. add an amount of mana of that color\b/gi, 'Add an amount of mana of a chosen color'],
+  [/\bAs (?:this creature|~) transforms into [^"\n]+?, choose an opponent\./g, 'Whenever this creature transforms to its back face, choose an opponent and keep that choice.'],
   // "As this creature transforms into <its back face>, you get an emblem": as it turns to that face.
   [/\bAs this creature transforms into [^"\n]+?, (you get an emblem)/g, 'Whenever this creature transforms to its back face, $1'],
   [/\breveal the top card of your library\. If you do, counter that spell if it has the same mana value as the revealed card\b/g, 'reveal the top card of your library to counter that spell if their mana values match'],
@@ -559,7 +560,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Nor among them as one looks whether it may be cast (CR 601.3).
   [/^Cast this spell only if you've cast another spell this turn\.$/gm, "Cast this spell only if you've cast a spell this turn."],
   // In one combat a creature attacks or it blocks (CR 508.1d, 509.1c).
-  [/^(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
+  [/^(?:[^\n—.,]+ — )?(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
   // Chosen as the instruction is followed, or just before it (CR 608.2d). Never of a target, which is chosen earlier.
   [/^(Destroy all creatures|Creatures) of the creature type of your choice(?=[^\n.]*\.$)(?![^\n]*\btarget)/gm, 'Choose a creature type. $1 of the chosen type'],
   [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],

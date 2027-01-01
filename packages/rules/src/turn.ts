@@ -206,6 +206,14 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   t.extraPhase = { resume, ...(extra.onlyAttack ? { onlyAttack: extra.onlyAttack } : {}), ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
+  if (extra.sent) {
+    // CR 508.1c-d: in this combat alone, those of them that are still there.
+    const { objs, controller } = extra.sent;
+    const made = { controller, duration: { untilStep: 'endCombat' as const, turn: t.number }, createdTurn: t.number };
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: 'mustAttack', objs: [...objs], ...made });
+    const all = state.combatRules ?? (state.combatRules = []);
+    all.push({ id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { k: 'cantAttackYou', walkers: true }, objs: [...objs], ...made, combat: true });
+  }
   for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
     if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped')) continue;
@@ -544,6 +552,7 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
     if (obj.designations?.includes('saddled')) obj.designations = obj.designations.filter((x) => x !== 'saddled');
   }
   expire(state, (d) => d === 'untilEOT' || laterEnds(state, d, true));
+  delete state.mirrors;
   // "Until the end of your next turn": this is that turn when it is the controller's and a later one than the effect's own.
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilEndOfYourNextTurn' && e.controller === state.turn.active && e.createdTurn < state.turn.number));
   // Control that was for the turn goes back now, and "when you lose control of it" is among what waits (CR 108.4a, 514.3a).

@@ -297,6 +297,11 @@ export const castSpellRules: P<StaticRead>[] = [
   map(seq(lit("spells and abilities your opponents control can't cause you to discard cards"), opt(seq(lit('or sacrifice'), lazy(() => filterPhrase)))), ([, more]) => (more && Object.keys(withoutZone(more[1].f)).length > 0 ? null
     : { mods: [rule({ k: 'cantCauseDiscard' }), ...(more ? [rule({ k: 'cantCauseSacrifice', what: {} })] : [])] })),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
+  map(seq(lit("triggered abilities you control can't cause you to sacrifice or exile"), lazy(() => filterPhrase)), ([, f]) => {
+    if (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== 'you') return null;
+    const { controller: _yours, ...what } = f.f;
+    return { mods: [rule({ k: 'cantCauseSacrifice', what, yourTriggers: true })] };
+  }),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash if x is'), number, lit('or less')), ([, , , n]) => ({ mods: [rule({ k: 'flashIf', xMost: n })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).

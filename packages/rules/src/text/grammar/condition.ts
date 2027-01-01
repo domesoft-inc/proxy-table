@@ -337,6 +337,11 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   namedCondition,
   ownAllCondition,
   // Of a trigger on an attack only (compile.ts settleTargeter).
+  // "If they didn't attack you that turn", as that turn ends: whoever's turn it is.
+  map(alt(lit("they didn't attack you that turn"), lit("that player didn't attack you this turn")), () => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'not' as const, cond: { c: 'attackedYou' as const } } })),
+  // "If it has the greatest power or is tied for greatest power among creatures on the battlefield": of what was spoken of last.
+  map(seq(lit('it has the greatest power'), opt(alt(lit('or is tied for greatest power'), lit('or is tied for the greatest power'))), lit('among creatures on the battlefield')), ([, tied]) => (!tied ? null
+    : { c: 'compare' as const, a: { stat: 'power' as const, of: { t: 'it' as const } }, cmp: '>=' as const, b: { total: 'power' as const, of: { types: ['creature' as const] }, greatest: true as const } })),
   map(lit('none of those creatures attacked you'), () => ({ c: 'sparedYou' as const })),
   // "you don't control another Dinosaur": other than the one that says so.
   map(seq(lit("you don't control another"), filterPhrase), ([, f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'not' as const, cond: { c: 'controls' as const, filter: { ...f.f, other: true as const } } })),
@@ -398,6 +403,14 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If the player is your opponent and has four or more cards in hand".
   map(seq(lit('the player is your opponent and'), saidOfPlayer), ([, cond]) => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'all' as const, conds: [{ c: 'opponentOfYou' as const }, cond] } })),
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
+  // "It's the first instant spell, the first sorcery spell, or the first Otter spell other than ~ you've cast this turn": of the spell that was cast.
+  map(seq(word("it's"), many(map(seq(lit('the first'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : f.f)), alt(seq(punct(','), word('or')), punct(','), word('or')), 1), lit("you've cast this turn")), ([, kinds]) => {
+    const each = kinds.map((f): ConditionIR => {
+      const { zone: _stack, other, ...kind } = f;
+      return { c: 'all', conds: [{ c: 'is', what: IT, filter: kind }, { c: 'compare', a: { turned: 'cast', filter: { ...kind, ...(other ? { other } : {}) }, who: 'you', butIt: 'before' }, cmp: '=', b: 0 }] };
+    });
+    return each.length === 1 ? each[0] as ConditionIR : { c: 'any', conds: each };
+  }),
   map(lit("it's the first end step of the turn"), () => ({ c: 'firstEndStep' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),

@@ -374,7 +374,10 @@ export function replaceSelf(s: string, names: SelfNames): string {
     });
   }
   out = out.replace(FIRST_CAST, '$1 this spell');
-  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit)).replace(HURT, (hit: string, word: string) => (word === names.typed ? 'damage to ~' : hit));
+  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit))
+    // "Put a loyalty counter on Orrin.": no permanent is meant by a type alone.
+    .replace(/(?<=\bcounters? on )(\p{Lu}[\p{L}'-]+)(?=[.,;])/gu, (word: string) => (word === names.typed ? '~' : word))
+    .replace(HURT, (hit: string, word: string) => (word === names.typed ? 'damage to ~' : hit));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);

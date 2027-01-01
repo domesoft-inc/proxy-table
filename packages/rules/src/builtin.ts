@@ -193,7 +193,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
         kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery', ...(a.less ? { less: a.less } : {}), ...(a.limit ? { limit: a.limit } : {}),
-        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
+        effect: { steps: [{ op: 'attach', what: { t: 'self' }, ...(a.filter?.types?.join() === 'planeswalker' ? { asCreature: true as const } : {}), to: { t: 'target', i: 0, req: a.filter?.types?.join() === 'planeswalker' ? { ...EQUIP_TARGET, filter: { types: ['planeswalker'], controller: 'you' }, text: 'target planeswalker you control' } : a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
       });
     case 'partnerWith':
       // CR 702.124j: as it enters, a target player may search for the named card.

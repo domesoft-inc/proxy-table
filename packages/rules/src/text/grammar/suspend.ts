@@ -10,7 +10,7 @@
 //    or more creatures, exile those creatures with three time counters on them. If they don't have
 //    suspend, they gain suspend." "Those creatures" are the ones blocking it, which no other
 //    reader of the trigger knows, so it is read whole or not at all.
-import type { AbilityOf, CostIR, ObjectFilter, StepIR } from '../../ir.js';
+import type { AbilityOf, CostIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, whole, word } from './kit.js';
@@ -108,7 +108,7 @@ const timeCounters: P<number> = map(seq(word('with'), alt(atLeastOne, map(word('
  * suspend]". Without the second sentence the card is exiled with the counters and nothing counts
  * them down, as the words say.
  */
-const exiled: P<Extract<StepIR, { op: 'suspend' }>> = map(seq(word('exile'), objectRef, timeCounters), ([, what, n]) =>
+const exiled: P<Extract<StepIR, { op: 'suspend' }>> = map(seq(word('exile'), alt(objectRef, map(lit('the spell you cast'), (): Ref => ({ t: 'bound', name: 'it' }))), timeCounters), ([, what, n]) =>
   (what.t === 'target' && what.req.what !== 'object' ? null : { op: 'suspend' as const, what, n }));
 
 /** "Exile a nonland card from your hand with a number of time counters on it equal to its mana value" (or X, "where X is its mana value"). */

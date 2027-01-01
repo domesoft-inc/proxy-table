@@ -132,6 +132,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(seq(lit("the number of spells you've cast"), alt(lit('this turn from anywhere other than your hand'), lit('from anywhere other than your hand this turn'))), () => ({ happened: 'spellFromElsewhere' as const, who: 'you' as const })),
   map(lit("the difference between those players' life totals"), () => ({ lifeGap: true as const })),
+  map(lit('the difference between its power and toughness'), () => ({ minus: [{ stat: 'power' as const, of: { t: 'it' as const } }, { stat: 'toughness' as const, of: { t: 'it' as const } }], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
   map(lit('the number of card types among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(lit("the number of card types among cards in your opponents' graveyards"), () => ({ cardTypesIn: 'opponents' as const })),

@@ -18,7 +18,7 @@ import { discardedTogether, searchedTogether } from './cards.js';
 import { sacrificedTogether } from './zones.js';
 import { actOf } from '../text/settleInTurn.js';
 import { doesNothing } from './idle.js';
-import { askFor, leftAs, objectsOf, players } from './context.js';
+import { askFor, leftAs, objectsOf, players, speakingOf } from './context.js';
 import { doneAs, resultLog } from './results.js';
 import { holdsNow } from './flow.js';
 import { heldBack } from './loop.js';
@@ -32,16 +32,6 @@ function noted(steps: readonly StepIR[]): QStep[] {
   if (first.op === 'may') return [{ ...first, ifYouDo: { steps: [DID as unknown as StepIR, ...(first.ifYouDo?.steps ?? [])] } }, ...rest];
   const of = doneAs(first);
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
-}
-
-/** What f finds while "that player" is this one. */
-function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
-  const { bindings } = run.st;
-  const had = bindings.player;
-  bindings.player = { player: seat };
-  const out = f();
-  if (had === undefined) delete bindings.player; else bindings.player = had;
-  return out;
 }
 
 /**

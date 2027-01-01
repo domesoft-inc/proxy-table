@@ -87,7 +87,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
       }
       if (s.op === 'vote' || s.op === 'secretly') have.add('said');
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
-      if (s.op === 'roll') { if (s.keep === 'choose') have.add(ROLLED_OTHER); else have.delete(ROLLED_OTHER); if (s.n === undefined || s.keep) { have.add(ROLLED); have.delete('dice'); } else { have.delete(ROLLED); have.add('dice'); } }
+      if (s.op === 'roll') { if (s.keep === 'choose') have.add(ROLLED_OTHER); else have.delete(ROLLED_OTHER); if (s.n === undefined || s.keep || s.total) { have.add(ROLLED); have.delete('dice'); } else { have.delete(ROLLED); have.add('dice'); } }
       if (s.op === 'chooseValue') { have.add(CHOSEN_VALUE); if (s.options?.join() === 'odd,even') have.add('odd'); else have.delete('odd'); }
       if (s.op === 'clash') have.add(CLASH_WON);
       if (s.op === 'flip') have.add(FLIPS_WON);

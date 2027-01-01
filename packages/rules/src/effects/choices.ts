@@ -122,7 +122,8 @@ const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gain
  * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you);
+  // ("You may tap any number ...": the question says "You may" before it.)
+  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you).replace(/^(?:you )?may /i, '');
   return ownDoing(run, e, step.who) ?? describe(e);
 }
 
@@ -387,7 +388,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'dig' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -473,7 +474,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
     run.st.bindings.player = { player: chosen };
     // "The last chosen player" in another ability of the same permanent (CR 607.2d).
     const from = run.self === null ? undefined : state.objects[run.self];
-    if (from?.zone === 'battlefield' && JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"')) writeChosen(from, { ...keptChoice(from), player: chosen });
+    if (from?.zone === 'battlefield' && (step.kept || JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"'))) writeChosen(from, { ...keptChoice(from), player: chosen });
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }
   return 'next';
@@ -623,7 +624,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     return askFor(run, makePrompt(state, {
       // "Gain control of a creature that player controls": of that player's, and you choose it (CR 608.2d).
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different ' + (step.differentNames === true ? 'name' : step.differentNames === 'manaValue' ? 'mana value' : step.differentNames) : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
