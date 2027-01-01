@@ -138,6 +138,12 @@ const ofSacrificed = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s):
 /** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. Once the targets have their numbers: it is the one target, not a second. */
 function declined(e: EffectIR): EffectIR {
   return { ...e, steps: e.steps.map((s): StepIR => {
+    // "You may have it deal damage equal to its power to target creature. If you do, it assigns no combat damage": what dealt the damage, not what was dealt it (CR 510.1a).
+    const dealt = s.op === 'may' && s.body.steps.length === 1 ? s.body.steps[0] : undefined;
+    const none = s.op === 'may' ? s.ifYouDo?.steps[0] : undefined;
+    if (s.op === 'may' && s.ifYouDo && dealt?.op === 'damage' && plainIt(dealt.from) && none?.op === 'rule' && none.rule === 'assignsNone' && plainIt(none.what)) {
+      return { ...s, ifYouDo: { ...s.ifYouDo, steps: [{ ...none, what: { t: 'bound', name: 'it' } }, ...s.ifYouDo.steps.slice(1)] } };
+    }
     if (s.op !== 'may' || !s.ifYouDont) return s;
     const about = (s.body.steps[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
     const [first, ...rest] = s.ifYouDont.steps;
@@ -150,18 +156,50 @@ function declined(e: EffectIR): EffectIR {
 const KEEPING: ReadonlySet<StepIR['op']> = new Set(['pump', 'tap', 'untap', 'control', 'grant']);
 
 /**
- * "You may pay {2}. If you do, double target creature's power. That creature must be blocked this combat if able": a sentence of its own,
- * which holds of the target whether or not the offer was taken (CR 608.2c). Only where what was offered leaves the target where it is.
+ * "You may pay {2}. If you do, double target creature's power. That creature must be blocked this combat if able": whether the last sentence
+ * holds of the target when the offer was declined too, the text does not say, and nothing in the rules settles it (CR 118.12, 608.2c): not read.
+ * "Tap target creature. It doesn't untap during ..." goes with the tapping, and so with the offer.
  */
-function pastOffer(e: EffectIR): EffectIR {
-  return { ...e, steps: e.steps.map((s, i): StepIR => {
-    const offer = e.steps[i - 1];
+export function pastOffer(steps: readonly StepIR[]): boolean {
+  return steps.some((s, i) => {
+    const offer = steps[i - 1];
     const did = offer?.op === 'may' && !offer.ifYouDo && !offer.ifYouDont ? offer.body.steps : offer?.op === 'pay' && !offer.otherwise ? offer.then?.steps ?? [] : [];
     const aim = (did[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
     const ref = (s as unknown as Rec)['what'] as Ref | undefined;
-    if (aim?.t !== 'target' || ref?.t !== 'it' || ref.itself || !did.every((d, n) => KEEPING.has(d.op) && (n === 0 || ((d as unknown as Rec)['what'] as Ref | undefined)?.t === 'it'))) return s;
-    return { ...s, what: aim } as StepIR;
-  }) };
+    if (aim?.t !== 'target' || ref?.t !== 'it' || ref.itself) return false;
+    return did.every((d, n) => KEEPING.has(d.op) && (n === 0 || ((d as unknown as Rec)['what'] as Ref | undefined)?.t === 'it')) && !(did[did.length - 1]?.op === 'tap' && JSON.stringify(s).includes('ntap'));
+  });
+}
+
+/**
+ * "You may exile it. If you do, choose an opponent with the most life. That player faces a villainous choice": with the offer declined nobody
+ * was chosen, so what is said of that player goes with the offer (CR 608.2c).
+ */
+export function withOffer(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const { steps } = body.effect;
+  const at = steps.findIndex((s, i) => s.op === 'may' && s.ifYouDo?.steps[s.ifYouDo.steps.length - 1]?.op === 'choosePlayer' && !s.ifYouDont && (steps[i + 1] as { who?: unknown } | undefined)?.who === 'thatPlayer');
+  const offer = steps[at];
+  if (offer?.op !== 'may' || !offer.ifYouDo) return body;
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), { ...offer, ifYouDo: { ...offer.ifYouDo, steps: [...offer.ifYouDo.steps, ...steps.slice(at + 1)] } }] } };
+}
+
+/**
+ * "When that creature dies this turn, exile cards, then choose one. Until the end of your next turn, you may play that card":
+ * the cards are exiled only as the event comes, so the leave to play them is given then, by the same ability (CR 603.7).
+ */
+export function withLater(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const { steps } = body.effect;
+  const at = steps.findIndex((s, i) => {
+    const next = steps[i + 1];
+    if (s.op !== 'delayed' || next?.op !== 'mayCast' || next.what.t !== 'it') return false;
+    const last = s.body.steps[s.body.steps.length - 1];
+    return (last?.op === 'exile' && last.what.t === 'top') || (last?.op === 'chooses' && last.outOf?.t === 'result');
+  });
+  const [later, leave] = [steps[at], steps[at + 1]];
+  if (later?.op !== 'delayed' || !leave) return body;
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), { ...later, body: { ...later.body, steps: [...later.body.steps, leave] } }, ...steps.slice(at + 2)] } };
 }
 
 /** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
@@ -306,7 +344,7 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
     else if (s.op !== 'choosePlayer' && s.op !== 'draw' && s.op !== 'gainLife' && s.op !== 'loseLife') lone = null;
     return out;
   });
-  return { ...body, effect: pastOffer(declined({ ...body.effect, steps })) };
+  return { ...body, effect: declined({ ...body.effect, steps }) };
 }
 
 /** "... deals 2 damage to target creature. It deals ..." (never "that creature deals"). */

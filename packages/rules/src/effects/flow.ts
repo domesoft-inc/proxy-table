@@ -19,7 +19,7 @@ import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
 import type { Derived, GameState, ObjId, Seat, Target } from '../state.js';
-import { findObject, isPlaying, readTurnLog } from '../state.js';
+import { ANNOUNCED_X, findObject, isPlaying, readTurnLog } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
@@ -211,6 +211,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   handOn(bindings, memo.them);
   // "When ~ leaves the battlefield this turn, destroy that creature", "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": the one spoken of, beside what the event will be about (CR 603.7c).
   if (JSON.stringify(step.body).includes('"name":"aimed"') && memo.them[0] !== undefined) bindings.aimed = { obj: memo.them[0] };
+  // "When you next cast a spell this turn, copy that spell X times": the X of the spell or ability that says so (CR 107.3, 603.7); an event that tells an X of its own still says that one.
+  if (typeof run.st.x === 'number' && JSON.stringify(step.body).includes('"x":true')) bindings[ANNOUNCED_X] = { n: run.st.x };
   // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
   const paid = paidSource(run);
   if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };

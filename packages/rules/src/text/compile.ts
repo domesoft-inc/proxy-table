@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, hostOrItself, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, hostOrItself, notTheGivenUp, ofEveryTarget, pastOffer, settleDealer, settleItself, settleLoneTarget, tokenPastMill, withLater, withOffer } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -582,7 +582,8 @@ function numberEffect(effect: EffectIR): EffectIR {
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
-      case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': case 'setLife': return who(s);
+      case 'chooses': return s.outOf ? { ...who(s), outOf: ref(s.outOf) } : who(s);
+      case 'revealSwap': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': case 'setLife': return who(s);
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
       case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
@@ -1021,7 +1022,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const own = settleOwnWords(body);
+  const own = settleOwnWords(withLater(withOffer(body)));
   const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
   if (past === null) return unread(span.text, span, 'which token "that token" means');
   const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
@@ -1034,6 +1035,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
   // "Up to X target cards ..., where X is the number of permanents target opponent controls": how many there may be hangs on a target not chosen yet (CR 601.2c).
   if (countsOnTarget(numbered)) return unread(span.text, span, 'how many targets there are hangs on another target');
+  if ('effect' in numbered && pastOffer(numbered.effect.steps)) return unread(span.text, span, 'whether the last sentence holds when the offer is declined');
   if (numbered.kind === 'triggered' && strayLki(numbered.effect.steps)) return unread(span.text, span, 'what "it was" speaks of');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);

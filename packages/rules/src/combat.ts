@@ -1013,9 +1013,10 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     return;
   }
   combat.blockersDeclared = true;
-  // "Attacks and isn't blocked" (CR 509.3g), said only where an ability listens: it is no news to anybody else.
+  // "Attacks and isn't blocked" (CR 509.3g), said only where an ability listens: it is no news to anybody else. One may listen from elsewhere ("if this card is exiled", CR 113.6).
   const listens = (w: TriggerIR): boolean => w.ev === 'unblocked' || (w.or ?? []).some(listens);
-  if (Object.values(board(state, lib)).some((d) => d.abilities.some((a) => a.ir.kind === 'triggered' && listens(a.ir.when)))) {
+  const heard = (ds: readonly Derived[]): boolean => ds.some((d) => d.abilities.some((a) => a.ir.kind === 'triggered' && listens(a.ir.when)));
+  if (heard(Object.values(board(state, lib))) || state.delayed.some((w) => listens(w.when)) || (['graveyard', 'exile', 'command'] as const).some((zone) => heard(allChars(state, lib, zone)))) {
     for (const a of combat.attackers) if (!a.blocked && a.target !== null) emit(state, 'public', { k: 'unblocked', obj: a.id, target: a.target });
   }
 };

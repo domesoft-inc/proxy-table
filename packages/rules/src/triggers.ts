@@ -1480,9 +1480,10 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
-  for (const e of events) if (e.e.k === 'zone' && e.e.to === 'graveyard' && e.e.new !== null) arrived.set(e.e.new, e.seq);
+  const arrivedRun = new Map<ObjId, number>();
+  for (const e of events) if (e.e.k === 'zone' && e.e.to === 'graveyard' && e.e.new !== null) { arrived.set(e.e.new, e.seq); arrivedRun.set(e.e.new, e.e.batch); }
   for (const d of characteristics.allChars(state, lib, 'graveyard')) {
-    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || ofItself(a.ir.when) || ownBurial(a.ir.when)))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
+    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || ofItself(a.ir.when) || ownBurial(a.ir.when)))) { const run = arrivedRun.get(d.id); out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard', ...(run !== undefined ? { enteredRun: run } : {}) }); }
   }
   // A spell just cast, for its own "when you cast this spell" (storm, cascade; CR 113.6d, 601.2i): it sees its own casting and nothing else.
   for (const e of events) {
@@ -1558,6 +1559,8 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   // "Whenever you reveal a land card this way": by what this permanent says itself.
   if (e.e.k === 'shownDrawn') return e.e.by.includes(c.d.id);
   if (c.zone === 'hand') return e.e.k === 'miracle' && e.e.obj === c.d.id;
+  // What died at the same time as it did was gone before it got there (CR 603.10a), whichever of them the move took first.
+  if (c.zone === 'graveyard' && c.enteredRun !== undefined && e.e.k === 'zone' && e.e.from === 'battlefield' && e.e.batch === c.enteredRun && !buriedNow(c, e, fact)) return false;
   // Cycled or discarded: the card sees the discard that put it where it is (CR 702.29c); collect keeps that to its own.
   if (c.zone !== undefined) return c.entered < e.seq || (fact.ev === 'discards' && c.entered === e.seq) || buriedNow(c, e, fact);
   // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
