@@ -47,6 +47,7 @@ export const tailHeld: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 export const tailConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   somewhere, ownsInExile, ofDefending,
+  map(lit("it's your end step"), () => ({ c: 'endStep' as const, whose: 'your' as const })),
   map(lit('an opponent is poisoned'), () => ({ c: 'opponentPoisoned' as const, poison: 1 })),   // CR 122.1f
   map(seq(lit('there are'), number, lit('or more different kinds of counters among'), filterPhrase), ([, n, , f]) => { const of = f.plural ? onBoard(f.f) : null; return of && atLeast({ countersAmong: of, kind: '**' }, n); }),
   map(seq(lit('there are'), number, lit('or more card types among cards exiled with ~')), ([, n]) => atLeast({ kindsAmong: { linkedTo: 'exiled', zone: 'exile' }, kind: 'cardType' }, n)),

@@ -22,7 +22,7 @@ import { readTurnLog, countTurn, findObject, isPlaying, makeCombat, makeMoveRequ
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
-import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
+import { addSkip, dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
 import { affects, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
@@ -272,7 +272,7 @@ function markEcho(state: GameState, lib: CardLibrary, seat: Seat): void {
 }
 
 /** Makes the delayed trigger that waits for this turn's next step of that name (CR 603.7). */
-function delay(state: GameState, rider: ExtraTurnRider, step: Step): void {
+function delay(state: GameState, { skips: _, ...rider }: ExtraTurnRider, step: Step): void {
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
     ...rider, when: { ev: 'step', step, whose: 'each' }, once: true, duration: 'untilEOT',
@@ -362,7 +362,8 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   }
   endNextTurnEffects(state, seat);
   if (extra) emit(state, 'public', { k: 'note', text: seatWord(seat) + ' takes an extra turn.' });
-  if (rider) {
+  if (rider?.skips) addSkip(state, { seat, turn: n, ...rider.skips });
+  if (rider && rider.effect.steps.length > 0) {
     // "At the beginning of that turn's end step" (CR 603.7): it waits for this turn's end step
     // only, and is gone with the turn when the end step never comes (CR 725.1e).
     delay(state, rider, 'end');

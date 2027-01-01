@@ -18,6 +18,7 @@ const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
   map(lit('until your next end step'), () => 'untilYourNextEndStep' as const),
+  map(alt(lit('until the beginning of your next upkeep'), lit('until your next upkeep')), () => 'untilYourNextUpkeep' as const),
   map(lit('for as long as (it|they) (remains|remain) exiled'), () => 'permanent' as const),
   // CR 611.2b: over as the source leaves, or as another player takes it.
   map(lit('for as long as you control ~'), () => 'whileYouControlSource' as const),

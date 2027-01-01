@@ -310,8 +310,8 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'additional-cost-choices',
     spell: true,
-    what: 'Additional and alternative costs with a choice in them that is not between two or three costs ("pay {1}{R} and/or {1}{G} any number of times"), or given up all at once ("sacrifice all creatures you control", CR 601.2b). A fixed cost, one of two or three, half the lands, one revealed or beheld, and what is given up one by one to pay less are read.',
-    example: 'As an additional cost to cast ~, sacrifice all creatures you control.',
+    what: 'Additional and alternative costs with a choice in them that is not between two or three costs ("pay {1}{R} and/or {1}{G} any number of times", CR 601.2b). A fixed cost, one of two or three, half the lands, one revealed or beheld, and what is given up one by one to pay less are read.',
+    example: 'As an additional cost to cast ~, you may pay {1}{R} and/or {1}{G} any number of times.',
     survey: 14,
     compiledAs: 'unread: none of it is read, so a cost is never mistaken for an effect',
   },

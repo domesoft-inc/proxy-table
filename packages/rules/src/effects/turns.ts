@@ -31,8 +31,9 @@ export function extraTurn(run: Run, step: StepOf<'extraTurn'>): Out {
     for (let i = 0; i < n; i++) {
       const bindings = clone(run.st.bindings);
       bindings.player = { player: seat };
-      const rider: ExtraTurnRider | null = step.atEndStep
-        ? { controller: run.you, source: run.self, effect: clone(step.atEndStep), bindings, confidence: run.st.confidence, text: describe(step.atEndStep) }
+      const later: EffectIR = step.atEndStep ?? { steps: [] };
+      const rider: ExtraTurnRider | null = step.atEndStep || step.skip
+        ? { controller: run.you, source: run.self, effect: clone(later), bindings, confidence: run.st.confidence, text: describe(later), ...(step.skip ? { skips: { what: step.skip, by: sourceName(run) } } : {}) }
         : null;
       addExtraTurn(state, seat, rider);
     }

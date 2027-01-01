@@ -124,6 +124,11 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
   map(alt(lit('created with ~'), lit('created with it')), (): Part => ({ trait: { madeBySource: true } })),
   map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
+  map(seq(lit('attached to a'), word('creature', 'land', 'permanent')), ([, on]): Part => ({ trait: { on: on as 'creature' | 'land' | 'permanent' } })),
+  map(lit('attacking alone'), (): Part => ({ attacking: true, trait: { alone: true } })),
+  map(lit("that's attacking alone"), (): Part => ({ attacking: true, trait: { alone: true } })),
+  map(seq(opt(alt(word("that's"), lit('that is'))), lit('blocking a creature you control')), (): Part => ({ blocking: true, trait: { blocksYours: true } })),
+  map(lit('that attacked you this turn'), (): Part => ({ trait: { attackedYou: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
@@ -133,6 +138,9 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('cast from'), alt(map(lit('a graveyard'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const))), ([, castFrom]): Part => ({ trait: { castFrom } })),
   map(lit('that targets a player'), (): Part => ({ trait: { targetsPlayer: true } })),
   map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
+  map(lit("that attacked during (its|their) controller's last turn"), (): Part => ({ trait: { attackedLastTurn: true } })),
+  map(lit('attacking the (last|) chosen player'), (): Part => ({ trait: { attackingChosen: true } })),
+  map(lit('that (share|shares) a color with (equipped|enchanted) creature'), (): Part => ({ trait: { colorOfHost: true } })),
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
@@ -159,7 +167,10 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
-    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const),
+    map(alt(lit('a creature you control'), lit('creatures you control')), () => 'yourCreature' as const), map(alt(lit('a permanent you control'), lit('permanents you control')), () => 'yourPermanent' as const),
+    map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('a land'), () => 'land' as const), map(word('lands'), () => 'land' as const), map(lit('a permanent'), () => 'permanent' as const), map(word('permanents'), () => 'permanent' as const),
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
@@ -227,10 +238,16 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
+  map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
+  // ("A card not named ~" is a search's own, library.ts.)
+  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } }))(t, i, c); },
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
   // "blocking or blocked by ~" (CR 509.1g).
+  // "That blocked or was blocked by it this turn", "that was blocked by that creature this turn" (CR 509.1, by the turn's log).
+  map(seq(word('that'), alt<P<'either' | 'blocker' | 'blocked'>[]>(map(lit('blocked or (was|were) blocked by'), () => 'either' as const), map(lit('(was|were) blocked by'), () => 'blocked' as const), map(word('blocked'), () => 'blocker' as const)),
+    alt<P<Ref>[]>(map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })), map(lit('~'), (): Ref => ({ t: 'self' }))), lit('this (turn|combat)')), ([, foughtIt, ref]): Part => ({ inCombatWith: ref, foughtIt })),
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "target creature blocked by ~": the attacker it blocks (CR 509.1g).
   map(lit('blocked by ~'), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
@@ -248,6 +265,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   }),
   // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
+  map(lit("that doesn't have the same name as another permanent you control"), (): Part => ({ loneName: true })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "... a permanent type": not kindred (CR 110.4).

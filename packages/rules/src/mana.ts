@@ -44,7 +44,7 @@ import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playe
 import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
-import { activationLimitProblem } from './restrictions.js';
+import { activationLimitProblem, asksHowOften } from './restrictions.js';
 import { asPaid, lifeColors } from './anyMana.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
@@ -511,7 +511,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   }
   if (info.life > 0 && info.life > playerOf(state, seat).life) return refuse('You do not have enough life.');
   // CR 602.5, 605.1a, 101.2: rules in force about activating, paying life (CR 119.8) and sacrificing (CR 614.17b).
-  const banned = activateForbidden(state, lib, seat, d, true);
+  const banned = activateForbidden(state, lib, seat, d, true, false, ir?.kind === 'activated' ? ir : undefined);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
   if (info.life > 0 && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
@@ -617,7 +617,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
   // Once a turn, or so many times a turn (restrictions.ts counts the entries).
-  if (info.oncePerTurn || (ir?.kind === 'activated' && ir.perTurn !== undefined)) obj.usedAbilities.push(index);
+  if (info.oncePerTurn || (ir?.kind === 'activated' && (ir.perTurn !== undefined || asksHowOften(ir)))) obj.usedAbilities.push(index);
   const life = info.life + (spending?.life ?? 0);
   if (life > 0) {
     playerOf(state, seat).life -= life;

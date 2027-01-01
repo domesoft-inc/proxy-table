@@ -79,7 +79,6 @@ describe('the words', () => {
   it('and close ones stay by hand', () => {
     expect(reads('{0}: Target creature becomes a Swamp until end of turn.')).toBe(false);
     expect(reads('{0}: Target creature becomes the basic land type of your choice until end of turn.')).toBe(false);
-    expect(reads('{0}: Target spell or permanent becomes the color of your choice until end of turn.')).toBe(false);
     expect(reads('{0}: Target land becomes a Gate until end of turn.')).toBe(false);
     expect(reads('Lands you control become the color of your choice.')).toBe(false);
   });

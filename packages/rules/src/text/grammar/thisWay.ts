@@ -23,7 +23,7 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('exiled'), () => 'exiled' as const), map(word('milled'), () => 'milled' as const),
   map(word('revealed'), () => 'revealed' as const),
   // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
-  map(lit('put into a graveyard'), () => 'died' as const),
+  map(alt(lit('put into a graveyard'), lit('that died')), () => 'died' as const),
   map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );
@@ -231,11 +231,11 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
 type Move = Extract<StepIR, { op: 'move' }>;
 type Pick = NonNullable<Move['pick']>;
 /** How many of them: "a" and "two" are that many chosen, "up to three" at most; "all", "each", "the" or nothing is every one. */
-const pick: P<Pick | null> = alt<P<Pick | null>[]>(
+const pick: P<Pick | 'every'> = alt<P<Pick | 'every'>[]>(
   map(seq(lit('up to'), number), ([, n]) => ({ n, upTo: true as const })),
   map(word('a', 'an'), () => ({ n: 1 })),
   map(number, (n) => ({ n })),
-  map(opt(word('all', 'each', 'the', 'those')), () => null),
+  map(opt(word('all', 'each', 'the', 'those')), () => 'every' as const),
 );
 /** The same thing, and whether the words are of cards ("a creature card", not "a creature"): what left the battlefield is then judged as the card it is now (CR 109.2). */
 const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (toks, i, c) => {
@@ -246,9 +246,9 @@ const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrifi
 const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = alt<P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }>[]>(
   // "A creature card put into your graveyard this way": one you own (CR 404.1).
   map(seq(pick, nounOrCard, lit('put into your graveyard'), THIS_WAY), ([p, n]) =>
-    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p })),
+    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p === 'every' ? null : p })),
   map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p })));
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p === 'every' ? null : p })));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(
@@ -322,7 +322,7 @@ function leaves(s: StepIR): Kind[] {
     case 'exileEach': return s.reveals ? [] : ['exiled'];
     case 'impulse': return !s.faceDown ? ['exiled'] : [];
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
-    case 'mill': return ['milled'];
+    case 'mill': case 'surveil': return ['milled'];
     case 'returnToHand': return ['returned'];
     case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : s.to === 'graveyard' ? ['buried'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
@@ -340,6 +340,7 @@ function leaves(s: StepIR): Kind[] {
     case 'draw': return ['drew', 'drawn'];
     case 'shuffleInto': return ['tucked'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
+    case 'fight': return s.each ? [] : ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
 }
@@ -379,7 +380,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 }
 
 /** The kind of payment that does the same to something as an instruction would. */
-const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
+const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal', tapped: 'tapOther' };
 
 /** The event that is the same deed. */
 const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };
@@ -497,7 +498,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
         // A spell's was paid as it was cast (CR 601.2b): compile.ts keeps this only on a card with that additional cost.
         const paying = cost?.parts.filter((p) => p.k === part) ?? [];
         const single = paying.length === 1 && 'n' in (paying[0] as object) && (paying[0] as { n: unknown }).n === 1;
-        if (body.kind === 'spell' ? one || stat !== undefined : paying.length === 1 && (single || (!one && !stat))) {
+        if (body.kind === 'spell' || (paying.length === 1 && (single || (!one && !stat)))) {
           if (stat) { const by = stat.stat; delete stat.stat; delete stat.of; Object.assign(stat, { result: kind, by, paid: true }); }
           else node.paid = true;
           continue;

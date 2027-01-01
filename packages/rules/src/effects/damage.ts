@@ -110,11 +110,59 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
   }
 }
 
+type Enough = Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>;
+
+/** What would be enough for each permanent hit, before the damage (CR 120.10). */
+function enoughFor(run: Run, hits: readonly Hit[]): Enough {
+  const { state, lib } = run;
+  // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
+  // for a creature, the loyalty of a planeswalker, the defense of a battle.
+  const pre = new Map() as Enough;
+  for (const h of hits) {
+    const o = 'obj' in h.to && !pre.has(h.to.obj) ? findObject(state, h.to.obj) : undefined;
+    if (!o) continue;
+    const d = chars(state, lib, o.id);
+    pre.set(o.id, {
+      left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
+      creature: hasType(d, 'creature'),
+      walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
+    });
+  }
+  return pre;
+}
+
+/** What was dealt is remembered for "this way", with how much of it was excess. */
+function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre: Enough): void {
+  // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
+  // sources that hit one permanent at once are taken together (CR 120.10): its excess is what they
+  // dealt beyond what was enough, and 1 is enough once a source with deathtouch has dealt some
+  // (CR 120.4a, 702.2c); the greater excess for a permanent that is both creature and planeswalker.
+  // Each hit is given what it added to that, so that the hits on one permanent add up to its excess.
+  const sums = new Map<ObjId, { n: number; deathtouch: boolean; excess: number }>();
+  hits.forEach((h, i) => {
+    const n1 = dealt[i] ?? 0;
+    if (n1 <= 0) return;
+    const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
+    let excess = 0;
+    if (was && 'obj' in h.to) {
+      const sum = sums.get(h.to.obj) ?? { n: 0, deathtouch: false, excess: 0 };
+      sum.n += n1;
+      if (hasDeathtouch(h.src.keywords)) sum.deathtouch = true;
+      const lethal = was.left === null ? null : sum.deathtouch ? Math.min(was.left, 1) : was.left;
+      const over = Math.max(0, lethal === null ? 0 : sum.n - lethal, was.walker === null ? 0 : sum.n - was.walker);
+      excess = over - sum.excess;
+      sum.excess = over;
+      sums.set(h.to.obj, sum);
+    }
+    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
+  });
+}
+
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
-  const group = step.from?.t === 'each' || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  const group = step.from?.t === 'each' || (step.fromAll && step.from) || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
   if (group !== null && group.length === 0 && run.blind == null) {
     began(run, 'damage');
@@ -173,6 +221,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
+  // Divided evenly among what is still a legal target (CR 107.1a, 608.2b).
+  const among = step.evenly ? objs.length + playersMeant(run, step.to).length : 1;
+  const evenly = (x: number): number => (step.evenly ? Math.floor(x / Math.max(1, among)) : x);
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
   if (step.random && !memo.random) {
     memo.random = {};
@@ -188,22 +239,10 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     const id = struck?.[from.id];
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
+    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
   ]);
-  // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
-  // for a creature, the loyalty of a planeswalker, the defense of a battle.
-  const pre = new Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>();
-  for (const h of hits) {
-    const o = 'obj' in h.to && !pre.has(h.to.obj) ? findObject(state, h.to.obj) : undefined;
-    if (!o) continue;
-    const d = chars(state, lib, o.id);
-    pre.set(o.id, {
-      left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
-      creature: hasType(d, 'creature'),
-      walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
-    });
-  }
+  const pre = enoughFor(run, hits);
   if (step.spill) spillOver(run, hits, pre, step.spill);
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
@@ -215,29 +254,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   if (step.withNext) memo.struckAt = since ?? state.eventSeq;
   else if (since !== undefined) memo.struckAt = null;
   const dealt = dealDamage(state, lib, hits, false, picks, since);
-  // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
-  // sources that hit one permanent at once are taken together (CR 120.10): its excess is what they
-  // dealt beyond what was enough, and 1 is enough once a source with deathtouch has dealt some
-  // (CR 120.4a, 702.2c); the greater excess for a permanent that is both creature and planeswalker.
-  // Each hit is given what it added to that, so that the hits on one permanent add up to its excess.
-  const sums = new Map<ObjId, { n: number; deathtouch: boolean; excess: number }>();
-  hits.forEach((h, i) => {
-    const n1 = dealt[i] ?? 0;
-    if (n1 <= 0) return;
-    const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
-    let excess = 0;
-    if (was && 'obj' in h.to) {
-      const sum = sums.get(h.to.obj) ?? { n: 0, deathtouch: false, excess: 0 };
-      sum.n += n1;
-      if (hasDeathtouch(h.src.keywords)) sum.deathtouch = true;
-      const lethal = was.left === null ? null : sum.deathtouch ? Math.min(was.left, 1) : was.left;
-      const over = Math.max(0, lethal === null ? 0 : sum.n - lethal, was.walker === null ? 0 : sum.n - was.walker);
-      excess = over - sum.excess;
-      sum.excess = over;
-      sums.set(h.to.obj, sum);
-    }
-    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
-  });
+  noteDealt(run, hits, dealt, pre);
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];
   else if (!(step.keepIt && step.from?.t === 'it')) speakOf(run, step.to, objs);
@@ -305,7 +322,9 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   if (asked) { if (step.pair) run.memo.them = named; return asked; }
   noteActed(state, a, 'fights');
   noteActed(state, b, 'fights');
-  dealDamage(state, lib, hits, false, picks);
+  const pre = enoughFor(run, hits);
+  began(run, 'damage');
+  noteDealt(run, hits, dealDamage(state, lib, hits, false, picks), pre);
   if (step.pair) run.memo.them = [a, b];
   return 'next';
 }
@@ -428,7 +447,18 @@ const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'afte
 export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
   const { state, memo } = run;
   if (step.chosenSource) return againstChosen(run, step, step.chosenSource, answers);
+  if (step.divide && step.what) {
+    const shares = dividedShares(state, run.lib, run.obj, step.what);
+    if (shares === null) return MANUAL('Prevent the damage, divided as the card says (the engine could not tell how it was divided).');
+    for (const { to, n } of shares) guard(run, step, n, 'obj' in to ? [to.obj] : [], 'player' in to ? [to.player] : []);
+    return 'next';
+  }
   if (step.n !== undefined) return shield(run, step, step.n);
+  if (step.nextTime) {
+    const objs = step.what ? objectsOf(run, step.what) : [];
+    guard(run, step, ALL_OF_IT, objs, [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])]);
+    return 'next';
+  }
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const now = step.what ? objectsOf(run, step.what) : null;
   // "By creatures", "to creatures you control": it changes no characteristic, so one that comes later is under it too (CR 611.2c).
@@ -476,15 +506,32 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
   const objs = step.what ? objectsOf(run, step.what) : [];
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
-  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return 'next';
+  if (step.apiece) {
+    for (const id of objs) guard(run, step, n, [id], []);
+    for (const seat of seats) guard(run, step, n, [], [seat]);
+    memo.them = objs;
+  } else guard(run, step, n, objs, seats);
+  return 'next';
+}
+/** The sources a shield is against: those of a description, or this very permanent. The chosen type is what it is now. */
+function sourcesOf(run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'sources'> {
+  if (!step.nextTime || !step.sources) return {};
+  const { nameIsSelf, chosenType, ...rest } = step.sources;
+  if (nameIsSelf) return { sources: { filter: {}, you: run.you, only: run.self ?? '' } };
+  if (!chosenType) return { sources: { filter: clone(rest), you: run.you } };
+  const type = chosenFor(run.state, run.self, run.st.sourceLki).types?.[0];
+  return { sources: { filter: type === undefined ? { colors: [] } : { ...clone(rest), subtypes: [type] }, you: run.you } };
+}
+function guard(run: Run, step: StepOf<'prevent'>, n: number, objs: ObjId[], seats: Seat[]): void {
+  const { state, memo } = run;
+  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...riders(run, step),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...(step.nextTime ? { nextTime: true as const } : {}), ...sourcesOf(run, step), ...riders(run, step),
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
-  return 'next';
 }
 
 /** CR 119.5: the player gains or loses what makes their life total that number; one who can't do that keeps theirs. */

@@ -49,9 +49,12 @@ import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutSte
 import { control, exchangeControl } from './effects/control.js';
 import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
+import { edgeCard } from './effects/edgeCard.js';
+import { windUp } from './effects/windUp.js';
+import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
 import { unlock } from './effects/doors.js';
-import { anotherCounter, counters, doubleCounters, doubleMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -314,6 +317,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   damage,
   doubleCounters,
   doubleMana,
+  loseMana,
   anotherCounter,
   unlock: (run, step, answers) => unlock(run, step, answers),
   moveCounters,
@@ -341,6 +345,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   control,
   exchangeControl,
   exchangeLife,
+  exchangeZones, windUp, edgeCard,
   behold,
   become,
   fight,

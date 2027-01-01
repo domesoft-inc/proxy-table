@@ -10,10 +10,10 @@ import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
-import { countersForbidden, rulesInForce } from '../playerRules.js';
+import { countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, noteHere, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { seatWord } from '../turnOrder.js';
@@ -47,6 +47,16 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
 export function doubleMana(run: Run): Out {
   const pool = run.state.players[run.you]?.pool ?? [];
   addMana(run.state, run.you, pool.map((u) => ({ type: u.type, snow: false, source: run.self, restriction: null })));
+  return 'next';
+}
+
+/** Those players' unspent mana is gone (CR 106.4), or becomes colorless where a rule says so (CR 614.1a). */
+export function loseMana(run: Run, step: StepOf<'loseMana'>): Out {
+  const force = rulesInForce(run.state, run.lib);
+  for (const seat of players(run, step.who, step.whoRef)) {
+    const p = run.state.players[seat];
+    if (p) p.pool = manaTurnsColorless(force, seat) ? p.pool.map((u) => ({ ...u, type: 'C' as const })) : [];
+  }
   return 'next';
 }
 

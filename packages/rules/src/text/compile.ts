@@ -204,6 +204,9 @@ function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
 
 /** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
 function equipSaidMore(text: string, ctx: ParseCtx): KeywordRead | null {
+  const crew = /^(Crew \d+)\. Activate only once each turn\.?$/i.exec(text.trim());
+  const crewed = crew ? whole(keywordRead)(lex(strip(crew[1] as string)), 0, ctx)?.v : undefined;
+  if (crewed?.kw === 'crew') return { ...crewed, limit: 'oncePerTurn' };
   const m = /^(Equip\b[^.]*)\. (?:This ability costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)|(Activate only once each turn))\.?$/i.exec(text.trim());
   const equip = m ? whole(keywordRead)(lex(strip(m[1] as string)), 0, ctx)?.v : undefined;
   if (!m || equip?.kw !== 'equip') return null;
@@ -458,7 +461,8 @@ function numberEffect(effect: EffectIR): EffectIR {
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];
   const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: sharing(apart(r.req)), i: next++ }; given.push(g); before.push(g.req); return g; };
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
+  const ref = (r: Ref): Ref => (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -507,7 +511,7 @@ function numberEffect(effect: EffectIR): EffectIR {
     // "Target player gets a poison counter": the player is a target here too.
     if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
-      case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
+      case 'draw': case 'discard': case 'mill': case 'loseMana': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
       case 'if': {
         if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
@@ -616,7 +620,7 @@ function chooseCommander(body: AbilityBody): AbilityBody {
 }
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
-const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
+const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills', 'putIntoGraveyard'];
 
 /** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
 const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
@@ -700,7 +704,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
-      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') || (s.when.ev === 'dealsDamage' && !s.when.victim && !s.when.or && s.when.whose !== undefined && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -1215,10 +1219,11 @@ function whichSacrificed(a: AbilityIR, paid: boolean): boolean {
 /** What a spell says of the one thing given up to cast it ("if the discarded card was ...") stands only on a card with that additional cost, of one thing (CR 601.2b, 608.2h). */
 function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
-  const said: unknown[] = [];
-  JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
-  return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
+  // (How many there were, and what they add up to, is said of any number of them.)
+  const said: { of: unknown; many: boolean }[] = [];
+  JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push('result' in v ? { of: v.result, many: true } : { of: (v as { of?: unknown }).of, many: false }); return v; });
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal', tapped: 'tapOther' };
+  return said.some(({ of, many }) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && (many || p.n === 1))));
 }
 
 const strayLki = (steps: readonly StepIR[]): boolean => {
@@ -1698,8 +1703,11 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       const head = m[1] ? effectBody(m[1], lex(m[1]), c).steps : [];
       return { bodies: [{ kind: 'spell', effect: { steps: [...head, modalStep(text, modes, c)] } }] };
     }
-    const eff = effectBody(text, toks, c);
-    if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps } }] };
+    // "X can't be 0.": said of the cost (CR 107.3a).
+    const zero = /\s*X can't be 0\./.exec(outsideQuotes(text));
+    const rest = zero ? text.slice(0, zero.index) + text.slice(zero.index + zero[0].length) : text;
+    const eff = zero ? effectBody(rest, lex(rest), c) : effectBody(text, toks, c);
+    if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps }, ...(zero ? { xMin: 1 } : {}) }] };
     return null;
   }
   // "If ~ was kicked, it enters with two +1/+1 counters on it and with haste" (CR 702.33e): the ability it has as long as it is that permanent.
@@ -1793,6 +1801,8 @@ function openingHand(text: string, c: ParseCtx): AbilityBody | null {
   const mine = (rule: Omit<Extract<RuleModIR, { k: 'openingHand' }>, 'k'>): AbilityBody => ({ kind: 'static', zone: 'hand', mods: [{ rule: { k: 'openingHand', ...rule } }] });
   const begins = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield\.?$/i.exec(text);
   if (begins) return mine(begins[1] === undefined ? {} : { notFirst: true });
+  const lucky = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield with an? ([a-z]+) counter on it(\. if you do, exile a card from your hand)?\.?$/i.exec(text);
+  if (lucky) return mine({ ...(lucky[1] === undefined ? {} : { notFirst: true as const }), counter: (lucky[2] as string).toLowerCase(), ...(lucky[3] === undefined ? {} : { exiles: true as const }) });
   const reveals = /^you may reveal ~ from your opening hand\. if you do, (.+)$/i.exec(text)?.[1];
   if (reveals === undefined) return null;
   const moments: [string, TriggerIR][] = [

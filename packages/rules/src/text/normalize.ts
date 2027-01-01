@@ -461,7 +461,7 @@ function oddLabel(s: string): RegExpExecArray | null {
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|power-up|forecast)$/i;
 const KEYWORD_WITH_DASH = /^(?:waterbend|ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|morph|megamorph|disguise|crew|enchant|protection|level|bestow|partner|impending|prototype)\b/i;
 /** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
-const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|encore|embalm|eternalize|echo|harmonize|beam me up|escalate|awaken \d+)$/i;
+const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spectacle|dash|evoke|blitz|foretell|plot|madness|miracle|entwine|disturb|prowl|surge|freerunning|sneak|emerge|warp|encore|embalm|eternalize|echo|harmonize|beam me up|escalate|awaken \d+)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -469,7 +469,8 @@ const KEYWORD_ALONE = /^(?:squad|buyback|replicate|unearth|ninjutsu|mayhem|spect
  */
 export function stripLabel(s: string): { text: string; label?: string } {
   // A station symbol before the name is no part of it: "8+ | Big Mode — When ~ attacks, ..." (CR 722.2a).
-  const symbol = /^(\d+\+\s*\|\s*)(\S.*)$/s.exec(s);
+  // Nor are the numbers of a row in a results table: "2—9 | Trapped! — You lose 3 life" (CR 706.3a).
+  const symbol = /^(\d+(?:\+|\s*[-–—]\s*\d+)?\s*\|\s*)(\S.*)$/s.exec(s);
   if (symbol) { const rest = stripLabel(symbol[2] as string); return { ...rest, text: (symbol[1] as string) + rest.text }; }
   const m = /^([^.:"{}—•]{1,60}?)\s*—\s*(\S.*)$/.exec(s) ?? /^([^.:"{}—•]{1,60}?)\s+-\s+(\S.*)$/.exec(s) ?? oddLabel(s);
   if (!m) {
@@ -493,7 +494,8 @@ export function stripLabel(s: string): { text: string; label?: string } {
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.
   // Nor who faces a villainous choice (CR 701.55a): that is the beginning of the sentence.
   if (RULES_LABEL.test(label) || /\bfaces? a villainous choice$/i.test(label)) return { text: s };
-  if (/^(?:[+-]?\d+|~)$/.test(label)) return { text: s };
+  // Nor the infinity sign, which holds its ability back until the permanent is harnessed (CR 702.186b).
+  if (/^(?:[+-]?\d+|~|\u221e)$/.test(label)) return { text: s };
   return { text: m[2] as string, label };
 }
 

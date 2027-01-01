@@ -86,7 +86,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       if (s.keep) return 'roll two d' + s.sides + (s.keep === 'choose' ? ' and choose one result' : ' and ignore the lower roll');
       if (s.add !== undefined || s.subtract !== undefined) return 'roll a d' + s.sides + (s.add !== undefined ? ' and add ' + w.amount(s.add) : ' and subtract ' + w.amount(s.subtract ?? 0));
       return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
-    case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : s.who === 'eachOpponent' ? 'each opponent secretly chooses ' : 'each player secretly chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
+    case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : (s.who === 'eachOpponent' ? 'each opponent ' : 'each player ') + (s.aloud ? '' : 'secretly ') + 'chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.players ? (s.players === 'another' ? 'another player' : 'a player') : s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
       if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);
@@ -102,7 +102,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       // "From colorless or from the color of your choice".
       { const [also, ...colors] = s.abilities;
         if (colors.length === 5 && also?.kind === 'keyword' && also.kw === 'protection' && colors.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from ' + (also.filter?.colorless ? 'colorless' : 'artifacts') + ' or from the color of your choice' + w.dur(s.dur); }
-      if (s.abilities.length === 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from the color of your choice' + w.dur(s.dur);
+      if (s.abilities.length === 5 && s.abilities.every((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.colors?.length === 1)) return w.ref(s.what) + ' gains protection from the color of ' + (s.chooser ? "its controller's" : 'your') + ' choice' + w.dur(s.dur);
       const names = s.abilities.map((a) => (a.kind !== 'keyword' ? a.span.text : KEYWORDS[a.kw].name.toLowerCase() + (a.kw === 'protection' && a.filter?.colors?.length === 1 ? ' from ' + { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[a.filter.colors[0]!] : '')));
       return w.ref(s.what) + ' gains your choice of ' + orList(names) + w.dur(s.dur);
     }

@@ -92,6 +92,12 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (before === null) return MANUAL(describe({ steps: [step] }));
     const { next: _next, ...rest } = rule;
     rule = { ...rest, nth: before + 1 };
+  } else if (rule.k === 'playerCant' && rule.more) {
+    syncTurnLog(state, run.lib);
+    const before = seats.length === 1 ? castThisTurn(state, seats[0] as Seat, rule.filter) : null;
+    if (before === null) return MANUAL(describe({ steps: [step] }));
+    const { more: _more, ...rest } = rule;
+    rule = { ...rest, limitPerTurn: before + (rule.limitPerTurn ?? 1) };
   } else if (rule.k === 'costChange' && rule.per !== undefined && !(typeof rule.per === 'object' && ('ofSpell' in rule.per || 'targets' in rule.per))) {
     // "... cost {X} less to cast, where X is ...": how much is worked out once, now (CR 611.2d).
     const { per, ...rest } = rule;

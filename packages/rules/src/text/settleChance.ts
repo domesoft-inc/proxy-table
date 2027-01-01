@@ -78,11 +78,11 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
       if (own.includes('"parity":') && !have.has('odd')) ok = false;
       if (own.includes('"said":') && !have.has('said')) ok = false;
       if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
-      if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
-        const ref = s.op === 'damage' ? s.to : s.on;
+      if ((s.op === 'damage' || s.op === 'counters' || s.op === 'prevent') && s.divide) {
+        const ref = s.op === 'damage' ? s.to : s.op === 'prevent' ? s.what : s.on;
         // (An X paid only as the ability resolves is not there to divide when it is announced.)
-        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n || settled(s.n)));
-        if (!top || ref.t !== 'target' || !known) ok = false;
+        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'xFrom' in s.n || 'asCast' in s.n || settled(s.n)));
+        if (!top || ref?.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote' || s.op === 'secretly') have.add('said');
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }

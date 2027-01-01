@@ -587,6 +587,8 @@ export interface StackData {
   left?: true;
   /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
   castCopy?: true;
+  /** The name it was cast with, of a spell that asks about others of its name (foretell.ts noteAsCast). */
+  ownName?: string;
 }
 
 /** How a spell is being cast (StackData.way, castWays.ts). */
@@ -733,6 +735,8 @@ export interface PlayerState {
   attackedPower?: number;
   /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
   attackedPlayers?: { seat: Seat; turn: number }[];
+  /** The creatures that attacked on this player's turns, for "attacked during your last turn" (CR 508.1): the turn being played and the one before it. */
+  attackersOf?: { turn: number; ids: ObjId[] }[];
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
@@ -752,6 +756,8 @@ export interface PlayerState {
   dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
+  /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
+  castNames?: Record<string, number>;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */
@@ -769,6 +775,7 @@ export function countTurn(state: GameState, seat: Seat, n: number): void {
   p.prevTurn = p.lastTurn;
   p.lastTurn = n;
   p.turnsTaken = (p.turnsTaken ?? 0) + 1;
+  if (p.attackersOf) p.attackersOf = p.attackersOf.filter((a) => a.turn >= (p.prevTurn ?? 0));
   if (p.attackedPlayers) p.attackedPlayers = p.attackedPlayers.filter((a) => a.turn >= (p.prevTurn ?? 0));
 }
 
@@ -776,6 +783,12 @@ export function countTurn(state: GameState, seat: Seat, n: number): void {
 export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
   return state.players.filter((p) => p.seat !== seat && p.status === 'playing'
     && (p.attackedPlayers ?? []).some((a) => a.seat === seat && a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn))).map((p) => p.seat);
+}
+
+/** Whether this object attacked during the last turn its controller finished (CR 508.1). */
+export function attackedLastTurn(state: GameState, id: ObjId): boolean {
+  const p = state.players[state.objects[id]?.controller ?? -1];
+  return p?.attackersOf?.some((a) => a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn) && a.ids.includes(id)) ?? false;
 }
 
 /** The amounts of Quantity yours. */
@@ -901,8 +914,8 @@ export interface TurnState {
 export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
-/** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
-export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
+/** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins; with no instructions, none. skips: what does not happen in that turn (CR 614.10). */
+export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'> & { skips?: Pick<SkipEffect, 'what' | 'by'> };
 
 /** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
 export interface CastHow { from: ZoneName | null; treasure?: true }
@@ -1010,7 +1023,9 @@ export interface TurnLog {
   /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
   landsFrom?: Record<Seat, ZoneName[]>;
   /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
-  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number }[];
+  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number; /** What they were put on. */ at: ObjId }[];
+  /** Dice rolled, as they count after what changed the roll (CR 706.2). */
+  rolls?: { seat: Seat; result: number }[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
@@ -1117,6 +1132,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'toughnessDied') return Math.max(0, seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0));   // CR 107.1b
   if (what === 'cardExiled') return seats.reduce((n, s) => n + (log.exiledCards?.[s] ?? 0), 0);
   if (what === 'creatureCardBuried') return (log.intoGraveyard ?? []).filter((x) => x.creatureCard && seats.includes(x.seat)).length;
+  if (what === 'dieRolled' || what === 'sixRolled') return (log.rolls ?? []).filter((x) => seats.includes(x.seat) && (what === 'dieRolled' || x.result === 6)).length;
+  if (what === 'cardBuried') return (log.intoGraveyard ?? []).filter((x) => !x.token && seats.includes(x.seat)).length;
+  if (what === 'hurtByCreatures') return new Set((log.asDealt ?? []).filter((x) => seats.includes(x.to) && x.by.types.includes('creature')).map((x) => x.by.id)).size;
   if (what === 'spellFromHand' || what === 'spellFromExile' || what === 'spellFromElsewhere') {
     const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
     return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
@@ -1239,7 +1257,7 @@ export type Modification =
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }                                         // 6
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
@@ -1466,7 +1484,7 @@ export interface PreventionShield {
   /** With seats: and damage to the permanents those players control ("to you and/or permanents you control"). */
   withPermanents?: true | 'planeswalkers';
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
-  sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
+  sources?: { filter: import('./ir.js').ObjectFilter; you: Seat; /** This one object and no other. */ only?: ObjId };
   /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */
   from?: { id: ObjId; filter: import('./ir.js').ObjectFilter; you: Seat };
   /** With left and from: the next damage of that source, however much, uses it up (CR 615.8); left is then ALL_OF_IT until it has. */
@@ -1629,7 +1647,7 @@ export type Task = TaskBase & (
   /** One round of mulligans (CR 103.5): declare at once, redraw at once, bottom in parallel. */
   | { k: 'mulligan'; round: number; phase: 'declare' | 'redraw' | 'bottom' }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
-  | { k: 'beginGame' }
+  | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */
   | { k: 'turnBasedAction'; step: Step }
   /** CR 508.1: the active player declares attackers. */
@@ -2085,8 +2103,8 @@ export function opponentsOf(state: GameState, seat: Seat): Seat[] {
   return apnapOrder(state, seat).filter((s) => s !== seat);
 }
 /** The highest or lowest life total among the players still in the game, or among this one's opponents (CR 119.1). */
-export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true }): number {
-  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => state.players[s]?.life ?? 0);
+export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true; hand?: true }): number {
+  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => (q.hand ? zoneList(state, 'hand', s).length : state.players[s]?.life ?? 0));
   return lives.length === 0 ? 0 : q.opponentsLife === 'highest' ? Math.max(...lives) : Math.min(...lives);
 }
 /** The next seat in turn order that is still in the game (CR 101.4, 800.4k); from itself if alone. */
@@ -2420,7 +2438,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
 }
 
 /** Half of an amount, or a third, rounded as the card says (CR 107.1a). */
-export const partOf = (q: { up?: true; parts?: 3 }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));
+export const partOf = (q: { up?: true; parts?: number }, n: number): number => (q.up ? Math.ceil(n / (q.parts ?? 2)) : Math.floor(n / (q.parts ?? 2)));
 
 /** Whether a card in a graveyard or in exile came to be there this turn, in this way: from a library however ('library'), from anywhere but the battlefield ('elsewhere'), or however at all ('anywhere', 'thisTurn'). By the id it has there (CR 400.7). */
 export function cameThisTurn(state: GameState, id: ObjId, way: 'milled' | 'surveilled' | 'library' | 'elsewhere' | 'anywhere' | 'thisTurn'): boolean {

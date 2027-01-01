@@ -1,6 +1,7 @@
 // Dealing damage (CR 120): one function for combat damage and for damage from effects, so that
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
+import { enchantedPlayer } from './enchantPlayer.js';
 import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js';
 import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
@@ -85,7 +86,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.player !== undefined) {
         if (!('player' in hit.to)) continue;
         const seat = hit.to.player;
-        if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player !== 'eachPlayer') continue;
+        if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player === 'enchantedPlayer' ? enchantedPlayer(state, src.id) !== seat : m.player !== 'eachPlayer') continue;
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached && !m.byAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
@@ -123,6 +124,7 @@ function shieldCovers(state: GameState, board: readonly Derived[], s: Prevention
     if (!shieldLasts(state, s) || (s.combat && !combat)) return false;
     if (s.left !== undefined) return false;   // a shield that is used up: shields.ts
     if (!fromChosen(state, s, hit.src)) return false;
+    if (s.sources?.only !== undefined && s.sources.only !== hit.src.id) return false;
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) return false;
     if (s.seats) {
       if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return true;
@@ -139,6 +141,7 @@ function shieldCovers(state: GameState, board: readonly Derived[], s: Prevention
 function avenger(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Derived | null {
   for (const s of state.shields ?? []) {
     if (!s.avenge || !s.seats || !shieldLasts(state, s) || (s.combat && !combat)) continue;
+    if (s.sources?.only !== undefined && s.sources.only !== hit.src.id) continue;
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
     const on = 'player' in hit.to ? s.seats.includes(hit.to.player) : target !== null && hasType(target, 'planeswalker') && s.seats.includes(target.controller);
     if (on) return s.avenge;

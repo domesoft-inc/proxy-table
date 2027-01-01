@@ -28,6 +28,8 @@ export interface FilterEnv {
   lib?: CardLibrary;
   /** The same from computed characteristics, when the caller has every permanent at hand. */
   all?: readonly Derived[];
+  /** While the layers are being worked out: every permanent as it is so far (layers.ts); asking for its final values would begin the layers again. */
+  board?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
   /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
@@ -54,7 +56,7 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
+  return f.trait !== undefined || f.loneName === true || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.nameOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.hasDealtDamage !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.kinOf !== undefined || f.sharesNameWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.manaValueYard !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
@@ -109,13 +111,15 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
+  if (to === 'yourCreature' || to === 'yourPermanent') { const h = state.objects[host] && env?.lib ? chars(state, env.lib, host) : undefined; return h !== undefined && h.controller === you && (to === 'yourPermanent' || h.types.includes('creature')); }
   if (to === 'self') return host === source;
-  if (to === 'that') return env?.look?.({ t: 'it' })?.id === host;
+  if (to === 'that') return env?.look?.({ t: 'it' })?.id === host || (env?.named?.({ t: 'it' }) ?? []).includes(host);
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
   const known = env?.all?.find((x) => x.id === host);
-  if (known) return known.types.includes('creature');
+  if (to === 'permanent') return (known?.zone ?? state.objects[host]?.zone) === 'battlefield';
+  if (known) return known.types.includes(to);
   const o = state.objects[host];
-  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes('creature');
+  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes(to);
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
@@ -132,6 +136,12 @@ export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enc
     if (v && fits(v.subtypes)) return true;
   }
   return false;
+}
+
+/** The same at any time this turn, by the turn's log (CR 509.1): either way round, or as the one that blocked or was blocked. */
+function foughtThisTurn(state: GameState, a: ObjId, b: ObjId, as: 'either' | 'blocker' | 'blocked'): boolean {
+  const blocks = readTurnLog(state)?.blocks ?? {};
+  return (as !== 'blocked' && (blocks[b] ?? []).includes(a)) || (as !== 'blocker' && (blocks[a] ?? []).includes(b));
 }
 
 /** Whether two creatures are in combat against each other: one blocks the other (CR 509.1g). */
@@ -161,12 +171,19 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const [own, all] = [d[extreme.stat], (env.all ?? allChars(state, env.lib, d.zone)).filter((x) => x.zone === d.zone && again(extreme.among, x)).flatMap((x) => x[extreme.stat] ?? [])];
     if (own === null || own !== (extreme.least ? Math.min(...all) : Math.max(...all))) return false;
   }
+  const topmost = f.trait?.topmost;
+  if (topmost) {
+    if (!env?.lib || d.zone !== 'graveyard' || !again(topmost)) return false;
+    const pile = state.zones.graveyard.find((z) => z.includes(d.id)) ?? [];
+    const above = pile.slice(pile.indexOf(d.id) + 1);
+    if (allChars(state, env.lib, 'graveyard').some((x) => above.includes(x.id) && again(topmost, x))) return false;
+  }
   // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
   if (f.trait?.madeBySource) {
     const made = state.objects[d.id]?.madeBy;
     if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
@@ -174,7 +191,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && cameThisTurn(state, d.id, f.diedThisTurn))) return false;
+  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
@@ -215,6 +232,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
   if (f.unpaired && partnerOf(state, d.id) !== null) return false;
+  if (f.loneName) {
+    const { lib } = env ?? {};
+    if (!lib || (d.name !== '' && state.zones.battlefield.some((id) => id !== d.id && ((o) => o.controller === d.controller && o.name === d.name)(chars(state, lib, id))))) return false;
+  }
   if (f.pairedWithSource) {
     const mate = source === null ? null : partnerOf(state, source);
     if (mate === null || (d.id !== source && d.id !== mate)) return false;
@@ -301,7 +322,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.inCombatWith) {
     const other = f.inCombatWith.t === 'self' && !env?.look ? source : look(f.inCombatWith)?.id ?? null;
     // What has left the battlefield is in no combat now: the turn's log knows what it fought (turnFacts.ts, CR 608.2h).
-    if (other === null || !(inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
+    if (other === null || !(f.foughtIt ? foughtThisTurn(state, d.id, other, f.foughtIt) : inCombatWith(state, d.id, other) || foughtTheGone(state, d.id, other))) return false;
   }
   if (f.powerVs) {
     const other = look(f.powerVs.of) ?? (f.powerVs.of.t === 'self' && !env?.look ? env?.all?.find((x) => x.id === source) : undefined);

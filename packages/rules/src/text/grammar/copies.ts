@@ -73,7 +73,7 @@ const mayCopy: P<'thatPlayer' | 'controllerOfIt' | 'thatOrController'> = alt<P<'
 export const choosesNewTargets: P<Steps> = map(seq(lit('you may choose new targets for'), alt<P<Ref>[]>(
   map(lit('target spell or ability'), () => ({ t: 'target' as const, i: 0, req: { what: 'object' as const, filter: { zone: 'stack' as const }, min: 1, max: 1, orAbility: true as const, text: 'target spell or ability' } })),
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.filter?.zone === 'stack' && r.req.min === 1 && r.req.max === 1 ? r : null)),
-  map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const })),
+  map(alt(lit('that spell or ability'), lit('that spell'), word('it')), () => ({ t: 'it' as const })),
 )), ([, what]): Steps => [{ op: 'newTargets', what }]);
 
 /** Clauses effect.ts lists (the longest reading of a clause wins there). */

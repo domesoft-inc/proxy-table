@@ -47,7 +47,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
   map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(lit('more than meets the eye'), dash, cost), ([, , c]) => ({ kw: 'castConverted' as const, cost: c })),
-  map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
+  map(seq(word('warp'), dash, cost), ([, , c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'sneak' | 'emerge', cost: c })),
   // CR 702.47a: what it can be spliced onto.
@@ -272,9 +272,12 @@ export const castSpellRules: P<StaticRead>[] = [
   // "You may cast ~ as though it had flash. If you cast it any time a sorcery couldn't have been cast, ..." (CR 601.3b, 603.7).
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash'), punct('.'), lit("if you cast it any time a sorcery couldn't have been cast"), punct(','), lit('the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step')),
     () => ({ mods: [rule({ k: 'flashIf', ifLate: 'sacrifice' })] })),
+  map(seq(lit('if ~ would be destroyed'), punct(','), lit('regenerate it')), () => ({ mods: [rule({ k: 'regeneratesItself' })] })),
   map(lit("spells and abilities your opponents control can't cause their controller to search their library"), () => ({ mods: [rule({ k: 'cantCauseSearch' })] })),
   map(seq(lit('if an opponent would search a library'), punct(','), lit('that player searches the top'), number, lit('cards of that library instead')), ([, , , n]) => ({ mods: [rule({ k: 'searchTop', n })] })),
   map(seq(lit("players can't pay life or sacrifice"), lazy(() => filterPhrase), lit('to cast spells or activate abilities')), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'payBan', sacrifice: f.f })] } : null)),
+  map(seq(lit("spells and abilities your opponents control can't cause you to discard cards"), opt(seq(lit('or sacrifice'), lazy(() => filterPhrase)))), ([, more]) => (more && Object.keys(withoutZone(more[1].f)).length > 0 ? null
+    : { mods: [rule({ k: 'cantCauseDiscard' }), ...(more ? [rule({ k: 'cantCauseSacrifice', what: {} })] : [])] })),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).
@@ -295,7 +298,9 @@ export const castSpellRules: P<StaticRead>[] = [
   // "Spend only black mana on X.": of the spell's own cost (costs.ts genericOf).
   map(seq(lit('spend only'), colorWord, opt(seq(lit('and/or'), colorWord)), lit('mana on x')), ([, a, b]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], only: { part: 'x', colors: [a, ...(b ? [b[1]] : [])] } } })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
-  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
+  map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) =>
+    // ("You may sacrifice any number": none is a number, so nothing is asked twice, CR 601.2b.)
+    ({ mods: [rule({ k: 'additionalCost', cost: c, ...(c.parts.length === 1 && c.parts.some((p) => 'n' in p && typeof p.n === 'object' && 'x' in p.n) ? {} : { optional: true as const }) })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.
   map(seq(lit('you may cast'), thisSpell, lit('from your hand for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond, from: 'hand' })] })),
@@ -304,6 +309,9 @@ export const castSpellRules: P<StaticRead>[] = [
   // Web-slinging in words (CR 702.188a): mana, and a tapped creature returned.
   map(seq(lit('you may cast'), thisSpell, word('for'), manaRun, lit("if you also return a tapped creature you control to its owner's hand")), ([, , , mana]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [{ k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', tapped: true } }, n: 1 }] } })] })),
+  // "If you control a Forest, rather than pay this spell's mana cost, you may have each other player gain 5 life" (the order is sameWordsTail.ts's).
+  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may have'), alt(map(lit('an opponent'), () => 'anOpponent' as const), map(lit('each other player'), () => 'others' as const)), word('gain'), number, lit('life rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , who, , n]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { parts: [{ k: 'givesLife', n, who }] }, ...(when ? { cond: when[1] } : {}) })] })),
   // The condition first, or none: "If you control a Swamp, you may pay 4 life rather than pay this
   // spell's mana cost", "If you control a commander, you may cast this spell without paying its mana cost" (CR 118.9).
   map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), opt(seq(word('pay'), manaRun, word('and'))), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , pay, c]) =>

@@ -56,6 +56,10 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     }
     case 'cardExiled': return 'one or more cards were put into exile this turn';
     case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
+    case 'dieRolled': return "you've rolled " + more(c.n, 'a die', 'dice') + ' this turn';
+    case 'sixRolled': return "you've rolled " + more(c.n, 'a 6', '6s') + ' this turn';
+    case 'cardBuried': return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player') + ' had ' + (c.n?.[1] ?? 1) + ' or more cards put into a graveyard from anywhere this turn';
+    case 'hurtByCreatures': return (c.who === 'you' ? "you've" : 'a player has') + ' been dealt damage by ' + (c.n?.[1] ?? 1) + ' or more creatures this turn';
     case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into ' + (c.who === 'you' ? 'your graveyard' : c.n ? 'graveyards' : 'a graveyard') + ' from anywhere this turn';
     case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';
     case 'descended': return 'a permanent card was put into your graveyard this turn';
@@ -93,7 +97,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'crime' ? 'the number of crimes you committed this turn'
     : q.happened === 'artifactOrCreatureSacrificed' ? 'the number of artifacts and creatures ' + (q.who === 'you' ? 'you' : q.who === 'thatPlayer' ? 'that player' : 'players') + ' sacrificed this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
-    : q.happened === 'cardDiscarded' ? "the number of cards you've discarded this turn"
+    : q.happened === 'cardDiscarded' ? q.who === 'thatPlayer' ? 'the number of cards that player discarded this turn' : "the number of cards you've discarded this turn"
     : q.happened === 'cardDrawn' ? 'the number of cards ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents ' + (q.who === 'anyone' ? '' : 'you ') + 'sacrificed this turn'
     : q.happened === 'damageToOpponents' ? 'the damage you dealt to opponents this turn'
@@ -114,7 +118,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
         + (fact.to === 'player' ? ' to a player' : fact.to === 'opponent' ? ' to an opponent' : '') + ' this turn';
     case 'wasDealtBy': return 'that player was dealt ' + dealtByText(fact, aFilter);
     case 'dealtEver': return name(fact.by) + ' has dealt ' + (fact.combat ? 'combat ' : '') + 'damage since it entered';
-    case 'gotCounter': return 'a counter was put on ' + name(fact.what) + ' this turn';
+    case 'gotCounter': return fact.plusByYou ? "you've put one or more +1/+1 counters on " + name(fact.what) + ' this turn' : 'a counter was put on ' + name(fact.what) + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
     case 'fought': return name(fact.what) + (fact.as === 'attacker' ? ' attacked' : ' attacked or blocked') + ' this combat';
@@ -123,8 +127,10 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'sourceDealt': return 'a source you controlled dealt ' + fact.n + ' or more damage this turn';
     case 'hitCreature': return name(fact.by) + ' dealt damage to another creature this turn';
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
+    case 'attackedLastTurn': return name(fact.what) + " attacked during its controller's last turn";
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';
     case 'exerted': return name(fact.what) + ' has been exerted this turn';
+    case 'activated': return 'this ability has been activated ' + fact.n + ' or more times this turn';
     case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + (fact.also === undefined ? '' : ' or ' + ordinalWord(fact.also)) + ' time this ability has resolved this turn';
     case 'excessDamage':
       if (fact.of) return name(fact.of) + ' was dealt excess damage this turn';

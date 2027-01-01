@@ -11,6 +11,7 @@ import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
+import { TIMES_PAID } from './copyKeywords.js';
 import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
@@ -21,16 +22,16 @@ import type { GameObject, GameState, Seat, StackData, Target } from './state.js'
 import { findObject, opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
-type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
+type Divided = Extract<StepIR, { op: 'damage' | 'counters' | 'prevent' }> & { divide: true; n: Quantity };
 
 /** The instruction of the stack object that divides an amount among targets, with the number of its target requirement; one at most is read. */
 function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divided; i: number } | null {
   // "You may sacrifice an artifact. If you do, ~ deals 4 damage divided as you choose ...": announced with the ability itself (CR 603.3d).
   const all = (list: readonly StepIR[]): StepIR[] => list.flatMap((s) => [s, ...(s.op === 'may' ? [...all(s.body.steps), ...all(s.ifYouDo?.steps ?? [])] : s.op === 'pay' ? all(s.then?.steps ?? []) : [])]);
   for (const s of all(chosenSteps(steps, lists))) {
-    if ((s.op !== 'damage' && s.op !== 'counters') || s.divide !== true) continue;
-    const ref: Ref = s.op === 'damage' ? s.to : s.on;
-    if (ref.t === 'target') return { step: s as Divided, i: ref.i };
+    if ((s.op !== 'damage' && s.op !== 'counters' && s.op !== 'prevent') || s.divide !== true) continue;
+    const ref = s.op === 'damage' ? s.to : s.op === 'prevent' ? s.what : s.on;
+    if (ref?.t === 'target') return { step: s as Divided, i: ref.i };
   }
   return null;
 }
@@ -43,6 +44,11 @@ function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divide
 function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, n: Quantity): number | null {
   if (typeof n === 'number') return Math.max(0, Math.floor(n));
   if ('x' in n) return st.x ?? 0;
+  if ('xFrom' in n) return totalOf(state, lib, obj, st, (st.x ?? 0) >= n.xFrom ? n.then : n.otherwise);
+  if ('times' in n) { const v = totalOf(state, lib, obj, st, n.of); return v === null ? null : v * n.times; }
+  // "Another target for each time it was kicked": how often that cost was paid is settled before targets are (CR 601.2b).
+  if ('bound' in n && n.bound === TIMES_PAID && st.kind === 'spell') return st.times ?? 0;
+  if ('minus' in n && !n.abs) { const [a, b] = n.minus; const v = totalOf(state, lib, obj, st, a); return v === null || typeof b !== 'number' ? null : Math.max(0, v - b); }
   // "Where X is the greatest power among creatures you control as you cast this spell": what it is while the spell is announced (CR 601.2d).
   if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }
@@ -90,7 +96,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
       // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
       const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
-      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share !== 'creatureType' ? [...c.types]
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share === 'controller' ? ['P' + c.controller] : req.share !== 'creatureType' ? [...c.types]
         : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
       return { ...req, kinds };
     }

@@ -22,7 +22,7 @@ import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
-import type { GameState, ObjId, Seat } from '../state.js';
+import type { EffectDuration, GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -99,7 +99,10 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
   if (step.double) {
     // CR 701.10b: each gets as much as it has now; what one of them gets does not count for another.
     const now = ids.map((id) => chars(state, run.lib, id));
-    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : d.power ?? 0, toughness: step.double === 'power' ? 0 : d.toughness ?? 0 }, step.dur);
+    const often = step.doubleTimes === undefined ? 1 : quantity(run, step.doubleTimes);
+    if (often === null) return MANUAL('Change the power and toughness (the engine could not work out how many times).');
+    const by = step.triple ? 2 : 2 ** Math.min(Math.max(0, often), 40) - 1;
+    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : by * (d.power ?? 0), toughness: step.double === 'power' ? 0 : by * (d.toughness ?? 0) }, step.dur);
     memo.them = ids;
     return 'next';
   }
@@ -127,16 +130,17 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
     const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : a.kw === 'protection' && a.filter?.colorless ? 'protection from colorless' : a.kw === 'protection' && a.filter?.types?.join() === 'artifact' ? 'protection from artifacts' : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
+    const chooser = step.chooser && ids[0] !== undefined ? getObject(state, ids[0]).controller : run.you;
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing an ability',
+        seat: chooser, for: run.obj.id, title: 'choosing an ability',
         body: { k: 'chooseType', options: names, free: false, text: 'Choose which one it gains.' }, default: { k: 'chooseType', type: names[0] as string },
       }));
     }
     const a = answers?.[0];
     const at = Math.max(0, a && a.k === 'chooseType' ? names.indexOf(a.type) : 0);
     abilities = abilities.slice(at, at + 1);
-    if (ids.length > 0) emit(state, 'public', { k: 'choice', seat: run.you, text: names[at] as string });
+    if (ids.length > 0) emit(state, 'public', { k: 'choice', seat: chooser, text: names[at] as string });
   }
   // "Choose a color. ... gain protection from the chosen color": it is named outright from now on (CR 611.2c); none chosen, none given.
   if (abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor)) {
@@ -233,9 +237,10 @@ export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  const combat: EffectDuration | null = step.thisCombat ? { untilStep: 'endCombat', turn: state.turn.number } : null;
   const open = step.what.t === 'each' && (step.dur === 'untilEOT' || (step.dur === 'untilYourNextTurn' && step.rule === 'mustAttack')) && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {
-    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], ...open, controller: run.you, duration: combat ?? durationOf(run, step.dur as Duration), createdTurn: state.turn.number });
     memo.them = ids;
     return 'next';
   }
@@ -250,7 +255,7 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
   const lasts = tiedDur(step.dur);
   const tied = run.self !== null && lasts ? { source: run.self, ...lasts } : undefined;
-  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
+  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : combat ?? durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';
 }
@@ -260,11 +265,12 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
   const hosts = new Set(objectsOf(run, step.from));
   // "Unattach ~": the thing named comes off what it is on (CR 701.3d).
   if (step.itself) {
+    const offs = [...hosts].flatMap((id) => { const on = getObject(state, id).attachedTo; return on && 'obj' in on ? [on.obj] : []; });
     for (const id of hosts) {
       if (canUnattach(state, lib, id)) unattach(state, getObject(state, id));
     }
     // "..., then transform it": what was just named, not what the event was about (CR 608.2c).
-    run.memo.them = [...hosts];
+    run.memo.them = step.thenHost ? offs : [...hosts];
     return 'next';
   }
   for (const id of state.zones.battlefield) {
@@ -338,7 +344,8 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   const open = step.pick === undefined ? null : step[step.pick];
   if (open) {
     const other = open === step.what ? to : what;
-    const from = objectsOf(run, open).filter((id) => id !== other && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
+    const now = step.elsewhere && what !== undefined ? state.objects[what]?.attachedTo : null;
+    const from = objectsOf(run, open).filter((id) => id !== other && !(now && 'obj' in now && now.obj === id) && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
     if (other !== undefined && !answers && from.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',

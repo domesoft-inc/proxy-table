@@ -16,7 +16,7 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { cantBeMadeToSacrifice, cantWin, drawCards, searchedCards, searchForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, cantWin, drawCards, keepsTheirHand, searchedCards, searchForbidden } from '../playerRules.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, playerOf, turnLog, zoneList } from '../state.js';
 import { eliminatePlayers } from '../multiplayer.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
@@ -113,10 +113,12 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
     return 'next';
   }
   began(run, 'drew');
+  const drawn: ObjId[] = [];
   for (const seat of players(run, step.who, step.whoRef)) {
-    drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+    drawn.push(...drawCards(state, lib, seat, n));   // as far as the rules in force allow (CR 121.3)
     winInstead(run, seat);
   }
+  if (step.op === 'draw' && step.note) run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
   return 'next';
 }
 
@@ -181,7 +183,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
   // "For as long as you control ~": over already when ~ has gone, and then nothing may be played (CR 611.2b).
   const lasts = tiedDur(step.dur);
-  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...narrow(step), ...(step.attackTurns ? { attackTurns: step.attackTurns } : {}), ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
+  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' || step.dur === 'untilYourNextUpkeep' ? laterDuration(state, seat, step.dur) : durationOf(run, step.dur), { ...narrow(step), ...(step.attackTurns ? { attackTurns: step.attackTurns } : {}), ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -202,12 +204,12 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self, filterEnv(run))));
   // "Discard a black card": only the cards of the hand that fit.
   const only = step.op === 'discard' ? step.filter : undefined;
-  const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
+  const handOf = (seat: Seat): ObjId[] => (step.op === 'discard' && keepsTheirHand(state, run.lib, seat, run.you) ? [] : only === undefined ? [...zoneList(state, 'hand', seat)]
     : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   if (step.op === 'discard') memo.missed = seats.filter((seat) => handOf(seat).length === 0);
   // "That player discards that card": the cards chosen before, if they are still in the hand.
   if (step.op === 'discard' && step.what) {
-    const held = new Set(seats.flatMap((seat) => zoneList(state, 'hand', seat)));
+    const held = new Set(seats.flatMap((seat) => (keepsTheirHand(state, run.lib, seat, run.you) ? [] : zoneList(state, 'hand', seat))));
     memo.them = moveNoted(run, 'discarded', objectsOf(run, step.what).filter((id) => held.has(id)), 'graveyard', 'discard');
     return 'next';
   }
@@ -290,7 +292,7 @@ export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>,
   const { state, lib, memo } = run;
   const told = players(run, step.who);
   const seats = apnapOrder(state).filter((s) => told.includes(s) || (step.andYou === true && s === run.you));
-  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
+  const own = (seat: Seat): ObjId[] => [...(keepsTheirHand(state, lib, seat, run.you) ? [] : zoneList(state, 'hand', seat)), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id)).map((d) => d.id)];
   if (!answers) {
     const asked = seats.filter((s) => own(s).length > 1);
     if (asked.length > 0) {
@@ -352,7 +354,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
       answers = null;
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
-      else for (const id of moveAll(run, chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
+      else for (const id of moveNoted(run, 'milled', chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });
@@ -697,7 +699,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
     const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of ' + your + ' library' : step.to === 'graveyard' ? 'into ' + their + ' graveyard' : step.to === 'exile' ? 'into exile' + (step.faceDown ? ' face down' : '') : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
-    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
+    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'exile' ? ' The rest are exiled.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: step.of ? 'looking at the top of a library' : 'looking at the top of their library', private: !step.reveal,
       body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
@@ -759,7 +761,7 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
     tuck(run, rest, 'top');
   } else if (step.rest === 'graveyard') moveNoted(run, 'milled', rest, 'graveyard', 'effect');   // "each card put into your graveyard this way" (results.ts)
-  else if (step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
+  else if (step.rest === 'hand' || step.rest === 'exile') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
   const short = step.shortProliferates ? Math.max(0, (whole(quantity(run, step.take)) ?? 0) - moved.length) : 0;
   if (short > 0) return Array.from({ length: short }, () => ({ op: 'proliferate' as const }));

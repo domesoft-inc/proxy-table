@@ -2,7 +2,7 @@
 // its own: what was answered so far is kept in the step's memo between questions.
 import { tuck } from './tuck.js';
 import { leftAs } from './context.js';
-import { lifeLocked } from '../playerRules.js';
+import { keepsTheirHand, lifeLocked } from '../playerRules.js';
 import { stamp } from '../state.js';
 import { partnerOf } from '../filterMore.js';
 import { emit } from '../events.js';
@@ -269,7 +269,7 @@ export function keepOnePerColor(run: Run, _step: StepOf<'keepOnePerColor'>, answ
       return pick(run, seat, of, 1, 1, 'Choose a ' + COLOR_WORD[color] + ' card to keep.', of.slice(0, 1));
     }
   }
-  const gone = order.flatMap((s) => zoneList(state, 'hand', s).filter((id) => !memo.kept.includes(id) && !hasType(chars(state, lib, id), 'land')));
+  const gone = order.flatMap((s) => (keepsTheirHand(state, lib, s, run.you) ? [] : zoneList(state, 'hand', s)).filter((id) => !memo.kept.includes(id) && !hasType(chars(state, lib, id), 'land')));
   run.memo.them = moveAll(run, gone, 'graveyard', 'discard');
   return 'next';
 }

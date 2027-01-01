@@ -29,6 +29,23 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
     ...(options ? { body: { k: 'chooseType' as const, options: [...options], free: false as const, text: 'Choose ' + orList(options) + ' in secret.' + then }, default: { k: 'chooseType' as const, type: options[0] as string } }
       : { body: { k: 'chooseNumber' as const, min, max, text: 'Choose a number in secret.' + then }, default: { k: 'chooseNumber' as const, n: min } }),
   });
+  if (step.aloud && options) {
+    // One after the other in turn order, each answer told before the next is asked (CR 101.4).
+    const done = (memo.scr as { said: number } | null)?.said ?? 0;
+    if (!answers) for (const k of Object.keys(run.st.bindings)) if (k.startsWith(SAID)) delete run.st.bindings[k];
+    const last = seats[done];
+    if (answers && last !== undefined) {
+      const a = answers[0];
+      const n = Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0);
+      run.st.bindings[SAID + last] = { n };
+      emit(state, 'public', { k: 'choice', seat: last, text: 'chose ' + (options[n] as string) });
+    }
+    const at = answers ? done + 1 : done;
+    const seat = seats[at];
+    if (seat === undefined) { memo.scr = null; return 'next'; }
+    memo.scr = { said: at };
+    return askFor(run, makePrompt(state, { seat, for: run.obj.id, title: 'choosing one of two', body: { k: 'chooseType', options: [...options], free: false, text: 'Choose ' + orList(options) + '.' + then }, default: { k: 'chooseType', type: options[0] as string } }));
+  }
   if (!answers) {
     if (seats.length === 0) return 'next';
     memo.scr = { asked: seats };

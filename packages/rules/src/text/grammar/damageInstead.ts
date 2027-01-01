@@ -6,6 +6,7 @@ import type { EventFilter, ObjectFilter, Quantity, ReplacementIR } from '../../i
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { asLongAs } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { equalTo, whereX } from './quantity.js';
@@ -35,6 +36,7 @@ const there = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === '
 export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
+  map(lit('enchanted player'), (): Recipient => ({ player: 'enchantedPlayer' })),
   map(lit('that player or a permanent that player controls'), (): Recipient => ({ sideOf: 'thatPlayer' })),
   map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled'), lit('an opponent or permanent they control')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
@@ -117,6 +119,9 @@ export const preventsAll: P<Rep[]> = alt<P<Rep[]>[]>(
   ([, c, , to, by]) => [prevented({ ...to, ...(by ? { source: by } : {}) }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt to and dealt by enchanted creature')), ([, c]) => [prevented({ toAttached: true }, c), prevented({ byAttached: true }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt by'), alt(lit('enchanted (creature|permanent)'), lit('equipped creature'))), ([, c]) => [prevented({ byAttached: true }, c)]),
+  map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt by ~')), ([, c]) => [prevented({ source: 'self' }, c)]),
+  // "As long as ~ has an ice counter on it, prevent all combat damage that would be dealt by ~."
+  map(seq(lazy(() => asLongAs), comma, lazy(() => preventsAll)), ([cond, , reps]) => (reps.some((r) => r.unless) ? null : reps.map((r) => ({ ...r, unless: { c: 'not' as const, cond } })))),
   // "Prevent all damage that would be dealt by instant and sorcery spells".
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt'), bySome), ([, c, , by]) => [prevented({ source: by }, c)]),
 );

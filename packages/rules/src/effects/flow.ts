@@ -22,7 +22,7 @@ import { findObject, isPlaying } from '../state.js';
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
 import { damagedObjects, dealtLike, mostDealtTo, resultItems, resultObjects } from './results.js';
-import { resolvedTimes, turnFact } from '../turnFacts.js';
+import { activatedTimes, resolvedTimes, turnFact } from '../turnFacts.js';
 
 /** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
 function lastTargets(state: GameState, id: ObjId): Target[] {
@@ -277,6 +277,11 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'playerChosen': return run.st.bindings.player !== undefined;
+    case 'activatedTimes': {
+      const at = run.st.abilityIndex;
+      const source = run.self === null ? undefined : findObject(run.state, run.self);
+      return source !== undefined && at !== null && source.usedAbilities.filter((i) => i === at).length >= cond.n;
+    }
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
@@ -309,6 +314,10 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       if (cond.fact.k === 'resolved') {
         const n = resolvedTimes(run.state, run.st);
         return n === null ? null : n === cond.fact.nth || n === cond.fact.also;
+      }
+      if (cond.fact.k === 'activated') {
+        const n = activatedTimes(run.state, run.st);
+        return n === null ? null : n >= cond.fact.n;
       }
       return turnFact(run.state, cond.fact, {
         controller: run.you,

@@ -19,10 +19,11 @@ const top: P<{ n: Quantity; of?: Ref }> = map(seq(lit('exile the top'), amount, 
 
 export const oneOfExiled: P<StepIR[]> = map(
   seq(top, alt(seq(punct('.'), word('choose')), seq(opt(punct(',')), word('then'), word('choose'))), word('one'), opt(lit('of them')), punct('.'),
-    alt(map(seq(lit('you may play that card'), dur), ([, d]) => d), map(seq(dur, opt(punct(',')), lit('you may play that card')), ([d]) => d))),
-  ([{ n, of }, , , , , d]) => [
+    alt(map(seq(lit('you may play that card'), dur), ([, d]) => d), map(seq(dur, opt(punct(',')), lit('you may play that card')), ([d]) => d)),
+    opt(seq(opt(punct(',')), lit('and'), lit('you may spend mana as though it were mana of any color to cast'), alt(word('it'), lit('that spell'))))),
+  ([{ n, of }, , , , , d, anyMana]) => [
     of === undefined ? { op: 'exile', what: { t: 'top', n, who: 'you' } } : { op: 'impulse', who: 'you', n, of, dur: 'untilEOT', now: true },
     { op: 'chooses', who: 'you', filter: {}, n: 1, among: true },
-    { op: 'mayCast', what: { t: 'it' }, dur: d, play: true },
+    { op: 'mayCast', what: { t: 'it' }, dur: d, play: true, ...(anyMana ? { anyMana: 'color' as const } : {}) },
   ],
 );

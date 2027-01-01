@@ -57,7 +57,7 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   // "For each mana from a Treasure spent to cast it" (CR 106.4).
   if ('spent' in q && q.from) return obj?.stack?.kind !== 'spell' ? 0 : obj.stack.paid.mana.filter((u) => u.treasure).length;
-  if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
+  if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length;
   // "for each time it was kicked" (CR 702.33c-e): asked of the spell it was.
   if ('bound' in q && q.bound === TIMES_PAID) return obj?.stack?.times ?? 0;
   // CR 107.3m: X is the value chosen as the spell was cast.
@@ -243,6 +243,8 @@ function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat)
     case 'you': return seat === c.controller;
     case 'eachOpponent': return seat !== c.controller;
     case 'eachPlayer': return true;
+    // CR 303.4: the player the Aura is attached to.
+    case 'enchantedPlayer': { const on = c.src?.attachedTo; return on !== null && on !== undefined && 'player' in on && on.player === seat; }
     default: return false;
   }
 }
@@ -850,7 +852,7 @@ export function enteringChanges(
   }
   // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
   for (const e of state.replacements) {
-    if (e.event === 'enter' && e.apply.k === 'entersTapped' && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
+    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || e.apply.k === 'entersWithCounters') && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
   }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
@@ -1066,6 +1068,13 @@ export function useRegeneration(state: GameState, id: ObjId): boolean {
   if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
+  return regenerateNow(state, id);
+}
+
+/** Tapped, out of combat and healed instead of destroyed (CR 701.19a-b). */
+export function regenerateNow(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  if (!obj) return false;
   if (!obj.status.tapped) {
     obj.status.tapped = true;
     emit(state, 'public', { k: 'tap', obj: id });
