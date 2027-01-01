@@ -89,8 +89,8 @@ const spentOnIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('the amount of mana spent to cast it was less than its mana value'), () => versus(CAST, '<', { stat: 'manaValue', of: { t: 'it' } })),
   map(seq(nOrMore, lit('mana was spent'), toCastIt), ([n]) => versus(CAST, '>=', n)),
   map(seq(lit('no mana was spent'), toCastIt), () => versus(CAST, '=', 0)),
-  map(seq(lit('the amount of mana'), alt(lit('spent to cast it'), lit('spent to cast that spell'), lit('you spent')), lit('is greater than'), alt(lit("~ 's"), lit('its')), alt(map(lit('power or toughness'), () => true), map(word('power'), () => false))), ([, , , , both]) => {
-    const over = (stat: 'power' | 'toughness'): ConditionIR => versus(CAST, '>', { stat, of: SELF });
+  map(seq(lit('the amount of mana'), alt(lit('spent to cast it'), lit('spent to cast that spell'), lit('you spent')), lit('is greater than'), alt<P<Ref>[]>(map(lit("~ 's"), () => SELF), map(lit('its'), () => ({ t: 'it' as const }))), alt(map(lit('power or toughness'), () => true), map(word('power'), () => false))), ([, , , of, both]) => {
+    const over = (stat: 'power' | 'toughness'): ConditionIR => versus(CAST, '>', { stat, of });
     return both ? any(over('power'), over('toughness')) : over('power');
   }),
 );

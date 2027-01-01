@@ -166,3 +166,15 @@ describe('"it" in an instruction is what was just spoken of (CR 608.2c)', () => 
     expect(conf("~ can't attack or block unless it has an even number of counters on it.", false)).toEqual(['understood']);
   });
 });
+
+describe('the mana spent on a spell against power', () => {
+  const play = (whose: string, pt: string): number => {
+    const t = playedWhole({ hands: [[being('Ox', '', pt, '{2}')], []], libraries: [deck(), deck()],
+      battlefield: [[being('Watcher', 'Whenever you cast a creature spell, if the amount of mana spent to cast it is greater than ' + whose + ' power, draw a card.', '1/1')], []] });
+    t.cast(0, 'Ox');
+    return t.hand(0).length;
+  };
+  it('"its" is the spell, and the name is the permanent', () => {
+    expect([play('its', '4/4'), play('its', '1/1'), play("~'s", '4/4')]).toEqual([0, 1, 1]);
+  });
+});
