@@ -1,5 +1,6 @@
 // Instructions that decide what happens next: "if", a coin flip, reflexive and delayed triggers
 // (CR 603.7, 603.12, 705).
+import { laterDuration } from '../later.js';
 import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -219,7 +220,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'untilEndOfYourNextTurn' ? laterDuration(state, run.you, step.dur) : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

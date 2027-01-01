@@ -434,10 +434,13 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     }
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
     const bought = obj.stack?.buybackAt !== undefined;
-    const to = again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const lasting = paradigmOf(state, lib, obj);
+    const to = again || lasting !== null || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    const kept = lasting !== null && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (kept && lasting !== null) castEachTurn(state, kept, caster, lasting);
     // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
     const buried = moved.k === 'moved' && moved.obj !== null && to === 'graveyard' ? findObject(state, moved.obj) : undefined;
     if (buried?.zone === 'graveyard' && chars(state, lib, buried.id).keywords.includes('haunt')) emit(state, 'public', { k: 'spellBuried', obj: buried.id });
@@ -492,6 +495,25 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
     when: { ev: 'step', step: 'upkeep', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] },
     bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood',
     text: 'you may cast it from exile without paying its mana cost (rebound)',
+  });
+}
+
+/** The name of a card with paradigm that is resolving, or null. A copy of one leaves it to the card: the same name has one trigger for each player. */
+const paradigmOf = (state: GameState, lib: CardLibrary, obj: GameObject): string | null => {
+  if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return null;
+  const d = chars(state, lib, obj.id);
+  return d.keywords.includes('paradigm') ? d.name : null;
+};
+
+/** CR 702.192a, 603.7: from the first time it resolves, a copy of it may be cast at the beginning of each of its caster's precombat main phases. */
+function castEachTurn(state: GameState, card: GameObject, caster: Seat, name: string): void {
+  if (card.zone === 'exile') card.revealedTo = 'all';
+  if (state.delayed.some((d) => d.controller === caster && d.paradigm === name)) return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: caster, source: card.id,
+    when: { ev: 'step', step: 'main1', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true, copy: true }] },
+    bindings: { it: { obj: card.id } }, once: false, duration: 'permanent', confidence: 'understood', paradigm: name,
+    text: 'you may cast a copy of ' + name + ' without paying its mana cost (paradigm)',
   });
 }
 

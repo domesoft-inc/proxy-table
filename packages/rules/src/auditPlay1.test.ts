@@ -72,8 +72,10 @@ describe('protection from Ring-bearers (CR 701.54, 702.16f)', () => {
     t.sc.find('Test Bearer').designations = ['ringBearer'];
     expect(blockChoices(t, [['Test Wraith', 1]])).toStrictEqual({ 'Test Ox': ['Test Wraith'] });
   });
-  it('a Ring-bearer is no creature type: elsewhere the word is left to the players', () => {
-    expect(readings(written('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'))).toStrictEqual(['none']);
+  it('a Ring-bearer is no creature type: the word means the creature that was chosen as one', () => {
+    const t = playTable({ battlefield: [[readCard('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'), creature('Test Bearer', '{1}', 3, 3), creature('Test Ox', '{1}', 3, 3)], []] });
+    t.sc.find('Test Bearer').designations = ['ringBearer'];
+    expect(['Test Bearer', 'Test Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).keywords.includes('trample'))).toStrictEqual([true, false]);
   });
 });
 

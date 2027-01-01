@@ -31,6 +31,7 @@ const playersWho: P<Quantity> = map(
 
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
+  map(lit('two to the power of x'), () => ({ twoToX: true as const })),
   // "five times X damage"
   map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
@@ -336,6 +337,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
   // "for each land you control and each land card in your graveyard": both counts together (CR 107.1).
   map(seq(lit('for each'), filterPhrase, lit('and each'), filterPhrase), ([, a, , b]) => ({ minus: [{ count: a.f }, { times: -1, of: { count: b.f } }] as [Quantity, Quantity] })),
+  map(lit("for each instant and sorcery spell you've cast this turn"), () => ({ happened: 'instantSorcerySpell' as const, who: 'you' as const })),
   map(seq(lit("for each spell you've cast this turn"), not(lit('other than'))), () => ({ happened: 'spell' as const, who: 'you' as const })),
   map(lit('for each creature card put into your graveyard from anywhere this turn'), () => ({ happened: 'creatureCardBuried' as const, who: 'you' as const })),
   map(seq(lit('for each card looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),

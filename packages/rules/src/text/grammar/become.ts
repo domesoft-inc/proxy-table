@@ -19,6 +19,7 @@ import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lazy, lit, longest, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
+import { tokenName } from './token.js';
 import type { KeywordRead } from './keyword.js';
 import { betweenNon, filterPhrase } from './filter.js';
 import { keywordItems, keywordList } from './keyword.js';
@@ -65,6 +66,10 @@ interface Spec {
   article: boolean;
   pt: [Quantity, Quantity] | null;
   colors: Color[];
+  /** "a colorless land" (CR 105.2c). */
+  colorless: boolean;
+  /** "named Plain Citizen" (CR 612.8): static abilities only. */
+  named: string | null;
   subtypes: string[];
   types: CardType[];
   /** What the text says is kept: the types, the colours and the types, or nothing said. */
@@ -116,6 +121,8 @@ const spec: P<Spec> = (t, i, c) => {
   if (lead) { pt = lead.v; at = lead.i; }
   const colors = colorList(t, at, c);
   if (colors) at = colors.i;
+  const colorless = colors ? null : word('colorless')(t, at, c);
+  if (colorless) at = colorless.i;
   const subtypes: string[] = [];
   let known = true;
   for (;;) {
@@ -138,6 +145,7 @@ const spec: P<Spec> = (t, i, c) => {
   let keywords: KeywordRead[] = [];
   let quoted: AbilityIR[] = [];
   let every = false;
+  let named: string | null = null;
   for (let round = 0; round < 5; round++) {
     const all = every ? null : allTypes(t, at, c);
     if (all) { every = true; at = all.i; continue; }
@@ -149,6 +157,8 @@ const spec: P<Spec> = (t, i, c) => {
     if (has) { keywords = has.v; at = has.i; continue; }
     const says = quoted.length === 0 ? withQuoted(t, at, c) : null;
     if (says) { quoted = says.v; at = says.i; continue; }
+    const called: { v: string; i: number } | null = named === null ? tokenName(t, at, c) : null;
+    if (called) { named = called.v; at = called.i; continue; }
     if (keeps !== null) continue;
     const kept: { v: 'types' | 'colorsAndTypes' | 'still'; i: number } | null = inAddition(t, at, c);
     if (kept) { keeps = kept.v; at = kept.i; }
@@ -157,7 +167,7 @@ const spec: P<Spec> = (t, i, c) => {
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   // Two such words, or the name of a card ("Enchanted permanent is a Moon Ring"), are a card's name: a copy of it, not two creature types.
   if (!known && types.length === 0 && keeps === null && pt === null && (!article || subtypes.length > 1 || c.names?.some((n) => n.toLowerCase() === subtypes.join(' ').toLowerCase()))) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], colorless: colorless !== null, named, subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
 };
 
 const gains = (ks: readonly KeywordRead[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map(({ kw, ...rest }) => keywordAbility(kw, rest)) } });
@@ -166,7 +176,8 @@ const isArtifactCreature = (types: readonly CardType[]): boolean => types.length
 
 /** The changes a spec stands for, in layer order; still: a following sentence says a type is kept ("It's still a land"). null: not read. */
 function specMods(s: Spec, still: boolean): BecomeMod[] | null {
-  const out: BecomeMod[] = [];
+  const out: BecomeMod[] = s.named === null ? [] : [{ layer: '3', modify: { k: 'setName', name: s.named } }];
+  if (s.colorless && s.keeps !== null) return null;
   const keepsTypes = s.keeps !== null || still || isArtifactCreature(s.types);
   // "becomes a black Zombie in addition to its other types": black as well, or black only? Not guessed.
   if (s.keeps === 'types' && s.colors.length > 0) return null;
@@ -184,6 +195,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   else out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
   if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
+  if (s.colorless) out.push({ layer: '5', modify: { k: 'setColors', colors: [] } });
   if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });
   const has = [...s.keywords.map(({ kw, ...rest }) => keywordAbility(kw, rest)), ...s.quoted];
   if (has.length > 0) out.push({ layer: '6', modify: { k: 'addAbilities', abilities: has } });
@@ -426,11 +438,14 @@ const other = seq(lit('all other'), alt(
   map(seq(lit('abilities'), punct(','), lit('card types'), punct(','), lit('and creature types')), () => true),
   map(lit('card types and creature types'), () => false),
   map(alt(lit('card types and abilities'), lit('abilities and card types')), () => true),
+  map(lit('card types'), () => false),
 ));
 export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
   seq(verb, spec, opt(seq(joiner, gainsKeywords)), joiner, opt(word('it')), word('lose', 'loses'), other), ([, s, has, , , , [, abilities]]) => {
-    if (s.keeps !== null || s.types.length === 0 || s.subtypes.length === 0 || s.every || s.legendary) return null;
-    const out: BecomeMod[] = [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } }];
+    if (s.keeps !== null || s.types.length === 0 || (s.subtypes.length === 0 && s.types.join() !== 'land') || s.every || s.legendary || s.named !== null) return null;
+    // "A colorless land" with no land type named: a land keeps the ones it has (CR 205.1a).
+    const out: BecomeMod[] = [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes.length === 0 ? null : s.subtypes } }];
+    if (s.colorless) out.push({ layer: '5', modify: { k: 'setColors', colors: [] } });
     if (s.colors.length > 0) out.push({ layer: '5', modify: { k: 'setColors', colors: s.colors } });
     if (abilities) out.push({ layer: '6', modify: { k: 'removeAbilities', which: 'all' } });
     const given = [...s.keywords.map(({ kw, ...rest }) => keywordAbility(kw, rest)), ...s.quoted];

@@ -42,7 +42,7 @@ import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
-import { cameThisTurn, cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
+import { cameThisTurn, cardOf, findObject, isCommander, livingSeats, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
 import { canSee } from './view.js';
@@ -137,8 +137,8 @@ function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
 const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): RuleEffect[] =>
   grants(state, seat, obj.id).filter((e) => !e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id));
 
-/** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile (CR 601.2a, 611.2). */
-export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
+/** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile or in any graveyard, for all to see (CR 601.2a, 611.2). */
+export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && grants(state, seat, obj.id).length > 0) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
 
 /** The static abilities that let seat play this exiled card for the counter on it, or as one their permanent exiled. */
 function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): CastFrom[] {
@@ -303,11 +303,14 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
   return null;
 }
 /** The disturb cost of a card (CR 702.146a), or null: read off its front face, whichever face is being looked at. */
-export function disturbCost(state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null {
+export const disturbCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, 'disturb');
+/** What its back face may be cast for from where the card is: disturb from the graveyard, More Than Meets the Eye from anywhere else it can be cast (CR 702.146a, 702.162a). */
+export const turnedCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, obj.zone === 'graveyard' ? 'disturb' : 'castConverted');
+function frontCost(state: GameState, lib: CardLibrary, obj: GameObject, kw: 'disturb' | 'castConverted'): CostIR | null {
   const own = cardOf(state, obj);
   const def = own ? getDef(lib, own.def) : null;
   if (!def || obj.kind !== 'card' || def.faces.length < 2) return null;
-  for (const a of faceOf(def, 'front').abilities) if (a.kind === 'keyword' && a.kw === 'disturb' && a.cost) return a.cost;
+  for (const a of faceOf(def, 'front').abilities) if (a.kind === 'keyword' && a.kw === kw && a.cost) return a.cost;
   return null;
 }
 
@@ -361,7 +364,7 @@ export const OVERLOAD_TAG = 'overload';
 
 /** The tag of an alternative cost the card's own text gives ("You may pay {1}{B} rather than pay this spell's mana cost"), which the card may ask about (ConditionIR castHow). */
 const OWN_COST = 'own';
-const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
+const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', castConverted: 'More Than Meets the Eye', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -428,6 +431,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     const turned = disturbCost(state, lib, obj);
     if (turned) return [altWay('disturb', turned, {})];
   }
+  // CR 702.162a: converted, for that cost only.
+  const converted = d.face === 'back' && (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) ? turnedCost(state, lib, obj) : null;
+  if (converted) return [altWay('castConverted', converted, {})];
   if (copy) perms.push({});
   else if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
     perms.push({ plain: true });
@@ -507,7 +513,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     // Those that a permanent offers for spells of a kind, wherever they are cast from (CR 118.9).
     for (const m of ruleBoard(state, lib).mods) {
       const r = m.rule;
-      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id)) continue;
+      if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;
       if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
       const key = m.src.id + '#' + JSON.stringify(r.spells);
       // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
@@ -654,6 +660,8 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
     if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
+  // Another player's card in a graveyard, when an effect lets seat cast that very card (CR 601.2a).
+  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, seat, o.id).length > 0) out.push(o);
   const exiled = mods.some((m) => m.rule.zone === 'exile');
   for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
   const top = topCard(state, seat);

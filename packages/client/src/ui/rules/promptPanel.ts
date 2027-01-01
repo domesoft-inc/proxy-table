@@ -267,8 +267,8 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     case 'modes':
       return [
-        h('p', null, 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
-        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip(text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
+        h('p', null, b.worth ? 'Choose modes worth up to ' + b.max + ' together (' + draft.worth() + ' so far):' : 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
+        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip((b.worth ? b.worth[i] + ': ' : '') + text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
         foot(c),
       ];
     case 'x':

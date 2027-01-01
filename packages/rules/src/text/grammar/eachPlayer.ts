@@ -134,6 +134,11 @@ const fromYards: P<Steps> = alt<P<Steps>[]>(
       const { controller, ...what } = f.f;
       return f.plural || (what.zone !== undefined && what.zone !== 'battlefield') || (said === undefined && controller !== 'thatPlayer') || (said !== undefined && controller !== undefined) ? null : [{ op: 'chooses', who, filter: sortFilter(what), n: 1, by: 'you' as const }];
     }),
+  // "For each player, choose a creature or planeswalker card in that player's graveyard."
+  map(seq(word('for'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase), ([, who, , , , , f]): Steps | null => {
+    const { controller, zone, ...what } = f.f;
+    return f.plural || zone !== 'graveyard' || controller !== 'thatPlayer' ? null : [{ op: 'chooses', who, filter: sortFilter({ ...what, zone }), n: 1, by: 'you' as const }];
+  }),
   map(seq(word('exile'), word('a', 'an'), filterPhrase, opt(lit('at random')), word('from'), alt(map(alt(lit('each graveyard'), lit("each player's graveyard")), () => 'eachPlayer' as const), map(lit("each opponent's graveyard"), () => 'eachOpponent' as const))), ([, , f, random, , who]): Steps | null =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
       : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),
@@ -186,12 +191,12 @@ const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(alt(seq(punct('
 export const keepsOfEachKind: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('for each player'), punct(','), lit('you choose from among the'), filterPhrase, opt(lit('that player controls')), kindsKept, punct('.'), lit('then each player sacrifices all other'), filterPhrase, lit('they control')),
     ([, , , f, , kinds, , , rest]) => kept(f.f, kinds, rest.f, true)),
-  map(seq(player, lit('chooses from among the'), filterPhrase, lit('they control'), kindsKept, opt(punct(',')), lit('then sacrifices the rest')), ([who, , f, , kinds]) => (who === 'eachPlayer' ? kept(f.f, kinds, f.f, false) : null)),
+  map(seq(player, lit('chooses from among the'), filterPhrase, lit('they control'), kindsKept, opt(punct(',')), lit('then sacrifices the rest')), ([who, , f, , kinds]) => (who === 'eachPlayer' || who === 'eachOpponent' ? kept(f.f, kinds, f.f, false, who) : null)),
 );
-function kept(among: ObjectFilter, kinds: CardType[], rest: ObjectFilter, mine: boolean): Steps | null {
+function kept(among: ObjectFilter, kinds: CardType[], rest: ObjectFilter, mine: boolean, who: 'eachPlayer' | 'eachOpponent' = 'eachPlayer'): Steps | null {
   const [a, b] = [theirOwn(among), theirOwn(rest)];
   if (!a || !b || a.zone !== undefined || new Set(kinds).size !== kinds.length) return null;
-  return [{ op: 'chooses', who: 'eachPlayer', filter: a, n: 1, kinds, ...(mine ? { by: 'you' as const } : {}) }, { op: 'playerSacrifices', who: 'eachPlayer', filter: b, n: 0, all: true, rest: true }];
+  return [{ op: 'chooses', who, filter: a, n: 1, kinds, ...(mine ? { by: 'you' as const } : {}) }, { op: 'playerSacrifices', who, filter: b, n: 0, all: true, rest: true }];
 }
 
 /** "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield" (CR 101.4, 608.2c). */

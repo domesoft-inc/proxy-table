@@ -956,6 +956,8 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Crimes each seat committed (CR 700.13). */
   crimes?: number[];
+  /** Loyalty abilities each seat activated (CR 606.1); absent until one is. */
+  loyaltyActivated?: number[];
   /** How often each seat scried, and surveilled (CR 701.22, 701.25). */
   scried?: number[];
   surveilled?: number[];
@@ -1125,6 +1127,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'surveilled' || what === 'scriedOrSurveilled') return seats.reduce((n, s) => n + (log.surveilled?.[s] ?? 0) + (what === 'surveilled' ? 0 : log.scried?.[s] ?? 0), 0);
+  if (what === 'loyaltyActivated') return seats.reduce((n, s) => n + (log.loyaltyActivated?.[s] ?? 0), 0);
   if (what === 'crime') return seats.reduce((n, s) => n + (log.crimes?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'artifactOrCreatureSacrificed') return happenedCount(state, 'sacrificed', seats, 'artifact|creature');
@@ -1189,6 +1192,8 @@ export const LAYERS: readonly Layer[] = ['1', '2', '3', '4', '5', '6', '7a', '7b
 export type Modification =
   | { k: 'copy'; values: CopiableValues }                                            // 1
   | { k: 'control'; to: Seat }                                                       // 2
+  /** "... named Plain Citizen": it loses every name it had and has this one (CR 612.8). */
+  | { k: 'setName'; name: string }                                                   // 3
   | { k: 'setTypes'; supertypes: Supertype[] | null; types: CardType[] | null; subtypes: string[] | null;   // 4 (CR 205.1a)
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true;
@@ -1452,7 +1457,7 @@ export interface PreventionShield {
   /** With left: damage that would be dealt to these players is prevented too. */
   seats?: Seat[];
   /** With seats: and damage to the permanents those players control ("to you and/or permanents you control"). */
-  withPermanents?: true;
+  withPermanents?: true | 'planeswalkers';
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */
@@ -1496,6 +1501,8 @@ export interface DelayedTrigger {
   duration: EffectDuration;
   confidence: Confidence;
   text: string;
+  /** Made by paradigm: the name of the spell, for which its controller has only one (CR 702.192a). */
+  paradigm?: string;
 }
 
 /** An ability that has triggered and waits to be put on the stack (CR 603.3). */

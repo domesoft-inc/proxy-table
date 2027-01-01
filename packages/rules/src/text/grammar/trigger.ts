@@ -144,6 +144,11 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('blocks', 'block')), ([a]) => ({ ev: 'blocks' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) blocked')), ([a]) => ({ ev: 'becomesBlocked' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) tapped')), ([a]) => ({ ev: 'tapped' as const, ...a })),
+  // "... to a player or planeswalker" (CR 120.3): the event is either.
+  map(seq(alt<P<Omit<TriggerIR, 'ev'>>[]>(attachedSubject, groupSubject, map(subject, (filter) => ({ filter }))), lit('(deals|deal)'), alt(map(lit('combat damage to'), () => true), map(lit('damage to'), () => false)), lit('a player or planeswalker')), ([a, , combat]): TriggerIR => {
+    const hit = { ev: 'dealsDamage' as const, ...a, ...(combat ? { combat: true as const } : {}) };
+    return { ...hit, whose: 'each' as const, or: [{ ...hit, victim: { types: ['planeswalker'] } }] };
+  }),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, combat: true as const })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, combat: true as const })),

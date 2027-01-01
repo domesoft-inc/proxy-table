@@ -12,6 +12,7 @@ import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
 import { votedRef } from './voting.js';
+import { counterKind } from './counterWords.js';
 
 const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<TargetReq> = {}): TargetReq =>
   ({ what, ...extra, min, max, text: '' });
@@ -271,7 +272,16 @@ const theyControl: P<Ref> = map(
     : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
+/** "each creature that had a +1/+1 counter put on it this way", "each artifact that became a creature this way". */
+const eachThisWay: P<Ref> = map(seq(word('each'), filterPhrase, alt<P<'gotCounter' | 'becameCreature'>[]>(
+  map(seq(lit('that had a'), lazy(() => counterKind), lit('counter put on it this way')), () => 'gotCounter' as const),
+  map(lit('that became a creature this way'), () => 'becameCreature' as const),
+)), ([, f, of]): Ref | null => {
+  const { zone, controller, ...only } = f.f;
+  return f.plural || (zone !== undefined && zone !== 'battlefield') || controller !== undefined ? null : { t: 'result', of, only };
+});
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
+  eachThisWay,
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f })),
 );
 

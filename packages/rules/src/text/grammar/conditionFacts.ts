@@ -35,6 +35,7 @@ const nobodys = (f: ObjectFilter): ConditionIR => not({ c: 'controls', filter: s
 
 export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // Delirium: card types are counted once each (CR 205.2a).
+  map(seq(lit('there are'), atLeast, lit('permanent types among cards in your graveyard')), ([, [cmp, n]]) => compare({ cardTypesIn: 'you', permanent: true }, cmp, n)),
   map(seq(lit('there are'), atLeast, lit('card types among cards in your graveyard')), ([, [cmp, n]]) => compare({ cardTypesIn: 'you' }, cmp, n)),
   // Different mana values (CR 202.3).
   map(seq(lit('there are'), atLeast, lit('mana values among'), yardCards), ([, [cmp, n], , f]) => compare({ kindsAmong: f, kind: 'manaValue' }, cmp, n)),
@@ -53,6 +54,8 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have more cards in hand than'), alt(map(alt(lit('each opponent'), lit('each other player')), () => 'eachOpponent' as const), map(lit('an opponent'), () => 'anOpponent' as const))), ([, who]): ConditionIR =>
     ({ c: 'forPlayer', who, cond: { c: 'compare', a: { cards: 'hand', of: 'you' }, cmp: '>', b: { cards: 'hand', of: 'thatPlayer' } } })),
   map(seq(youHave, opt(lit('scried or')), word('surveilled'), thisTurn), ([, both]): ConditionIR => ({ c: 'happened', what: both === undefined ? 'surveilled' : 'scriedOrSurveilled', who: 'you' })),
+  map(seq(youHave, lit('activated a loyalty ability of a planeswalker'), thisTurn), (): ConditionIR => ({ c: 'happened', what: 'loyaltyActivated', who: 'you' })),
+  map(seq(lit("you didn't activate a loyalty ability of a planeswalker"), thisTurn), (): ConditionIR => ({ c: 'not', cond: { c: 'happened', what: 'loyaltyActivated', who: 'you' } })),
   map(seq(youHave, lit('committed a crime'), thisTurn), (): ConditionIR => ({ c: 'happened', what: 'crime', who: 'you' })),
   map(seq(alt(lit("you've discarded a card"), lit('you have discarded a card')), thisTurn), (): ConditionIR => ({ c: 'happened', what: 'cardDiscarded', who: 'you' })),
   // "you had another creature enter the battlefield under your control this turn" (CR 603.6a): as it was as it entered.

@@ -245,6 +245,9 @@ const orNamed: P<ObjectFilter> = (t, i, c) => {
   // ("or a Desert card": a card of either description.)
   const known = map(seq(lit('or'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || !['name', 'subtypes'].includes(Object.keys(f.f).filter((k) => k !== 'zone' || f.f.zone !== 'library').join()) ? null : sortFilter({ ...(f.f.name === undefined ? {} : { name: f.f.name }), ...(f.f.subtypes ? { subtypes: f.f.subtypes } : {}) })))(t, i, c);
   if (known) return known;
+  // "... with a mana ability or a basic land card": each a whole description.
+  const basic = lit('or a basic land card')(t, i, c);
+  if (basic) return { v: { types: ['land'], supertypes: ['basic'] }, i: basic.i };
   const head = lit('or a card named')(t, i, c);
   if (!head) return null;
   const words: string[] = [];

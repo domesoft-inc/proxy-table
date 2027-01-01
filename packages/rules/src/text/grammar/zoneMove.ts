@@ -210,6 +210,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
   }),
+  // "put a red creature card or an artifact creature card from your hand onto the battlefield": one card of either kind.
+  map(seq(word('put'), word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , a, , , b, , h]): Steps | null => {
+    if (a.plural || b.plural || b.f.zone !== 'hand' || b.f.controller !== 'you' || a.f.zone !== undefined && a.f.zone !== 'hand' || a.f.controller !== undefined) return null;
+    const [{ zone: _a, ...one }, { zone: _b, controller: _c, ...other }] = [a.f, b.f];
+    return [{ op: 'chooses', who: 'you', filter: { anyOf: [one, other], zone: 'hand' }, n: 1 }, arrive({ t: 'it' }, h)];
+  }),
   // "put a creature card and/or a land card from your hand onto the battlefield": up to one of each, chosen in turn and put there together (CR 608.2d, 608.2f).
   map(seq(word('put'), word('a', 'an'), filterPhrase, word('and'), punct('/'), word('or'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , a, , , , , b, , h]): Steps | null => {
     if (a.plural || b.plural || b.f.zone !== 'hand' || b.f.controller !== 'you' || (a.f.zone !== undefined && a.f.zone !== 'hand') || (a.f.controller !== undefined && a.f.controller !== 'you')) return null;

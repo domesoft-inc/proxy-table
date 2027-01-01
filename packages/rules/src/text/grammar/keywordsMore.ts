@@ -73,6 +73,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('dredge', 'tribute'), atLeastOne), ([kw, n]) => ({ kw: kw as 'dredge' | 'tribute', n })),
   map(word('haunt'), () => ({ kw: 'haunt' as const })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
+  map(word('paradigm'), () => ({ kw: 'paradigm' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
   map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
   map(word('conspire'), () => ({ kw: 'conspire' as const })),
@@ -86,6 +87,8 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
+  // CR 702.49d: also from the command zone.
+  map(seq(lit('commander ninjutsu'), opt(dash), cost), ([, , c]) => ({ kw: 'ninjutsu' as const, cost: c, arg: 'commander' })),
   map(seq(word('ninjutsu'), opt(dash), cost), ([, , c]) => ({ kw: 'ninjutsu' as const, cost: c })),
   map(seq(word('unearth'), dash, cost), ([, , c]) => ({ kw: 'unearth' as const, cost: c })),
   map(seq(word('backup'), atLeastOne), ([, n]) => ({ kw: 'backup' as const, n })),

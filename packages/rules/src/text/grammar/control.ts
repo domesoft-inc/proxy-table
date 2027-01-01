@@ -6,13 +6,14 @@ import type { PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { objectRef, oneRef, target } from './target.js';
 
 type Steps = StepIR[];
 
 /** One player, never a group: control goes to one player. */
-const ONE_PLAYER: readonly PlayerRef[] = ['targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
+const ONE_PLAYER: readonly PlayerRef[] = ['targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt', 'playerToRight', 'playerToLeft'];
 
 /** "Target opponent gains control of target creature you control", "that player gains control of it". */
 const theyGain: P<Steps> = map(seq(player, word('gains', 'gain'), lit('control of'), objectRef, opt(duration)), ([who, , , what, dur]) =>
@@ -24,6 +25,9 @@ const theyGain: P<Steps> = map(seq(player, word('gains', 'gain'), lit('control o
  * target creature" (CR 701.12). Two single permanents; anything else is not read.
  */
 const exchange: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('you and that'), word('opponent', 'player'), lit('each gain control of all'), filterPhrase, lit('the other controls until end of turn')), ([, , , f]): Steps | null =>
+    (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null
+      : [{ op: 'exchangeControl', a: { t: 'each', filter: sortFilter({ ...f.f, controller: 'you' }) }, b: { t: 'each', filter: sortFilter({ ...f.f, controller: 'thatPlayer' }) }, all: 'untilEOT' }])),
   map(seq(lit('exchange control of'), oneRef, word('and', 'with'), oneRef), ([, a, , b]) => {
     const single = (r: typeof a): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1);
     return single(a) && single(b) && !(a.t !== 'target' && a.t === b.t) ? [{ op: 'exchangeControl', a, b }] : null;

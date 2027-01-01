@@ -64,12 +64,13 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       if (!a.modes.every((m) => m < body.texts.length)) return 'That mode does not exist.';
       if (!noRepeats(a.modes)) return 'Choose each mode only once.';
       if (body.orNone && a.modes.length === 0) return null;
+      if (body.worth && a.modes.reduce((n, m) => n + (body.worth?.[m] ?? 0), 0) > body.max) return 'Choose modes worth ' + body.max + ' at most.';
       if (a.modes.length < body.min || a.modes.length > body.max) return 'Choose ' + (body.min !== body.max ? body.min + ' to ' + body.max + ' modes' : body.max === 1 ? 'one mode' : body.max + ' modes') + '.';
       return null;
     }
     case 'x': {
       const a = answer as AnswerOf<'x'>;
-      if (body.only && !body.only.includes(a.x)) return 'X can be ' + body.only.join(', ').replace(/, (\d+)$/, ' or $1') + ' here: the mana value of something you can give for it.';
+      if (body.only && !body.only.includes(a.x)) return 'X can be ' + body.only.join(', ').replace(/, (\d+)$/, ' or $1') + ' here.';
       if (body.min !== undefined && a.x < body.min) return 'X must be at least ' + body.min + '.';
       return body.max !== null && a.x > body.max ? 'X can be at most ' + body.max + '.' : null;
     }

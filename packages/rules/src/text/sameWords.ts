@@ -103,6 +103,9 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // To convert a permanent is to transform it (CR 701.28a); first, so that the sentences below find the word they know.
+  [/\b([Cc])onvert(s?) (?=~|it\b|[A-Z])/g, (_all: string, c: string, more: string) => (c === 'C' ? 'T' : 't') + 'ransform' + more + ' '],
+  [/\bto the battlefield converted\b/g, 'to the battlefield transformed'],
   // "The amassed Army" right after amassing (CR 701.47b), "the exiled card" right after exiling one: what was just spoken of.
   [/\b([Aa]mass [A-Z][a-z]+ \d+), then ([^.\n]*), where X is the amassed Army's power\b/g, '$1. $2, where X is its power'],
   [/\b([Aa]mass [A-Z][a-z]+ \d+\. When you do, [^.\n]*? deals) X damage to ([^.\n]*), where X is the amassed Army's power\b/g, '$1 damage equal to its power to $2'],
@@ -212,6 +215,23 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
   [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
+  // "Each with" says the same of several targets as "with" (CR 601.2c).
+  [/(\btargets? [^.]*?\bcards?) each (with mana value (?:\d+|X) or less\b)/g, '$1 $2'],
+  // Copies of one card, cast one after the other (CR 707.12).
+  [/\bCopy that card three times\. You may cast the copies without paying their mana costs\./g, 'Copy that card. You may cast the copy without paying its mana cost. Copy that card. You may cast the copy without paying its mana cost. Copy that card. You may cast the copy without paying its mana cost.'],
+  // Said of the cards after the leave to play them, when it is known already (CR 608.2c).
+  [/\b(Exile the top \w+ cards of your library\. )(Until the end of your next turn, you may play those cards)\. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs\./g, '$1If this spell was cast from a graveyard, until the end of your next turn, you may play those cards without paying their mana costs. Otherwise, until the end of your next turn, you may play those cards.'],
+  // Two descriptions of one card looked for, the other way round.
+  [/\bcreature card that shares a creature type with the sacrificed creature and has mana value equal to 1 plus that creature's mana value\. Put that card onto the battlefield, then shuffle\./g, "creature card with mana value equal to 1 plus the sacrificed creature's mana value that shares a creature type with the sacrificed creature, put it onto the battlefield, then shuffle."],
+  // "They" of a player named by an event is that player.
+  [/(?<=\b[Ww]henever enchanted player is dealt damage, )they lose\b/g, 'that player loses'],
+  // "An additional" of its own beginning is that many more (CR 614.1c).
+  [/(?<=^|\n)(~ enters with )an additional (loyalty|\+1\/\+1) counter on (?:it|him|her|them) for each instant and sorcery spell you've cast this turn(?=\.)/g, "$1a $2 counter on it for each instant and sorcery spell you've cast this turn"],
+  // Two bans in one sentence, each with its time.
+  [/^(.*?)Players can't lose life this turn and players can't lose the game or win the game this turn\./gm, "$1Players can't lose life this turn. Players can't lose the game or win the game this turn."],
+  // What is turned down can't be turned up: the condition says nothing more (CR 708.8).
+  [/^As long as enchanted creature is face down, it can't be turned face up\./gm, "Enchanted creature can't be turned face up."],
+  [/\bwould deal combat damage to one of your opponents, it deals (double|triple) that damage to that player instead\b/g, 'would deal combat damage to an opponent, it deals $1 that damage instead'],
   // Other words for the same thing, each of a wording that is read already.
   [/^(When (?:~|this creature) enters, if )(?:he|she) was cast,/gm, '$1it was cast,'],
   [/\b(damage to )each of your opponents\b/g, '$1each opponent'],
@@ -729,6 +749,43 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bLook at twice X cards from the top of your library\./g, 'Look at the top twice X cards of your library.'],
   // Two things said of the spell and its damage at once (CR 101.2, 615.12).
   [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
+  // Three rules in one sentence, the one without a word of its creature in the middle.
+  [/^([^\n,."]+?) attacks each combat if able, can't be sacrificed, and can't attack its owner\.$/gm, "$1 attacks each combat if able and can't attack its owner.\n$1 can't be sacrificed."],
+  // Who blocks, said of the player: a rule about their creatures all the same (CR 509.1b).
+  [/^Your opponents can't block with creatures with (even|odd) mana values\./gm, "Creatures your opponents control with an $1 mana value can't block."],
+  [/^Counters can't be put on ([a-z]+s(?:, [a-z]+s)*), or ([a-z]+s)\.$/gm, (_all: string, first: string, last: string) => cap(first) + ', and ' + last + " can't have counters put on them."],
+  // Two protections in one line, of any two kinds (CR 702.16g).
+  [/^Protection from ([^\n,."]+?) and from ([^\n,."]+)$/gm, 'Protection from $1\nProtection from $2'],
+  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. If you don't, enchanted creature gets $3 until end of turn."],
+  [/\b([Ee])xile all the cards from your hand\b/g, '$1xile all cards from your hand'],
+  [/\byou may play cards exiled this way\b/g, 'you may play the cards exiled this way'],
+  [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],
+  // One size change for two, with an amount that is counted.
+  [/^(?:~|This creature) and enchanted creature each get (\+X\/\+X, where X is [^\n.]+)\.$/gm, '~ gets $1.\nEnchanted creature gets $1.'],
+  [/\b2ˣ cards\b/g, 'two to the power of X cards'],
+  [/\bPut a ([a-z+/0-9]+) counter or a ([a-z+/0-9]+) counter on it\b/g, 'Put your choice of a $1 counter or a $2 counter on it'],
+  [/\b(a|an) ([A-Z]?[a-z]+) card and another card rather than pay\b/g, '$1 $2 card and discard a card rather than pay'],
+  [/, then draw (?:another|a) card if (the sacrificed permanent was [^\n,."]+)\./g, '. If $1, draw a card.'],
+  [/\bexile ~ and (each [^\n.,"]+? your opponents control)\b/g, 'exile ~, then exile $1'],
+  [/\bPut a land card from their graveyard onto\b/g, "Put a land card from that player's graveyard onto"],
+  [/\bUntap all ([a-z ]+?) you control and all \1 target opponent controls\./g, 'Untap all $1 you control. Untap all $1 target opponent controls.'],
+  [/\bopponent who has more cards in their hand than you\b/g, 'opponent who has more cards in hand than you'],
+  [/\b(Each (?:player|opponent)) chooses (an? [a-z]+(?:, an? [a-z]+)*, and an? [a-z]+) from among the ([a-z ]*permanents) they control, then sacrifices the rest\b/g, '$1 chooses from among the $3 they control $2, then sacrifices the rest'],
+  // Living metal (CR 702.161a).
+  [/^Living metal(?: \([^)\n]*\))?$/gm, 'During your turn, ~ is a creature in addition to its other types.'],
+  // The modes of "choose up to five {P} worth of modes" (CR 107.18, 700.2i): each line of them is a mode.
+  [/^(?=(?:\{P\})+ — )/gm, '• '],
+  // One of two kinds is chosen as it is carried out, and goes.
+  [/\bChoose (artifact|creature|enchantment|land|planeswalker)s? or (artifact|creature|enchantment|land|planeswalker)s?\. Destroy all permanents of the chosen type\./g, 'Destroy all $1s or all $2s.'],
+  // One choice, a payment and a type of five, as they are read on their own.
+  [/^As (~|[^\n]+?) enters, choose a basic land type\. Then you may pay (\d+) life\. If you don't, it enters tapped\.\n(~|[^\n]+?) is the chosen type\.$/gm, "As $1 enters, you may pay $2 life. If you don't, it enters tapped.\nAs $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $3 is a Plains.\nIsland — $3 is an Island.\nSwamp — $3 is a Swamp.\nMountain — $3 is a Mountain.\nForest — $3 is a Forest."],
+  [/^(As (?:~|[^\n]+?) enters, choose a creature type\.) (?=(?:~|This [a-z]+) enters with [^\n]* of the chosen type\.$)/gm, '$1\n'],
+  [/\bpay the mana cost for a spell you cast with mana value X or less, where X is ([^.\n]+)\./g, 'pay the mana cost for a spell with mana value less than or equal to $1.'],
+  // "Exile them again": there is nothing else they could be.
+  [/\bexile them again\b/g, 'exile them'],
+  // There is one Ring-bearer of each player (CR 701.54a).
+  [/\byour Ring-bearer's power\b/g, 'the greatest power among Ring-bearers you control'],
+  [/\b(Exile the top [a-z]+ cards of your library\. Put all (?:[a-z]+ )?cards) from among them onto the battlefield\.$/gm, '$1 exiled this way onto the battlefield.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

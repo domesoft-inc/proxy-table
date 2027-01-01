@@ -106,6 +106,9 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const { zone: _z, linkedTo: _l, ...only } = f.f;
       return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'graveyard', pick: { n: 1 } }];
     }),
+    // "Put target card with mana value X exiled with ~ into its owner's graveyard."
+    map(seq(word('put'), t.objectRef, lit("into its owner's graveyard")), ([, what]): Steps | null =>
+      (what.t === 'target' && what.req.what === 'object' && what.req.filter?.linkedTo === 'exiled' && what.req.max === 1 ? [{ op: 'move', what, to: 'graveyard' }] : null)),
     // "put all cards exiled with ~ into their owners' graveyards", "put the cards exiled with ~ into their owner's hand".
     map(seq(word('put'), word('all', 'the'), t.filterPhrase, alt(lit("into their owner's"), lit("into their owners'")), word('graveyard', 'graveyards', 'hand', 'hands')), ([, , f, , to]): Steps | null => {
       if (!f.plural || f.f.linkedTo !== 'exiled') return null;

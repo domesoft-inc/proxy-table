@@ -11,7 +11,7 @@ import { emit } from '../events.js';
 import type { Applicable } from '../replace.js';
 import { chooseNext, markUsed, orderPrompt, scryEffects } from '../replace.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, durationOf, objectsOf, sourceDerived } from './context.js';
+import { askFor, durationOf, objectsOf, players, sourceDerived } from './context.js';
 
 export function replace(run: Run, step: StepOf<'replace'>): Out {
   const { state } = run;
@@ -19,9 +19,12 @@ export function replace(run: Run, step: StepOf<'replace'>): Out {
   const objs = step.what ? objectsOf(run, step.what) : undefined;
   const sources = step.from ? objectsOf(run, step.from) : undefined;
   if ((objs && objs.length === 0) || (sources && sources.length === 0)) return 'next';
+  // "That player or a permanent that player controls": this player from now on.
+  const side = step.rep.match.sideOf === 'thatPlayer' ? players(run, 'thatPlayer')[0] : undefined;
+  if (step.rep.match.sideOf === 'thatPlayer' && side === undefined) return 'next';
   state.replacements.push({
     id: newId(state, 'rp', (id) => state.replacements.some((e) => e.id === id)),
-    source: run.self, controller: run.you, event: step.rep.event, match: step.rep.match, apply: step.rep.apply,
+    source: run.self, controller: run.you, event: step.rep.event, match: side === undefined ? step.rep.match : { ...step.rep.match, sideOf: side }, apply: step.rep.apply,
     optional: false, self: false, repeatable: false, duration: durationOf(run, step.dur), createdTurn: state.turn.number,
     ...(step.once ? { once: true as const } : {}), ...(objs ? { objs } : {}), ...(sources ? { sources } : {}), sourceName: sourceDerived(run)?.name ?? 'an effect',
   });

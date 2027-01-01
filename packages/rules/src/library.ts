@@ -4,7 +4,7 @@
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
 import { withExceptions } from './exceptions.js';
-import { dataSpan } from './ir.js';
+import { dataSpan, NONBASIC_LAND_TYPES } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
@@ -170,6 +170,7 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
   // CR 303.4, 702.5a: only an Aura has an enchant ability. An Enchantment written with one and
   // without the subtype is played as the Aura it describes, or it would never be attached to anything.
   const subtypes = [...typeLine.subtypes];
+  for (const s of ownLandTypes(extra)) if (!subtypes.includes(s)) subtypes.push(s);
   if (typeLine.types.includes('enchantment') && !typeLine.types.includes('creature') && !subtypes.includes('Aura') && extra.some((a) => a.kind === 'keyword' && a.kw === 'enchant')) {
     subtypes.push('Aura');
     warnings.push(card.name + ': has an enchant ability and no Aura subtype; it is played as an Aura');
@@ -201,6 +202,13 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     text: card.text,
     abilities: extra,
   };
+}
+
+/** "~ is every nonbasic land type": what the card is wherever it is (CR 604.3a). */
+function ownLandTypes(abilities: readonly AbilityIR[]): readonly string[] {
+  const every = (subtypes: readonly string[]): boolean => subtypes.length === NONBASIC_LAND_TYPES.length && NONBASIC_LAND_TYPES.every((s) => subtypes.includes(s));
+  const says = abilities.some((a) => a.kind === 'static' && a.cond === undefined && a.zone === undefined && a.mods.some((m) => !('rule' in m) && m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self' && every(m.modify.subtypes)));
+  return says ? NONBASIC_LAND_TYPES : [];
 }
 
 /** The colors a characteristic-defining ability of the card gives it, or null (CR 604.3a). */

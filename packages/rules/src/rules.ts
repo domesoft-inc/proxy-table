@@ -85,6 +85,13 @@ function shieldedAgainst(state: GameState, lib: CardLibrary, m: RuleBoard['byDef
   return (state.turn.combat?.attackers ?? []).filter((a) => condition(state, lib, m.cond, { controller: m.src.controller, source: m.src.id, defender: a.defender }) === true).map((a) => a.id);
 }
 
+/** "Pays {X} for each of those creatures, where X is the number of enchantments you control": {X} as it is now (CR 107.3, 508.1g); a number nobody can tell leaves the rule out. */
+function pricedNow(state: GameState, lib: CardLibrary, rule: RuleModIR, src: Derived): RuleModIR {
+  if ((rule.k !== 'attackCost' && rule.k !== 'blockCost') || rule.x === undefined) return rule;
+  const n = quantity(state, lib, rule.x, { controller: src.controller, source: src.id });
+  return n === null ? rule : { ...rule, cost: { ...rule.cost, mana: (rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: Math.max(0, n) } : s)) } };
+}
+
 /** The board read from a list of permanents, for a rule that asks who is goaded, which other rules say (CR 701.15b). */
 const boards = new WeakMap<Derived[], RuleBoard>();
 
@@ -107,7 +114,7 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
       }
       for (const m of ir.mods) if ('rule' in m) {
         if (ir.cond && 'affected' in m.rule && ofEach(m.rule) && JSON.stringify(ir.cond).includes('"defendingPlayer"')) byDefender.push({ rule: m.rule, src, cond: ir.cond });
-        else mods.push({ rule: m.rule, src });
+        else mods.push({ rule: pricedNow(state, lib, m.rule, src), src });
       }
     }
   }
@@ -149,7 +156,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'cantTurnUp' | 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -159,9 +166,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
   for (const m of rb.mods) {
     const r = m.rule;
     if (r.k === 'cantAttack' && r.defender === 'attackedThisTurn' && affects(state, r, m.src, d, rb.all)) for (const seat of readTurnLog(state)?.attackedWhom?.[d.id] ?? []) out.players.add(seat);
-    if (r.k !== 'cantAttack' || r.defender !== 'you' || !affects(state, r, m.src, d, rb.all)) continue;
-    out.players.add(m.src.controller);
-    if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
+    if (r.k !== 'cantAttack' || (r.defender !== 'you' && r.defender !== 'owner') || !affects(state, r, m.src, d, rb.all)) continue;
+    const spared = r.defender === 'owner' ? d.owner : m.src.controller;
+    out.players.add(spared);
+    if (r.planeswalkers) out.planeswalkers.add(spared);
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
   for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) {
@@ -170,6 +178,9 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
   }
   return out;
 }
+
+/** "No more than N creatures can attack (block) each combat": the lowest such number there is (CR 508.1c, 509.1b). */
+export const combatLimit = (rb: RuleBoard, of: 'attack' | 'block'): number => Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'combatLimit' && m.rule.of === of ? [m.rule.n] : [])));
 
 /** The players who have goaded d, by a resolved effect or by a static ability (CR 701.15a-b). */
 export function goadedBy(state: GameState, rb: RuleBoard, d: Derived): Set<Seat> {

@@ -20,6 +20,7 @@ import { wasKicked } from './kicker.js';
 import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { clone } from './clone.js';
+import { emblemChars } from './emblems.js';
 import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
@@ -38,7 +39,8 @@ import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { entersUntapped, largerFirst, moreIsBetter } from './plainlyBetter.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
-import { chosenFor } from './chosen.js';
+import { chosenFor, pinChosen } from './chosen.js';
+import type { Chosen } from './chosen.js';
 import { PROTOTYPED, isPrototyped } from './prototype.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
@@ -128,7 +130,8 @@ export function markUsed(state: GameState, c: Applicable): void {
  */
 export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, board: readonly Derived[] = allChars(state, lib, 'battlefield')): Applicable[] {
   const out: Applicable[] = [];
-  for (const src of board) {
+  // (And of emblems, whose abilities work from the command zone, CR 114.4.)
+  for (const src of [...board, ...emblemChars(state, lib)]) {
     src.abilities.forEach((entry, i) => {
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== event || ir.conf !== 'understood') return;
@@ -563,6 +566,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
   }
   if (m.theirSide && !('player' in hit.to ? hit.to.player !== c.controller : target !== null && target.controller !== c.controller)) return false;
+  if (m.sideOf !== undefined && ('player' in hit.to ? hit.to.player : target?.controller) !== m.sideOf) return false;
   if (m.chosenSide) {
     const seat = chosenFor(state, c.source, c.src).player;
     if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) return false;
@@ -802,6 +806,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersWithCounters' && rep.apply.choice) out.reveal.push({ choice: rep.apply.choice, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
     else if (rep.apply.k === 'entersWithCounters' && rep.apply.revealed) out.reveal.push({ shown: rep.apply.revealed, kind: rep.apply.kind, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
     else if (rep.apply.k === 'entersWithCounters' && rep.optional) out.reveal.push({ counter: rep.apply.kind, n: amount(state, lib, rep.apply.n, from, controller, d.id) });
+    else if (rep.apply.k === 'entersWithCounters' && byChoice(rep.apply.n)) return;   // Counted once the choice is made (enteringAfterChoice).
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -840,6 +845,10 @@ export function enteringChanges(
       applyOne(ir.rep, src.id, src.controller);
     }
   }
+  // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
+  for (const e of state.replacements) {
+    if (e.event === 'enter' && e.apply.k === 'entersTapped' && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
+  }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
   // with two or more their order is its controller's to say, and is asked once it is there.
@@ -867,6 +876,9 @@ export function enteringChanges(
   return out;
 }
 
+/** Whether an amount counts things of the type that is chosen as the permanent enters. */
+const byChoice = (n: Quantity): boolean => typeof n === 'object' && 'count' in n && n.count.chosenType === true;
+
 /** Which counters a permanent can't enter with. */
 const neverWith = (state: GameState, lib: CardLibrary, d: Derived, own: readonly AbilityIR[], entering: GameObject | undefined, controller: Seat): ((kind: string) => boolean) =>
   enteringCountersForbidden(state, lib, () => (entering ? asEntering(state, lib, entering, controller) : d), own);
@@ -892,6 +904,13 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
       else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, ofSource(state, lib, apply.n, src.id), null, now.controller, now.id) });
+    }
+  }
+  // Its own counters that are counted by what was chosen (none fitted while nothing was).
+  if (before.chosen?.types === undefined && now.chosen?.types !== undefined) {
+    for (const { ir } of now.abilities) {
+      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.match.what !== 'self' || ir.rep.apply.k !== 'entersWithCounters' || !byChoice(ir.rep.apply.n)) continue;
+      out.counters.push({ kind: ir.rep.apply.kind, n: amount(without(state, [now.id, ...beside]), lib, pinChosen(ir.rep.apply.n, now.chosen as Chosen), null, now.controller, now.id) });
     }
   }
   // "Enters untapped" is applied last, as in enteringChanges (CR 616.1).

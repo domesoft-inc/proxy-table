@@ -121,6 +121,8 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 /** The rarer descriptions (ir.ts Trait), and lists of keywords and of numbers of which one is enough. */
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
+  map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
+  map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
     (by && (by[2].plural || (by[2].f.zone ?? 'battlefield') !== 'battlefield' || !either) ? null : { trait: { fought: { as: either ? 'either' : 'blocker', ...(by ? { by: by[2].f } : {}) } } })),
@@ -183,6 +185,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with total power and toughness'), number, word('or'), word('less', 'greater')), ([, n, , w]): Part => ({ powerIs: { cmp: w === 'less' ? '<=' : '>=', n, of: 'total' } })),
   // "with toughness X or less": the X announced, or the "where X is ..." after it (CR 107.3a, 107.3i).
   map(seq(word('with'), word('power', 'toughness'), word('x'), word('or'), word('less', 'greater')), ([, of, , , more]): Part => ({ powerIs: { cmp: more === 'less' ? '<=' : '>=', n: { x: true }, ...(of === 'toughness' ? { of } : {}) } })),
+  // "with an even mana value", "with even mana values" (zero is even).
+  map(seq(word('with'), opt(word('an')), word('odd', 'even'), word('mana'), word('value', 'values')), ([, , is]): Part => ({ manaValueIs: is as 'odd' | 'even' })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   // "With mana value X plus 1", "less than X" (CR 107.3a).
   map(seq(lit('with mana value x plus'), number), ([, n]): Part => ({ manaValueX: '=', manaValuePlus: n })),
@@ -208,7 +212,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('with the same name as ~'), (): Part => ({ sameNameAsSource: true })),
   map(lit("that (don't|doesn't) have the same name as ~"), (): Part => ({ not: { sameNameAsSource: true } })),
   map(alt(lit("that's attacking one of your opponents"), lit('that is attacking one of your opponents'), lit('that are attacking one of your opponents')), (): Part => ({ attackingFoe: true })),
-  map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
+  map(alt(lit('attacking one of your opponents'), lit('attacking your opponents')), (): Part => ({ attackingFoe: true })),
   // (Of a trigger that one player is the event's own: designations.ts namedControllerEvent.)
   (t, i, c) => (t.slice(0, i).some((x) => x.k === 'word' && (x.w === 'whenever' || x.w === 'when')) ? null : map(lit('enchanted player controls'), (): Part => ({ ofEnchanted: true }))(t, i, c)),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),

@@ -29,7 +29,7 @@ import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Lo
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize } from './kinds.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -305,7 +305,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const types = new Set<string>();
     for (const o of objectsIn(state, 'graveyard')) {
       if (q.cardTypesIn !== 'all' && (o.owner === you) !== (q.cardTypesIn === 'you')) continue;
-      for (const t of printedValues(state, lib, o)?.types ?? []) types.add(t);
+      for (const t of printedValues(state, lib, o)?.types ?? []) if (!q.permanent || PERMANENT_TYPES.includes(t)) types.add(t);
     }
     return types.size;
   }
@@ -374,6 +374,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'endStep': return state.turn.step === 'end' && state.turn.active === you;
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);

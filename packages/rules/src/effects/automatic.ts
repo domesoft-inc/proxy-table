@@ -42,8 +42,10 @@ export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 
  * instead must be a pair it carries out, with numbers it can work out. "You may ... instead" is
  * applied only where somebody is asked: untapping instead of drawing (replaceTasks.ts).
  */
-export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
+export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true, lasting = false): boolean {
   const a = rep.apply;
+  // "That player" is settled as an effect begins (effects/replace.ts); a static ability has nobody behind the words.
+  if (rep.match.sideOf !== undefined && !lasting) return false;
   if (rep.optional && a.k === 'entersWithCounters') return rep.match.what === 'self';
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
@@ -109,7 +111,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
+    if (s.op === 'replace') return replacementApplied(s.rep, undefined, true) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'enter' && s.rep.apply.k === 'entersTapped' && s.rep.match.what !== 'self') || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
     return true;
   });
   switch (a.kind) {
@@ -120,7 +122,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
       return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
-        ? m.rule.k !== 'manual' && !(m.rule.k === 'openingHand' && m.rule.later && !stepsOk(m.rule.later.effect.steps)) && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !m.rule.perCounters && !payableByEngine(m.rule.cost))
+        ? m.rule.k !== 'manual' && !(m.rule.k === 'openingHand' && m.rule.later && !stepsOk(m.rule.later.effect.steps)) && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !m.rule.perCounters && m.rule.x === undefined && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
           && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !(costOk(m.rule.or) && costOk(m.rule.orToo))) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
         : m.modify.k !== 'addAbilities' || given(m.modify.abilities)));
