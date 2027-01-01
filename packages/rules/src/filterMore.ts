@@ -56,7 +56,7 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.trait !== undefined || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
+  return f.trait !== undefined || f.loneName === true || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
     || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.nameOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.hasDealtDamage !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.kinOf !== undefined || f.sharesNameWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.manaValueYard !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined || f.manaValueIs !== undefined || f.damagedBySource !== undefined
@@ -111,6 +111,7 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
+  if (to === 'yourCreature' || to === 'yourPermanent') { const h = state.objects[host] && env?.lib ? chars(state, env.lib, host) : undefined; return h !== undefined && h.controller === you && (to === 'yourPermanent' || h.types.includes('creature')); }
   if (to === 'self') return host === source;
   if (to === 'that') return env?.look?.({ t: 'it' })?.id === host || (env?.named?.({ t: 'it' }) ?? []).includes(host);
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
@@ -170,6 +171,13 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const [own, all] = [d[extreme.stat], (env.all ?? allChars(state, env.lib, d.zone)).filter((x) => x.zone === d.zone && again(extreme.among, x)).flatMap((x) => x[extreme.stat] ?? [])];
     if (own === null || own !== (extreme.least ? Math.min(...all) : Math.max(...all))) return false;
   }
+  const topmost = f.trait?.topmost;
+  if (topmost) {
+    if (!env?.lib || d.zone !== 'graveyard' || !again(topmost)) return false;
+    const pile = state.zones.graveyard.find((z) => z.includes(d.id)) ?? [];
+    const above = pile.slice(pile.indexOf(d.id) + 1);
+    if (allChars(state, env.lib, 'graveyard').some((x) => above.includes(x.id) && again(topmost, x))) return false;
+  }
   // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
   if (f.trait?.madeBySource) {
     const made = state.objects[d.id]?.madeBy;
@@ -183,7 +191,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && cameThisTurn(state, d.id, f.diedThisTurn))) return false;
+  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
@@ -224,6 +232,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
   if (f.unpaired && partnerOf(state, d.id) !== null) return false;
+  if (f.loneName) {
+    const { lib } = env ?? {};
+    if (!lib || (d.name !== '' && state.zones.battlefield.some((id) => id !== d.id && ((o) => o.controller === d.controller && o.name === d.name)(chars(state, lib, id))))) return false;
+  }
   if (f.pairedWithSource) {
     const mate = source === null ? null : partnerOf(state, source);
     if (mate === null || (d.id !== source && d.id !== mate)) return false;

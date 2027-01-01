@@ -47,7 +47,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
   map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
   map(seq(lit('more than meets the eye'), dash, cost), ([, , c]) => ({ kw: 'castConverted' as const, cost: c })),
-  map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
+  map(seq(word('warp'), dash, cost), ([, , c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'sneak' | 'emerge', cost: c })),
   // CR 702.47a: what it can be spliced onto.

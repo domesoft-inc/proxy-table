@@ -36,13 +36,13 @@ export function crewCost(n: number): CostPart {
 export function crewAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   // A number that was not read makes nothing rather than a guess.
   if (!whole(a.n)) return NONE;
-  const key = 'crew' + a.n;
+  const key = 'crew' + a.n + (a.limit ?? '');
   let made = known.get(key);
   if (!made) {
     const n = a.n;
     const text = 'Crew ' + n;
     made = freeze<AbilityIR[]>([{
-      kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [crewCost(n)] }, mana: false, timing: 'instant',
+      kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [crewCost(n)] }, mana: false, timing: 'instant', ...(a.limit ? { limit: a.limit } : {}),
       effect: { steps: [{ op: 'become', what: ME, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }], dur: 'untilEOT', crew: true }] },
     }]);
     known.set(key, made);

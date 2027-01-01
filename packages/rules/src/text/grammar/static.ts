@@ -102,6 +102,8 @@ const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.su
 const onEach = alt(word('it', 'them'), lit('that creature'));
 const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), lazy(() => counterKind), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
+  // "For each counter on it": of every kind together.
+  map(seq(lit('for each counter on'), onEach), (): Quantity => ({ ofEach: 'counters', kind: '*' })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
   map(lit('for each point of bushido it has'), (): Quantity => ({ ofEach: 'bushido' })),
   // (The description takes "with the same name as that creature" along with it: here that creature is each one that gets the bonus.)
@@ -151,8 +153,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(lit("can't attack (its|their) (owner|owners)"), opt(lit('or planeswalkers its owner controls'))), ([, pw]) =>
     [rule({ k: 'cantAttack', affected: who, defender: 'owner', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
   map(lit("can attack players who attacked you during their last turn as though (it|they) (didn't|doesn't|don't) have defender"), () => [rule({ k: 'ignoresDefender', affected: who, defender: 'attackedYou' })]),
-  map(lit('can attack as though (it|they) had haste'), () => [rule({ k: 'attacksAtOnce', affected: who })]),
   map(asThoughNoDefender, () => [rule({ k: 'ignoresDefender', affected: who })]),
+  map(seq(lit('can attack'), opt(lit('your opponents and planeswalkers your opponents control')), alt(lit('as though (it|they) had haste'), lit('as though those creatures had haste'))), ([, foes]) => [rule({ k: 'attacksAsHasty', affected: who, ...(foes ? { foes: true as const } : {}) })]),
   map(lit("can't attack"), () => [rule({ k: 'cantAttack', affected: who })]),
   map(lit('(is|are) goaded'), () => [rule({ k: 'mustAttack', affected: who, goad: true })]),
   map(seq(lit("can't be blocked by"), filterPhrase), ([, f]) => (f.plural ? [rule({ k: 'cantBeBlockedBy', affected: who, by: f.f })] : null)),
@@ -172,6 +174,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
       (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
   ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
+  map(lit('(is|are) every land type in addition to (its|their) other types'), () =>
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', ...NONBASIC_LAND_TYPES] } }]),
   map(lit('is every nonbasic land type'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...NONBASIC_LAND_TYPES] } }]),
   // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
@@ -389,6 +393,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(seq(lit('if you would roll one or more dice'), punct(','), lit('instead roll that many dice plus one and ignore the lowest roll')), () => ({ mods: [rule({ k: 'extraDie' })] })),
   map(alt<P<Omit<Extract<RuleModIR, { k: 'anyMana' }>, 'k'>>[]>(ownAnyMana, anyMana), (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
+  map(seq(lit('each spell that would cost less than'), number, lit('mana to cast costs'), number, lit('mana to cast')), ([, n, , same]) => (n === same ? { mods: [rule({ k: 'leastCost', n })] } : null)),
   map(seq(lit('for each'), manaRun, lit('in a cost'), punct(','), lit('you may pay 2 life rather than pay that mana')), ([, m]) => (m.length === 1 && m[0]?.kind === 'color' ? { mods: [rule({ k: 'lifeForColor', color: m[0].c })] } : null)),
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(seq(lit('if you would copy a spell one or more times'), punct(','), lit('instead copy it that many times plus an additional time'), punct('.'), lit('you may choose new targets for the additional copy')), () => ({ mods: [rule({ k: 'extraSpellCopy' })] })),

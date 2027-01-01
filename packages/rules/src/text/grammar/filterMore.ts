@@ -166,7 +166,10 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
-    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const), map(lit('a land'), () => 'land' as const), map(word('lands'), () => 'land' as const), map(lit('a permanent'), () => 'permanent' as const), map(word('permanents'), () => 'permanent' as const),
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const),
+    map(alt(lit('a creature you control'), lit('creatures you control')), () => 'yourCreature' as const), map(alt(lit('a permanent you control'), lit('permanents you control')), () => 'yourPermanent' as const),
+    map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('a land'), () => 'land' as const), map(word('lands'), () => 'land' as const), map(lit('a permanent'), () => 'permanent' as const), map(word('permanents'), () => 'permanent' as const),
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
@@ -234,6 +237,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
+  map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
+  // ("A card not named ~" is a search's own, library.ts.)
+  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } }))(t, i, c); },
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
@@ -258,6 +264,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   }),
   // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
+  map(lit("that doesn't have the same name as another permanent you control"), (): Part => ({ loneName: true })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "... a permanent type": not kindred (CR 110.4).

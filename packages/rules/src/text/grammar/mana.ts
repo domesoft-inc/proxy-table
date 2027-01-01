@@ -50,8 +50,8 @@ const landsMana: P<AddBody> = map(
 );
 const COLOR_PAIRS: ManaChoice[] = (['W', 'U', 'B', 'R', 'G'] as const).flatMap((a, i, all) => all.slice(i + 1).map((b): ManaChoice => [a, b]));
 const gatesMana: P<AddBody> = map(
-  seq(opt(word('one', 'a')), lit('mana of any color that a gate you control could produce')),
-  () => ({ choices: { lands: 'you' as const, of: 'color' as const, subtype: 'Gate' }, n: 1 }),
+  seq(opt(word('one', 'a')), lit('mana of any'), word('color', 'type'), lit('that a gate you control could produce')),
+  ([, , of]) => ({ choices: { lands: 'you' as const, of: of as 'color' | 'type', subtype: 'Gate' }, n: 1 }),
 );
 
 const anyColor: P<AddBody> = alt<P<AddBody>[]>(

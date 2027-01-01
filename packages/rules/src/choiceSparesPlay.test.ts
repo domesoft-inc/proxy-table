@@ -58,6 +58,6 @@ it('all other cards of a kind, after one was sacrificed: that one stays in the g
   t.cast(0, 'Test Vow', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
   expect([left(t), t.names(t.sc.state.zones.graveyard[0]!).sort()]).toEqual([['Test Sage', 'Test Singer'], ['Test Scout', 'Test Vow']]);
 });
-it.each(['Destroy target creature. If another creature died this turn, draw a card.'])('a spell does not count "others" of what it acts on: %s', (text) => {
+it.each(['Exile target creature. If another creature died this turn, draw a card.'])('a spell does not count "others" of what it acts on: %s', (text) => {
   expect(readings(written('Test Odd', 'Instant', '{1}', text))).not.toEqual(['understood']);
 });

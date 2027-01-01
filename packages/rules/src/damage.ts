@@ -1,6 +1,7 @@
 // Dealing damage (CR 120): one function for combat damage and for damage from effects, so that
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
+import { enchantedPlayer } from './enchantPlayer.js';
 import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js';
 import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
@@ -85,8 +86,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.player !== undefined) {
         if (!('player' in hit.to)) continue;
         const seat = hit.to.player;
-        if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller
-          : m.player === 'enchantedPlayer' ? !(src.attachedTo && 'player' in src.attachedTo && src.attachedTo.player === seat) : m.player !== 'eachPlayer') continue;
+        if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player === 'enchantedPlayer' ? enchantedPlayer(state, src.id) !== seat : m.player !== 'eachPlayer') continue;
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached && !m.byAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;

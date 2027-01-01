@@ -256,6 +256,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const rolled = run.st.bindings.rolled;
   const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
   if (step.markSource && run.self !== null) over.putBy = run.self;
+  // The counters each of them enters with, where that is not the same for all.
+  const extra: Record<ObjId, Record<string, number>> = {};
   if (step.to === 'battlefield') {
     if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
     if (step.under === 'you') over.controller = run.you;
@@ -268,14 +270,16 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const only = step.countersIf;
     const first = ids[0];
     // What it will be there, with what the battlefield makes of it (CR 614.12), and not what it is in the graveyard.
-    const will = first !== undefined && (only !== undefined || step.entersWith?.some((x) => x.if)) ? asEntering(state, run.lib, getObject(state, first), over.controller ?? getObject(state, first).owner) : null;
+    const will = first !== undefined && only !== undefined ? asEntering(state, run.lib, getObject(state, first), over.controller ?? getObject(state, first).owner) : null;
     const fits = only === undefined || (will !== null && matchBody(state, { ...only, controller: 'any' }, will, run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
     for (const x of step.entersWith ?? []) {
       const n = whole(quantity(run, x.n));
       if (n === null) return MANUAL('Put it onto the battlefield (the engine could not work out with how many counters).');
-      if (n <= 0 || first === undefined || (x.if && (will === null || !matchBody(state, { ...x.if, controller: 'any' }, will, run.you, run.self, filterEnv(run))))) continue;
-      over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
+      if (n <= 0) continue;
+      const fit = x.if;
+      const ones = fit === undefined ? ids : ids.filter((id) => matchBody(state, { ...fit, controller: 'any' }, asEntering(state, run.lib, getObject(state, id), over.controller ?? getObject(state, id).owner), run.you, run.self, filterEnv(run)));
+      for (const id of ones) extra[id] = { ...(extra[id] ?? over.counters), [x.kind]: (extra[id] ?? over.counters)?.[x.kind] === undefined ? n : ((extra[id] ?? over.counters)?.[x.kind] as number) + n };
     }
   }
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
@@ -311,7 +315,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over, (id) => (extra[id] ? { counters: extra[id] } : {})) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
   // Turned over as it enters (CR 712.14a): what is attached is its other face.
   if (step.transformed) for (const id of moved) turnOver(run, id);
   for (const id of onto.size === 0 ? [] : moved) {

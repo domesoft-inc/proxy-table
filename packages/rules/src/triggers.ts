@@ -261,6 +261,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return ctx.x ?? null;
+  if ('xFrom' in q) return ctx.x === undefined ? null : quantity(state, lib, ctx.x >= q.xFrom ? q.then : q.otherwise, ctx);
   if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
@@ -433,7 +434,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       // An object without a name shares it with nothing (CR 201.2a).
       return !it ? null : it.name !== '' && c.among.some((f) => characteristics.countedChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
     }
-    case 'endStep': return state.turn.step === 'end' && state.turn.active === ctx.controller;
+    case 'endStep': return state.turn.step === 'end' && (state.turn.active === ctx.controller) === (c.whose === 'your');
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'somePlayerHand': return state.players.some((p, s) => p.status === 'playing' && (state.zones.hand[s]?.length ?? 0) <= c.atMost);
@@ -515,7 +516,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
-    case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
+    case 'castHow': return ctx.source === null ? null : castHow(state, findObject(state, ctx.source), c);
     case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
     case 'playerChosen': return null;
@@ -842,7 +843,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (b.to === 'exile' && from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.to === 'library' && b.from !== 'library') out.push({ ...zoned, ev: 'putIntoLibrary', player: b.seat, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
-        if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
+        if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: { ...moved, player: { player: b.seat } } });
       }
       if (b.cause === 'mill' && b.from === 'library' && b.to === 'graveyard') {
         out.push({ ...base, ev: 'mills', subject: b.lki, player: b.seat, bindings: { player: { player: b.seat }, ...(b.new === null ? {} : { it: { obj: b.new } }) } });

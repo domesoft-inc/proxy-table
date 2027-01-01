@@ -587,6 +587,8 @@ export interface StackData {
   left?: true;
   /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
   castCopy?: true;
+  /** The name it was cast with, of a spell that asks about others of its name (foretell.ts noteAsCast). */
+  ownName?: string;
 }
 
 /** How a spell is being cast (StackData.way, castWays.ts). */
@@ -757,6 +759,8 @@ export interface PlayerState {
   dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
+  /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
+  castNames?: Record<string, number>;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */
@@ -912,8 +916,8 @@ export interface TurnState {
 export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
-/** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
-export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
+/** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins; with no instructions, none. skips: what does not happen in that turn (CR 614.10). */
+export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'> & { skips?: Pick<SkipEffect, 'what' | 'by'> };
 
 /** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
 export interface CastHow { from: ZoneName | null; treasure?: true }
@@ -1647,7 +1651,7 @@ export type Task = TaskBase & (
   /** One round of mulligans (CR 103.5): declare at once, redraw at once, bottom in parallel. */
   | { k: 'mulligan'; round: number; phase: 'declare' | 'redraw' | 'bottom' }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
-  | { k: 'beginGame' }
+  | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */
   | { k: 'turnBasedAction'; step: Step }
   /** CR 508.1: the active player declares attackers. */

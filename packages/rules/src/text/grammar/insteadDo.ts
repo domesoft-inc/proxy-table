@@ -17,7 +17,7 @@ type Toks = Parameters<P<unknown>>[0];
 const comma = opt(punct(','));
 
 /** Instructions atOnce.ts may be handed, each about "you", the player or the object of the event, or ~. */
-const PLAIN: ReadonlySet<string> = new Set(['draw', 'outside', 'mill', 'loseLife', 'gainLife', 'counters', 'token', 'exile', 'returnToHand', 'move', 'playerSacrifices', 'dig', 'if', 'loseGame', 'may', 'discard', 'scry', 'look', 'impulse', 'chooses', 'sacrifice', 'search', 'shuffle']);
+const PLAIN: ReadonlySet<string> = new Set(['draw', 'outside', 'mill', 'loseLife', 'gainLife', 'counters', 'token', 'exile', 'returnToHand', 'move', 'playerSacrifices', 'dig', 'if', 'loseGame', 'may', 'discard', 'scry', 'look', 'impulse', 'chooses', 'sacrifice', 'search', 'shuffle', 'shuffleInto']);
 
 /** The steps, if they are plain and speak of nothing the event does not give; what is said of the damaged object is said of ~ where that is what is damaged. */
 function plain(steps: readonly StepIR[], event: { player: boolean; amount: boolean; self: boolean; it: boolean }): StepIR[] | null {

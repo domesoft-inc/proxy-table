@@ -118,7 +118,11 @@ const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from comba
 export const turnClauses: P<Steps>[] = [map(extraTurn, one), extraPhase, skipNext, ending, leaveCombat, untapAttacked];
 
 /** Instructions of this file that run over a full stop. */
-export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, phaseWithUntap);
+/** "Take an extra turn after this one. Skip the untap step of that turn.": that step of that turn, and no other (CR 614.10). */
+const extraTurnWithout: P<Steps> = map(
+  seq(extraTurn, punct('.'), lit('skip the'), alt(map(lit('untap step'), () => 'untap' as const), map(lit('upkeep step'), () => 'upkeep' as const), map(lit('draw step'), () => 'draw' as const), map(lit('combat phase'), () => 'combat' as const)), lit('of that turn')),
+  ([turn, , , skip]) => (turn.n !== undefined || turn.who !== 'you' ? null : one({ ...turn, skip })));
+export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap);
 
 // ---------------------------------------------------------------------------------------------
 // Static abilities (CR 614.10): "skip your draw step", "players skip their untap steps"

@@ -460,7 +460,7 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
  * "When you sacrifice a Food this turn, ...": inside an effect, a delayed triggered ability that
  * lasts until the turn ends (CR 603.7b).
  */
-const eventThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
+const eventThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or && !(e.ev === 'dealsDamage' && e.or.length === 1 && e.or[0]?.victim?.types?.join() === 'planeswalker') ? null : e));
 export const delayedThisTurn: P<TriggerIR> = (t, i, c) => {
   const plain = eventThisTurn(t, i, c);
   if (plain) return plain;

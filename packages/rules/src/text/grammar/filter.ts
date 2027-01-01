@@ -412,6 +412,7 @@ const commanderWord: P<Adj> = (t, i, c) => {
 };
 const anyOfThem = word('an', 'each', 'all', 'target', 'another');
 const manyNoun: P<true> = (t, i, c) => { const n = typeWord(t, i, c) ?? subtype(t, i, c); return n?.v.plural ? { v: true, i: n.i } : null; };
+const snowAnd = seq(word('snow', 'legendary'), word('and'), oneSubtype);
 const attachedKind = map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }));
 /** "Attacking or blocking" is either; any other adjective is one word. */
 const adjective: P<Adj> = alt<P<Adj>[]>(
@@ -432,7 +433,7 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   // "Snow and Zombie creatures": either (several of them, so none has to be both).
-  (t, i, c) => { const r = seq(word('snow', 'legendary'), word('and'), oneSubtype)(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; },
+  (t, i, c) => { const r = snowAnd(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; },
   // "a red or green creature", "white, blue, or black", "black and/or green" (CR 105.2).
   map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
