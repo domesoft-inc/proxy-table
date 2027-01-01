@@ -410,11 +410,12 @@ function moveOne(
   memo: MoveMemo | null, queueAt: { index: number } | null, batchNo: number = state.eventSeq,
 ): MoveResult {
   const obj = findObject(state, req.obj);
-  if (!obj || req.face !== 'back' || req.to !== 'battlefield' || obj.face === 'back' || obj.zone === 'battlefield') return moveAsItIs(state, lib, req, lki, batch, memo, queueAt, batchNo);
+  if (!obj || req.to !== 'battlefield' || obj.face === 'back' || obj.zone === 'battlefield') return moveAsItIs(state, lib, req, lki, batch, memo, queueAt, batchNo);
   // A card that enters with its back face up: everything about how it enters is asked of that face (CR 614.12, 712.14a). Where it was it is its front face (CR 712.8a).
-  const last = lki ?? lastKnown(state, lib, obj.id);
-  obj.face = 'back';
+  const last = req.face === 'back' ? lki ?? lastKnown(state, lib, obj.id) : lki;
+  if (req.face === 'back') obj.face = 'back';
   const moved = moveAsItIs(state, lib, req, last, batch, memo, queueAt, batchNo);
+  // One that did not enter after all, or not yet, shows its front face still: also one that night turned over on its way (CR 702.145b).
   const stayed = findObject(state, req.obj);
   if (stayed && stayed.zone !== 'battlefield') stayed.face = 'front';
   return moved;
@@ -442,6 +443,7 @@ function moveAsItIs(
   }
   // CR 702.145b: at night a card with daybound enters with its back face up, and everything about how it enters is asked of that face.
   if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix' && !req.faceDown && entersAtNight(state, lib, obj)) {
+    lki ??= lastKnown(state, lib, obj.id);   // (Where it was it is its front face: moveOne.)
     obj.face = 'back';
     req = { ...req, face: 'back' };
   }
