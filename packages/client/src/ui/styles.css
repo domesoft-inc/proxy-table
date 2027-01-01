@@ -293,6 +293,8 @@ section.me { position: relative; display: flex; flex-direction: column; min-heig
    left; power/toughness sits bottom right, the token mark top left. */
 .badges { position: absolute; inset: 2px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 2px; pointer-events: none; }
 .badge { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 4px; padding: 0 5px; font-size: var(--pt-fs-xs); font-weight: 700; line-height: 15px; background: rgb(8 11 16 / 92%); color: var(--pt-text); box-shadow: 0 0 0 1px rgb(255 255 255 / 14%); }
+/* Its tooltip is the only place that has the whole number; a click on it is still one on the card. */
+.badge[data-exact] { pointer-events: auto; }
 .badge.why { align-self: center; white-space: normal; font-size: 10px; font-weight: 600; line-height: 12px; padding: 1px 4px; text-align: center; color: #ffd9a0; }
 .badge.why.ok { color: var(--pt-ok); }
 /* No room on a small card: the tooltip and the Card tab carry the reason. */

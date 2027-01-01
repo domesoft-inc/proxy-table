@@ -37,6 +37,14 @@ describe('layers', () => {
   });
 });
 
+describe('the small labels on a card', () => {
+  it('let the pointer through to the card, but for those whose tooltip has the whole number', () => {
+    const body = (selector: string): string => [...uncommented(styles).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.trim() === selector).map((m) => m[2]!).join(';');
+    expect(body('.badges')).toContain('pointer-events: none');
+    expect(body('.badge[data-exact]')).toContain('pointer-events: auto');
+  });
+});
+
 describe('the refusal pill', () => {
   it('sits over the top of the hand, not above it on the battlefield\'s lowest row', () => {
     const rule = /\.r-refusal \{([^}]*)\}/.exec(uncommented(rulesCss))![1]!;
