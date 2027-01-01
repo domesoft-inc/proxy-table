@@ -42,8 +42,8 @@ const suspectNoMore: P<Steps> = alt<P<Steps>[]>(
 );
 
 const ENCHANT_CREATURE: AbilityIR = { kind: 'keyword', kw: 'enchant', filter: { types: ['creature'] }, conf: 'understood', span: dataSpan('Enchant creature') };
-/** "It becomes an Aura with enchant creature" (CR 303.4, 613.1d, 613.1f): it stays one for good; what it is attached to is said next. */
-const auraNow: P<Steps> = map(seq(alt(word('it'), lit('~'), lit('this enchantment')), lit('becomes an aura with enchant creature')), (): Steps => [{ op: 'become', what: { t: 'self' }, dur: 'permanent', mods: [
+/** "It becomes an Aura with enchant creature" (CR 303.4, 613.1d, 613.1f): it stays one for good; what it is attached to is said next. "It" is what was spoken of before, ~ itself as ~ enters. */
+const auraNow: P<Steps> = map(seq(alt(map(word('it'), (): Ref => ({ t: 'it' })), map(alt(lit('~'), lit('this enchantment')), (): Ref => ({ t: 'self' }))), lit('becomes an aura with enchant creature')), ([what]): Steps => [{ op: 'become', what, dur: 'permanent', mods: [
   { layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: ['Aura'] } }, { layer: '6', modify: { k: 'addAbilities', abilities: [ENCHANT_CREATURE] } }] }]);
 
 export const actionClauses: P<Steps>[] = [auraNow, bolster, manifestDread, theirDread, turnFace, turnOneUp, turnItUp, peek, suspect, suspectNoMore];
