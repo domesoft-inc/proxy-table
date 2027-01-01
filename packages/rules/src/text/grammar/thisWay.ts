@@ -182,6 +182,9 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature you controlled was destroyed this way": as it was (CR 608.2h).
   map(seq(word('a', 'an'), noun, lit('you controlled was'), done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), controller: 'you' }) })),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
+  // "If no life is lost this way", "if no counters were removed this way", "if one or more counters were removed this way" (CR 608.2c).
+  map(seq(lit('no life'), isWas, lit('lost this way')), () => ({ c: 'compare' as const, a: { result: 'lifeLost' as const }, cmp: '=' as const, b: 0 })),
+  map(seq(alt(map(word('no'), () => 0), map(seq(number, lit('or more')), ([n]) => n)), opt(counterKind), word('counters'), isWas, lit('removed this way')), ([n]) => ({ c: 'compare' as const, a: { result: 'countersRemoved' as const }, cmp: n === 0 ? '=' as const : '>=' as const, b: n })),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
   // "If two cards that share a color were milled this way", "if two or more of those cards have the same name" (said of what was just exiled).

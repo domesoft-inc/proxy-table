@@ -352,6 +352,7 @@ export function quantityText(q: Quantity): string {
   if ('countersAmong' in q) return 'the number of ' + q.kind + ' counters on ' + filterText(q.countersAmong, true);
   if ('countersOn' in q) return 'the number of ' + (q.kind === '**' ? 'kinds of ' : q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion] + (q.also ? ' and ' + COLOR_NAMES[q.also] : '');
+  if ('castTypes' in q) return "the number of card types among spells you've cast this turn";
   if ('kindsAmong' in q) return 'the number of ' + KIND_NAMES[q.kind] + 's among ' + filterText(q.kindsAmong, true);
   if ('party' in q) return 'the number of creatures in your party';
   if ('devoured' in q) return 'the number of ' + filterText(q.devoured, true) + ' it devoured';
@@ -497,7 +498,7 @@ function amountText(q: Quantity): string {
   if (flips) return flips.n;
   if ('bound' in q && q.bound === 'timesMutated') { pendingX = q; return 'X'; }
   if ('bound' in q) return q.bound === 'castWords' || q.bound === 'players' ? '1' : q.bound === ROLLED_OTHER ? ((pendingX = q), 'X') : 'that many';
-  if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'mostOfOneType' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || eachTurned(q)) return '1';
+  if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'mostOfOneType' in q || 'kindsAmong' in q || 'castTypes' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || eachTurned(q)) return '1';
   if (twiceThat(q)) return 'twice that many';
   const times = timesX(q);
   if (times !== null) return times;
@@ -539,6 +540,7 @@ function amountTail(q: Quantity): string {
   if (eachTurned(q)) return ' for each ' + turnedText(q, false);
   if ('count' in q && q.counters) return ' for each counter among ' + filterText(q.count, true) + (q.of ? controlledText(q.of) : '');
   if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + countedText(q.of ? theirsOnly(q.count) : q.count, false) + (q.of ? controlledText(q.of, q.count) : '');
+  if ('castTypes' in q) return " for each card type among spells you've cast this turn";
   if ('kindsAmong' in q) return ' for each ' + KIND_NAMES[q.kind] + ' among ' + filterText(q.kindsAmong, true);
   if ('party' in q) return ' for each creature in your party';
   if ('playersWho' in q) return ' for each ' + (q.among === 'opponents' ? 'opponent ' : 'player ') + whoText(q.playersWho, false);
@@ -571,7 +573,7 @@ function equalTo(q: Quantity): string | null {
   const made = chanceEach(q) === null ? chanceQuantity(q) : null;
   if (made !== null) return 'equal to ' + made;
   if (!isNum(q) && 'bound' in q && q.bound === 'castMana') return 'equal to ' + quantityText(q);
-  if (isNum(q) || 'x' in q || 'bound' in q || 'count' in q || 'times' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || eachTurned(q)) return null;
+  if (isNum(q) || 'x' in q || 'bound' in q || 'count' in q || 'times' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'distinctNames' in q || 'kindsAmong' in q || 'castTypes' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || eachTurned(q)) return null;
   if ('result' in q && forEachResult(q) !== null) return null;
   return 'equal to ' + quantityText(q);
 }

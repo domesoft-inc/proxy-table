@@ -60,7 +60,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
+import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
@@ -314,6 +314,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('turnEvents' in q) return eventsThisTurn(state, lib, q.turnEvents, ctx);
   if ('happened' in q) return q.who === 'thatPlayer' && ctx.that !== undefined ? happened(state, q.happened, 'you', ctx.that) : (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, ctx.controller);
+  if ('castTypes' in q) return castTypes(state, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   // CR 508.1b: the players being attacked, each once ("target creature card with mana value X or less", as the target is chosen).
   if ('players' in q && q.players === 'attacked') return new Set((state.turn.combat?.attackers ?? []).flatMap((a) => (a.target && 'player' in a.target ? [a.target.player] : []))).size;

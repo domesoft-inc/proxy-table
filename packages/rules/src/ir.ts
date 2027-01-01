@@ -1849,6 +1849,8 @@ export interface Trait {
   plusByYou?: true;
   /** "Attacking enchanted player" (CR 303.4m, 508.1b): the player the source is attached to, never a planeswalker of theirs. */
   attackingHost?: true;
+  /** "If its controller controls no other creatures": nothing else that player controls fits. */
+  only?: ObjectFilter;
   /** "Attacking a battle" (CR 310.5, 508.1b): what it attacks is one now. */
   attackingA?: 'battle' | 'planeswalker';
   /** "Attacking the player who has the initiative" (CR 508.1b, 727.1). */
@@ -2269,6 +2271,8 @@ export type Quantity =
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
+  /** "Card types among spells you've cast this turn" (CR 205.2a, 601.2i), by the turn's log: each once. */
+  | { castTypes: 'you' }
   | { players: 'attacked' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
   /** "half X, rounded down" (up: rounded up). */
   /** parts: 3 for "a third of" (CR 107.1a). */

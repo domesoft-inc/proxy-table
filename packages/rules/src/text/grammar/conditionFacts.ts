@@ -39,6 +39,7 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('there are'), atLeast, lit('permanent types among cards in your graveyard')), ([, [cmp, n]]) => compare({ cardTypesIn: 'you', permanent: true }, cmp, n)),
   map(seq(lit('there are'), atLeast, lit('card types among cards in your graveyard')), ([, [cmp, n]]) => compare({ cardTypesIn: 'you' }, cmp, n)),
   // Different mana values (CR 202.3).
+  map(seq(lit('there are'), atLeast, lit('mana values among cards in your hand')), ([, [cmp, n]]) => compare({ kindsAmong: { zone: 'hand', controller: 'you' }, kind: 'manaValue' }, cmp, n)),
   map(seq(lit('there are'), atLeast, lit('mana values among'), yardCards), ([, [cmp, n], , f]) => compare({ kindsAmong: f, kind: 'manaValue' }, cmp, n)),
   map(seq(alt(word("there's"), lit('there is')), yardCard), ([, f]) => compare({ count: f }, '>=', 1)),
   map(seq(bareCard, many(map(seq(word('and'), bareCard), ([, f]) => f)), lit('(is|are) in your graveyard')), ([first, more]): ConditionIR =>

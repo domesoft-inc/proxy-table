@@ -51,6 +51,10 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
     if (on === null || !at || !('player' in at) || at.player !== on) return false;
   }
+  if (t.only) {
+    const f = t.only;
+    if (!lib || allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.controller === d.controller && matchesFilter(state, f, o, { controller: d.controller, source: null }))) return false;
+  }
   if (t.attackingA) {
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
     if (!at || !('obj' in at) || !(all?.find((x) => x.id === at.obj) ?? (lib && state.objects[at.obj]?.zone === 'battlefield' ? chars(state, lib, at.obj) : undefined))?.types.includes(t.attackingA)) return false;

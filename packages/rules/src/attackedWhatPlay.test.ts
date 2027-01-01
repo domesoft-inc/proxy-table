@@ -63,7 +63,7 @@ it('a basic land of a type none of your lands has', () => {
   const shaman = beast('Test Hive', "Whenever Test Hive attacks, you may search your library for a basic land card that doesn't share a land type with a land you control, put that card onto the battlefield, then shuffle.");
   const t = tableOf([[shaman, basic('Forest', 'Grove')], [basic('Island', 'Far Isle')]], { libraries: [[basic('Forest', 'Wood'), basic('Island', 'Lake'), ...wood('D')], wood('E')] });
   let found: string[] = [];
-  fight(t, [['Test Hive', 1]], [], both(say(true), (p, x) => { if (p.body.k === 'chooseObjects' || p.body.k === 'search') found = x.names((p.body as { from: string[] }).from); return pick('Lake')(p, x); }));
+  fight(t, [['Test Hive', 1]], [], both(say(true), (p, x) => { if (p.body.k === 'chooseObjects') found = x.names((p.body as { from: string[] }).from); return pick('Lake')(p, x); }));
   expect(found).toEqual(['Lake']);
   expect(countNamed(t, 'Lake')).toBe(1);
 });

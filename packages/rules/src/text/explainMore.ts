@@ -93,6 +93,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");
   if (trait?.attackingHost) out.push('attacking enchanted player');
+  if (trait?.only) out.push('whose controller controls no other ' + filterText(trait.only, true));
   if (trait?.attackingA) out.push('attacking a ' + trait.attackingA);
   if (trait?.attackingWho) out.push('attacking ' + (trait.attackingWho === 'initiative' ? 'the player who has the initiative' : trait.attackingWho === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life'));
   if (trait?.foeProtects) out.push('an opponent protects');

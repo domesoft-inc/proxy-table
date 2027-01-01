@@ -29,6 +29,7 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
+import { castTypes } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
@@ -946,6 +947,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return two ? Math.abs((run.state.players[two[0] as Seat]?.life ?? 0) - (run.state.players[two[1] as Seat]?.life ?? 0)) : 0;
   }
   if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
+  if ('castTypes' in q) return castTypes(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     if (q.players === 'votedApart') return players(run, 'votedApart').length;

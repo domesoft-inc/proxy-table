@@ -130,6 +130,11 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever you cast an? [^,.\n]*creature spell), it gains bloodthirst (\d+)\.(?: \([^\n]*\))?$/gm, (_all: string, head: string, n: string) => head + ', if an opponent was dealt damage this turn, that creature enters with ' + (n === '1' ? 'an additional +1/+1 counter' : n + ' additional +1/+1 counters') + ' on it.'],
   [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (that spell's mana value)\./g, 'becomes an X/X $1, where X is $2.'],
   [/(~ explores\. Then you may have) it (become a copy of another creature you control until end of turn)\./g, '$1 ~ $2.'],
+  [/(~ deals \d+ damage to you) and (attacks this turn if able)\./g, '$1 and ~ $2.'],
+  [/\b(If they do, spells) they cast (this turn cost)\b/g, '$1 that player casts $2'],
+  [/\bIf cards with at least (\w+) different mana values are revealed this way, (that player loses the game)\./g, 'If a card is revealed this way and there are $1 or more mana values among cards in your hand, $2.'],
+  [/\b(If you don't, sacrifice ~) and it deals damage equal to (the number of \+1\/\+1 counters on it) to (each creature without flying and each player)\./g, '$1, then it deals X damage to $3, where X is $2.'],
+  [/\b(If you don't, tap ~) and it deals X damage to you\./g, '$1, then ~ deals X damage to you.'],
   // Two coins, and what they show (CR 705.2).
   [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If you win two or more flips, $2 If you win no flips, '],
   [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],
