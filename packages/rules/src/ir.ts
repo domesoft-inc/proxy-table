@@ -659,6 +659,8 @@ export type StepIR =
       any?: true;
       /** "Up to two spells": with any, no more than this many. */
       max?: number;
+      /** The engine's own, with any and copy: the cards a copy of which was already cast. */
+      except?: string[];
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
       play?: true;
       /** "..., and mana of any type can be spent to cast that spell" (CR 609.4b). */

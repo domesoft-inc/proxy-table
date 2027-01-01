@@ -2424,7 +2424,8 @@ function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file
     const abilities = face.abilities.map((a, i) => (i === at ? unread(line.span.text, line.span, 'the text with "each" for "target" was not read') : a));
     return { ...face, abilities, summary: abilities.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood') };
   }
-  const effects = each.flatMap((a) => (a.kind === 'spell' ? [a.effect] : []));
+  // "Exile each ... card. Copy it. You may cast the copy": any number of the copies, each once (CR 707.12).
+  const effects = each.flatMap((a) => (a.kind === 'spell' ? [{ ...a.effect, steps: a.effect.steps.map((s) => (s.op === 'castNow' && s.copy && !s.random ? { ...s, any: true as const } : s)) }] : []));
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
 }
 

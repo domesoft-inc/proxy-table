@@ -3,6 +3,7 @@
 // more with these words, and that reading is taken when it understands more. So nothing here can
 // change what a card already reads as.
 import type { Card } from '@proxytable/shared';
+import { PLAYED_WORDS } from './sameWordsPlayed.js';
 
 /**
  * Spree and tiered (CR 702.172, 702.183) say in one word what is otherwise written "choose ... and
@@ -785,6 +786,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // There is one Ring-bearer of each player (CR 701.54a).
   [/\byour Ring-bearer's power\b/g, 'the greatest power among Ring-bearers you control'],
   [/\b(Exile the top [a-z]+ cards of your library\. Put all (?:[a-z]+ )?cards) from among them onto the battlefield\.$/gm, '$1 exiled this way onto the battlefield.'],
+  ...PLAYED_WORDS,
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
