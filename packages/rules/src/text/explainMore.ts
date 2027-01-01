@@ -78,6 +78,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.taps) out.push((many ? 'that have' : 'that has') + ' an activated ability with {T} in its cost');
   if (trait?.manaCosts) out.push('with mana cost ' + trait.manaCosts.map((c) => costText({ mana: c, parts: [] })).join(' or '));
   if (trait?.makesMana) out.push('with a mana ability');
+  if (trait?.companion) out.push("with doctor's companion");
   if (trait?.activates) out.push('with an activated ability' + (trait.activates === 'notMana' ? " that isn't a mana ability" : ''));
   if (trait?.loyalty) out.push('that is a loyalty ability');
   if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");

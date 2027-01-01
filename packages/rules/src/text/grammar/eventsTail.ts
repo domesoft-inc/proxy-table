@@ -56,4 +56,21 @@ const times: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('one or more counters are put on a'), filterPhrase, punct(','), lit("if it's the first time counters have been put on that creature this turn")), ([, f]) => { const what = permanent(f); return what && { ev: 'countersPut' as const, oneOrMore: true as const, filter: what, more: { time: FIRST, timeOf: 'object' as const } }; }),
 );
 
-export const eventsTail: P<TriggerIR> = alt<P<TriggerIR>[]>(deeds, aimed, times);
+const CHOSEN: ObjectFilter = { chosenName: true };
+const others: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  // Asked as the damage is dealt, not again later (CR 603.2).
+  map(seq(subject, lit('deals combat damage to a player who controls more lands than you')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'each' as const, combat: true as const,
+    while: { c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'you' as const } }, cmp: '<' as const, b: { count: { types: ['land' as const], controller: 'thatPlayer' as const } } } } })),
+  map(lit("you cast a doctor spell or creature spell with doctor's companion"), () => ({ ev: 'cast' as const, whose: 'your' as const, filter: { anyOf: [{ subtypes: ['Doctor'] }, { types: ['creature' as const], trait: { companion: true as const } }] } })),
+  // Four kinds of permanent, one of which it is.
+  map(seq(word('a'), word('swamp', 'mountain', 'plains', 'island', 'forest'), punct(','), word('swamp', 'mountain', 'plains', 'island', 'forest'), punct(','), filterPhrase, punct(','), word('or'), filterPhrase, lit('becomes tapped')), ([, a, , b, , f, , , g]) => {
+    const [x, y] = [permanent(f), permanent(g)];
+    const land = (w: string): ObjectFilter => ({ subtypes: [w.charAt(0).toUpperCase() + w.slice(1)] });
+    return x && y && { ev: 'tapped' as const, filter: { anyOf: [land(a), land(b), x, y] } };
+  }),
+  map(seq(whoseWord, word('cast', 'casts'), lit('a spell with the chosen name or'), word('activate', 'activates'), lit('an ability of a source with the chosen name')), ([w]) => ({ ev: 'cast' as const, whose: w, filter: CHOSEN, or: [{ ev: 'activates' as const, whose: w, filter: CHOSEN }] })),
+  map(lit('~ or another creature with the same name deals combat damage to a player'), () => ({ ev: 'dealsDamage' as const, filter: { types: ['creature' as const], sameNameAsSource: true as const }, whose: 'each' as const, combat: true as const })),
+  map(lit('a source of the chosen color deals damage to you'), () => ({ ev: 'dealsDamage' as const, filter: { chosenColor: true as const }, whose: 'your' as const })),
+);
+
+export const eventsTail: P<TriggerIR> = alt<P<TriggerIR>[]>(deeds, aimed, times, others);

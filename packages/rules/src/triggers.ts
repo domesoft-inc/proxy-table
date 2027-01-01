@@ -526,7 +526,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
     case 'castHow': return ctx.source === null ? null : castHow(state, findObject(state, ctx.source), c);
-    case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
+    case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as, ctx.controller);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
     case 'playerChosen': return null;
     case 'extraPaid': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
@@ -1820,7 +1820,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const offer = ir.effect.steps.length === 1 ? ir.effect.steps[0] : undefined;
           if ((offer?.op === 'may' || offer?.op === 'pay') && offer.once && readTurnLog(state)?.counts?.[c.d.id + ':' + index + ':done']) return;
           // "while ...": part of the event, so asked now and not again (CR 603.2).
-          if (when.while && condition(state, lib, when.while, { ...ctx, it: fact.subject }) !== true) return;
+          if (when.while && condition(state, lib, when.while, { ...ctx, ...(fact.player === null ? {} : { player: fact.player }), it: fact.subject }) !== true) return;
           // CR 603.4: an intervening "if" is checked now; one the engine cannot read triggers and is confirmed later.
           let confidence: Confidence = ir.conf;
           let thatPlayer: Record<string, Binding> = {};

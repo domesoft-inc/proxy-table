@@ -1725,6 +1725,8 @@ export interface Trait {
   controllerDid?: 'spell' | 'attack';
   /** "With a mana ability" (CR 605.1). */
   makesMana?: true;
+  /** "With doctor's companion" (CR 702.124m): a rule of its deck, printed on it. */
+  companion?: true;
   /** "With an activated ability", or with one "that isn't a mana ability" (CR 602.1, 605.1a). */
   activates?: 'any' | 'notMana';
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
@@ -2291,7 +2293,7 @@ export type ConditionIR =
       /** For sacrificed: only permanents of this card type or subtype ("if you sacrificed two or more artifacts this turn", "a Food"). */
       of?: string }
   /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
-  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Dealt damage that was no combat damage (CR 120.2b). */ 'noncombatDamage' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */
@@ -2392,7 +2394,7 @@ export type ConditionIR =
   /** "You controlled a Dragon as you cast ~" (CR 601.2i, 608.2h): noted as it became cast, whatever is controlled later. */
   | { c: 'castHow'; controlled: ObjectFilter }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
-  | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' }
+  | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' | /** "That player attacked you during their last turn": the last one they finished. */ 'attackedYouLast' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
   | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' | 'initiative' }
   /** "A player's life total is less than or equal to half their starting life total". */

@@ -1443,7 +1443,7 @@ const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i
     if (!by) continue;
     const when = trigger(t.slice(0, j), i, c);
     const v = when && when.i === j ? narrowed(when.v, by.v) : null;
-    return v === null || t.slice(by.i).some((x) => x.k === 'word' && ['it', 'its', 'they', 'them', 'their', 'those'].includes(x.w)) ? null : { v, i: by.i };
+    return v === null || (!seq(punct(','), lit('choose one of them'))(t, by.i, c) && t.slice(by.i).some((x) => x.k === 'word' && ['it', 'its', 'they', 'them', 'their', 'those'].includes(x.w))) ? null : { v, i: by.i };
   }
   return null;
 };

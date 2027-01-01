@@ -48,8 +48,8 @@ describe('facts of this turn', () => {
   it('the opponents you attacked, as an amount', () => {
     expect(sound('Whenever ~ attacks, you gain X life, where X is the number of opponents you attacked this turn.')).toMatchObject({ effect: { steps: [{ n: { happened: 'playersAttacked', who: 'you' } }] } });
   });
-  it('a kind of card, or a creature of your own, is another fact', () => {
-    expect(one('At the beginning of your end step, if a creature card left your graveyard this turn, draw a card.').conf).toBe('none');
+  it('a creature card that left your graveyard is one; a counter removed is not kept', () => {
+    expect(one('At the beginning of your end step, if a creature card left your graveyard this turn, draw a card.').conf).toBe('understood');
     expect(one('At the beginning of your end step, if a counter was removed from ~ this turn, draw a card.').conf).toBe('none');
   });
 });
