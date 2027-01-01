@@ -455,8 +455,8 @@ export type StepIR =
       cant?: true;
       /** On regenerate only: "when it regenerates this way" follows, said of this shield alone (CR 701.19a, 603.7). */
       told?: true;
-      /** On destroy only: "it can't be regenerated" (CR 701.19c). */
-      noRegenerate?: true;
+      /** On destroy only: "it can't be regenerated" (CR 701.19c); with a filter, "creatures destroyed this way can't be regenerated", said of those alone. */
+      noRegenerate?: true | ObjectFilter;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
       spareThem?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
