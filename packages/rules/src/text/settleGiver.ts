@@ -97,7 +97,7 @@ function ofMaker(a: AbilityIR, raw: string, name: string): AbilityIR | null {
   // An explanation (explain.ts) writes "~" for the token in its own ability.
   if (raw.includes('~')) return a;
   const said = namedIn(raw, name);
-  // ("Each Garruk you control" is a description, "named Sound the Call" a name.)
+  // ("Each <type> you control" is a description, "named <this card>" a name.)
   if (said === null || !/≈/.test(said.replace(/\bnamed ≈|\b(?:each|another|other) ≈/gi, ''))) return a;
   if (!/^this (?:token|creature)'s power and toughness are each equal to the number of [\w+/-]+ counters on ≈\.$/i.test(said)) return null;
   return JSON.parse(JSON.stringify(a).split(COUNTERS_ON_SELF).join('{"countersOn":{"t":"giver"}')) as AbilityIR;

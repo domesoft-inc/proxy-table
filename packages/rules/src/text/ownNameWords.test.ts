@@ -19,7 +19,7 @@ describe('words of the name that are not the card', () => {
     ['Fear', 'Enchanted creature has fear.', 'Enchanted creature has fear.'],
     ['Emberfell Ring', 'Enchanted permanent is a Moon Ring.', 'Enchanted permanent is a Moon Ring.'],
     ['Remote Orchard', 'Remove a depletion counter from Remote Orchard.', 'Remove a depletion counter from ~.'],
-    ['Slip On the Ring', 'The Ring tempts you.', 'The Ring tempts you.'],
+    ['Mind the Ring', 'The Ring tempts you.', 'The Ring tempts you.'],
   ])('%s: %s', (name, text, out) => expect(norm(name, text)).toBe(out));
 
   // The other side: the same words where they are the card.
