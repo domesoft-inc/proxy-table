@@ -52,20 +52,23 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
 /** "For each attacking creature, its owner puts it on their choice of the top or bottom": each owner in turn order says which of theirs go on top and in what order, then which lie below; all of them go at once (CR 101.4, 401.4). */
 function eachOwnerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const kept = memo.scr as { at: number; part: 'top' | 'bottom'; top: ObjId[]; bottom: ObjId[] } | null;
-  const now = kept ?? { at: 0, part: 'top' as const, top: [], bottom: [] };
+  // Who is asked and who has answered is kept, and not counted: whoever leaves meanwhile chooses nothing, and nobody is passed over (CR 800.4a).
+  const kept = memo.scr as { seat: Seat; part: 'top' | 'bottom'; done: Seat[]; top: ObjId[]; bottom: ObjId[] } | null;
+  const now = { done: [...(kept?.done ?? [])], top: [...(kept?.top ?? [])], bottom: [...(kept?.bottom ?? [])] };
   const all = objectsOf(run, step.what);
   const ofOwner = (seat: Seat): ObjId[] => all.filter((id) => getObject(state, id).owner === seat);
   const seats = apnapOrder(state).filter((s) => ofOwner(s).length > 0);
-  let { at, part } = now;
-  let given = answers;
+  let asked = kept !== null && seats.includes(kept.seat) ? kept.seat : undefined;
+  let part = asked === undefined || kept === null ? 'top' as const : kept.part;
+  let given = asked === undefined ? null : answers;
   for (;;) {
-    const seat = seats[at];
+    const seat = asked ?? seats.find((s) => !now.done.includes(s));
     if (seat === undefined) break;
+    asked = seat;
     const from = ofOwner(seat).filter((id) => !now.top.includes(id));
     if (!given) {
-      if (part === 'bottom' && from.length < 2) { now.bottom.push(...from); at += 1; part = 'top'; continue; }
-      memo.scr = { at, part, top: now.top, bottom: now.bottom };
+      if (part === 'bottom' && from.length < 2) { now.bottom.push(...from); now.done.push(seat); asked = undefined; part = 'top'; continue; }
+      memo.scr = { seat, part, ...now };
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'putting cards into their library', private: true,
         body: { k: 'chooseObjects', from, min: part === 'top' ? 0 : from.length, max: from.length, text: part === 'top' ? 'Choose those that go on top of your library, the one to lie on top first. The others go on the bottom.' : 'Choose the order in which these lie on the bottom of your library, the lowest last.' },
@@ -74,7 +77,7 @@ function eachOwnerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] 
     }
     const said = [...new Set(chosenOf(given, 0))].filter((id) => from.includes(id));
     given = null;
-    if (part === 'top') { now.top.push(...said); part = 'bottom'; } else { now.bottom.push(...said, ...from.filter((id) => !said.includes(id))); at += 1; part = 'top'; }
+    if (part === 'top') { now.top.push(...said); part = 'bottom'; } else { now.bottom.push(...said, ...from.filter((id) => !said.includes(id))); now.done.push(seat); asked = undefined; part = 'top'; }
   }
   const there = onBattlefield(state, all);
   memo.them = [...tuckBoth(run, now), ...withoutObject(state, there)];

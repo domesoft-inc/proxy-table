@@ -128,9 +128,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   const id = typeof memo.obj === 'string' ? memo.obj : null;
   const obj = id === null ? undefined : findObject(state, id);
   let answers: Answer[] | null = null;
+  let answeredBy: readonly number[] = [];
   if (typeof memo.asked === 'number') {
     // An open question of ours: its answers, unless a fix asked for it to be put again.
-    if (state.pending && t.stage >= memo.asked) answers = takeAnswers(state).answers;
+    if (state.pending && t.stage >= memo.asked) { const taken = takeAnswers(state); answers = taken.answers; answeredBy = taken.prompts.map((p) => p.seat); }
     memo.asked = null;
   }
   if (!obj || obj.zone !== 'stack' || obj.stack === null) {
@@ -160,7 +161,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   }
   const st = obj.stack;
   const run: Run = {
-    state, lib, t, memo, obj, st, you: obj.controller,
+    state, lib, t, memo, obj, st, you: obj.controller, answeredBy,
     self: ownObject(state, obj.id, st, memo.card),
   };
   for (;;) {

@@ -194,6 +194,8 @@ export interface Run {
   obj: GameObject;
   st: StackData;
   you: Seat;
+  /** Whose each of the answers is that the instruction was just given: a player may have left since they were asked (CR 800.4a). */
+  answeredBy?: readonly Seat[];
   /** What "~" is: the spell itself, or the source of the ability if it still exists. */
   self: ObjId | null;
 }
@@ -208,6 +210,12 @@ export type StepOf<K extends QStep['op']> = Having<QStep, K> & { op: K };
 export type Executor<K extends QStep['op']> = (run: Run, step: StepOf<K>, answers: Answer[] | null) => Out;
 
 export const MANUAL = (text: string): QStep[] => [{ op: 'manual', text }];
+
+/** What this player chose of the answers just given; null when they were asked nothing. */
+export function chosenBy(run: Run, answers: Answer[] | null, seat: Seat): ObjId[] | null {
+  const k = run.answeredBy?.indexOf(seat) ?? -1;
+  return k < 0 ? null : chosenOf(answers, k);
+}
 
 /** Asks, and queues this task to come back with the answers. */
 export function askFor(run: Run, prompts: Prompt | Prompt[], order: PromptGroup['order'] = 'sequential'): 'asked' {

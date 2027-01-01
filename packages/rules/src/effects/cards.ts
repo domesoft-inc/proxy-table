@@ -26,7 +26,7 @@ import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import { narrow } from './casts.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, speakingOf, topOf, whole } from './context.js';
+import { chosenBy, durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, speakingOf, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { tuck } from './tuck.js';
@@ -50,7 +50,7 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
         body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: 'Discard any number of cards, then draw that many.' }, default: { k: 'chooseObjects', objs: [] },
       })), 'parallel');
     }
-    held = held.map(([seat, ids]) => { const k = asked.findIndex(([s]) => s === seat); return [seat, k < 0 ? [] : ids.filter((id) => chosenOf(answers, k).includes(id))] as const; });
+    held = held.map(([seat, ids]) => { const chose = chosenBy(run, answers, seat) ?? []; return [seat, ids.filter((id) => chose.includes(id))] as const; });
   }
   if (step.away === 'bottom') {
     // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
@@ -62,8 +62,7 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
       })));
     }
     for (const [seat, ids] of held) {
-      const k = asked.findIndex(([s]) => s === seat);
-      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
+      const first = [...new Set(chosenBy(run, answers, seat) ?? [])].filter((id) => ids.includes(id));
       tuck(run, [...first, ...ids.filter((id) => !first.includes(id))], 'bottom');
     }
   } else if (step.away === 'shuffle') {
@@ -110,8 +109,8 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
       })), 'sequential');
     }
     began(run, 'drew');
-    seats.forEach((seat, i) => {
-      const a = answers[i];
+    seats.forEach((seat) => {
+      const a = answers[run.answeredBy?.indexOf(seat) ?? -1];
       drawCards(state, lib, seat, a?.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
       winInstead(run, seat);
     });
