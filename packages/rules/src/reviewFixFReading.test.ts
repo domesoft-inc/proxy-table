@@ -100,3 +100,22 @@ describe('a table of results', () => {
     expect([...seen].sort()).toEqual(['120', '21']);
   });
 });
+
+describe('"with a single target if that target is you" (CR 115.7)', () => {
+  const table = (aim: 0 | 1) => {
+    const t = playTable({ players: 3, hands: [[], [spell('Change the target of target spell or ability with a single target if that target is you.', 'Ward Off')]], battlefield: [[readCard('Rod', 'Artifact', '{1}', '{0}: Target player loses 3 life.')], [], []], life: [20, 20, 20] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Rod'), ability: 0 });
+    while (t.sc.state.pending) t.d.act(0, { t: 'answer', prompt: t.sc.state.pending.prompts[0]!.id, answer: { k: 'targets', chosen: [[{ player: aim }]] } });
+    t.d.pass(0);
+    return t;
+  };
+  it('an ability aimed at you', () => {
+    const t = table(1);
+    t.cast(1, 'Ward Off', (p) => (p.title.startsWith('choosing a new target') ? { k: 'targets', chosen: [[{ player: 2 }]] } : undefined));
+    expect([t.life(0), t.life(1), t.life(2)]).toEqual([20, 20, 17]);
+  });
+  it('not one aimed at somebody else', () => {
+    const t = table(0);
+    expect(() => t.cast(1, 'Ward Off')).toThrow();
+  });
+});
