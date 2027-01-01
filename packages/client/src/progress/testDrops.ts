@@ -1,5 +1,5 @@
 // The testing screen's button that shows a finished game with every kind of drop at once.
-import { costOf, dropCards, finishGame, noStats } from '@proxytable/shared';
+import { ADVANCED_GROUPS, VERSUS_ROWS, type AdvancedKind, type AdvancedStats, type AdvancedValue, costOf, dropCards, finishGame, noStats } from '@proxytable/shared';
 import './testDrops.css';
 import { picture } from '../casino/pictures.js';
 import { BACKS } from '../store/content/backs.js';
@@ -13,6 +13,21 @@ function sampleCard(name: string): HTMLElement {
   card.append(make('span', '', name), picture('🐉', '', ''), make('span', '', 'Creature · Dragon'),
     make('span', 'td-text', 'Flying. When it enters, it deals 2 damage.'), make('b', '', '3/3'));
   return card;
+}
+
+/** An invented figure for everything there is, a few of them nothing. */
+function sampleAdvanced(): AdvancedStats {
+  const value = (kind: AdvancedKind | undefined, i: number): AdvancedValue => {
+    const x = (i * 7) % 23;
+    if (kind === 'yesno') return i % 3 === 0;
+    if (kind === 'named') return { name: ['Ember Drake', 'Tide Caller of the Sunken Archive', 'Sol Ring'][i % 3]!, n: x + 1 };
+    return kind === 'text' ? 'Friend' : kind === 'decimal' ? x + 0.5 : kind === 'turn' ? x + 1 : x;
+  };
+  const rows = ADVANCED_GROUPS.flatMap((g): (readonly [string, string, AdvancedKind?])[] => [...g.rows]);
+  return {
+    values: Object.fromEntries(rows.flatMap(([key, , kind], i) => (kind === 'turn' && i % 2 ? [] : [[key, value(kind, i)]]))) as AdvancedStats['values'],
+    versus: [{ name: 'Friend', ...(Object.fromEntries(VERSUS_ROWS.map(([key], i) => [key, i * 3])) as Record<(typeof VERSUS_ROWS)[number][0], number>) }],
+  };
 }
 
 /** Plays a made-up win from level 19 with nothing handed over yet, so that everything drops. */
@@ -31,6 +46,7 @@ export function showTestDrops(): void {
   });
   showScoreboard(receipt, () => {}, {
     stats,
+    advanced: sampleAdvanced(),
     seconds: 1460,
     card: sampleCard,
     mvp: { name: 'Ember Drake', token: false, headline: 'Dealt 18 total damage & survived 7 turns', feats: ['Dealt 18 total damage', 'Survived 7 turns', 'Resurrected 3 times', 'Cast 4 times'], title: 'Your biggest damage dealer' },

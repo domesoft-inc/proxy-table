@@ -16,7 +16,7 @@ import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
 import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
-import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
+import { browserBacking, onProfile, myPlayerId, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
 import { testLevels } from './progress/testLevels.js';
 import { onSpectatorResult, shareReceipt } from './progress/social.js';
@@ -57,6 +57,8 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
       void payGameSaved(result).then((receipt) => {
         if (!receipt) return;
         shareReceipt(result.gameId, receipt);
+        const player = myPlayerId();
+        if (player && isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.saveStats(player, result)).catch(() => {});
         void showScoreboardLater(receipt, done, result, index);
       });
     },
@@ -135,6 +137,8 @@ export async function startApp(root: HTMLElement): Promise<void> {
     prepareTestBuild();
     testBuildBadge(document.body);
   } else if (!demo && !fixtures) await openProfile(await profileBacking());
+  // Games played while Drive could not be reached.
+  if (isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.sendWaitingStats()).catch(() => {});
   try {
     startCosmetics();
   } catch (error) {

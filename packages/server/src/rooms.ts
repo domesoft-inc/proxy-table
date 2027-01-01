@@ -681,7 +681,7 @@ export class Room {
     const rows = count.seats.map((own): ReceiptRow => {
       const peer = this.peers.get(own.seat);
       const bot = peer instanceof BotSeat ? peer : null;
-      const line: ReceiptRow = { seat: own.seat, name: count.table[own.seat]?.name ?? '', level: bot?.kit?.level ?? (peer && this.levels.get(peer)) ?? 0, won: own.won, stats: own.stats, seconds };
+      const line: ReceiptRow = { seat: own.seat, name: count.table[own.seat]?.name ?? '', level: bot?.kit?.level ?? (peer && this.levels.get(peer)) ?? 0, won: own.won, stats: own.stats, advanced: own.advanced, seconds };
       if (!bot) return line;
       const progress = { ...freshProgress(), rolls: 0, level: line.level };
       return { ...line, bot: true, receipt: finishGame(progress, own.stats, own, this.flavor) };
@@ -729,8 +729,8 @@ export class Room {
       const own = count.seats.find((s) => s.seat === seat);
       if (!own || bots.has(seat)) continue;
       const table: ResultPlayer[] = count.table.map((p, i) => ({ ...p, you: i === seat }));
-      const { stats, mvp, won, draw, players, place, deck } = own;
-      peer.send({ t: 'botResult', result: { t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes, replaces }), table, seconds, stats, mvp, won, draw, players, place, deck } });
+      const { stats, advanced, mvp, won, draw, players, place, deck } = own;
+      peer.send({ t: 'botResult', result: { t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes, replaces }), table, seconds, stats, advanced, mvp, won, draw, players, place, deck } });
     }
   }
 
@@ -780,8 +780,8 @@ export class Room {
     if (!own) return;
     const { gameId, seconds, supersedes, replaces } = result;
     const table: ResultPlayer[] = result.table.map((p, i) => ({ ...p, you: i === seat }));
-    const { stats, mvp, won, draw, players, place, deck } = own;
-    const sent = peer.send({ t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes }), ...(replaces === undefined ? {} : { replaces }), table, seconds, stats, mvp, won, draw, players, place, deck });
+    const { stats, advanced, mvp, won, draw, players, place, deck } = own;
+    const sent = peer.send({ t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes }), ...(replaces === undefined ? {} : { replaces }), table, seconds, stats, advanced, mvp, won, draw, players, place, deck });
     // Still owed when it did not go out: the room is kept for them, and they are told on coming back.
     if (sent === false || settlement.k !== 'owed') return;
     settlement.unpaid.delete(seat);

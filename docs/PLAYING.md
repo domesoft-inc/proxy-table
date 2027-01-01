@@ -501,6 +501,10 @@ next game does it. A level that adds a challenge to your board says so there too
 - **Experience receipt:** your XP added up line by line, any win streak, and your Pizza Roll payout.
 - **Match statistics:** damage, spells, creatures, cards, turns and mana. A gold **+XP** tag marks the
   numbers that add to your match score. The other numbers are just for bragging.
+- **Advanced Statistics:** the button under the match statistics opens more than 200 further numbers, in
+  sections: card awards, firsts, combat, mana, luck, and you against each opponent. They pay no XP. The
+  desktop app saves them to the group's Google Drive after each game and keeps no copy on your computer
+  once they are there. Without internet they wait and go up later.
 
 "Mana made" counts mana your cards produced. "Your longest turn" includes the time others spent
 answering during it. A free table has no end and no rules to count with, so it has no results screen.

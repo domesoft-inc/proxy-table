@@ -75,6 +75,16 @@ body:has(> .pt-over) .sb-scroll { padding-top: 62px; }
 .sb-stat b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .sb-stat em { font-style: normal; font-size: 10px; font-weight: 800; padding: 0 6px; border-radius: 10px; color: #1b1300; background: var(--sb); }
 .sb-stat.zero { opacity: 0.42; }
+/* A figure may be a card's name. */
+.sb-stat.adv b { max-width: 60%; text-align: right; overflow-wrap: anywhere; }
+.sb-advanced { margin-top: 14px; text-align: center; }
+.sb-advanced .sb-groups { margin-top: 12px; text-align: left; }
+.sb-advanced [hidden] { display: none; }
+.sb-more { padding: 8px 22px; font: 700 13px var(--sb-serif); letter-spacing: 0.14em; color: var(--sb-2); background: #ffffff0d; border: 1px solid color-mix(in srgb, var(--sb) 60%, transparent); border-radius: 10px; cursor: pointer; }
+.sb-more::after { content: ' ▾'; }
+.sb-more[aria-expanded='true']::after { content: ' ▴'; }
+.sb-more:hover { background: #ffffff1c; }
+.sb-more:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .sb-stat.bar span { flex: 0 0 70px; }
 .sb-stat.bar i { flex: 1; height: 8px; border-radius: 4px; background: #05060c; overflow: hidden; }
 .sb-stat.bar u { display: block; height: 100%; border-radius: 4px; }

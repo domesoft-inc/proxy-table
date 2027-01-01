@@ -34,6 +34,7 @@ import {
   type SeatView,
 } from '@proxytable/rules';
 import { countEvents, countView, finalStats, mvpOf, newCount, placeOf, type Count } from '../../profiles/counter.js';
+import { finalTally, newTally, tallyEvents, tallyView, type Tally } from '../../profiles/tally.js';
 import * as v from '../../validate.js';
 import { libraryOf } from '../lobby.js';
 import type { GameCount, RulesHost, RulesWaiting } from '../rulesApi.js';
@@ -58,17 +59,22 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; tally: Tally; beforeCast?: Counted } | null;
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
+  /** The advanced statistics of the whole table. */
+  tally: Tally;
   /** The printing each seat chose for its tokens. */
   tokens: readonly (readonly CardRef[])[];
   /**
    * The counts as they were when the cast now being paid for began, for a cancel to put back.
    * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
    */
-  beforeCast?: Count[];
+  beforeCast?: Counted;
 }
+
+type Counted = Pick<Running, 'counts' | 'tally'>;
+const counted = ({ counts, tally }: Counted): Counted => structuredClone({ counts, tally });
 
 type ViewMsg = Extract<RulesServerMsg<SeatView>, { t: 'rulesView' }>;
 type ReportMsg = Extract<RulesServerMsg, { t: 'rulesReport' }>;
@@ -265,7 +271,7 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
+    this.game = { lib, state, undo: null, counts: g.seats.map(newCount), tally: newTally(g.seats.length), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -300,6 +306,7 @@ export class RulesRoom implements RulesHost {
     game.state = { ...game.undo.state, v: game.state.v + 1 };
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
+    game.tally = game.undo.tally;
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
@@ -369,12 +376,12 @@ export class RulesRoom implements RulesHost {
   private commit(r: Extract<ApplyResult, { ok: true }>, undoBy: Seat | null, byHand = false): void {
     const game = this.game!;
     const before = game.beforeCast;
-    if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
-    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
+    if (!game.state.casting && r.state.casting) game.beforeCast = counted(game);
+    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, ...counted(game), ...(before ? { beforeCast: before } : {}) };
     game.state = r.state;
     this.send(r.events, byHand);
     // A cancelled cast never happened (CR 601.2), the mana made for it included.
-    if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) game.counts = structuredClone(game.beforeCast);
+    if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) Object.assign(game, counted(game.beforeCast));
     // The cast is over, cancelled or made: its snapshot must not serve a later one.
     if (!r.state.casting) delete game.beforeCast;
   }
@@ -399,6 +406,9 @@ export class RulesRoom implements RulesHost {
     });
     const events = eventsFor(game.state, game.lib, null, all);
     if (events.length > 0 || lines.length > 0) this.spectatorOut.push({ t: 'rulesEvents', events, lines });
+    const details = new Map(all.flatMap((ev) => (ev.was && ev.vis === 'public' ? [[ev.seq, ev.was] as const] : [])));
+    tallyEvents(game.tally, events, byHand, this.now(), details);
+    tallyView(game.tally, this.viewMsg(null).view, this.now());
   }
 
   // ---- what the room sends -----------------------------------------------------------------------
@@ -577,6 +587,7 @@ export class RulesRoom implements RulesHost {
     const view = this.viewMsg(null).view;
     const over = view.result;
     if (!over) return null;
+    const advanced = finalTally(game.tally, this.g.seats.map((s) => s.name), over.winners, this.now());
     return {
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
@@ -588,6 +599,7 @@ export class RulesRoom implements RulesHost {
       seats: game.counts.map((count, seat) => ({
         seat,
         stats: finalStats(count, seat, view.turn.number, this.now()),
+        advanced: advanced[seat]!,
         mvp: printedMvp(mvpOf(count, seat, view.turn.number), player(this.g, seat).deck),
         won: over.winners.includes(seat),
         draw: over.draw,

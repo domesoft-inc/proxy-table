@@ -1,8 +1,9 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
 import { picture } from '../casino/pictures.js';
+import { advancedStats } from './advancedPanel.js';
 import { profile } from './profile.js';
 import { onReceipts, tableReceipts } from './social.js';
 import { onWagerOutcome, wagerOutcome } from './wagers.js';
@@ -14,6 +15,8 @@ import { button, celebrateAll, make, xpBar } from './ui.js';
 /** What the game itself was like, when there was one to tell of (the testing screen may have none). */
 export interface MatchReport {
   stats: MatchStats;
+  /** Everything else that was counted, behind a button. */
+  advanced?: AdvancedStats;
   mvp?: Mvp | null;
   /** How long it lasted, in seconds; 0 when unknown. */
   seconds?: number;
@@ -65,7 +68,7 @@ function everyonePanel(gameId: string, withStats = false): { element: HTMLElemen
     shown.replaceChildren(
       row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.'),
       // A player has their own on their screen; a watcher has no other place to read them.
-      ...(withStats && row.stats ? [statsPanel({ stats: row.stats, seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
+      ...(withStats && row.stats ? [statsPanel({ stats: row.stats, ...(row.advanced ? { advanced: row.advanced } : {}), seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
     );
   };
   draw();
@@ -402,7 +405,7 @@ function statsPanel(match: MatchReport, r: Receipt | undefined, title = 'Match s
     mana.append(row);
   }
   grid.append(mana);
-  return panel('sb-stats', title, grid);
+  return panel('sb-stats', title, grid, match.advanced ? advancedStats(match.advanced) : null);
 }
 
 /**
