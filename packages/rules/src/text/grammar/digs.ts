@@ -143,6 +143,7 @@ const rest: P<Rest> = alt<P<Rest>[]>(
   map(seq(theRest, opt(word('back')), lit('on top of your library'), opt(lit('in any order'))), ([, , , order]) => ({ rest: 'top' as const, ...(order ? { order: true as const } : {}) })),
   map(seq(theRest, lit('into your graveyard')), () => ({ rest: 'graveyard' as const })),
   map(seq(theRest, lit('into your hand')), () => ({ rest: 'hand' as const })),
+  map(alt(lit('exile the rest'), lit('the rest into exile')), () => ({ rest: 'exile' as const })),
 );
 const shuffled: P<Rest> = map(seq(word('shuffle'), opt(seq(lit('the rest'), lit('into your library')))), () => ({ rest: 'top' as const, shuffle: true as const }));
 

@@ -98,4 +98,7 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\b([Ee]ach creature) with the same mana value as the sacrificed creature\b/g, "$1 with mana value equal to the sacrificed creature's mana value"],
   [/\b((?:[Tt]arget|[Tt]hat) land becomes an? [^.\n"]*? creature) that's still a land\./g, "$1. It's still a land."],
   [/(^|: )Put an? (\w+) counter on (~|this \w+) or remove an? \2 counter from it\./gm, '$1Choose one —\n• Put a $2 counter on $3.\n• Remove a $2 counter from $3.'],
+  [/\b(?:If|When) this mana is spent to cast\b/g, 'When that mana is spent to cast'],
+  [/\b([Aa]dd )(\{[WUBRGC]\}), plus an additional \2 for each ([^.\n]*)\./g, '$1$2. Add $2 for each $3.'],
+  [/\b([Pp]revent the next \d+ damage that would be dealt to any target this turn\. If it's a (?:[a-z]+ )?creature, prevent the next \d+ damage) instead\./g, '$1 that would be dealt to that creature this turn instead.'],
 ];

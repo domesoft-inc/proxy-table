@@ -1,6 +1,6 @@
 // Instructions one to five spells print: several creatures that each deal their damage, two targets of one player of whom that player
 // gives up one, all combat phases of a turn skipped, life as much as the target has of something.
-import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
+import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, mapAt, number, opt, punct, seq, word } from './kit.js';
@@ -98,8 +98,33 @@ const moreThisTurn: P<StepIR[]> = map(seq(lit('this turn'), punct(','), lit('eac
 const reattaches: P<StepIR[]> = map(seq(lit('attach target aura attached to a'), word('creature', 'land', 'permanent'), lit('to another'), word('creature', 'land', 'permanent')), ([, was, , to]) => (was !== to ? null : [
   { op: 'attach', what: { t: 'target', i: 0, req: { what: 'object', filter: { subtypes: ['Aura'], trait: { on: was as 'creature' | 'land' | 'permanent' } }, min: 1, max: 1, text: 'target Aura attached to a ' + was } }, to: { t: 'each', filter: was === 'permanent' ? {} : { types: [was as 'creature' | 'land'] } }, pick: 'to', another: true }]));
 
+/** "Draw three cards, then discard one of them", "Draw a card and reveal it. If it isn't a land card, discard it" (CR 608.2c): one of the cards just drawn, and no other. */
+export const drawnOnes: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  map(seq(word('draw'), amount, word('cards'), punct(','), lit('then discard one of them')), ([, n]): StepIR[] => [
+    { op: 'draw', who: 'you', n, told: true }, { op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'discard', who: 'you', n: 1, what: { t: 'it' } }]),
+  map(seq(lit('draw a card and reveal it'), punct('.'), lit("if it isn't a"), filterPhrase, punct(','), lit('discard it')), ([, , , f]): StepIR[] | null => {
+    const { zone: _z, ...filter } = f.f;
+    return f.plural || filter.controller !== undefined ? null : [{ op: 'draw', who: 'you', n: 1, told: true }, { op: 'revealCards', what: { t: 'it' } },
+      { op: 'if', cond: { c: 'not', cond: { c: 'is', what: { t: 'it' }, filter } }, then: { steps: [{ op: 'discard', who: 'you', n: 1, what: { t: 'it' } }] } }];
+  }),
+);
+/** "Shuffle up to four cards from your graveyard into your library": chosen as it is done, no targets (CR 608.2d, 701.24). */
+const yardBack: P<StepIR[]> = map(seq(opt(word('you')), word('shuffle'), alt(map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })), map(amount, (n) => ({ n }))), word('card', 'cards'), lit('from your graveyard into your library')), ([, , k]) =>
+  [{ op: 'chooses', who: 'you', filter: { zone: 'graveyard', controller: 'you' }, ...k }, { op: 'shuffleInto', what: { t: 'it' } }]);
+/** "Starting with you, each player may put a permanent card from their hand onto the battlefield. Repeat this process until no one puts a card onto the battlefield" (CR 608.2c). */
+export const inTurnsPut: P<StepIR[]> = map(seq(lit('starting with you'), punct(','), lit('each player may put'), word('a', 'an'), filterPhrase, lit('from their hand onto the battlefield'),
+  opt(seq(punct('.'), lit('repeat this process until no one puts a card onto the battlefield')))), ([, , , , f, , more]) => {
+  if (f.plural || (f.f.zone !== undefined && f.f.zone !== 'hand' && f.f.zone !== 'battlefield') || f.f.controller !== undefined) return null;
+  const turns: StepIR = { op: 'eachDoes', who: 'eachPlayer', body: { steps: putsOne('thatPlayer', f.f) } };
+  return more === undefined ? [turns] : [turns, { op: 'if', cond: { c: 'result', of: 'entered' }, then: { steps: [{ op: 'again' }] } }];
+});
+/** "Its controller may put a creature card from their hand onto the battlefield": of a spell countered or a permanent destroyed just before. */
+const theirsPuts: P<StepIR[]> = map(seq(lit('its controller may put'), word('a', 'an'), filterPhrase, lit('from their hand onto the battlefield')), ([, , f]) =>
+  (f.plural || f.f.controller !== undefined ? null : putsOne('controllerOfIt', f.f)));
+const putsOne = (who: PlayerRef, { zone: _z, ...f }: ObjectFilter): StepIR[] => [{ op: 'chooses', who, filter: sortFilter({ ...f, zone: 'hand' }), n: 1, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner' }];
+
 /** "Shuffle a card from your hand into your library" (CR 701.24). */
 const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
 const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
+export const tailSpells: P<StepIR[]>[] = [withAttached, yardBack, theirsPuts, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];

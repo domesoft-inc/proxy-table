@@ -1524,6 +1524,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // An amount is named afterwards or, when it is the event's own, first.
       const counted = typeof s.n === 'object' && !('x' in s.n) && timesX(s.n) === null;
       const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
+      if (s.rest === 'exile') return one(top + (s.filter ? '. You may put ' + article(cardWords(s.filter, false)) + ' from among them' : '. Put ' + (s.take === 1 ? 'one' : amountText(s.take)) + ' of them') + ' into your hand and exile the rest');
       // The rest under another player's library, and these on top.
       if (s.of && s.to === 'library') return one(top.replace(/\byour library\b/, (s.of.t === 'target' ? s.of.req.text + "'s" : "that player's") + ' library') + ', put ' + (s.filter ? 'any number' : amountText(s.take)) + ' of them on top of that library in any order, then put the rest on the bottom of that library in any order');
       if (s.of || (s.to === 'exile' && (!s.filter || Object.keys(s.filter).length === 0))) {
