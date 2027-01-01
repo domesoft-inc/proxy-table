@@ -365,7 +365,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx, it?: ObjId): number {
   const log = readTurnLog(state);
-  const all = turnedObjects(state, q.turned).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  const all = turnedObjects(state, q.turned).filter((d) => (q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx)) && matchesFilter(state, q.filter, d, ctx, lib));
   // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
   const total = (of: readonly { manaValue: number }[]): number => (q.sum ? of.reduce((n, d) => n + d.manaValue, 0) : of.length);
   if (q.butIt === 'self') {
