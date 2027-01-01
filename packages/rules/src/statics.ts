@@ -28,7 +28,7 @@ import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
-import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
+import { beganNumber, isPrime, turnFact, turnedObjects } from './turnFacts.js';
 import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -311,6 +311,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const vs = that === undefined ? [null] : apnapOrder(state).filter((s) => isPlaying(state, s) && s !== that).map((s) => quantityPrinted(state, q.othersMost, all, you, source, s, lib));
     return vs.includes(null) ? null : Math.max(-Infinity, ...(vs as number[]));
   }
+  if ('began' in q) return beganNumber(state, q, q.of === 'you' ? you : that);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('distinctNames' in q) return differentNames(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name));
   if ('cardTypesIn' in q && lib) {

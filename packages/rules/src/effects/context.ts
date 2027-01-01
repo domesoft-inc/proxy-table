@@ -30,6 +30,7 @@ import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmon
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
+import { beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -900,6 +901,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('othersMost' in q) return null;   // Only a condition about one of several players asks (triggers.ts).
   if ('unspentMana' in q) return run.state.players[run.you]?.pool.length ?? null;
+  if ('began' in q) return beganNumber(run.state, q, players(run, q.of)[0]);
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;

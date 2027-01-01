@@ -2092,6 +2092,8 @@ export type Quantity =
   /** "The greatest number of cards an opponent has drawn this turn": of the one opponent with the most. */
   | { mostHappened: Happening }
   | { lifeOf: PlayerRef }
+  /** "That player's life total as the turn began", "the number of untapped lands they controlled at the beginning of this turn" (TurnState.began). */
+  | { began: 'life' | 'untappedLands'; of: 'you' | 'thatPlayer' }
   /** "An opponent has three or more poison counters" (CR 122.1f). */
   | { poison: PlayerRef }
   /**
@@ -2327,7 +2329,13 @@ export type TurnFactIR =
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
-  | { k: 'hitCreature'; by: Ref }
+  | { k: 'hitCreature'; by: Ref; /** Combat damage to a creature, whichever (CR 510.2). */ combat?: true }
+  /** As this turn began, before anything untapped (CR 500.1, 502): you had no cards in hand, you were the monarch, what was untapped. */
+  | { k: 'began'; was: 'emptyHand' | 'monarch' } | { k: 'began'; was: 'untapped'; what: Ref }
+  /** "~ blocked or was blocked since your last upkeep", "attacked or blocked" (as). */
+  | { k: 'foughtSince'; what: Ref; as: 'block' | 'any' }
+  /** You have been dealt combat damage since your last turn (CR 510.2). */
+  | { k: 'hurtSince' }
   /** "a source you controlled dealt 5 or more damage this turn": one source, all it dealt in the turn added up (CR 120.7, 608.2i). */
   | { k: 'sourceDealt'; n: number }
   /** "red sources you controlled dealt 4 or more noncombat damage this turn": all such sources together, each of that color as it dealt it (CR 105.2, 120.3, 608.2i). */

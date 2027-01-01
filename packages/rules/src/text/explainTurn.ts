@@ -128,7 +128,10 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'damagedIt': return name(fact.by) + ' dealt damage to ' + name(fact.what) + ' this turn';
     case 'enlisted': return name(fact.what) + ' enlisted a creature this combat';
     case 'sourceDealt': return 'a source you controlled dealt ' + fact.n + ' or more damage this turn';
-    case 'hitCreature': return name(fact.by) + ' dealt damage to another creature this turn';
+    case 'began': return fact.was === 'untapped' ? name(fact.what) + ' started the turn untapped' : fact.was === 'monarch' ? 'you were the monarch as the turn began' : 'you had no cards in hand at the beginning of this turn';
+    case 'foughtSince': return name(fact.what) + (fact.as === 'any' ? ' attacked or blocked' : ' has blocked or been blocked') + ' since your last upkeep';
+    case 'hurtSince': return "you've been dealt combat damage since your last turn";
+    case 'hitCreature': return fact.combat ? name(fact.by) + ' dealt combat damage to a creature this turn' : name(fact.by) + ' dealt damage to another creature this turn';
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
     case 'attackedLastTurn': return name(fact.what) + " attacked during its controller's last turn";
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';

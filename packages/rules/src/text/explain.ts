@@ -338,6 +338,7 @@ export function quantityText(q: Quantity): string {
   if ('said' in q) return saidText(q);
   if ('poison' in q) return q.poison === 'you' ? 'the number of poison counters you have' : 'the number of poison counters that player has';
   if ('unspentMana' in q) return 'the number of unspent mana you have';
+  if ('began' in q) return q.began === 'life' ? (q.of === 'you' ? 'your' : "that player's") + ' life total as the turn began' : 'the number of untapped lands ' + (q.of === 'you' ? 'you' : 'they') + ' controlled at the beginning of this turn';
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsAmong' in q) return 'the number of colors among ' + filterText(q.colorsAmong, true) + (q.cast ? " and spells you've cast this turn" : '');
   if ('symbols' in q) return 'the number of ' + COLOR_NAMES[q.symbols] + ' mana symbols in ' + (q.of.t === 'it' ? "those cards'" : "the revealed cards'") + ' mana costs';
