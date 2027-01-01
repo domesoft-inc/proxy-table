@@ -797,6 +797,17 @@ function paidAs(cond: ConditionIR, from: GameObject | null): ConditionIR {
   return { ...cond, a: spent === 'colors' ? colorsAmong(mana) : mana.filter((u) => spent === 'any' || u.type === spent).length };
 }
 
+/** Whether the condition of an effect on how something enters keeps it from applying. from: the spell it is or was, null when it was none; src: the permanent that says it, null for the one that enters. */
+export function entryExcused(state: GameState, lib: CardLibrary, rep: ReplacementIR, from: GameObject | null, controller: Seat, src: ObjId | null): boolean {
+  if (rep.unless === undefined) return false;
+  const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === controller;
+  // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
+  if (rep.unless.c === 'not' && rep.unless.cond.c === 'youCast') return !cast || (rep.unless.cond.fromHand === true && from?.stack?.castFrom !== 'hand');
+  // "... if you didn't cast it from your hand": it does not when they did.
+  if (rep.unless.c === 'youCast') return cast && (!rep.unless.fromHand || from?.stack?.castFrom === 'hand');
+  return excused(state, lib, { ...rep, unless: paidAs(rep.unless, from) }, controller, src);
+}
+
 /**
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
@@ -813,14 +824,7 @@ export function enteringChanges(
   let untapped = false;
   const applyOne = (said: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     const rep = src !== null && said.apply.k === 'entersWithCounters' ? { ...said, apply: { ...said.apply, n: ofSource(state, lib, said.apply.n, src) } } : said;
-    // "... if you cast it from your hand": asked of the spell it is (a copy of a spell was not cast, CR 707.10).
-    if (rep.unless?.c === 'not' && rep.unless.cond.c === 'youCast') {
-      const cast = from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController;
-      if (!cast || (rep.unless.cond.fromHand && from?.stack?.castFrom !== 'hand')) return;
-    } else if (rep.unless?.c === 'youCast') {
-      // "... if you didn't cast it from your hand": it does not when they did.
-      if (from?.stack?.kind === 'spell' && from.kind === 'card' && from.controller === srcController && (!rep.unless.fromHand || from.stack.castFrom === 'hand')) return;
-    } else if (excused(state, lib, rep.unless ? { ...rep, unless: paidAs(rep.unless, from) } : rep, srcController, src)) return;
+    if (entryExcused(state, lib, rep, from, srcController, src)) return;
     if (rep.kicked !== undefined && !wasKicked(from ?? undefined, rep.kicked === '' ? undefined : rep.kicked)) return;
     if (rep.escaped && (from?.stack?.way?.tag !== 'escape' || from.kind !== 'card')) return;   // a copy was not cast (CR 702.138b)
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
