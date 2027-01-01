@@ -296,6 +296,10 @@ describe('explanations of what another player reveals and of what is not so', ()
     expect(told("At the beginning of your upkeep, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard."))
       .toContain('you may reveal the top card of your library and put it into your hand');
   });
+  it('a counted number of cards looked at, or searched for in the library of another', () => {
+    expect(told('{T}: Look at the top X cards of your library, where X is the number of Wizards on the battlefield, then put them back in any order.')).toMatch(/top X cards of your library and put them back in any order, where X is the number of Wizards/);
+    expect(told('{T}: Search target player\'s library for up to X cards, where X is the number of Swamps you control, and exile them. Then that player shuffles.')).toMatch(/up to X cards.*where X is the number of Swamps you control/);
+  });
   it('a condition that is denied', () => {
     expect(told("Whenever a player casts a spell, if it's not that player's turn, that player draws a card.")).toContain("if it's not that player's turn");
     expect(told('At the beginning of your upkeep, if an opponent is the monarch, you gain 1 life.')).toContain('if an opponent is the monarch');

@@ -1206,7 +1206,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const what = kind + (single ? 'card' : 'cards') + (chosenName ? ' with that name' : '') + (s.sameName ? ' with the same name as ' + refText(s.sameName) : '');
       const it = single ? 'it' : 'them';
       const who = PLAYER_WORDS[s.who];
-      return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + what)
+      return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + counted(s.n) + ' ' + what)
         + (s.to === 'exile' ? ' and exile ' + it + (s.faceDown ? ' face down' : '') : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
@@ -1371,7 +1371,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
     case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : ''));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
-    case 'look': return one(lookText(s, { filterText, amountText, article }));
+    case 'look': return one(lookText(s, { filterText, amountText: counted, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
     case 'suspend': return one(s.paid ? 'put ' + amountText(s.n as Quantity) + " time counters on the exiled card. If it doesn't have suspend, it gains suspend" : 'exile ' + refText(s.what) + ' with ' + (s.n === 'itsManaValue' ? 'a number of time counters on it equal to its mana value' : (s.n === 1 ? 'a time counter' : amountText(s.n) + ' time counters') + ' on it') + (s.gain ? ". If it doesn't have suspend, it gains suspend" : ''));
@@ -2928,7 +2928,7 @@ function onlyIfText(c: ConditionIR): string {
 const wellSaid = (said: string): string => said
   .replace(/\bsuspected suspected\b/g, 'suspected').replace(/\byou may may\b/g, 'you may').replace(/\byou you\b/g, 'you').replace(/\ban (?=Unicorn)/g, 'a ')
   .replace(/\b([Cc])reate 1 (\d+\/\d+ [^.,"]*?creature token)s\b/g, '$1reate a $2')
-  .replace(/\bthe top 1 cards\b/g, 'the top card').replace(/\bup to 1 (creature|card)s\b/g, 'up to one $1')
+  .replace(/\bup to 1 creatures\b/g, 'up to one creature')
   .replace(/\bthe top a card (for each [^.]*?) of (your library|that player's library)/g, 'the top card of $2 $1')
   .replace("reveal the top card of your library, then return it to its owner's hand", 'reveal the top card of your library and put it into your hand');
 
