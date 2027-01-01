@@ -3243,6 +3243,7 @@ export const BASIC_LAND_MANA: Readonly<Record<string, Color>> = {
 export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
   'cave', 'desert', 'forest', 'gate', 'island', 'lair', 'locus', 'mine', 'mountain', 'plains', 'power-plant', 'sphere', 'swamp', 'tower', 'town', "urza's",
 ]);
+const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine']);
 /**
  * The subtypes that are not creature types (CR 205.3g-k: artifact, enchantment, land and battle
  * types), lower case: what stays when only the creature types are replaced. A subtype a homemade
@@ -3251,10 +3252,14 @@ export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
 export const OTHER_SUBTYPES: ReadonlySet<string> = new Set([
   'attraction', 'blood', 'bobblehead', 'clue', 'contraption', 'equipment', 'food', 'fortification', 'gold', 'incubator', 'junk', 'map',
   'powerstone', 'treasure', 'vehicle',
-  'aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine',
+  ...ENCHANTMENT_SUBTYPES,
   ...LAND_SUBTYPES,
   'siege',
 ]);
+
+/** Of an object that now has these card types only: a subtype that none of them can have is gone (CR 205.1a). Lower case. */
+export const subtypeStays = (s: string, types: readonly string[]): boolean =>
+  (LAND_SUBTYPES.has(s) ? types.includes('land') : ENCHANTMENT_SUBTYPES.has(s) ? types.includes('enchantment') : s === 'siege' ? types.includes('battle') : OTHER_SUBTYPES.has(s) ? types.includes('artifact') : types.includes('creature'));
 
 /** The same instructions with every target slot moved up by n. */
 export const shiftTargets = (steps: readonly StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {

@@ -239,6 +239,9 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
   map(seq(is, many(colorWord, word('and'), 1), lit('in addition to (its|their) other colors')), ([, colors]): Modification => ({ k: 'addColors', colors })),
   map(seq(isToo, opt(word('a', 'an')), opt(word('legendary')), moreTypes, besidesTypes), ([, , legendary, ts]): Modification =>
     ({ k: 'addTypes', supertypes: legendary === undefined ? [] : ['legendary'], types: ts.types, subtypes: ts.subtypes })),
+  // "it's an artifact", "it's an enchantment and loses all other card types": that one only, its supertypes stay (CR 205.1a).
+  map(seq(is, word('a', 'an'), word('artifact', 'enchantment'), not(word('creature', 'artifact', 'enchantment', 'land', 'in', 'with', 'token')), opt(seq(opt(punct(',')), word('and'), opt(word('it')), lit('loses all other card types')))), ([, , type]): Modification =>
+    ({ k: 'setTypes', supertypes: null, types: [type as CardType], subtypes: null })),
   map(alt(lit('it has no mana cost'), lit('they have no mana cost')), (): Modification => ({ k: 'noManaCost' })),
   map(seq(has, lazy(() => granted)), ([, abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
