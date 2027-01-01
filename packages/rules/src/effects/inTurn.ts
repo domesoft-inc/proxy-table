@@ -9,8 +9,10 @@ import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { EffectIR, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { Seat } from '../state.js';
-import { findObject } from '../state.js';
+import { emit } from '../events.js';
+import type { ObjId, Seat } from '../state.js';
+import { findObject, howMany } from '../state.js';
+import { loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
@@ -128,11 +130,21 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
   return 'next';
 }
 
+/** These, with the tokens of each swarm among them on their own (swarm.ts): no more of them than an ability triggers for, and the log says so. */
+function oneByOne(run: Run, ids: readonly ObjId[]): ObjId[] {
+  const all = withParts(run.state, ids, () => { loosen(run.state, ids, MAX_SWARM_TRIGGERS); });
+  return all.filter((id) => {
+    const many = howMany(findObject(run.state, id));
+    if (many > 1) emit(run.state, 'public', { k: 'note', text: chars(run.state, run.lib, id).name + ': this was done for ' + MAX_SWARM_TRIGGERS + ' of the stack, not for the other ' + many + '. If that is not enough, set the rest with a fix.' });
+    return many === 1;
+  });
+}
+
 /** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
   // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
-  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : objectsOf(run, step.what);
+  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : oneByOne(run, objectsOf(run, step.what));
   const player = run.st.bindings.player ?? null;
   return [...each.flatMap((id): QStep[] => {
     const one: QStep = { op: '_it', binding: { obj: id } };

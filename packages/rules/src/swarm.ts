@@ -31,6 +31,9 @@ export function setMany(obj: { many?: number }, n: number): void {
 /** Keywords that say no more when a permanent has them several times (CR 702): what each of a swarm gives with any other counts for each. */
 const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstStrike', 'doubleStrike', 'vigilance', 'trample', 'haste', 'lifelink', 'deathtouch', 'menace', 'hexproof', 'shroud', 'indestructible', 'defender', 'flash', 'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'protection', 'changeling']);
 
+/** Keywords whose ability speaks of the others beside the one that has it (keywordAbilities.ts; swarmEqual.test.ts looks for any that is missing). */
+export const FOR_OTHERS: ReadonlySet<string> = new Set(['battleCry', 'evolve', 'soulbond', 'station']);
+
 /**
  * Whether an ability tells the permanent that has it from the others ("whenever another creature dies"), or changes a rule or an
  * event anew for each: one object cannot stand for many of those. (What a static ability adds is counted for each, statics.ts.)
@@ -38,7 +41,7 @@ const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstSt
 function speaksOfOthers(a: AbilityIR): boolean {
   const tells = (v: unknown): boolean => (JSON.stringify(v) ?? '').includes('"other":true');
   if (a.kind === 'static') return tells(a.cond) || a.mods.some((m) => ('rule' in m ? tells(m) || !('affected' in m.rule) || !('t' in m.rule.affected) || m.rule.affected.t !== 'self' : tells(m.modify) || (m.modify.k === 'addAbilities' && !('t' in m.affected && m.affected.t === 'self') && !m.modify.abilities.every((x) => x.kind === 'keyword' && ONCE_IS_ENOUGH.has(x.kw)))));
-  if (tells(a)) return true;
+  if (tells(a) || (a.kind === 'keyword' && FOR_OTHERS.has(a.kw))) return true;
   return a.kind === 'replacement' && a.rep.match.what !== 'self';
 }
 

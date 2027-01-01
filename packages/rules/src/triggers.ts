@@ -1593,7 +1593,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               together['put:' + x.e.kind] = { n: x.e.delta + (had && 'n' in had ? had.n : 0) };
             }
           }
-          const whole = when.oneOrMore === true || when.last !== undefined || when.reaches !== undefined || when.nth !== undefined;
+          // ("One or more counters" are put on one permanent: each of a swarm has its own.)
+          const each1 = when.oneOrMore === true && e.e.k === 'counters';
+          const whole = (when.oneOrMore === true && !each1) || when.last !== undefined || when.reaches !== undefined || when.nth !== undefined;
           const source = c.d.id;
           const subject = fact.subject;
           // Each of a swarm (swarm.ts) has the ability, and is an event: each has triggers of its own (CR 603.2c).
@@ -1606,7 +1608,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const dealers = acting?.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) ?? null;
           const has = own ? dealers ?? sizeOf(c.d) : sizeOf(c.d);
           const about = own || whole || limited || !subject ? 1 : dealers ?? sizeOf(subject);
-          const perEvent = whole || limited ? 1 : fact.times;
+          const perEvent = whole || each1 || limited ? 1 : fact.times;
           const each = Math.min(perEvent * about, left);
           if (dealers === 0) return;
           const does = doing(effect);

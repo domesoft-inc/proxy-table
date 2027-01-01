@@ -625,12 +625,13 @@ type Blocks = AnswerOf<'blockers'>['blocks'];
  * The blocking requirements on one player's possible blockers: "blocks each combat if able",
  * "blocks ~ this combat if able", "all creatures able to block ~ do so". A creature that would
  * have to pay to block has none (CR 509.1c: nobody must pay a cost to obey a requirement).
+ * A swarm (swarm.ts) has none either: those of it that must block stand alone by then (loosenForBlocks); swarms: those that would.
  */
-function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: readonly BlockOption[]): BlockReq[] {
+function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: readonly BlockOption[], swarms = false): BlockReq[] {
   const reqs: BlockReq[] = [];
   for (const o of options) {
     const d = at(b, o.id);
-    if (!d || o.cost !== undefined || blockCost(state, rb, d) !== null) continue;
+    if (!d || (howMany(d) > 1) !== swarms || o.cost !== undefined || blockCost(state, rb, d) !== null) continue;
     if (mustBlockSomething(state, rb, d)) reqs.push({ blocker: o.id, attacker: null });
     const named = new Set<ObjId>();
     for (const e of combatRulesOn(state, 'mustBlock', o.id)) if (e.rule.whom !== null && o.canBlock.includes(e.rule.whom)) named.add(e.rule.whom);
@@ -810,7 +811,7 @@ function recordBlocks(state: GameState, blocks: AnswerOf<'blockers'>['blocks']):
 /**
  * A creature blocks one token of a swarm (swarm.ts), and another creature may want a different one: as many
  * stand on their own as there are creatures on the other side, up to a bound. Those that already do are
- * counted, so that asking again takes out no more.
+ * counted, so that asking again takes out no more. Of a swarm that has to block as many do as anything happens for one.
  */
 function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
   const options = blockOptions(state, lib, seat);
@@ -821,6 +822,7 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
   // An attacker with menace takes two blockers, so that many for each.
   const rb = ruleBoard(state, lib, Object.values(b));
   many[0] = (many[0] ?? 0) * Math.max(1, ...(groups[0] ?? []).map((id) => fewestBlockers(state, rb, at(b, id) as Derived)));
+  const must = new Set(blockRequirements(state, b, rb, options, true).map((r) => r.blocker));
   groups.forEach((ids, side) => {
     // What it can block, or be blocked by: one that can do less is no stand-in for one of them.
     const meets = (id: ObjId): ObjId[] => (side === 1 ? options.find((o) => o.id === id)?.canBlock ?? [] : options.flatMap((o) => (o.canBlock.includes(id) ? [o.id] : [])));
@@ -829,7 +831,9 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
       if (howMany(at(b, id)) < 2) continue;
       const met = meets(id);
       const alone = ids.filter((x) => { if (howMany(at(b, x)) > 1 || like(x) !== like(id)) return false; const its = new Set(meets(x)); return met.every((y) => its.has(y)); }).length;
-      loosen(state, [id], Math.min(many[1 - side] ?? 0, MAX_SWARM_TRIGGERS) - alone);
+      const forced = side === 1 && must.has(id);
+      loosen(state, [id], Math.min(forced ? MAX_SWARM_TRIGGERS : many[1 - side] ?? 0, MAX_SWARM_TRIGGERS) - alone);
+      if (forced && howMany(at(b, id)) > MAX_SWARM_TRIGGERS - alone) emit(state, 'public', { k: 'note', text: nameOf(b, id) + ': ' + MAX_SWARM_TRIGGERS + ' of these have to block. Whether the others of the stack do is up to their controller.' });
     }
   });
 }

@@ -10,7 +10,8 @@ import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, stamp, tally } from './state.js';
-import { canSwarm, divided, gather, separate, setMany } from './swarm.js';
+import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
+import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -118,6 +119,8 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     ['as much life as each of them dealt', [C + '"Whenever this creature deals damage to an opponent, you gain that much life."', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
     ['as much life as any of them dealt', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
     ['as much life as so many dealt together', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 1 damage to each opponent.'], 99],
+    ['counters put on each', ['Whenever one or more +1/+1 counters are put on a creature you control, you gain 1 life.', '{0}: Put two +1/+1 counters on each creature you control.']],
+    ['counters put on each, and more on it', ['Whenever one or more +1/+1 counters are put on a creature you control, tap that creature. You gain 1 life.', '{0}: Put a +1/+1 counter on each creature you control.']],
     ['triggers of each for each of the others', [C + '"Whenever a creature you control becomes tapped, you gain 1 life."', '{0}: Tap all creatures you control.'], 9],
     ['counters on each by each', [C + '"Whenever a creature you control becomes tapped, put a +1/+1 counter on it."', '{0}: Tap all creatures you control.'], 9],
     ['two abilities, each doing something to itself', [C + '"Whenever this creature becomes tapped, put a +1/+1 counter on it." and "Whenever this creature becomes tapped, put a +1/+1 counter on it. You gain life equal to its power."', '{0}: Tap all creatures you control.'], 9],
@@ -371,6 +374,59 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     t.d.act(0, { t: 'answer', prompt: until('attackers').id, answer: { k: 'attackers', attacks: ['Drake', 'Ox'].map((name) => ({ id: t.sc.id(name), target: { player: 1 } })) } });
     const ask = until('blockers');
     expect(ask.body.k === 'blockers' && ask.body.options.filter((o) => o.canBlock.includes(t.sc.id('Drake'))).length).toBe(3);
+  });
+
+  it.each([[5, 'by hand'], [150, 'gathered']] as const)('%i creatures that have to block can (%s)', (n, how) => {
+    const t = table([kiln, { ...creature('Ox', '{1}', 6, 6), extra: device('All creatures able to block this creature do so.').extra }]);
+    t.crowd(n, how === 'by hand');
+    for (const o of t.frogs()) { o.owner = 1; o.controller = 1; }
+    if (how === 'gathered') gather(t.sc.state);
+    expect(t.frogs().length).toBeLessThan(n);
+    const until = (k: string): Prompt => {
+      for (let i = 0; i < 40 && t.sc.state.pending?.prompts[0]?.body.k !== k; i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+      return t.sc.state.pending!.prompts[0]!;
+    };
+    t.d.act(0, { t: 'answer', prompt: until('attackers').id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Ox'), target: { player: 1 } }] } });
+    const ask = until('blockers');
+    expect(t.d.refuse(1, { t: 'answer', prompt: ask.id, answer: { k: 'blockers', blocks: [] } })).toContain('blocks Ox if able');
+    t.answer();
+    expect(t.sc.state.turn.combat!.blockers).toHaveLength(Math.min(n, 100));
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('tokens with a keyword that speaks of the others stay apart', () => {
+    const speaks = ABILITY_KEYWORDS.filter((kw) => {
+      const d = { types: [], subtypes: [], keywords: [kw], abilities: [{ ir: { kind: 'keyword', kw, n: 1, cost: { mana: [], parts: [] }, conf: 'understood', span: { line: 0, from: 0, to: 0, text: kw } }, origin: { k: 'printed' } }] };
+      expandKeywords(d as never);
+      return JSON.stringify(d.abilities).includes('"other":true');
+    });
+    expect(speaks).toContain('battleCry');
+    expect(speaks.filter((kw) => !FOR_OTHERS.has(kw))).toEqual([]);
+    const t = table([kiln]);
+    t.crowd(1, false);
+    const [frog] = t.frogs();
+    expect(canSwarm(frog!)).toBe(true);
+    frog!.tokenDef!.values.abilities = device('Battle cry').extra;
+    expect(canSwarm(frog!)).toBe(false);
+  });
+
+  it('pays with the counters of each of them, and takes them off as few as that needs', () => {
+    const among = (cost: string) => 'Remove ' + cost + ' +1/+1 counters from among creatures you control: You gain 1 life.';
+    for (const [cost, n, sizes] of [[among('three'), 2, { 'Frog 1/1': 1, 'Frog 2/2': 1, 'Frog 3/3': 10 }], [among('ten'), 2, { 'Frog 1/1': 5, 'Frog 3/3': 7 }], ['Remove a +1/+1 counter from a creature you control: You gain 1 life.', 1, { 'Frog 1/1': 1, 'Frog 2/2': 11 }]] as const) {
+      const t = table([kiln, device(cost)]);
+      t.crowd(12, true, n);
+      t.use('Device');
+      expect(t.sum()).toEqual({ sizes, life: [401, 4000] });
+      expectInvariants(t.sc.state, t.sc.lib);
+    }
+  });
+
+  it('each of them connives', () => {
+    const t = table([kiln, device('{0}: Each creature you control connives.')]);
+    t.crowd(5, true);
+    t.use('Device');
+    expect(t.sc.state.events.filter((e) => e.e.k === 'acted')).toHaveLength(5);
+    expect(t.sc.state.zones.graveyard[0]).toHaveLength(5);
   });
 
   it('gives each lifelink source what it dealt past a shield', () => {

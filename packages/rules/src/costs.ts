@@ -461,7 +461,8 @@ function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: Re
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
   return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
-    .flatMap((d) => kinds(d.id));
+    // From among them: each of a swarm has as many (swarm.ts); off one of them: what that one has.
+    .flatMap((d) => kinds(d.id).map((c) => (part.one === undefined ? { ...c, has: c.has * howMany(d) } : c)));
 }
 /** The permanents that hold n of them by themselves. */
 const holders = (from: readonly { id: ObjId; has: number }[], n: number): ObjId[] => [...new Set(from.map((c) => c.id))].filter((id) => sumOf(from.filter((c) => c.id === id)) >= n);
@@ -506,7 +507,7 @@ function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part:
  */
 function onlySpread(from: readonly { id: ObjId; kind: string; has: number }[], n: number): string[] | null {
   if (n > 0 && from.length !== 1 && sumOf(from) !== n) return null;
-  return from.flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, n);
+  return from.flatMap((s) => Array.from({ length: Math.min(s.has, n) }, () => counterKey(s.id, s.kind))).slice(0, n);
 }
 
 /** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread or there is one way only. */
@@ -518,7 +519,7 @@ export function askSpread(state: GameState, lib: CardLibrary, seat: Seat, cost: 
 export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part: CostPart, source: ObjId | null, amounts?: readonly number[]): string[] {
   if (part.k !== 'removeCounters' || !spreads(part) || typeof part.n !== 'number') return [];
   const from = counterSources(state, lib, seat, part, source);
-  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
+  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, part.n as number, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
   return keys.slice(0, part.n);
 }
 
@@ -714,13 +715,18 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   // 2. Doing it.
   // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
   // Where a swarm is given as a whole for another part of the cost, what that leaves of it goes with it.
-  const one = (id: ObjId): void => {
-    const rest = separate(state, id, 1);
-    if (rest !== null) for (const { whole, objs } of parts.objects) if (whole && objs.includes(id)) objs.push(rest);
+  /** What the counters come off: a permanent, and what was taken out of its swarm since. */
+  const lots = new Map(parts.counters.map((c) => [c.on, [c.on]]));
+  const keep = (id: ObjId, n: number): ObjId | null => {
+    const rest = separate(state, id, n);
+    if (rest === null) return null;
+    for (const { whole, objs } of parts.objects) if (whole && objs.includes(id)) objs.push(rest);
+    for (const lot of lots.values()) if (lot.includes(id)) lot.splice(lot.indexOf(id) + 1, 0, rest);
+    return rest;
   };
+  const one = (id: ObjId): void => { keep(id, 1); };
   if ((cost.tap || cost.untap) && source !== null) one(source);
   for (const tap of plan.taps) one(tap.source);
-  for (const c of parts.counters) one(c.on);
   for (const { whole, objs } of parts.objects) if (!whole) for (const id of objs) one(id);
   const paid: PaidRecord = emptyPaid();
   for (const tap of plan.taps) {
@@ -739,10 +745,19 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
-    const have = getObject(state, c.on);
-    const left = (have.counters[c.kind] ?? 0) - c.n;
-    if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
-    emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
+    let n = c.n;
+    const lot = lots.get(c.on) ?? [];
+    for (let i = 0; i < lot.length && n > 0; i++) {
+      const have = getObject(state, lot[i] as ObjId);
+      const has = have.counters[c.kind] ?? 0;
+      if (has <= 0) continue;
+      // So many of a swarm lose all they have; the next one loses what is still to pay.
+      keep(have.id, Math.max(1, Math.floor(n / has)));
+      const off = Math.min(n, has);
+      if (off < has) have.counters[c.kind] = has - off; else delete have.counters[c.kind];
+      n -= off * howMany(have);
+      emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -off, by: seat });
+    }
   }
   for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
   const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-millCount(state, lib, seat, parts.mill)).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
