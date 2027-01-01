@@ -623,15 +623,22 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
   screen.onBeforeRender = (renderer) => {
     if (!shown || passed <= 0 || painting) return;
     painting = true;
-    world ??= build(kind);
-    world.update(shown, passed, t);
-    passed = 0;
     const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.clear();
-    renderer.render(world.scene, world.camera);
-    renderer.setRenderTarget(was);
-    painting = false;
+    try {
+      world ??= build(kind);
+      world.update(shown, passed, t);
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(world.scene, world.camera);
+    } catch (error) {
+      // The hall goes on without this picture.
+      console.warn('A race could not be drawn.', error);
+      shown = null;
+    } finally {
+      passed = 0;
+      renderer.setRenderTarget(was);
+      painting = false;
+    }
   };
   const xs = c.at.map((p) => p[0]);
   const zs = c.at.map((p) => p[2]);
@@ -690,7 +697,7 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
   offer(arcadeStand<Race>(kind, { cars: 'Redline Harbor', bikes: 'Canyon Howl', karts: 'Crust Cup' }[kind], {
     how: `Three laps against seven rivals. A and D steer, S brakes, the throttle stays open. ${kind === 'karts' ? 'Drive through a pizza box for something useful, and press Space to use it.' : 'Hold Space for nitro. Following close behind a rival fills the tank.'} Fourth place wins Bronze. First wins Gold, and a point more for every metre you win by.`,
     fresh: startRace,
-    whole: (s) => s.cars.length === RACERS,
+    whole: (s) => s.cars.length === RACERS && s.things.every((it) => it.length >= 4),
     place: { x: 0, z: 0.75, yaw: 0 },
     view: (host) => straightOn(screen, W, H, host.aspect(), host.below(), 1.03),
     play(on) {
