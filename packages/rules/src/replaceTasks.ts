@@ -16,7 +16,7 @@ import { countersForbidden, lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
 import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
+import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList, lifeAfter } from './state.js';
 import * as zones from './zones.js';
 
 const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
@@ -73,7 +73,7 @@ function lost(state: GameState, seat: Seat, n: number): void {
 function gained(state: GameState, seat: Seat, n: number): void {
   const p = state.players[seat];
   if (!p || n <= 0) return;
-  p.life += n;
+  p.life = lifeAfter(p.life, n);
   emit(state, 'public', { k: 'life', seat, delta: n, cause: 'gain' });
 }
 

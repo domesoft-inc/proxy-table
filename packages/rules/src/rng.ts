@@ -11,6 +11,8 @@ export interface RngState { s0: number; s1: number; s2: number; s3: number }
 export interface HasRng { rng: RngState }
 
 const TWO_32 = 0x100000000;
+const TWO_21 = 2 ** 21;
+const TWO_53 = 2 ** 53;
 
 function rotl(x: number, k: number): number {
   return ((x << k) | (x >>> (32 - k))) >>> 0;
@@ -63,9 +65,17 @@ export function nextU32(state: HasRng): number {
   return result;
 }
 
-/** A uniform whole number in 0..n-1 (no modulo bias). n is a whole number from 1 to 2^32. */
+/** A uniform whole number in 0..n-1 (no modulo bias). n is a whole number from 1 to 2^53. */
 export function nextInt(state: HasRng, n: number): number {
-  if (!Number.isInteger(n) || n < 1 || n > TWO_32) throw new Error('nextInt: n must be a whole number from 1 to 2^32, got ' + n);
+  if (!Number.isInteger(n) || n < 1 || n > TWO_53) throw new Error('nextInt: n must be a whole number from 1 to 2^53, got ' + n);
+  if (n > TWO_32) {
+    // (A token out of a very large swarm.) Two draws make a number of 53 bits.
+    const end = TWO_53 - (TWO_53 % n);
+    for (;;) {
+      const wide = (nextU32(state) % TWO_21) * TWO_32 + nextU32(state);
+      if (wide < end) return wide % n;
+    }
+  }
   // Reject the draws above the largest multiple of n, so every result is equally likely.
   const limit = TWO_32 - (TWO_32 % n);
   let x = nextU32(state);

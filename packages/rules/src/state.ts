@@ -920,8 +920,10 @@ export function readTurnLog(state: GameState): TurnLog | null {
 
 /** How many permanents an object is: more than one for a swarm of tokens (swarm.ts). */
 export const howMany = (d: { many?: number } | null | undefined): number => d?.many ?? 1;
-/** How many permanents these are together. Whatever counts permanents counts with this, not with length. */
-export const tally = (found: readonly { many?: number }[]): number => found.reduce((n, d) => n + howMany(d), 0);
+/** How many permanents these are together, kept to what is exact. Whatever counts permanents counts with this, not with length. */
+export const tally = (found: readonly { many?: number }[]): number => Math.min(Number.MAX_SAFE_INTEGER, found.reduce((n, d) => n + howMany(d), 0));
+/** A life total after gaining this much: no further than it is exact, or losing 1 of it would change nothing. */
+export const lifeAfter = (life: number, gain: number): number => Math.min(Number.MAX_SAFE_INTEGER, life + gain);
 
 /** How many of these are of the one name most of them have (CR 201.2; an object without a name shares it with nothing, 201.2b). */
 export function mostOfAName(all: readonly { name: string; many?: number }[]): number {

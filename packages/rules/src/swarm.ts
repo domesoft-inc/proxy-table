@@ -14,8 +14,8 @@ import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId, Target } from './state.js';
 import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, readTurnLog, tally, turnLog } from './state.js';
 
-/** The most tokens a table holds, all swarms together: 2^31 - 1. */
-export const MAX_SWARM = 2_147_483_647;
+/** The most tokens a table holds, all swarms together: 2^53 - 1, the last whole number that is exact in JavaScript and JSON. */
+export const MAX_SWARM = Number.MAX_SAFE_INTEGER;
 /** Tokens left on their own beside a new swarm. */
 export const LOOSE = 20;
 /** So many alike on their own become a swarm (gather). */
@@ -25,7 +25,7 @@ export const MAX_SWARM_TRIGGERS = 100;
 
 /** Sets how many an object stands for. 1 is said by saying nothing. */
 export function setMany(obj: { many?: number }, n: number): void {
-  if (n > 1) obj.many = n; else delete obj.many;
+  if (n > 1) obj.many = Math.min(n, MAX_SWARM); else delete obj.many;
 }
 
 /** Keywords that say no more when a permanent has them several times (CR 702): what each of a swarm gives with any other counts for each. */

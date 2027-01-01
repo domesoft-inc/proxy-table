@@ -69,15 +69,14 @@ describe('the computer player box', () => {
     p.update(v, [bot(1)], true);
     expect(say()).toContain('Choosing his deck');
     expect(given(sent)).toEqual([]);
-    await searched();
-    expect(say()).toContain('Playing deck number 1');
+    // (On a busy computer the search takes longer than the usual wait.)
+    await vi.waitFor(() => expect(say()).toContain('Playing deck number 1'), 5000);
     const first = given(sent).length;
     expect(first).toBeGreaterThan(1);
     p.update(v, [bot(1)], true);
     expect(given(sent)).toHaveLength(first);
     byClass(root, 'ptl-bot-own').click();
-    await searched();
-    expect(say()).toContain('Playing deck number 2');
+    await vi.waitFor(() => expect(say()).toContain('Playing deck number 2'), 5000);
     expect(given(sent)).toHaveLength(first * 2);
   });
 

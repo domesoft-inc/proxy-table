@@ -57,7 +57,8 @@ describe('a swarm of tokens', () => {
     t.use('Frog Kiln');
     t.use('Frog Kiln');
     const offer = viewFor(t.sc.state, t.sc.lib, 0).loop!;
-    expect(offer.max).toBeGreaterThan(2_147_483_000);
+    // (Less the three there are, and the kiln.)
+    expect(offer.max).toBe(Number.MAX_SAFE_INTEGER - 4);
     t.d.act(0, { t: 'loop', id: offer.id, times: BIG });
     const p = t.sc.state.pending!.prompts[0]!;
     t.d.act(1, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', yes: true } });
@@ -70,6 +71,42 @@ describe('a swarm of tokens', () => {
     expect(JSON.stringify(view).length).toBeLessThan(100_000);
     expect(t.sc.state.turn.log!.tokensCreated![0]).toBe(BIG + 3);
     expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('goes up to the highest number that can be counted, and every count stays right there', () => {
+    const MOST = Number.MAX_SAFE_INTEGER;
+    const t = table([oven, count, mirror, stinger, totem], 1, [creature('Wall', '{1}', 0, 9)]);
+    t.use('Frog Kiln');
+    t.use('Frog Kiln');
+    const offer = viewFor(t.sc.state, t.sc.lib, 0).loop!;
+    t.d.act(0, { t: 'loop', id: offer.id, times: offer.max });
+    t.d.act(1, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'yesNo', yes: true } });
+    for (let r = goOn(t.sc.state, t.sc.lib); r; r = goOn(t.sc.state, t.sc.lib)) t.sc.state = r.state;
+    // With the seven others the table is full.
+    expect([tally(t.frogs()), tally(t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!))]).toEqual([MOST - 7, MOST]);
+    // One fewer is one fewer, also of so many.
+    t.use('Frog Oven');
+    expect([tally(t.frogs()), t.life(1)]).toEqual([MOST - 8, 39]);
+    // Nothing goes past it: as many again, and life for each of them, which can still be lost one by one.
+    t.use('Pond Mirror');
+    expect(tally(t.frogs())).toBeGreaterThan(MOST - 8);
+    expect(t.frogs().every((o) => Number.isSafeInteger(howMany(o)))).toBe(true);
+    t.use('Pond Census');
+    expect(t.life(0)).toBe(MOST);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('attacks for more than can be counted: each still deals its own damage', () => {
+    const t = table([totem], Number.MAX_SAFE_INTEGER, [creature('Wall', '{1}', 0, 9)]);
+    for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) t.d.pass(t.sc.state.turn.priority!);
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'attackers', attacks: [{ id: t.swarm().id, target: { player: 1 } }] } });
+    for (let i = 0; i < 30 && t.sc.state.stage === 'playing'; i++) {
+      const p = t.sc.state.pending?.prompts[0];
+      if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.default }); else t.d.pass(t.sc.state.turn.priority!);
+    }
+    expect([t.sc.state.stage, t.sc.state.result?.winners]).toEqual(['over', [0]]);
+    const hit = t.sc.state.events.map((e) => e.e).find((e) => e.k === 'damage' && e.shares !== undefined);
+    expect(hit?.k === 'damage' && hit.shares?.every(([each]) => each <= 2) && hit.shares.some(([each]) => each === 2)).toBe(true);
   });
 
   it('goes with the tokens it was made like: all of them are exiled at the end step', () => {

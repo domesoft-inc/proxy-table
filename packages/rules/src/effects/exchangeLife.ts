@@ -5,7 +5,7 @@ import { lifeLocked } from '../playerRules.js';
 import type { Applicable } from '../replace.js';
 import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
 import type { Answer } from '../prompts.js';
-import { findObject, isPlaying, type Seat } from '../state.js';
+import { findObject, isPlaying, type Seat, lifeAfter } from '../state.js';
 import { addEffect, askFor, derivedOf, players, type Out, type Run, type StepOf } from './context.js';
 
 /**
@@ -55,7 +55,7 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
   for (const { seat, by } of changes) {
     const p = state.players[seat];
     if (!p || by === 0) continue;
-    p.life += by;
+    p.life = lifeAfter(p.life, by);
     emit(state, 'public', { k: 'life', seat, delta: by, cause: by > 0 ? 'gain' : 'loss' });
   }
   set?.();

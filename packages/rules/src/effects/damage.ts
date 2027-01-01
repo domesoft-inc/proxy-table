@@ -23,7 +23,7 @@ import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, pl
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
-import { countersOn, findObject } from '../state.js';
+import { countersOn, findObject, lifeAfter } from '../state.js';
 import type { Applicable } from '../replace.js';
 import { amountPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
 
@@ -65,7 +65,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const up = step.op === 'gainLife' && !gainTurnedToLoss(state, run.lib, seat);
     // A gain turned into a loss is a loss, which may be forbidden too (CR 119.8).
     if (step.op === 'gainLife' && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
-    p.life += up ? gets : -gets;
+    p.life = lifeAfter(p.life, up ? gets : -gets);
     emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
     if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
   }

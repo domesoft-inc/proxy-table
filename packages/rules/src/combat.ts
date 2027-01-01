@@ -1095,7 +1095,9 @@ function hitsOf(state: GameState, lib: CardLibrary, plan: readonly Assignment[])
     const src = at(b, a.src);
     if (!src || !inCombat(a.src)) continue;
     // Of a swarm (swarm.ts) as many deal it as that takes.
-    const each = a.amounts.reduce((x, y) => x + y, 0) / howMany(src);
+    // (Where their total is more than can be counted, it says nothing about each.)
+    const sum = a.amounts.reduce((x, y) => x + y, 0);
+    const each = sum >= Number.MAX_SAFE_INTEGER ? Math.max(sum / howMany(src), powerOf(src)) : sum / howMany(src);
     let start = 0;
     const by = (n: number): Partial<Hit> => {
       if (howMany(src) === 1 || each <= 0) return {};

@@ -828,7 +828,7 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   on the stack: they resolve first, then the loop is repeated. Type how many
   times to repeat it, and the others are shown the loop and what it does each time. You can go up to
   9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
-  2,147,483,647 tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to
+  the same number of tokens, and loops that make mana up to 1,000 mana. A loop that moves cards goes up to
   2,000,000,000, but each round has to be played, so a great many take long: **Fix…** or **Undo** ends it. You can keep playing with the pop-up open;
   **Not now** shrinks it to the **Repeat this loop…** button. When everyone
   chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond now**, nothing is
