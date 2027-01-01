@@ -371,7 +371,7 @@ function moveOne(
     // Once for each of a swarm, up to as many times as anything triggers for one: the last of those is the rest together (damage.ts).
     const times = Math.min(howMany(obj), MAX_SWARM_TRIGGERS);
     for (let k = 1; k < times; k++) gainLife(state, lib, leaving.life.seat, leaving.life.n);
-    gainLife(state, lib, leaving.life.seat, forEach(leaving.life.n, obj) - leaving.life.n * (times - 1));
+    gainLife(state, lib, leaving.life.seat, leaving.life.n, howMany(obj) - times + 1);
   }
   const instead = leaving.token;
   if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, howMany(obj));

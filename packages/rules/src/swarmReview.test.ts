@@ -171,6 +171,11 @@ describe('damage dealt to a swarm', () => {
     expect(both(cards, 3, (t) => t.use()).life).toEqual([403, 4000]);
   });
 
+  it('gives life with a bonus for each that gained it, however many there are', () => {
+    const cards = [device('If you would gain life, you gain that much life plus 1 instead.', 'Font'), device(C + 'lifelink.', 'Bell'), device('Creatures you control get +0/+4.', 'Wall'), device('{0}: Each creature you control deals 1 damage to target opponent.')];
+    for (const n of [3, 180]) expect(both(cards, n, (t) => t.use()).life).toEqual([400 + 2 * n, 4000 - n]);
+  });
+
   it('is told with how many were dealt it', () => {
     const t = table([device('{0}: This artifact deals 1 damage to each creature.')], 5);
     t.start('Device');

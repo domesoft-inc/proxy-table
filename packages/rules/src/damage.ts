@@ -456,19 +456,18 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   for (const id of guarded) useShieldCounter(state, id);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
   for (const { src, shares } of bySource.values()) {
-    let n = sumOf(shares);
-    if (n <= 0 || !hasLifelink(src.keywords)) continue;
+    if (sumOf(shares) <= 0 || !hasLifelink(src.keywords)) continue;
     const p = state.players[src.controller];
     if (!p || !isPlaying(state, src.controller) || lifeLocked(state, lib, src.controller, 'gain', 'other', force)) continue;
     const before = state.eventSeq;
-    // Each of a swarm gains what it dealt (swarm.ts), up to as many times as anything triggers for one: the last of those is the rest together.
+    // Each of a swarm gains what it dealt (swarm.ts), up to as many times as anything triggers for one: the rest that gain the same do so together.
     let left = MAX_SWARM_TRIGGERS;
-    for (const [x, k] of shares) for (let i = 0; x > 0 && i < k && left > 1 && n > x; i++) {
-      gainLife(state, lib, src.controller, x);
-      n -= x;
-      left -= 1;
+    for (const [x, k] of shares) {
+      const alone = k <= left ? k : Math.max(0, left - 1);
+      for (let i = 0; x > 0 && i < alone; i++) gainLife(state, lib, src.controller, x);
+      gainLife(state, lib, src.controller, x, k - alone);
+      if (x > 0) left = Math.max(0, left - alone);
     }
-    gainLife(state, lib, src.controller, n);
     for (const ev of eventsSince(state, before)) ev.source ??= src.id;
   }
   if (back.length > 0) dealDamage(state, lib, back, false);

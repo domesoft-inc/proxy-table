@@ -50,17 +50,18 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
   start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, picks: [] } }, () => undefined);
 }
 
-/** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
-export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
-  if (n <= 0) return;
-  if (gainTurnedToLoss(state, lib, seat)) { if (!lifeLocked(state, lib, seat, 'lose')) lost(state, seat, n); return; }
+/** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. times: so many gains of n each, told as one (a swarm). */
+export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number, times = 1): void {
+  if (n <= 0 || times <= 0) return;
+  const all = (each: number): number => Math.min(Number.MAX_SAFE_INTEGER, each * times);
+  if (gainTurnedToLoss(state, lib, seat)) { if (!lifeLocked(state, lib, seat, 'lose')) lost(state, seat, all(n)); return; }
   const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    gained(state, seat, plan.n);
+    gained(state, seat, all(plan.n));
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n: all(n), picks: [] } }, () => undefined);
 }
 
 function lost(state: GameState, seat: Seat, n: number): void {
