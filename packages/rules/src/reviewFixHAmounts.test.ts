@@ -79,3 +79,14 @@ it('"with total mana value X or less from among them" is the X announced (CR 107
   }));
   expect([offered, t.names(t.sc.state.zones.battlefield).sort()]).toStrictEqual([['Ant', 'Bee', 'Forest'], ['Ant', 'Bee', 'Forest']]);
 });
+
+describe('"If X is three or more" after "where X is ..."', () => {
+  it.each([
+    ['Create X 1/1 white Soldier creature tokens, where X is the number of creatures you control. If X is three or more, you gain 5 life.', false],
+    ['Destroy X target creatures, where X is the number of creatures you control. If X is three or more, you gain 5 life.', false],
+    ["Draw X cards, where X is the number of permanents you've sacrificed this turn. Sacrifice a creature. If X is three or more, you gain 5 life.", false],
+    ['All creatures get -X/-X until end of turn, where X is the number of lands you control. If X is three or more, create a 1/1 white Soldier creature token.', true],
+    ['Draw X cards, where X is the number of lands you control. If X is three or more, you gain 5 life.', true],
+    ["Put X +1/+1 counters on target creature, where X is the number of permanents you've sacrificed this turn. If X is three or more, that creature gains lifelink until end of turn.", true],
+  ])('%s', (text, is) => { expect(understood(text)).toBe(is); });
+});
