@@ -115,7 +115,8 @@ const controlledBy: P<'your' | 'opponent'> = alt(map(lit('(an|each) opponent con
 const targetEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('becomes the target of'), word('a', 'an'), filterPhrase), ([f, , , by]) => {
     const { zone, controller, ...rest } = by.f;
-    return zone !== 'stack' || by.plural || Object.keys(rest).length === 0 || controller === 'any' ? null
+    // Whose spell it is, the event tells only of "you" and "an opponent".
+    return zone !== 'stack' || by.plural || Object.keys(rest).length === 0 || (controller !== undefined && controller !== 'you' && controller !== 'opponent') ? null
       : { ev: 'becomesTarget' as const, filter: f, more: { by: sortFilter(rest) }, ...(controller === undefined ? {} : { whose: controller === 'you' ? 'your' as const : 'opponent' as const }) };
   }),
   map(seq(subject, lit('becomes the target of an ability'), opt(controlledBy)), ([f, , w]) => ({ ev: 'becomesTarget' as const, filter: f, more: { byAbility: true as const }, ...(w ? { whose: w } : {}) })),
