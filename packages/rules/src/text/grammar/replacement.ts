@@ -47,7 +47,7 @@ const ONCE = seq(lit('once each turn'), comma);
 
 type Leaving = Extract<ReplacementOutcome, { k: 'moveInstead' | 'returnInstead' }>;
 const goesInstead: P<Leaving> = alt<P<Leaving>[]>(
-  map(lit('exile it'), (): Leaving => ({ k: 'moveInstead', to: 'exile' })),
+  map(seq(lit('exile it'), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, c]): Leaving => ({ k: 'moveInstead', to: 'exile', ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
   map(seq(lit('return it to the battlefield'), opt(word('tapped')), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))),
     ([, tapped, c]): Leaving => ({ k: 'returnInstead', ...(tapped ? { tapped: true as const } : {}), ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );
@@ -343,6 +343,8 @@ const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() 
 
 const aThings: P<ObjectFilter> = map(filterPhrase, (f) => { const { zone, ...rest } = f.f; return f.plural && (zone === undefined || zone === 'battlefield') ? rest : null; });
 /** "Lands you control enter tapped this turn": also those that come later in it (CR 611.2c: no characteristic is changed). */
+/** "Until your next turn, creatures your opponents control enter tapped": the same for longer. */
+const entersTappedLonger: P<Steps> = map(seq(lit('until your next turn'), punct(','), aThings, lit('enter tapped')), ([, , what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilYourNextTurn'));
 const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')), ([what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilEOT'));
 /** "This turn, each creature you control enters with an additional +1/+1 counter on it": those that enter later in it (CR 611.2c, 614.1c). */
 const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), filterPhrase, lit('enters with'), word('a', 'an'), opt(word('additional')), counterKind, lit('counter on it')), ([, , , { f: { zone, ...what }, plural }, , , , kind]): Steps | null =>
@@ -351,4 +353,4 @@ const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), f
 const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
   (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
 
-export const replacementClauses: P<Steps>[] = [entersTappedNow, entersWithNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [entersTappedNow, entersTappedLonger, entersWithNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

@@ -20,7 +20,7 @@ import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
 import { copiedValues, manaValueOf, ownDoors } from './library.js';
-import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameState, Layer, Modification, ObjId, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameObject, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
@@ -94,14 +94,14 @@ export function setCopiable(d: Derived, v: CopiableValues): void {
 }
 
 /** A face-down permanent or spell has only the characteristics of CR 708.2: a colorless, nameless 2/2 creature. */
-export function applyFaceDown(d: Derived): void {
+export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
   d.name = '';
   d.manaCost = [];
   d.manaValue = 0;
   d.colors = [];
   d.supertypes = [];
-  d.types = ['creature'];
-  d.subtypes = [];
+  d.types = [...(as?.types ?? []), 'creature'];
+  d.subtypes = [...(as?.subtypes ?? [])];
   d.power = d.basePower = 2;
   d.toughness = d.baseToughness = 2;
   d.loyalty = null;
@@ -833,7 +833,7 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
   if (layer === '1') {
     for (const d of bf) {
       if (!d.faceDown) continue;
-      applyFaceDown(d);
+      applyFaceDown(d, state.objects[d.id]?.downAs);
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
       if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];

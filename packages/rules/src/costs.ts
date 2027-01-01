@@ -555,6 +555,7 @@ const halfOf = (q: Extract<Quantity, { half: Quantity }>, n: number | null): num
 const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
   typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'object' && 'half' in q ? halfOf(q, quantity(q.half, x, who)) :
+  typeof q === 'object' && 'cards' in q && q.cards === 'hand' && q.of === 'you' ? (who ? who.state.zones.hand[who.seat]?.length ?? 0 : null) :
   // "Half the lands you control", as the cost is paid.
   typeof q === 'object' && 'count' in q ? (who ? allChars(who.state, who.lib, 'battlefield').filter((d) => d.controller === who.seat && matchesFilter(q.count, d, { controller: who.seat, source: null })).length : null) :
   typeof q === 'object' && 'lifeOf' in q ? (who && q.lifeOf === 'you' ? Math.max(0, playerOf(who.state, who.seat).life) : null) :

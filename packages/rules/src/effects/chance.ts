@@ -108,6 +108,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
     const shown = rolled(run, step.sides, n + more);
     const b = run.st.bindings;
     b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
+    b.rolledKinds = { n: new Set(shown).size };
     b.rolledOdd = { n: shown.filter((x) => x % 2 !== 0).length };
     // Of the dice rolled now alone: a face the last ones had and these have not was not rolled (CR 706.2).
     for (const name of Object.keys(b)) if (name.startsWith('rolled:')) delete b[name];

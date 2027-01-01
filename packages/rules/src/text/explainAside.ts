@@ -36,7 +36,7 @@ export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepI
 
 const PILE_GOES: Readonly<Record<PileFate, string>> = {
   hand: 'put into your hand', graveyard: 'put into your graveyard', library: 'shuffled into your library', exile: 'exiled', battlefield: 'put onto the battlefield',
-  sacrifice: 'sacrificed', destroy: 'destroyed', destroyForGood: "destroyed and can't be regenerated", stays: 'left alone',
+  sacrifice: 'sacrificed', destroy: 'destroyed', destroyForGood: "destroyed and can't be regenerated", stays: 'left alone', bottom: 'put on the bottom of your library in any order',
 };
 /** Piles you make, and cards another player chooses among (StepIR piles); null for the piles an opponent makes. */
 export function pilesText(s: Extract<StepIR, { op: 'piles' }>, words: { ref: (r: Ref) => string; player: string; filter: (f: ObjectFilter) => string }): string | null {

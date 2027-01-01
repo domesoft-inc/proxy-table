@@ -129,6 +129,9 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("that's attacking alone"), (): Part => ({ attacking: true, trait: { alone: true } })),
   map(seq(opt(alt(word("that's"), lit('that is'))), lit('blocking a creature you control')), (): Part => ({ blocking: true, trait: { blocksYours: true } })),
   map(lit('that attacked you this turn'), (): Part => ({ trait: { attackedYou: true } })),
+  map(lit("that you've put one or more +1/+1 counters on this turn"), (): Part => ({ trait: { plusByYou: true } })),
+  map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
+  map(seq(alt(lit("that wasn't cast"), lit("that weren't cast")), not(word('from'))), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
@@ -257,7 +260,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('blocked by ~'), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
   map(seq(opt(word('that')), alt(word("it's"), lit('~ is')), word('blocking')), (): Part => ({ attacking: true, inCombatWith: { t: 'self' } })),
   // "for each creature blocking it" (CR 509.1g): blocking, and that one.
-  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
+  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('equipped creature'), (): Ref => ({ t: 'equipped' })), map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)

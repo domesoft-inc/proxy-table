@@ -322,7 +322,7 @@ const create: P<Steps> = alt(
   }),
   lazy(() => aimAtTwo),
   // Any other instruction with its count said first.
-  (t, i, c) => forEachFirst(clause)(t, i, c),
+  lazy(() => forEachFirst(clause)),
   lazy(() => aimAtTarget),
   lazy(() => aimBeside),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
@@ -699,6 +699,7 @@ const theirChoice: P<Steps> = map(seq(word('return'), word('a', 'an'), filterPhr
   (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [
     { op: 'choosePlayer', from: 'opponent' }, { op: 'chooses', who: 'thatPlayer', filter: sortFilter({ ...f.f, controller: 'you', zone: 'graveyard' }), n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]));
 
+const targetsEach = lazy(() => seq(targetPlayers, word('each')));
 /** "Any number of target opponents each sacrifice a creature and lose 3 life": what follows "and" is theirs too (effect.ts chain). */
 /**
  * "Any number of target players each create a 2/2 Zombie", "... each mill cards equal to the number of cards in their graveyard":
@@ -706,7 +707,7 @@ const theirChoice: P<Steps> = map(seq(word('return'), word('a', 'an'), filterPhr
  * number there and not one for each, so it is only read where the reader has made turns of it (StepIR eachDoes).
  */
 const eachOfTargets: P<Steps> = (t, i, c) => {
-  const group = seq(targetPlayers, word('each'))(t, i, c);
+  const group = targetsEach(t, i, c);
   const verb = group && t[group.i];
   const told = verb?.k === 'word' ? TOLD[verb.w] : undefined;
   if (!group || !verb || told === undefined) return null;
@@ -938,10 +939,11 @@ const takeTo: P<'hand' | 'battlefield'> = alt(map(lit('into your hand'), () => '
 const theRest = seq(breakWord, opt(word('put')), alt(lit('the rest'), lit('the other'), lit('the others')), opt(lit('of the cards')));
 const takeCount: P<Quantity> = alt(map(word('one', 'a', 'an'), () => 1 as Quantity), amount);
 
+const thatOrActive = lazy(() => alt(lit('that player'), lit('the active player')));
 /** "That player adds {G}{G}" (CR 106.4): into that player's own pool. */
 const theyAdd: P<Steps> = (t, i, c) => {
   const target = lit('target player')(t, i, c);
-  const who = target ?? alt(lit('that player'), lit('the active player'))(t, i, c);
+  const who = target ?? thatOrActive(t, i, c);
   const verb = who ? t[who.i] : undefined;
   if (!who || verb?.k !== 'word' || verb.w !== 'adds') return null;
   const r = addMana(t.map((tk, k) => (k === who.i ? { ...verb, w: 'add', raw: 'add' } : tk)), who.i, c);
@@ -1666,7 +1668,7 @@ const soOften: P<{ max?: number }> = alt<P<{ max?: number }>[]>(map(lit('any num
 const whenPaidOften = seq(lit('when you pay this cost one or more times'), opt(punct(',')));
 const oneTarget = (r: Ref): boolean => r.t === 'target' && r.req.min === 1 && r.req.max === 1;
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. After a die is rolled the ability keeps the result (CR 706.2). */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'roll' && !l.n) || ((l.op === 'mill' || l.op === 'scry' || l.op === 'surveil') && l.who === 'you') || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it' || oneTarget(l.what))) || (l.op === 'draw' && l.who === 'you') || (l.op === 'move' && l.to === 'battlefield' && oneTarget(l.what)) || (l.op === 'attach' && oneTarget(l.to)) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || ((l.op === 'search' || l.op === 'shuffle') && l.who === 'you') || (l.op === 'roll' && !l.n) || ((l.op === 'mill' || l.op === 'scry' || l.op === 'surveil') && l.who === 'you') || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it' || oneTarget(l.what))) || (l.op === 'draw' && l.who === 'you') || (l.op === 'move' && l.to === 'battlefield' && oneTarget(l.what)) || (l.op === 'attach' && oneTarget(l.to)) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 /** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
 const whenTheyDo = seq(alt(lit('when they do'), lit('when that player does')), opt(punct(',')));
 const reflexiveOfTheirs = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'control' && l.who !== undefined ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
@@ -2088,6 +2090,7 @@ function castThenExiled(l: StepIR): StepIR | null {
   }
 }
 
+const ifAtEnd = lazy(() => seq(opt(punct(',')), effectIf));
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
   // A roll with its results table (CR 706.3): each row is read as an effect of its own (chance.ts).
   const table = rollTable(toks, given, from, to, (s, e, c = given) => effectBody(text, toks, c, s, e).steps);
@@ -2480,6 +2483,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const spurned = last?.op === 'dig' && last.who === 'you' && !last.of && last.n === 1 && last.to === 'hand' && last.rest === 'top' && whole(notTaken) ? notTaken(t, s, c)?.v : undefined;
     if (spurned) { out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'returned' } }, then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: { t: 'top', n: 1, who: 'you' }, ...spurned }] } }] } }); return; }
     // What follows a coin flip (CR 705).
+    const wasted = at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect')), c);
+    if (wasted !== null && at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect'), end), c) !== null && continues((l) => (l.op === 'flip' && l.stop && !l.wasted ? { ...l, wasted: true } : null))) return;
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
@@ -2951,7 +2956,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (twice) { out.steps.push(...twice); return; }
     // "..., if <condition>" at the end of the sentence: the whole sentence is conditional.
     for (let u = s + 1; u < e; u++) {
-      const r2 = seq(opt(punct(',')), effectIf)(t, u, c);
+      const r2 = ifAtEnd(t, u, c);
       if (!r2 || r2.i !== e) continue;
       // "Return it to the battlefield with a +1/+1 counter on it if it's a creature": said of the counter, not of the return (CR 122.6, 614.12).
       const arrives = chain(text, toks, s, e, c);

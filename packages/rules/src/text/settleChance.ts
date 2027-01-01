@@ -68,12 +68,13 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
     for (const s of steps) {
       const rec = s as unknown as Record<string, unknown>;
       const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes' && k !== 'abilities' && k !== 'spec')));
+      if (own.includes('"bound":"flipsLost"') && !have.has(FLIPS_WON)) ok = false;
       for (const name of [ROLLED, ROLLED_OTHER, CHOSEN_VALUE, FLIPS_WON, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
       // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
       for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)(?::[a-z]+)?"/g)) if (!have.has(m[1] as string)) ok = false;
       if (own.includes('"bound":"votesCast:') && !have.has('voted')) ok = false;
       // "For each even result", "if you rolled 6 exactly seven times": of several dice.
-      if (/"bound":"rolled(?:Even|Odd|:\d+)"/.test(own) && !have.has('dice')) ok = false;
+      if (/"bound":"rolled(?:Even|Odd|Kinds|:\d+)"/.test(own) && !have.has('dice')) ok = false;
       // "Of the chosen quality": only of the choice between odd and even.
       if (own.includes('"parity":') && !have.has('odd')) ok = false;
       if (own.includes('"said":') && !have.has('said')) ok = false;

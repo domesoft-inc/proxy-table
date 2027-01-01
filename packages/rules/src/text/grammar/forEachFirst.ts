@@ -2,7 +2,7 @@
 // the number said before the instruction. It is the instruction once with that number.
 import type { Quantity, Ref, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
@@ -23,10 +23,12 @@ function times(steps: Steps, n: Quantity): StepIR | null {
   return { ...s, n } as StepIR;
 }
 
+const WAY_FIRST = lazy(() => seq(forEachThisWay, opt(punct(','))));
+const COUNT_FIRST = lazy(() => seq(forEach, punct(','), not(lit('its controller'))));
 /** clause: how one instruction is read (effect.ts). */
 export const forEachFirst = (clause: P<Steps>): P<Steps> => (t, i, c) => {
-  const way = seq(forEachThisWay, opt(punct(',')))(t, i, c);
-  const lead = way ?? seq(forEach, punct(','), not(lit('its controller')))(t, i, c);
+  const way = WAY_FIRST(t, i, c);
+  const lead = way ?? COUNT_FIRST(t, i, c);
   if (!lead) return null;
   const n = lead.v[0];
   const rest = clause(t, lead.i, c);

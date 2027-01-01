@@ -149,6 +149,7 @@ const whoMay: P<'anyPlayer' | 'anyOpponent'> = alt(
 /** "Only your opponents may activate this ability and only as a sorcery" (CR 602.2, 602.5): who, and when. The player who activates it is the one the "when" is about. */
 export const whoAndWhen: P<{ who: 'anyPlayer' | 'anyOpponent'; when: ActivationRead }> = map(seq(whoMay, alt(lit('and only'), lit('but only')), parts), ([who, , when]) => ({ who, when }));
 
+const commaWho = lazy(() => seq(punct(','), whoMay));
 /**
  * The sentence toks[s, e) when it says who may activate the ability, or ends in those words after
  * a comma: who, and where the instructions before them end (s when the sentence is nothing else).
@@ -158,7 +159,7 @@ export function anyoneMay(toks: readonly Token[], s: number, e: number, c: Parse
   const all = whoMay(t, s, c);
   if (all && all.i === e) return { who: all.v, e: s };
   for (let u = s + 1; u < e; u++) {
-    const r = seq(punct(','), whoMay)(t, u, c);
+    const r = commaWho(t, u, c);
     if (r && r.i === e) return { who: r.v[1], e: u };
   }
   return null;

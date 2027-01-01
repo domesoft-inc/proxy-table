@@ -181,6 +181,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   }
   if (ir.asInstant) bad('it can be activated only as an instant');
   if (ir.who !== undefined) bad('other players may activate it');
+  // CR 106.4: the player who adds it says which.
+  if (ir.effect.steps.some((s) => s.op === 'addMana' && s.who === 'thatPlayer' && !Array.isArray(s.choices))) bad('another player says which mana it adds');
   for (const part of ir.cost.parts) {
     if (part.k === 'removeCounters' && (part.all || part.some)) bad('how many counters it takes is found out as it is paid');
     else if (part.k === 'mill' && part.exile) bad('it exiles cards from a library');
@@ -915,6 +917,9 @@ export function emptyPools(state: GameState, all = true, lib: CardLibrary | null
   const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
   // What was kept for the combat alone is ordinary mana from its end on, also where another rule keeps it now.
   if (combatOver) for (const p of state.players) p.pool = p.pool.map((u) => { if (u.keep !== 'combat') return u; const { keep: _over, ...rest } = u; return rest; });
-  for (const p of state.players) p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : manaTurnsColorless(force, p.seat) ? [{ ...u, type: 'C' as const }] : []));
+  for (const p of state.players) {
+    const into = manaTurnsColorless(force, p.seat);
+    p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : into !== null ? [{ ...u, type: into }] : []));
+  }
 }
 

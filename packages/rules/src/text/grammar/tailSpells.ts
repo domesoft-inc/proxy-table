@@ -138,8 +138,8 @@ export const inTurnsPut: P<StepIR[]> = map(seq(lit('starting with you'), punct('
   return more === undefined ? [turns] : [turns, { op: 'if', cond: { c: 'result', of: 'entered' }, then: { steps: [{ op: 'again' }] } }];
 });
 /** "Its controller may put a creature card from their hand onto the battlefield": of a spell countered or a permanent destroyed just before. */
-const theirsPuts: P<StepIR[]> = map(seq(lit('its controller may put'), word('a', 'an'), filterPhrase, lit('from their hand onto the battlefield')), ([, , f]) =>
-  (f.plural || f.f.controller !== undefined ? null : putsOne('controllerOfIt', f.f)));
+const theirsPuts: P<StepIR[]> = map(seq(alt(map(lit('its controller'), () => 'controllerOfIt' as const), map(seq(lit("~ 's"), word('owner')), () => 'sourceOwner' as const)), lit('may put'), word('a', 'an'), filterPhrase, lit('from their hand onto the battlefield')), ([who, , , f]) =>
+  (f.plural || f.f.controller !== undefined ? null : putsOne(who, f.f)));
 const putsOne = (who: PlayerRef, { zone: _z, ...f }: ObjectFilter): StepIR[] => [{ op: 'chooses', who, filter: sortFilter({ ...f, zone: 'hand' }), n: 1, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner' }];
 
 /** "Shuffle a card from your hand into your library" (CR 701.24). */

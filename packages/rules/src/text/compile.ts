@@ -197,9 +197,13 @@ const notYetACreature = (span: AbilityIR['span']): AbilityIR => ({
   mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }],
 });
 
+const WHOLE_KEYWORD = whole(keywordRead);
+/** The fixed idioms, each of which has to read a whole text. */
+const TEMPLATES = COMPILED_TEMPLATES.map((tpl) => ({ tpl, p: whole(tpl.p) }));
+
 /** A keyword the engine knows, read whole ("Ward {2}"), or null. */
 function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
-  return whole(keywordRead)(lex(strip(text)), 0, ctx)?.v ?? equipSaidMore(text, ctx);
+  return WHOLE_KEYWORD(lex(strip(text)), 0, ctx)?.v ?? equipSaidMore(text, ctx);
 }
 
 /** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
@@ -721,7 +725,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (s.op === 'aim' && s.what.t === 'target' && s.what.req.what === 'player' && s.what.req.max === 1) st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
         // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
-        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1)
+        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && (s.to.req.what === 'player' || s.to.req.who !== undefined) && s.to.req.max === 1)
           // "Separate all creatures target player controls into two piles ... of that player's choice".
           || (s.op === 'piles' && s.of?.t === 'each' && s.of.of?.t === 'target');
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
@@ -742,7 +746,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         // "Exile target player's graveyard. That player ...": the one player whose cards those were.
         if ('what' in s && typeof s.what === 'object' && s.what.t === 'each' && s.what.of?.t === 'target' && s.what.of.req.what === 'player' && s.what.of.req.max === 1) st.named = true;
         // "~ deals 2 damage to target player. Then that player ...": the one player the first instruction targeted (CR 608.2c).
-        if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1) st.named = true;
+        if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && (s.to.req.what === 'player' || s.to.req.who !== undefined) && s.to.req.max === 1) st.named = true;
       }
     }
     st.prev = out;
@@ -1619,8 +1623,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     return { bodies: [{ kind: 'static', mods: [{ rule: { k: 'mayExert', affected: { t: 'self' } } }], ...(exerting.once ? { cond: NOT_EXERTED } : {}) }, ...(linked?.bodies ?? [])], ...(linked?.loose ? { loose: true } : {}) };
   }
   // Fixed idioms first.
-  for (const tpl of COMPILED_TEMPLATES) {
-    const r = whole(tpl.p)(toks, 0, c);
+  for (const { tpl, p } of TEMPLATES) {
+    const r = p(toks, 0, c);
     if (r) {
       const body = tpl.t.build(r.v);
       if (body) return { bodies: [body] };

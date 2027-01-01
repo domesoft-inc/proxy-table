@@ -31,6 +31,8 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // (Who draws is who puts.)
+  [new RegExp('(' + ME + ")('s owner draws a card), then that player may put", 'g'), '$1$2. $1\'s owner may put'],
   // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).
   [/^(Enchanted creature) is an? ([A-Z][a-z]+) with base power and toughness (\d+\/\d+)\. It has ([a-z ]+) and loses all other abilities\.(?= *(?:\(|$))/gm, '$1 is a $2 and has base power and toughness $3.\n$1 loses all abilities and has $4.'],
   [/\bwith mana value less than or equal to the amount of (\{E\}|life) paid this way\b/g, 'with mana value X or less, where X is the amount of $1 paid this way'],
@@ -148,4 +150,52 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   }],
   // X stands for the same power in the sentence after (CR 107.3m would have it once for the whole ability).
   [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If $3 was sacrificed this way, draw cards equal to the sacrificed creature's power."],
+  // "Twice {X}" is {X}{X} (CR 107.3).
+  [/\bpays twice \{X\}/g, 'pays {X}{X}'],
+  [/\bExile up to twice X target\b/g, 'Exile up to X plus X target'],
+  // The counter said after the move it comes with (CR 614.1a).
+  [/\b(would die, )(?:exile it instead|instead exile it) (?:with|and put) (an? [a-z]+ counter) on it\./g, '$1instead exile it with $2 on it.'],
+  // One thing chosen, and "each" of it: what an overloaded spell says of them all (CR 702.96).
+  [/\bChoose ((?:target|each) [a-z ]+ you control)\. For each [a-z]+ chosen this way, create a token that's a copy of it\./g, "Create a token that's a copy of $1."],
+  [/\b(sacrifices an? [a-z]+ or [a-z]+) they control (with the (?:greatest|least) (?:power|toughness|mana value) among )/g, '$1 $2'],
+  [/\bAdd ((?:\{[WUBRGC]\})+), ((?:(?:\{[WUBRGC]\})+, )+)and ((?:\{[WUBRGC]\})+)\./g, (_all: string, a: string, mid: string, z: string) => 'Add ' + a + mid.replace(/, /g, '') + z + '.'],
+  // How long said before the "may" and not after what is done.
+  [/\b(Until (end of turn)|Until (your next turn)), you may have (~|this [a-z]+) become (an? [^.\n]*?), where X is the result\./g, (_all: string, _u: string, eot: string | undefined, next: string | undefined, me: string, what: string) => 'You may have ' + me + ' become ' + what + ' until ' + (eot ?? next ?? '') + ', where X is the result.'],
+  [/\b(Exile target [^.\n]*\.) If it wasn't (an? [A-Z][a-z]+), (create a token that's a copy of it)\b/g, "$1 If it isn't $2, $3"],
+  // Both cards to one end or both to the other: one of two instructions (CR 700.2 has no part in it, but the choice is the same).
+  [/, then put (two|three) cards from your hand both on top of your library or both on the bottom of your library\./g, ', then choose one —\n• Put $1 cards from your hand on top of your library in any order.\n• Put $1 cards from your hand on the bottom of your library in any order.'],
+  [/\bYou may choose a creature\. (~ deals \d+ damage to each) creature not chosen this way\./g, 'Choose up to one creature. $1 other creature.'],
+  // For as long as it says: a planeswalker that is a creature as well (CR 205.1b).
+  [/(~ is a \d+\/\d+ [A-Z][A-Za-z ]* creature) with ([a-z ]+) that's still a planeswalker\./g, '$1 in addition to its other types and has $2.'],
+  // Each result on its own, or so many at once: the same.
+  [/\bFor each (even|odd) result, put (an?|two|three) ([^ ]+) counters? on that creature\./g, 'Put $2 $3 counters on that creature for each $1 result.'],
+  [/\bEach opponent sacrifices a ([a-z]+) of their choice for each ([a-z]+) vote and discards a card for each ([a-z]+) vote\./g, 'Each opponent sacrifices X $1s of their choice, where X is the number of $2 votes. Each opponent discards X cards, where X is the number of $3 votes.'],
+  [/\b([Ee])nchanted (creature|permanent)'s owner shuffles it into their library\./g, (_all: string, e: string, what: string) => (e === 'E' ? 'S' : 's') + "huffle enchanted " + what + " into its owner's library."],
+  [/\b(becomes an? [A-Z][A-Za-z ]+ with base power and toughness \d+\/\d+ and) (?=(?:flying|lifelink|trample|haste|menace|vigilance|deathtouch|reach)\.)/g, '$1 has '],
+  // What a token just created has, said after it.
+  [/\b(Create an? [^."\n]* token named [^."\n]+)\. It has ((?:[a-z ]+, )*"[^"\n]+"[^."\n]*)\./g, '$1 with $2.'],
+  // The other side of a coin flip (CR 705.2).
+  [/\b(If you win the flip, [^."]*\. )Otherwise, /g, '$1If you lose the flip, '],
+  [/\b([Tt]arget creature) that's (blocking|attacking) /g, '$1 $2 '],
+  // Said after "onto the battlefield under your control": what it is from then on.
+  [/(onto the battlefield under your control\. )It's (an? [^."]* with base power and toughness )/g, '$1It becomes $2'],
+  // Of the one target: what was chosen.
+  [/\b(Choose target [^."]*\. )For each (?:creature|permanent|artifact) chosen this way, create a token that's a copy of it\b/g, "$1Create a token that's a copy of it"],
+  // The cost taps it: it is untapped (CR 602.1b).
+  [/\b(Activate only if enchanted creature is [a-z]+) and untapped and (only once each turn)\b/g, '$1 and $2'],
+  [/\b([Tt]arget player|[Tt]hat player) adds (one mana of any (?:one )?color) they choose\b/g, '$1 adds $2'],
+  // As it last was on the battlefield (CR 608.2h).
+  [/(\bfor each (\S+) counter on (?:~|this \w+)\. )If it had (\w+ or more) \2 counters on it, /g, '$1If ~ has $3 $2 counters on it, '],
+  [/\b(All damage that would be dealt) this turn (to you and permanents you control) (is dealt to )the chosen permanent instead\b/g, '$1 $2 this turn $3that permanent instead'],
+  [/(\bSacrifice )one or more ((?:artifact|creature|land|permanent)s: [^"]*\.)(?= \(|$|\n)/gm, "$1X $2 X can't be 0."],
+  // The same permission, given by the cards themselves (CR 611.2c).
+  [/\beach (\w+) card in your graveyard gains "You may play (?:~|this card) from your graveyard\."/g, 'you may play $1 lands and cast $1 spells from your graveyard.'],
+  [/(\. )Then (target opponent faces a villainous choice)\b/g, (_m: string, a: string, b: string) => a + b.charAt(0).toUpperCase() + b.slice(1)],
+  // What an effect of an ability works out is worked out as it resolves (CR 608.2h).
+  [/\b(costs \{X\} less to cast, where X is [^."]*?) as this ability resolves\b/g, '$1'],
+  [/^(\w+(?: \w+)?), hexproof from activated and triggered abilities$/gm, "$1\n~ can't be the target of abilities your opponents control."],
+  [/\bWhen you search your library this way, /g, 'When you do, '],
+  [/\b(If you do, return it) from your graveyard (to the battlefield)\b/g, '$1 $2'],
+  [/\b(target opponent exiles [^,."]* they control, then) they exile\b/g, '$1 exiles'],
+  [/\b(you may cast )cards (exiled with (?:~|this \w+))(?=\.)/g, '$1spells from among cards $2'],
 ];

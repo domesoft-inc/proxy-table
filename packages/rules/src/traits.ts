@@ -7,7 +7,7 @@ import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { attackedLastTurn, readTurnLog } from './state.js';
+import { attackedLastTurn, happened, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
 import { monarchOf } from './monarch.js';
@@ -42,6 +42,13 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!host || !host.colors.some((c) => d.colors.includes(c))) return false;
   }
   if (t.nameless && d.name !== '') return false;
+  if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
+  if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
+  if (t.attackingHost) {
+    const on = source ? state.objects[source]?.attachedTo : undefined;
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (!on || !('player' in on) || !at || !('player' in at) || at.player !== on.player) return false;
+  }
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {
     const { stat, least } = t.most;
@@ -82,6 +89,11 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if ((plain(d.manaCost) === '[]' && (!o || !def || faceOf(def, o.face).noManaCost)) || !t.manaCosts.some((c) => plain(c) === plain(d.manaCost))) return false;
   }
   if (t.makesMana && !d.abilities.some((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true)) return false;
+  if (t.loyalty) {
+    const said = state.objects[d.id]?.stack?.ability;
+    if (said?.kind !== 'activated' || said.loyalty === undefined) return false;
+  }
+  if (t.controllerDid && happened(state, t.controllerDid, 'you', d.controller) === 0) return false;
   const like = t.sharesColor;
   if (like && !(lib && you !== undefined && d.colors.length > 0 && allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.colors.some((c) => d.colors.includes(c)) && matchesFilter(state, like, o, { controller: you, source: null })))) return false;
   const symbol = t.symbol;
