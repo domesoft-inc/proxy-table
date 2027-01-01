@@ -438,6 +438,7 @@ function amountText(q: Quantity): string {
   if ('bound' in q) return q.bound === 'castWords' || q.bound === 'players' ? '1' : q.bound === ROLLED_OTHER ? ((pendingX = q), 'X') : 'that many';
   if ('count' in q || 'players' in q || 'playersWho' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'distinctNames' in q || 'kindsAmong' in q || 'party' in q || 'spent' in q || 'colorsOf' in q || 'colorsAmong' in q || 'stillExiled' in q || 'turned' in q) return '1';
   if (twiceThat(q)) return 'twice that many';
+  if ('times' in q && !isNum(q.of) && 'x' in q.of && q.times > 1) return (q.times === 2 ? 'twice' : (NUMBER_NAMES[q.times] ?? q.times) + ' times') + ' X';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);

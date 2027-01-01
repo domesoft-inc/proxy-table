@@ -31,6 +31,8 @@ const playersWho: P<Quantity> = map(
 
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
+  // "five times X damage"
+  map(seq(word('three', 'four', 'five', 'six', 'ten'), lit('times x')), ([n]) => ({ times: ({ three: 3, four: 4, five: 5, six: 6, ten: 10 } as Record<string, number>)[n] as number, of: { x: true as const } })),
   number,
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
