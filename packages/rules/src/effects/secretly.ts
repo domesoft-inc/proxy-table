@@ -38,7 +38,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
       const a = answers[0];
       const n = Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0);
       run.st.bindings[SAID + last] = { n };
-      emit(state, 'public', { k: 'choice', seat: last, text: 'chose ' + (options[n] as string) });
+      emit(state, 'public', { k: 'choice', seat: last, text: options[n] as string });
     }
     const at = answers ? done + 1 : done;
     const seat = seats[at];
@@ -59,7 +59,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
     const a = answers[i];
     const n = options ? Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0) : Math.max(min, Math.min(max, a?.k === 'chooseNumber' ? Math.floor(a.n) : min));
     run.st.bindings[SAID + seat] = { n };
-    emit(state, 'public', { k: 'choice', seat, text: 'chose ' + (options ? options[n] as string : String(n)) });
+    emit(state, 'public', { k: 'choice', seat, text: options ? options[n] as string : String(n) });
   });
   return 'next';
 }
