@@ -686,12 +686,6 @@ export type StepIR =
    * the source ("the exiled card"), and whoever controls the source may look at it.
    */
   | { op: 'hideaway'; n: Quantity }
-  /**
-   * "Look at the top four cards of target opponent's library, exile one of them face down, then put the rest on the
-   * bottom of that library in a random order": you look and choose, of another player's cards (effects/digTheirs.ts).
-   * take 'any': any number of them. rest 'stay': nothing is said of the others, which keep their place.
-   */
-  | { op: 'digTheirs'; who: PlayerRef; whoRef?: Ref; n: Quantity; take: number | 'any'; to: 'exile' | 'graveyard' | 'bottom'; faceDown?: true; rest: 'bottomRandom' | 'bottom' | 'top' | 'graveyard' | 'stay' }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
   | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */

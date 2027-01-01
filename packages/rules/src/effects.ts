@@ -57,7 +57,6 @@ import { mana } from './effects/mana.js';
 import { life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
-import { digTheirs } from './effects/digTheirs.js';
 import { searchTheirs } from './effects/searchTheirs.js';
 import { chosenOf, pinChosen } from './chosen.js';
 import { ifStep, flip, reflexive, delayed, grantRebound, uncounterable } from './effects/flow.js';
@@ -372,7 +371,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _player: bindPlayer,
   eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,
-  grantRebound, uncounterable, searchTheirs, digTheirs,
+  grantRebound, uncounterable, searchTheirs,
   attach: attachStep,
   counter,
   pay,
