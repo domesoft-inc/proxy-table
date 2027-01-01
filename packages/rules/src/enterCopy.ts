@@ -45,8 +45,8 @@ function models(state: GameState, lib: CardLibrary, c: AsCopy, seat: number, sel
 function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: number, from: GameObject | null, beside: readonly ObjId[] = []): { c: AsCopy; model: ObjId } | null {
   const before = without(state, [obj.id, ...beside]);
   const d = { ...chars(state, lib, obj.id), controller: seat, zone: 'battlefield' as const };
-  for (const src of allChars(state, lib, 'battlefield')) {
-    if (src.id === obj.id || beside.includes(src.id)) continue;
+  // (Of the battlefield as it was before they came: an entrant that takes abilities away has not done so yet.)
+  for (const src of allChars(before, lib, 'battlefield')) {
     for (const { ir } of src.abilities) {
       if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'entersAsCopy' || ir.rep.apply.fixed === undefined || typeof ir.rep.match.what !== 'object') continue;
       if (!matchBody(state, ir.rep.match.what, d, src.controller, src.id)) continue;
