@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { advance } from './testing/advance.js';
+import { explainAbility } from './text/explain.js';
 import { aimAt, countersOf, fight, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
@@ -260,5 +261,21 @@ describe('"when that creature dies this turn, ~ deals damage" of a spell or perm
     const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Sear', 'Artifact', '{R}', 'Sacrifice this artifact: This artifact deals 2 damage to target creature. ' + later)], [bear('Test Foe')]] });
     t.activate(0, 'Test Sear', 0, aimAt(['Test Foe']));
     expect([t.life(1), t.sc.state.zones.battlefield]).toStrictEqual([37, []]);
+  });
+});
+
+describe('"that creature" beside another thing the engine has acted on or the event is about', () => {
+  it('earthbend X, where X is the power of the creature that died (CR 608.2h)', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[kill()], []], battlefield: [[bear('Test Cub', '4/4'), basic('Forest', 'Test Wood'), readCard('Test Warden', 'Enchantment', '{G}', "Whenever a nonland creature you control dies, earthbend X, where X is that creature's power.")], []] });
+    t.cast(0, 'Test Doom', (p, at) => aimAt([at.sc.all('Test Cub', { zone: 'battlefield' }).length > 0 ? 'Test Cub' : 'Test Wood'])(p, at));
+    expect([of(t, 'Test Wood').power, countersOf(t, 'Test Wood')]).toStrictEqual([4, 4]);
+  });
+  it('the creature chosen, not one of those that attack (CR 603.7c)', () => {
+    const oath = readCard('Test Oath', 'Sorcery', '{R}', 'Choose target creature an opponent controls. Whenever you attack this turn, Test Oath deals damage equal to the number of attacking creatures to that creature.');
+    expect(oath.extra.map((a) => explainAbility(a)).join(' ')).toContain('to that creature');
+    const t = playedWhole({ libraries: libraries(), hands: [[oath], []], battlefield: [[bear('Test Cub'), bear('Test Pup')], [bear('Test Foe')]] });
+    t.cast(0, 'Test Oath', aimAt(['Test Foe']));
+    fight(t, [['Test Cub', 1], ['Test Pup', 1]]);
+    expect([t.names(t.sc.state.zones.battlefield), t.life(1)]).toStrictEqual([['Test Cub', 'Test Pup'], 36]);
   });
 });

@@ -182,6 +182,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": the target, beside what the event will be about (CR 603.7c).
+  if (JSON.stringify(step.body).includes('"name":"aimed"') && memo.them[0] !== undefined) bindings.aimed = { obj: memo.them[0] };
   // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
   const paid = paidSource(run);
   if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };

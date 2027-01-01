@@ -16,7 +16,7 @@ type Rec = Record<string, unknown>;
 /** A thing the ability spoke of. ref: how to name it again (null: it cannot be named, like "each creature" or a token just made). */
 interface Ante { ref: Ref | null; kinds: Kinds; self?: true; unknown?: true; lost?: true; /** It was destroyed or moved away by the instruction that named it. */ gone?: true }
 /** any: whether anything the words could refer to was spoken of yet (the trigger event, or an instruction that acts on objects). */
-interface State { cur: Ante | null; seen: Ante[]; any: boolean }
+interface State { cur: Ante | null; seen: Ante[]; any: boolean; /** In an ability set up for later about a group: the one target named before (flow.ts AIMED). */ kept?: Ante }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
@@ -197,6 +197,8 @@ export function settleThat(said: Body): Settled {
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
+    // "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": not one of those attacking.
+    if (st.kept && !each && fits(noun, st.kept.kinds) === 'yes') return { t: 'bound', name: 'aimed' };
     // "At the beginning of enchanted creature's controller's upkeep, ... untap that creature": no event about it, but it was named.
     if (b.when?.player === 'attachedController' && !b.when.or && noun !== 'card' && noun !== 'spell' && noun !== 'token' && !each && (st.cur === null || fits(noun, st.cur.kinds) === 'no')) return { t: 'enchanted' };
     if (each && st.cur !== null && cardsOnly(st.cur)) return plain;
@@ -274,7 +276,21 @@ export function settleThat(said: Body): Settled {
     return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, own(v, st, later)]));
   };
 
-  const runEffect = (e: EffectIR, st: State, later: boolean): EffectIR => ({ ...e, steps: e.steps.map((s) => runStep(s, st, later)) });
+  /** "Whenever a creature dies, earthbend X, where X is that creature's power": of what the event was about, not of the land, which the engine has acted on by then. */
+  const earthbent = (s: StepIR, last: StepIR | undefined, before: State): StepIR => {
+    if (s.op !== 'counters' || last?.op !== 'become' || !last.earthbend || !b.when || !JSON.stringify(s.n).includes('"noun"')) return s;
+    const event = (x: unknown): unknown => (typeof x !== 'object' || x === null ? x : Array.isArray(x) ? x.map(event)
+      : (x as Rec).t === 'it' ? { t: 'bound', name: 'it' } : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, event(v)])));
+    return { ...s, n: event(own(s.n, before, false)) } as StepIR;
+  };
+  const runEffect = (e: EffectIR, st: State, later: boolean): EffectIR => {
+    let before: State = { ...st, seen: [...st.seen] };
+    return { ...e, steps: e.steps.map((s, i) => {
+      const said = earthbent(s, e.steps[i - 1], before);
+      before = { ...st, seen: [...st.seen] };
+      return runStep(said, st, later);
+    }) };
+  };
 
   /** branch: what a branch of the instruction starts from (st, or what was known before all of them), or null when it always runs. */
   let done: { cur: Ante | null } | null = null;
@@ -323,6 +339,7 @@ export function settleThat(said: Body): Settled {
       inner.any = true;
       inner.cur = { ref: null, kinds: kindsOfFilter(s.when.filter, s.when.ev === 'cast' ? 'stack' : 'battlefield') };
     }
+    if (s.op === 'delayed' && s.when.oneOrMore && st.cur?.ref?.t === 'target' && st.cur.ref.req.max === 1) inner.kept = st.cur;
     // Inside an instruction that acts on something, or after a condition or a price that names something else, "it" may be that.
     const quiet = !st.any && (!NO_OBJECT.has(s.op) || (s.op === 'if' && /"filter":/.test(JSON.stringify(s.cond)) && !/"t":"self"/.test(JSON.stringify(s.cond))) || (s.op === 'pay' && hasObjects(s.cost)));
     if (quiet) inner.any = true;
