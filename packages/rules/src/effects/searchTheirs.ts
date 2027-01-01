@@ -47,7 +47,7 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
   const chosen = [...open, ...[...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id) && !open.includes(id)).slice(0, n)];
   const held = new Set(zoneList(state, 'hand', seat));
   const fromHand = chosen.filter((id) => held.has(id)).length;
-  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect')
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [run.you] } : {})
     : step.to === 'battlefield' ? moveAll(run, ableToEnter(run, chosen, run.you), 'battlefield', 'effect', { controller: run.you, ...(step.tapped ? { tapped: true } : {}) })
       : moveAll(run, chosen, step.to, 'effect');
   if ((step.zones ?? ['library']).includes('library')) zones.shuffleLibrary(state, lib, seat);

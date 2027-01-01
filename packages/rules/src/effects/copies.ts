@@ -2,14 +2,15 @@
 // says what its new targets may be; casting.castDuringResolution casts the card cascade finds.
 import { makePrompt } from '../agenda.js';
 import { announceTargets, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
-import { chars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { withExceptions } from '../exceptions.js';
 import { findDef, isRoom, printedValues } from '../library.js';
-import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt } from '../copies.js';
+import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt, targetsAt } from '../copies.js';
+import { matchesObjectFilter } from '../layers.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { GameObject, GameState, Json, ObjId, Seat } from '../state.js';
-import { cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
+import type { GameObject, GameState, Json, ObjId, Seat, Target } from '../state.js';
+import { apnapOrder, cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, bindingObj, moveAll, objectsOf, players, quantity, whole } from './context.js';
@@ -78,7 +79,8 @@ export function newTargets(run: Run, step: StepOf<'newTargets'>, answers: Answer
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */
-interface CopyScr { orig: ObjId; seat: Seat; left: number; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
+/** at: what the copies still to make are to target, one each (step aim). */
+interface CopyScr { orig: ObjId; seat: Seat; left: number; at?: Target[]; made: ObjId[]; cur: ObjId | null; ph: 'may' | 'targets' | null }
 
 const isCopyScr = (v: unknown): v is CopyScr => typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { orig?: unknown }).orig === 'string' && Array.isArray((v as { made?: unknown }).made);
 
@@ -97,6 +99,20 @@ function twoDoored(run: Run, id: ObjId): boolean {
   const card = o ? cardOf(run.state, o) : undefined;
   const def = card ? findDef(run.lib, card.def) : undefined;
   return def !== undefined && isRoom(def);
+}
+
+/** What the copies are to target, one each, in the order things lie (CR 707.10d-e): only what the spell could target, and nothing it targets now. */
+function aimedAt(run: Run, aim: NonNullable<StepOf<'copySpell'>['aim']>, id: ObjId, seat: Seat): Target[] | 'gone' {
+  const { state, lib } = run;
+  const spell = findObject(state, id);
+  if (!spell?.stack) return 'gone';
+  const fits = (t: Target): boolean => targetsAt(state, lib, spell, seat, t) !== null;
+  if ('at' in aim) return objectsOf(run, aim.at).slice(0, 1).map((obj): Target => ({ obj })).filter(fits);
+  const now = spell.stack.targets.flat();
+  const { controller, ...filter } = aim.each;
+  const things = allChars(state, lib, 'battlefield').filter((d) => (controller === undefined || d.controller === seat) && !now.some((t) => 'obj' in t && t.obj === d.id) && matchesObjectFilter(state, filter, d, run.you, run.self, {}));
+  const seats = aim.players ? apnapOrder(state).filter((s) => !now.some((t) => 'player' in t && t.player === s)) : [];
+  return [...things.map((d): Target => ({ obj: d.id })), ...seats.map((player): Target => ({ player }))].filter(fits);
 }
 
 /**
@@ -129,9 +145,11 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     const values = step.except ? printedValues(state, lib, spellAsItWas(state, id) as GameObject) : null;
     if (step.except && (values === null || withExceptions(values, step.except) === null || twoDoored(run, id))) { memo.them = []; return MANUAL('Copy that spell by hand: the game cannot make a copy that differs in the way the text says.'); }
     if (step.loyaltyX && spellAsItWas(state, id)?.stack?.casualtyX === undefined) { memo.them = []; return MANUAL('Copy that spell by hand: the game does not know any more what was chosen for X.'); }
-    const n = step.n === undefined ? 1 : whole(quantity(run, step.n));
+    const at = step.aim === undefined ? null : aimedAt(run, step.aim, id, seat);
+    if (at === 'gone') { memo.them = []; return MANUAL('Copy that spell by hand: it has left the stack, and the game cannot tell any more what it could target.'); }
+    const n = at ? at.length : step.n === undefined ? 1 : whole(quantity(run, step.n));
     if (n === null) { memo.them = []; return MANUAL('Copy that spell: the game could not work out how many times.'); }
-    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n)), made: [], cur: null, ph: null };
+    scr = { orig: id, seat, left: Math.max(0, Math.min(MAX_COPIES, n)), made: [], cur: null, ph: null, ...(at ? { at } : {}) };
     if (step.optional && scr.left > 0) scr.ph = 'may';
   }
   const save = (): void => { memo.scr = scr as unknown as Json; };
@@ -182,6 +200,10 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     const made = copySpellOnStack(state, lib, orig, scr.seat, step.except, step.loyaltyX ? orig.stack?.casualtyX ?? 0 : undefined);
     scr.made.push(made);
     scr.cur = made;
+    const at = scr.at?.shift();
+    const copy = findObject(state, made);
+    const targets = at && copy?.stack ? targetsAt(state, lib, orig, scr.seat, at) : null;
+    if (copy?.stack && targets) copy.stack.targets = targets;
     const offer = step.newTargets ? newTargetsOffer(state, lib, findObject(state, made) as NonNullable<typeof orig>) : null;
     if (offer) {
       scr.ph = 'targets';

@@ -45,7 +45,6 @@ describe('not read', () => {
   it.each([
     ['Destroy all Equipment attached to that creature.', 'Instant'],
     ['Destroy target creature and all Equipment attached to that creature.', 'Instant'],   // at once, which one after the other is not
-    ['Each creature you control gets +2/+0 for each Equipment attached to it.', 'Enchantment'],
     ['~ deals 5 damage to target creature. Exile up to one target Equipment attached to that creature.', 'Instant'],   // a target judged by another target
     ['~ deals 5 damage to target creature. Create a 1/1 red Goblin creature token. Destroy all Equipment attached to each creature.', 'Instant'],
   ])('%s', (text, type) => expect(reads(text, type)).toBe(false));

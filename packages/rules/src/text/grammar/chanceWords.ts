@@ -14,12 +14,15 @@ export const FLIPS_WON = 'flipsWon';
 /** 1 when the controller won the last clash of the effect, 0 when not (effects/clash.ts). */
 export const CLASH_WON = 'clashWon';
 
-const result: P<Quantity> = map(alt(lit('the result'), lit('the number rolled'), lit('the roll')), () => ({ bound: ROLLED }));
+/** "The other result", of two dice of which one was chosen (CR 706.2). */
+export const ROLLED_OTHER = 'rolledOther';
+const other: P<Quantity> = map(lit('the other result'), () => ({ bound: ROLLED_OTHER }));
+const result: P<Quantity> = map(alt(lit('that result'), lit('the result'), lit('the number rolled'), lit('the roll')), () => ({ bound: ROLLED }));
 const chosen: P<Quantity> = map(alt(lit('the chosen number'), lit('the number you chose'), lit('the number chosen')), () => ({ bound: CHOSEN_VALUE }));
 
 /** "the result", "the chosen number", "the number of flips you won": numbers an earlier instruction of the effect made. */
 export const chanceAmount: P<Quantity> = alt<P<Quantity>[]>(
-  result, chosen,
+  other, result, chosen,
   map(alt(lit('the number of flips you won'), lit('the number of coin flips you won'), lit('the number of flips won')), () => ({ bound: FLIPS_WON })),
 );
 

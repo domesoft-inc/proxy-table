@@ -28,7 +28,7 @@ import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, Ga
 import { apnapOrder, partOf, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
-import { howManyDevoured } from '../creatureTypes.js';
+import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -696,7 +696,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
-  if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
+  if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }, bindingObj(run.st.bindings.it) ?? run.st.source ?? undefined); }
   if ('half' in q) {
     const v = quantity(run, q.half);
     return v === null ? null : partOf(q, v);
@@ -766,11 +766,13 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.poison)[0];
     return seat === undefined ? null : run.state.players[seat]?.poison ?? null;
   }
+  if ('othersMost' in q) return null;   // Only a condition about one of several players asks (triggers.ts).
   if ('unspentMana' in q) return run.state.players[run.you]?.pool.length ?? null;
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
+  if ('mostOfOneType' in q) return mostOfOneType(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOneType, d, run.you, run.self, filterEnv(run))));
   if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
@@ -784,6 +786,9 @@ export function quantity(run: Run, q: Quantity): number | null {
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
+  // Of the creatures that died together: worked out as the ability triggered (triggers.ts totalTogether).
+  const together = 'totalOf' in q && q.totalOf.t === 'it' ? run.st.bindings['total:' + q.sum] : undefined;
+  if (together && 'n' in together) return together.n;
   if ('totalOf' in q) return objectsOf(run, q.totalOf).reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), q.sum) ?? 0), 0);
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
@@ -839,10 +844,13 @@ export function tiedDur(dur: unknown): Pick<ContinuousEffect, 'youControl' | 'so
   }
 }
 
+/** The counter named by "for as long as it has a flood counter on it"; undefined for any other time. */
+export const counterOf = (dur: unknown): string | undefined => (typeof dur === 'string' && dur.startsWith('whileCounter:') ? dur.slice('whileCounter:'.length) : undefined);
+
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
-  if (dur === 'untilSelfCast') return 'permanent';
+  if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
@@ -863,7 +871,7 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
     layer, timestamp: stamp(state), source: run.self, controller: run.you,
     // CR 611.2c: the set of objects is fixed when the effect begins.
     affected: { locked: [...objs] }, modify, cda: false, duration: durationOf(run, dur), createdTurn: state.turn.number, origin: 'resolved',
-    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }),
+    ...(run.self !== null ? tiedDur(dur) ?? {} : {}), ...(card === undefined ? {} : { untilCast: card }), ...(counterOf(dur) === undefined ? {} : { whileCounter: counterOf(dur) as string }),
   });
 }
 
@@ -917,4 +925,13 @@ export function describe(e: EffectIR): string {
     : s.op === 'token' && s.spec.predefined !== undefined ? 'create ' + (/^[AEIOU]/.test(s.spec.predefined) ? 'an ' : 'a ') + s.spec.predefined + ' token'
     : words[s.op] ?? s.op));
   return parts.join(', then ') || 'do nothing';
+}
+
+/**
+ * "Its controller may sacrifice it. If they don't, ~ deals 5 damage to that player": "that player" is the one who was
+ * offered it, where the event or the instructions before have named nobody else.
+ */
+export function ofThem(run: Run, who: PlayerRef, seat: Seat, steps: readonly QStep[]): QStep[] {
+  if ((who !== 'controllerOfIt' && who !== 'ownerOfIt') || run.st.bindings.player !== undefined || !/"thatPlayer"|"name":"player"/.test(JSON.stringify(steps))) return [...steps];
+  return [{ op: '_player', binding: { player: seat } }, ...steps, { op: '_player', binding: null }];
 }

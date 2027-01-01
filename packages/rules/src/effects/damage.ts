@@ -130,6 +130,13 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const own = (group !== null || n === null || dealer) && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it' ? step.n.stat : null;
   const ownOf = (d: Derived): number => Math.max(0, (own === 'manaValue' ? d.manaValue : own === 'power' ? d.power : d.toughness) ?? 0);
   if (own !== null && src) n = ownOf(src);
+  // "Target creature you control deals damage equal to twice its power to ...": any other amount of "it", with nothing spoken of before, is of the creature dealing it.
+  else if (n === null && group === null && src && step.from !== undefined && typeof step.n === 'object' && JSON.stringify(step.n).includes('"t":"it"') && objectsOf(run, { t: 'it' }).length === 0) {
+    const spoken = memo.them;
+    memo.them = [src.id];
+    n = whole(quantity(run, step.n));
+    memo.them = spoken;
+  }
   // Any other amount that speaks of "it" among several sources ("its power plus 1", "the number of
   // +1/+1 counters on it"): worked out for each source with "it" as that source (CR 608.2h).
   const each = own === null && (group !== null || dealer) && typeof step.n === 'object' && JSON.stringify(step.n).includes('"t":"it"') ? new Map<ObjId, number | null>() : null;

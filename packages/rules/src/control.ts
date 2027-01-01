@@ -57,6 +57,15 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     state.effects = state.effects.filter((e) => stillTied(state, lib, e));
     again = state.effects.length < before;
   }
+  // "For as long as it has a flood counter on it": of each thing alone, and for good (CR 611.2b).
+  if (state.effects.some((e) => e.whileCounter !== undefined)) {
+    state.effects = state.effects.flatMap((e) => {
+      const kind = e.whileCounter;
+      if (kind === undefined || !('locked' in e.affected)) return [e];
+      const locked = e.affected.locked.filter((id) => (findObject(state, id)?.counters[kind] ?? 0) > 0);
+      return locked.length === e.affected.locked.length ? [e] : locked.length > 0 ? [{ ...e, affected: { locked } }] : [];
+    });
+  }
   // The same for the combat rules of resolved effects; one that ended does not come back with the source.
   if (state.combatRules?.some((e) => e.youControl || e.sourceTapped)) {
     const left = state.combatRules.filter((e) => stillTied(state, lib, { ...e, source: e.source ?? null }));
@@ -118,7 +127,7 @@ export interface ControlChange { obj: ObjId; to: Seat }
  */
 export function giveControl(
   state: GameState, lib: CardLibrary, changes: readonly ControlChange[],
-  by: { source: ObjId | null; controller: Seat; duration: EffectDuration; youControl?: boolean; sourceTapped?: boolean },
+  by: { source: ObjId | null; controller: Seat; duration: EffectDuration; youControl?: boolean; sourceTapped?: boolean; whileCounter?: string },
 ): void {
   for (const c of changes) {
     state.effects.push({
@@ -126,7 +135,7 @@ export function giveControl(
       layer: '2', timestamp: stamp(state), source: by.source, controller: by.controller,
       // CR 611.2c: the permanent is fixed when the effect begins.
       affected: { locked: [c.obj] }, modify: { k: 'control', to: c.to }, cda: false, duration: by.duration, createdTurn: state.turn.number, origin: 'resolved',
-      ...(by.youControl ? { youControl: true as const } : {}), ...(by.sourceTapped ? { sourceTapped: true as const } : {}),
+      ...(by.youControl ? { youControl: true as const } : {}), ...(by.sourceTapped ? { sourceTapped: true as const } : {}), ...(by.whileCounter === undefined ? {} : { whileCounter: by.whileCounter }),
     });
   }
   settleControl(state, lib);

@@ -27,6 +27,9 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
     } else if ((s.op === 'discard' || s.op === 'playerSacrifices') && s.who === 'you' && s.whoRef === undefined && typeof s.n === 'number' && !JSON.stringify(s).includes('"controller"')) {
       // "... may discard a card", "... may sacrifice a land of their choice" (CR 701.9a, 701.21a).
       out.push({ ...s, who });
+    } else if ((s.op === 'tap' && s.what.t === 'it') || (s.op === 'sacrifice' && s.what.t === 'it' && who === 'controllerOfIt')) {
+      // "Its controller may tap that permanent", "... may sacrifice it": of the one thing spoken of, whoever "you" are.
+      out.push(s.op === 'sacrifice' ? { ...s, byController: true } : s);
     } else return null;
   }
   return out;

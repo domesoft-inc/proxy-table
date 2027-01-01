@@ -4,7 +4,7 @@ import { countAmount, countEach } from './countsMore.js';
 import { thatRef, thatRefs } from './referents.js';
 import type { ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, mapAt, number, opt, punct, seq, tok, word, not } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, mapAt, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
@@ -14,7 +14,7 @@ import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
 import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
-import { turnFactAmount, wereDealtBy } from './turnFacts.js';
+import { turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
@@ -25,8 +25,8 @@ export const devourable = (f: ObjectFilter): boolean => (Object.keys(f).length =
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
-  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))),
-  ([, w, , cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
+  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), alt(map(seq(word('who', 'that'), lazy(() => wereDealt)), ([, c]) => c), map(seq(word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))), ([, c]) => c))),
+  ([, w, cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
 );
 
 /** A plain amount: a number, a number word, or X. */
@@ -113,6 +113,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   lazy(() => asCastAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
+  // "Where X is the amount of damage dealt.": that of the event.
+  map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
@@ -162,6 +164,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(lit('the number of opponents dealt damage this way'), () => ({ bound: 'players' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
+  map(seq(lit('the greatest number of'), filterPhrase, lit('that have a creature type in common')), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.types?.join() === 'creature' ? { mostOfOneType: f.f } : null)),
   map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {
     // "... an opponent controls": of the opponents, the one with the most of them.
     const { controller, ...what } = f.f;
@@ -178,10 +181,13 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of {E} you have", "... paid this way" (CR 107.14; effect.ts paidEnergy says of which payment).
   map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
+  map(lit('the total amount of mana paid this way'), () => ({ bound: 'paidEnergy' })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
   // Cards known to be there by everyone, whatever they are (CR 402.3, 406.3).
+  // Face down cards there have no mana value (CR 406.3a, 708.2).
+  map(lit('the greatest mana value among cards in exile'), () => ({ total: 'manaValue' as const, of: { zone: 'exile' as const, faceDown: false }, greatest: true as const })),
   map(lit('the number of cards your opponents own in exile'), () => ({ count: { zone: 'exile' as const, not: { owner: 'you' as const } } })),
   // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
   map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
@@ -324,7 +330,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** "that many", "that much": the amount the trigger or previous instruction carried. */
-export const thatMany: P<Quantity> = map(alt(seq(word('that'), word('many', 'much')), lit('that number of')), () => ({ bound: 'amount' }));
+export const thatMany: P<Quantity> = map(seq(opt(word('twice')), alt(seq(word('that'), word('many', 'much')), lit('that number of'))), ([twice]) => (twice ? { times: 2, of: { bound: 'amount' } } : { bound: 'amount' }));
 
 /**
  * An amount and an optional "for each" after it: "a +1/+1 counter ... for each" is

@@ -98,6 +98,14 @@ export function shareCreatureType(a: Typed, b: Typed): boolean {
   return theirs.some((s) => mine.includes(s));
 }
 
+/** The greatest number of these that have one creature type in common (CR 205.3m): what is every creature type is of each of them. */
+export function mostOfOneType(of: readonly Typed[]): number {
+  const all = of.filter(everyCreatureType).length;
+  const n = new Map<string, number>();
+  for (const d of of) if (!everyCreatureType(d)) for (const s of new Set(creatureTypesOf(d))) n.set(s, (n.get(s) ?? 0) + 1);
+  return all + Math.max(0, ...n.values());
+}
+
 /** How many of what it devoured are of that kind (CR 702.82b). */
 export const howManyDevoured = (eaten: readonly (Typed & { types: readonly string[] })[] | undefined, f: { types?: readonly string[]; subtypes?: readonly string[] }): number =>
   (eaten ?? []).filter((x) => (f.types ?? []).some((t) => x.types.includes(t)) || (f.subtypes ?? []).some((t) => isOfSubtype(x, t))).length;

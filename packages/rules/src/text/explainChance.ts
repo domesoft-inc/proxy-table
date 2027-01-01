@@ -5,7 +5,7 @@ import { nameKindText } from './grammar/searchTheirs.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
-import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 export const orList = (items: readonly string[]): string =>
@@ -19,7 +19,7 @@ export const counterChoices = (kinds: readonly string[], amounts: readonly numbe
 export function chanceQuantity(q: Quantity): string | null {
   if (typeof q !== 'object' || !('bound' in q)) return null;
   if (q.bound.startsWith(VOTES)) return 'the number of ' + q.bound.slice(VOTES.length) + ' votes';
-  return q.bound === ROLLED ? 'the result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
+  return q.bound === ROLLED ? 'the result' : q.bound === ROLLED_OTHER ? 'the other result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
 }
 
 /** "2 ... for each flip you won": the amount said before the thing counted, and the words after it. */
@@ -66,6 +66,8 @@ export interface ChanceWords {
 export function chanceStep(s: StepIR, w: ChanceWords): string | null {
   switch (s.op) {
     case 'roll': if (s.more !== undefined) return 'roll a d' + s.sides + ' plus an additional d' + s.sides + w.each(s.more);
+      if (s.keep) return 'roll two d' + s.sides + (s.keep === 'choose' ? ' and choose one result' : ' and ignore the lower roll');
+      if (s.add !== undefined || s.subtract !== undefined) return 'roll a d' + s.sides + (s.add !== undefined ? ' and add ' + w.amount(s.add) : ' and subtract ' + w.amount(s.subtract ?? 0));
       return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':

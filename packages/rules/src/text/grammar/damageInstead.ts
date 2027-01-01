@@ -23,7 +23,9 @@ export const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(eachKind, many(map(seq(word('or'), eachKind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, kinds, , controller]): ObjectFilter => ({ ...(kinds ? (kinds[1].length === 0 ? kinds[0] : { anyOf: [kinds[0], ...kinds[1]] }) : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
 
-export type Recipient = Pick<EventFilter, 'chosenSide' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou'>;
+export type Recipient = Pick<EventFilter, 'chosenSide' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
+/** "Equipped creature", "enchanted creature": what the source is attached to (CR 301.5, 303.4). */
+const wearer: P<Recipient> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|planeswalker)')), (): Recipient => ({ toAttached: true }));
 /** One permanent by description, on the battlefield. */
 const oneThing: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true as const }))),
@@ -40,6 +42,7 @@ export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(word('you'), (): Recipient => ({ player: 'you' })),
   map(lit('a permanent'), (): Recipient => ({ recipient: 'permanent' })),
   map(lit('~'), (): Recipient => ({ what: 'self' })),
+  wearer,
   map(oneThing, (f) => (there(f) ? { what: f } : null)),
 );
 
@@ -104,9 +107,11 @@ export const preventsAll: P<Rep[]> = alt<P<Rep[]>[]>(
   map(seq(lit('prevent all'), combatOnly, alt(lit('damage that would be dealt to and dealt by'), lit('damage that would be dealt to or dealt by')), alt<P<ObjectFilter | 'self'>[]>(map(lit('~'), () => 'self' as const), many_)), ([, c, , what]) =>
     [prevented({ what }, c), prevented({ source: what }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt to'), alt<P<Recipient>[]>(
-    map(seq(lit('you and'), many_), ([, f]) => (f.controller === 'you' ? { what: f, orYou: true as const } : null)), map(word('you'), () => ({ player: 'you' as const })), map(lit('~'), () => ({ what: 'self' as const })), map(many_, (f) => ({ what: f }))),
+    map(seq(lit('you and'), many_), ([, f]) => (f.controller === 'you' ? { what: f, orYou: true as const } : null)), map(word('you'), () => ({ player: 'you' as const })), map(lit('~'), () => ({ what: 'self' as const })), wearer, map(many_, (f) => ({ what: f }))),
   opt(bySome)),
   ([, c, , to, by]) => [prevented({ ...to, ...(by ? { source: by } : {}) }, c)]),
+  map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt to and dealt by enchanted creature')), ([, c]) => [prevented({ toAttached: true }, c), prevented({ byAttached: true }, c)]),
+  map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt by'), alt(lit('enchanted (creature|permanent)'), lit('equipped creature'))), ([, c]) => [prevented({ byAttached: true }, c)]),
   // "Prevent all damage that would be dealt by instant and sorcery spells".
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt'), bySome), ([, c, , by]) => [prevented({ source: by }, c)]),
 );

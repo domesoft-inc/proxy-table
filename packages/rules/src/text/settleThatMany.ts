@@ -115,6 +115,8 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
     let made = false;
     return { steps: e.steps.map((s, i): StepIR => {
       if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
+      // "You may remove any number of counters from among creatures you control. If you do, put that many ...": as many as came off.
+      if (!made && s.op === 'may' && s.body.steps.length === 1 && s.body.steps[0]?.op === 'takeCounters' && s.ifYouDo) return { ...s, ifYouDo: JSON.parse(JSON.stringify(s.ifYouDo).split(MANY).join(JSON.stringify({ result: 'countersRemoved' }))) as EffectIR };
       const before = e.steps[i - 1];
       const of = before ? DONE[before.op] : undefined;
       // "Sacrifice any number of lands. Search your library for up to that many land cards": as many as you chose to.

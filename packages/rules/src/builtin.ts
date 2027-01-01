@@ -175,7 +175,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Triggered>(a.span.text, {
         kind: 'triggered', when: { ev: 'becomesTarget', filter: SELF, whose: 'opponent' }, optional: false,
-        effect: { steps: [{ op: 'counter', what: { t: 'bound', name: 'targeter' }, unless: a.cost }] },
+        effect: { steps: [{ op: 'counter', what: { t: 'bound', name: 'targeter' }, unless: a.cost, ...(a.x !== undefined ? { x: a.x } : {}) }] },
       });
     case 'equip':
       // CR 702.6a: attach to target creature you control, as a sorcery.

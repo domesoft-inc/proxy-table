@@ -46,7 +46,7 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
     return 'next';
   }
   const what = objectsOf(run, step.what);
-  const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...lookers(run, what) } : {});
+  const arrived = moveNoted(run, 'exiled', what, 'exile', 'effect', step.faceDown ? { faceDown: true, ...(step.mayLook ? { onlyFor: [run.you] } : lookers(run, what)) } : {});
   memo.them = [...arrived, ...vanished(run)];
   if (arrived.length === 0 || before === null) return 'next';
   // Where each came from, as the record of what this instruction did has it (results.ts).

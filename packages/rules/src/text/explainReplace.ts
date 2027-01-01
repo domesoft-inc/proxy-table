@@ -42,7 +42,7 @@ const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
 /** " to an opponent or a permanent an opponent controls": whom the damage would be dealt to. */
 export function damageTo(r: ReplacementIR, w: ReplaceWords): string {
   const m = r.match;
-  return m.chosenSide ? ' to the chosen player or a permanent they control' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+  return m.toAttached ? ' to the permanent ~ is attached to' : m.chosenSide ? ' to the chosen player or a permanent they control' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
     : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) : ' to a permanent or player';
 }
 
@@ -93,7 +93,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return 'If one or more ' + m.counter + ' counters would be put on ' + thing(m.what, w) + ', ' + n + ' ' + m.counter + ' counters are put on it instead';
   }
   if (r.event === 'damage' && a.k === 'change') {
-    const s = damageWords(r, m.source === undefined ? 'a source' : sourceText(m.source, w), '', w);
+    const s = damageWords(r, m.byAttached ? 'the permanent ~ is attached to' : m.source === undefined ? 'a source' : sourceText(m.source, w), '', w);
     return s === null ? null : 'I' + s.slice(1);
   }
   if (r.event === 'life' && a.k === 'change' && m.life === 'gain') {

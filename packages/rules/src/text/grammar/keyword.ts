@@ -4,11 +4,11 @@ import type { Quantity } from '../../ir.js';
 import type { AbilityOf, CostIR, KeywordId, KeywordQuality, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, many, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
-import { moreGrantable, moreKeywordReads } from './keywordsMore.js';
+import { moreGrantable, moreKeywordReads, wardX } from './keywordsMore.js';
 import { castKeywordReads } from './casts.js';
 import { copyKeywordReads } from './copyKeywords.js';
 import { designationKeywords } from './designations.js';
@@ -56,7 +56,8 @@ const equipKind: P<KeywordRead> = map(seq(word('equip'), filterPhrase, dash, cos
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   // "Ward—Pay life equal to ~'s power": as it is when the ward ability resolves (CR 702.21a, 608.2h).
   map(seq(word('ward'), dash, lit("pay life equal to ~ 's power")), () => ({ kw: 'ward' as const, cost: { parts: [{ k: 'life' as const, n: { stat: 'power' as const, of: { t: 'self' as const } } }] } })),
-  map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  lazy(() => wardX),
+  map(seq(word('ward'), dash, cost), ([, , c]) => (c.mana?.some((s) => s.kind === 'x') ? null : { kw: 'ward' as const, cost: c })),
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   // CR 702.6c: "Equip legendary creature {3}", "Equip Knight {1}": only such a creature.
   map(seq(word('equip'), word('commander'), dash, cost), ([, , , c]) => ({ kw: 'equip' as const, cost: c, filter: { types: ['creature' as const], commander: true as const } })),
@@ -100,7 +101,8 @@ const quality: P<KeywordQuality> = alt<P<KeywordQuality>[]>(
 /** Keywords a static ability or an effect can grant: plain ones, ward and protection. */
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('protection', 'hexproof'), word('from'), quality), ([kw, , q]) => ({ kw: kw as 'protection' | 'hexproof', filter: { colors: [] }, quality: q })),
-  map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  lazy(() => wardX),
+  map(seq(word('ward'), dash, cost), ([, , c]) => (c.mana?.some((s) => s.kind === 'x') ? null : { kw: 'ward' as const, cost: c })),
   // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   equipKind,

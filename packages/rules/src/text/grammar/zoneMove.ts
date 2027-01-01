@@ -131,7 +131,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]),
   // "Each player shuffles their hand and graveyard into their library" (CR 701.24): one shuffle for both.
-  map(alt(map(lit('each player shuffles their hand and graveyard into their library'), () => 'eachPlayer' as const), map(lit('shuffle your hand and graveyard into your library'), () => 'you' as const)), (who): Steps => [
+  map(alt(map(lit('each player shuffles their hand and graveyard into their library'), () => 'eachPlayer' as const), map(alt(lit('shuffle your hand and graveyard into your library'), lit('shuffle your graveyard and hand into your library')), () => 'you' as const)), (who): Steps => [
     ...(['hand', 'graveyard'] as const).map((zone): StepIR => ({ op: 'move', what: { t: 'each', filter: who === 'you' ? { zone, controller: 'you' } : { zone } }, to: 'library' })),
     { op: 'shuffle', who },
   ]),
@@ -150,6 +150,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const other: Ref = what.t === 'each' && what.filter.inCombatWith?.t === 'it' ? { ...what, filter: { ...what.filter, inCombatWith: { t: 'self' } } } : what;
     return (what.t === 'target' && what.req.what === 'object') || what.t === 'each' ? [{ op: 'shuffleInto', what: { t: 'several', of: [{ t: 'self' }, other] } }] : null;
   }),
+  // "Its owner shuffles their graveyard into their library", of the card the event was about; "each player shuffles ..." (CR 701.24).
+  map(seq(alt(map(lit('its owner'), () => 'ownerOfIt' as const), map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('shuffles their graveyard into their library')), ([p]): Steps =>
+    [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard' }, of: { t: 'player', p } } }]),
+  // "Shuffle all creature cards from your graveyard into your library".
+  map(seq(lit('shuffle all'), filterPhrase, lit('into your library')), ([, f]): Steps | null =>
+    (!f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'shuffleInto', what: { t: 'each', filter: f.f } }])),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // Said of a commander, which could be elsewhere: "return target commander you own from the battlefield to your hand".

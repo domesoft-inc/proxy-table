@@ -11,6 +11,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
+import { laterX } from './grammar/turnObjects.js';
 import type { ManaType } from '../state.js';
 import { inKnownWords, selfSaid } from './sameWords.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS, shiftTargets } from '../ir.js';
@@ -55,7 +56,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX, xOfItself } from './linkedX.js';
+import { settleLinkedX, strayX, ownX, xOfItself } from './linkedX.js';
 import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -65,7 +66,7 @@ import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
 import { keywordRead } from './grammar/keyword.js';
 import { mayEnterWith } from './grammar/replacementWhen.js';
-import { affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
+import { type StaticRead, affected, entersReplacement, entersTappedUnless, spellRule, staticAbility } from './grammar/static.js';
 import { kindOf } from './grammar/trigger.js';
 import { namesPlayer, trigger } from './grammar/triggerEvents.js';
 import { thisWayTrigger } from './grammar/casts.js';
@@ -544,6 +545,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'emblem': return s.who === undefined ? s : who(s as typeof s & { who: PlayerRef });
       case 'search': { const w = s.who === 'targetPlayer' || s.who === 'targetOpponent' ? who(s) : s; return w.sameName ? { ...w, sameName: ref(w.sameName) } : w; }
       case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
+      case 'digTheirs': return who(s);
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
@@ -874,7 +876,10 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
   { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
 ];
 
-function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+  // "If X is 5 or more" after a sentence that said what X is.
+  const known = JSON.stringify(asFound).includes('"a":{"x":true}') ? laterX(asFound, span.text) : null;
+  const asRead = known ?? asFound;
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
@@ -885,7 +890,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed === null) return unread(span.text, span, aimed00 === null ? 'which spell or ability is meant' : aimed0 === null ? 'who the other players are' : 'other than which of them it counts');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
-  if (aimed.kind === 'triggered' && strayX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
+  // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
+  if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
@@ -975,19 +981,23 @@ const MODE_COST = /^(?:[^{}—:]{1,40}?\s*—\s*)?((?:\{[^}]+\})+)\s*—\s*(\S.*
 const WHEN_CAST = /^when you cast (?:~|this spell), ([^.]+\.)\s+(\S.*)$/i;
 const MODE_LABEL = /^[A-Z][\w' -]{1,40}?:\s+(?=[A-Z~])/;
 
+type OwnAll = Extract<ConditionIR, { c: 'ownAll' }>;
+/** The "you both own and control ..." of a condition, by itself or beside others ("if there are four or more land cards in your graveyard and ..."). */
+const ownAllOf = (c: ConditionIR | null | undefined): OwnAll | null => (c?.c === 'ownAll' ? c : c?.c === 'all' ? c.conds.find((x): x is OwnAll => x.c === 'ownAll') ?? null : null);
+
 /** The names of the "if you both own and control ..." a meld stands under, however deep, written on it; null when one stands under none. */
-function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
+function bindMeld<T>(x: T, owned: OwnAll | null): T | null {
   if (typeof x !== 'object' || x === null) return x;
   if (Array.isArray(x)) {
-    const list = x.map((y) => bindMeld(y as unknown, names));
+    const list = x.map((y) => bindMeld(y as unknown, owned));
     return list.some((y, i) => y === null && x[i] !== null) ? null : list as T;
   }
   const o = x as Record<string, unknown>;
-  if (o.op === 'meld') return names ? { ...o, names: [...names] } as T : null;
-  const cond = o.op === 'if' ? o.cond as ConditionIR : null;
+  if (o.op === 'meld') return owned ? { ...o, names: [...owned.names], ...(owned.type ? { type: owned.type } : {}) } as T : null;
+  const cond = o.op === 'if' ? ownAllOf(o.cond as ConditionIR) : null;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) {
-    out[k] = bindMeld(v, k === 'then' && cond?.c === 'ownAll' ? cond.names : names);
+    out[k] = bindMeld(v, k === 'then' && cond ? cond : owned);
     if (out[k] === null && v !== null) return null;
   }
   return out as T;
@@ -1002,7 +1012,7 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
   const inOne = body.kind === 'static' && body.cond?.c === 'forPlayer' && body.cond.who !== 'thatPlayer' && body.cond.cond.c === 'happened';
   if (body.kind === 'static' && body.cond && !inOne && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
+  const owned = body.kind === 'triggered' ? ownAllOf(body.ifCond) : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
   const steps = body.effect.steps.map((s): StepIR => {
     const bound = bindMeld(s, owned);
@@ -1035,6 +1045,8 @@ function goesOnFrom(above: string, line: string): string | null {
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
 const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+const UP_TO_THAT_MANY = /^choose up to that many\s*[—:.-]?$/i;
+
 /** The least and the most modes to choose of n (CR 700.2). */
 function howMany(how: string, n: number): [number, number] {
   if (how.startsWith('up to ')) return [0, howMany(how.slice('up to '.length), n)[1]];
@@ -1061,6 +1073,14 @@ function underHeader(steps: readonly StepIR[], modes: readonly string[], c: Pars
   // "You may sacrifice another creature. When you do, choose two —": the modes of the ability that triggers then (CR 603.12, 700.2).
   const last = steps.at(-1);
   if (last?.op === 'may' && last.whenYouDo?.steps.length === 1 && modeHeader(last.whenYouDo.steps[0] as StepIR) && !steps.some(modeHeader)) return [...steps.slice(0, -1), { ...last, whenYouDo: { ...last.whenYouDo, steps: underHeader(last.whenYouDo.steps, modes, c) } }];
+  // "You may pay {1}. When you do, choose one —", and as many of them as a cost was paid times: "choose up to that many —".
+  const paid = last?.op === 'pay' && last.then?.steps.length === 1 && !steps.some(modeHeader) ? last.then.steps[0] : undefined;
+  if (last?.op === 'pay' && paid?.op === 'may' && paid.must && paid.whenYouDo?.steps.length === 1) {
+    const said = paid.whenYouDo.steps[0] as StepIR;
+    const upToX = last.times !== undefined && said.op === 'manual' && UP_TO_THAT_MANY.test(said.text.trim());
+    const made = upToX ? [{ ...modalStep('choose any number', modes, c), upToX: true as const } as StepIR] : modeHeader(said) ? underHeader([said], modes, c) : null;
+    if (made) return [...steps.slice(0, -1), { ...last, then: { steps: [{ ...paid, whenYouDo: { ...paid.whenYouDo, steps: made } }] } }];
+  }
   const head = steps.find(modeHeader);
   return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }
@@ -1138,7 +1158,7 @@ function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
   const said: unknown[] = [];
   JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', beheld: 'reveal' };
   return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
 }
 
@@ -1414,6 +1434,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
+  // "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a
+  // creature card leaves your graveyard", "whenever ~ attacks, blocks, or becomes the target of a spell": one ability for each
+  // of the three events, with the same effect (CR 603.2). Not where the effect counts what "this ability" did.
+  const three = /\bthis ability\b|only once each turn/i.test(text) ? null
+    : /^(when(?:ever)?) ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+)(,.*)$/is.exec(text)
+      ?? /^(when(?:ever)? (?:~|equipped creature|enchanted creature|an? [a-z -]+? you control)) (enters|attacks|blocks|dies|becomes blocked), (attacks|blocks|dies|becomes blocked), or (attacks|blocks|dies|becomes blocked|becomes the target of a spell(?: or ability)?|is put into exile from the battlefield)(,.*)$/is.exec(text);
+  if (three) {
+    const each = [three[2], three[3], three[4]].map((event) => readAbility(three[1] + ' ' + event + three[5], modes, f, c));
+    const bodies = each.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
+    return bodies.length === 3 ? { bodies, loose: each.some((r) => r?.loose === true) } : null;
+  }
   // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.
   const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
   if (orCycle) {
@@ -1601,6 +1632,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (given) return { bodies: [given.v] };
   // Static (CR 604).
   const st = whole(staticAbility)(toks, 0, c);
+  const several = st ? null : sentencesOfIt(text, c);
+  if (several) return { bodies: several };
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
@@ -1696,6 +1729,48 @@ function kickedEntry(text: string, c: ParseCtx): AbilityBody[] | null {
     ...rep.map((r): AbilityBody => ({ kind: 'replacement', rep: { ...r, kicked: cond.by ?? '' } })),
     ...(with_ ? [{ kind: 'static' as const, mods: with_.mods, cond }] : []),
   ];
+}
+
+/** "Enchanted creature gets +2/+2 as long as it's a Human. Otherwise, it can't attack or block.", "Equipped creature gets +1/+1. As long as it's red, it has trample.": a sentence that goes on with "it". */
+const GOES_ON = /\. (?=(?:otherwise, it|as long as [^.]+, (?:it|they also)|it) )/i;
+const SUBJECT = /^(?:(?:enchanted|equipped) (?:creature|permanent|land|artifact)|~)(?= )/i;
+/** "Creatures you control of the chosen type get +1/+1. As long as ..., they also have vigilance.": such a group. */
+const GROUP = /^(?:other )?(?:[a-z]+ )*creatures you control(?: [a-z ]+)?(?= (?:get|have) [^.]+\. as long as [^.]+, they also )/i;
+/** The static abilities of such a line (CR 611.3a), each sentence said of the first one's subject; null when one of them does not read whole. */
+function sentencesOfIt(text: string, c: ParseCtx): AbilityBody[] | null {
+  const subject = (SUBJECT.exec(text) ?? GROUP.exec(text))?.[0];
+  if (subject === undefined || text.includes('"')) return null;
+  const [first, ...more] = text.replace(/\.$/, '').split(GOES_ON);
+  if (first === undefined || more.length === 0 || first.includes('. ')) return null;
+  const read = (said: string): StaticRead | null => whole(staticAbility)(lex(said), 0, c)?.v ?? null;
+  const start = read(first);
+  if (!start || start.zone) return null;
+  const out: StaticRead[] = [start];
+  const denied = (cond: ConditionIR): ConditionIR => (cond.c === 'not' ? cond.cond : { c: 'not', cond });
+  for (const said of more) {
+    const last = out[out.length - 1] as StaticRead;
+    const other = /^otherwise, it (.+)$/i.exec(said);
+    const held = /^as long as ([^,]+), (?:it|they also) (.+)$/i.exec(said);
+    const instead = /^it (gets [+-]\d+\/[+-]\d+) instead (as long as .+)$/i.exec(said);
+    const it = (v: string): string => subject + ' ' + v.replace(/^gets an additional (?=[+-]\d)/i, 'gets ');
+    if (said.includes('. ')) return null;
+    if (other) {
+      const r = read(it(other[1] as string));
+      if (!r || r.cond || r.zone || !last.cond || last.mods.some((m) => 'fits' in m)) return null;
+      out.push({ ...r, cond: denied(last.cond) });
+    } else if (instead) {
+      const r = read(it(instead[1] + ' ' + instead[2]));
+      if (!r?.cond || r.zone || last.cond || out.length > 1 || last.mods.length !== 1) return null;
+      out[0] = { ...last, cond: denied(r.cond) };
+      out.push(r);
+    } else if (/\binstead\b/i.test(said)) return null;
+    else {
+      const r = read(held ? it(held[2] as string) + ' as long as ' + held[1] : it(said.replace(/^it /i, '')));
+      if (!r || r.zone) return null;
+      out.push(r);
+    }
+  }
+  return out.map((r): AbilityBody => ({ kind: 'static', mods: r.mods, ...(r.cond ? { cond: r.cond } : {}) }));
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */
@@ -1911,7 +1986,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
   if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
   // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
-  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
+  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card')
+    // "You may exile a nonland card from among them. Put the rest on the bottom .... Until end of turn, you may cast the exiled card".
+    .replace(/\b(you may exile an? [^."]* from among them\. put the rest [^."]*\. (?:until end of turn, )?you may (?:play|cast) )the exiled card\b/i, '$1that card') };
   // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.
   piece = { ...piece, text: piece.text.replace(/(\bthe sacrificed creature's (?:power|toughness|mana value), then [a-z ]+ equal to )its (?=power|toughness|mana value)/i, "$1the sacrificed creature's ") };
   // "Return target nonland permanent card from your graveyard to your hand. If ..., you may return that nonland permanent card ...": the target, in the same words.

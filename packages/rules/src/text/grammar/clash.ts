@@ -43,7 +43,11 @@ const REPEATS = alt(map(seq(lit('repeat the following process'), number, word('t
   map(lit('you may repeat this process any number of times'), (): StepIR => ({ op: 'may', who: 'you', body: { steps: [{ op: 'again' }] } })));
 /** A sentence that says how often the process is carried out. */
 export const repeats: P<StepIR> = REPEATS;
-const wrapped = (steps: StepIR[]): StepIR[] => (JSON.stringify(steps).includes('"op":"again"') ? [{ op: 'process', body: { steps } }] : steps);
+/** "If you do, draw a card and repeat this process": only under an "if", and as the last thing said; anything else stays by hand. */
+export const repeatIt: P<StepIR[]> = map(seq(lit('repeat this process'), ahead(alt(punct('.'), end))), () => [{ op: 'again' }]);
+const again = (s: StepIR | undefined): boolean => JSON.stringify(s ?? null).includes('"op":"again"');
+const wrapped = (steps: StepIR[]): StepIR[] => (!steps.some(again) ? steps
+  : steps.some((s) => s.op === 'again') || steps.slice(0, -1).some(again) ? [{ op: 'manual', text: 'Repeat the process.' }] : [{ op: 'process', body: { steps } }]);
 
 /** "Choose odd or even. Return each creature with power of the chosen quality ...": the quality is said only there. */
 export const oddOrEven = (clause: P<StepIR[]>): P<StepIR[]> => map(seq(opt(seq(word('then'), opt(punct(',')))), lit('choose odd or even'), punct('.'), clause), ([, , , then]): StepIR[] | null =>

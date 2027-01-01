@@ -14,7 +14,7 @@ const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...
 export function eitherWord(f: ObjectFilter): string | null {
   if (!f.anyOf) return null;
   const said = JSON.stringify(f.anyOf);
-  if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
+  if (said.includes('"Saga"') && said.includes('"legendary"') && said.includes('"artifact"') && f.anyOf.length === 3) return 'historic';
   if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
   // "An attacking or blocking creature": how it stands in combat, or tapped.
@@ -101,7 +101,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.not?.sameNameAsSource) out.push("that don't have the same name as ~");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
-  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
+  if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' + (f.manaValuePlus ? ' plus ' + f.manaValuePlus : '') : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
   if (f.linkedTo === 'crafted') out.push('used to craft ~');
@@ -119,6 +119,13 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
   if (JSON.stringify(f.anyOf) === JSON.stringify(NO_BASIC_LAND)) { out.push(many ? 'other than basic land cards' : 'other than a basic land card'); return out; }
   if (eitherWord(f) !== null) return out;   // said by its adjective (moreAdjectives)
+  // "That's a token or a Rabbit".
+  const [first, second] = f.anyOf ?? [];
+  if (f.anyOf?.length === 2 && first?.token === true && Object.keys(first).length === 1 && second?.subtypes?.length === 1 && Object.keys(second).length === 1) {
+    const kind = second.subtypes[0] as string;
+    out.push(many ? 'that are tokens or ' + kind + ' creatures' : "that's a token or " + (/^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind);
+    return out;
+  }
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));
   } else if (f.anyOf) {

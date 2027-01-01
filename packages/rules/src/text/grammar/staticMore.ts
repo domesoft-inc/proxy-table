@@ -6,7 +6,7 @@
 // copiable values): anything else would be a static ability that silently does nothing.
 import type { ObjectFilter, Quantity, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { map, seq, tok, word } from './kit.js';
+import { alt, lit, map, punct, seq, tok, word } from './kit.js';
 import { whereX } from './quantity.js';
 import { affected } from './static.js';
 import type { StaticRead } from './static.js';
@@ -60,6 +60,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('mostOfOpponent' in q) return printed(q.mostOfOpponent);
   if ('distinctNames' in q) return printed(q.distinctNames);
   if ('cardTypesIn' in q || 'poisonOnOpponents' in q) return true;
+  if ('total' in q && q.of.zone === 'exile') return q.of.faceDown === false && q.of.controller === undefined;
   if ('total' in q) return (q.of.zone === 'graveyard' || q.of.zone === 'hand') && q.of.controller === 'you' && printed(Object.fromEntries(Object.entries(q.of).filter(([k]) => k !== 'power' && k !== 'toughness' && k !== 'manaValue')) as ObjectFilter) && !q.of.counters && !q.of.damaged && !q.of.attached;
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
@@ -74,7 +75,11 @@ export function staticAmount(q: Quantity): boolean {
 export const ofItsDefender = (who: { t?: string } | object, q: Quantity): Quantity =>
   ('t' in who && who.t === 'self' && typeof q === 'object' && 'count' in q && q.of === undefined && q.count.controller === 'defendingPlayer' && staticAmount({ count: { ...q.count, controller: 'opponent' } }) ? 0 : q);
 
-export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, whereX), ([who, , [p, tg], x]): StaticRead | null => {
+/** "Equipped creature gets +X/+X, where X is its mana value": that creature's (CR 202.3). */
+const itsManaValue: P<Quantity> = map(seq(punct(','), lit('where x is its mana value')), () => ({ ofEach: 'manaValue' }));
+
+export const xPump: P<StaticRead> = (t, i, c) => map(seq(affected, word('get', 'gets'), xChange, alt(itsManaValue, whereX)), ([who, , [p, tg], x]): StaticRead | null => {
+  if (typeof x === 'object' && 'ofEach' in x && 't' in who && who.t === 'self') return null;
   if (!staticAmount(ofItsDefender(who, x))) return null;
   const side = (s: string | number): Quantity => (s === 'X' ? x : s === '-X' ? { times: -1, of: x } : s as number);
   const mod: StaticIR = { layer: '7c', affected: who, modify: { k: 'addPT', power: side(p), toughness: side(tg) } };

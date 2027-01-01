@@ -37,7 +37,7 @@ import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, playerOf, re
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid } from './anyMana.js';
+import { asPaid, lifeSymbols } from './anyMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -943,7 +943,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
   payEnergy(state, seat, parts.energy);
-  if (checked.life > 0) paid.phyrexian = checked.life / PHYREXIAN_LIFE;
+  if (checked.life > 0) { const n = checked.life / PHYREXIAN_LIFE - lifeSymbols(state, lib, seat, symbols); if (n > 0) paid.phyrexian = n; }
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
@@ -976,6 +976,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       // The card itself is shown by its ability (ActivatedIR shown; casting.ts).
       if (part.what.t === 'self') continue;
       // A card in hand is shown to all while what it pays for is on the stack; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
+      if (part.orYours) paid.beheld = [...objs];
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
       for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });

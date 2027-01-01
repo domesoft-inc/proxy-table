@@ -45,6 +45,7 @@ import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRu
 import { cameThisTurn, cardOf, findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
+import { canSee } from './view.js';
 
 /** One way a card can be cast now. way null: the ordinary way, its mana cost from where cards are cast. */
 export interface WayOption { way: CastWay | null; text: string }
@@ -150,7 +151,7 @@ function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj:
   if (rule.own && obj.owner !== seat) return false;
   if (rule.came !== undefined && !cameThisTurn(state, obj.id, rule.came)) return false;
   // CR 607.2a: whoever owns them; one exiled face down only for a player who may look at it (CR 406.3).
-  if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || obj.revealedTo === 'all' || obj.revealedTo.includes(seat));
+  if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || canSee(state, obj, seat));
   if (rule.counter === undefined) return obj.owner === seat;
   return (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat);
 }
@@ -350,7 +351,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
-interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: CastFrom['using'] }
+interface Permission { after?: 'exile' | 'bottom'; enterWith?: { kind: string; n: number }; payLife?: true; instead?: CostIR; cost?: CostSymbol[]; extra?: CostPart[]; then?: 'tapped' | 'haste'; thenOf?: ObjectFilter; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; anyColor?: true; less?: CostSymbol[]; more?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: CastFrom['using'] }
 
 /** CR 702.190a: during the declare blockers step of the seat's own turn. */
 export const sneakTime = (state: GameState, seat: Seat): boolean => state.turn.active === seat && state.turn.step === 'declareBlockers';
@@ -371,6 +372,7 @@ const said = (s: Allowed): Permission => ({
 });
 /** The same, onto the way. */
 function carry(way: CastWay, p: Permission): void {
+  if (p.more) way.more = clone(p.more);
   if (p.extra) way.extra = clone(p.extra);
   if (p.then) way.then = p.then;
   if (p.thenOf) way.thenOf = clone(p.thenOf);
@@ -449,6 +451,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
+      if (e.cast?.more) p.more = e.cast.more;
       if (e.cast?.cost) p.cost = e.cast.cost;
       if (e.cast?.anyMana) p.anyMana = true;
       if (e.cast?.anyColor) p.anyColor = true;
@@ -490,7 +493,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (p.plain) out.push({ way: null, text });
       else {
         // Said on the spell even with nothing more to say: a card with flashback cast from the graveyard by another permission is not exiled (CR 702.34a).
-        const way: CastWay = { cost: 'normal', label: p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : p.anyMana ? 'mana of any type can be spent' : p.as !== undefined ? 'as the ' + p.as + ' spell of this turn' : '' };
+        const way: CastWay = { cost: 'normal', label: p.more ? 'cast this way: ' + costText({ mana: p.more, parts: [] }) + ' more' : p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : p.anyMana ? 'mana of any type can be spent' : p.as !== undefined ? 'as the ' + p.as + ' spell of this turn' : '' };
         if (p.via !== undefined) way.via = p.via;
         if (p.less) way.less = clone(p.less);
         if (p.anyMana) way.anyMana = true;
@@ -661,6 +664,11 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
 
 /** What a way has its caster pay before additional costs, tax and cost changes: mana and other parts (CR 118.9, 601.2f). */
 export function wayCost(way: CastWay | null | undefined, manaCost: readonly CostSymbol[]): CostIR {
+  if (way?.more) {
+    const { more, ...rest } = way;
+    const base = wayCost(rest, manaCost);
+    return { ...base, mana: [...(base.mana ?? []), ...clone(more)] };
+  }
   if (way?.extra) {
     const { extra, ...rest } = way;
     const base = wayCost(rest, manaCost);

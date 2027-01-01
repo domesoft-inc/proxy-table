@@ -56,12 +56,19 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   // "if that creature is ~": the card itself (CR 201.5).
   map(lit('~'), () => ({ nameIsSelf: true as const })),
   // "a land card", "an Equipment", "a legendary creature": the zone a noun implies is not part of what it is.
+  // "a Human or an Angel".
+  map(seq(word('a', 'an'), filterPhrase, word('or'), word('a', 'an'), filterPhrase), ([, a, , , b]) => (a.plural || b.plural ? null : { anyOf: [withoutZone(a.f), withoutZone(b.f)] })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => {
     if (f.plural) return null;
     const { zone: _z, ...rest } = f.f;
     return sortFilter(rest);
   }),
 );
+/** "As long as it's legendary", "... it's a creature", "... it isn't attacking or blocking": asked of each permanent a static ability changes (StaticIR fits). */
+export const asLongAsItIs: P<ObjectFilter> = map(seq(lit('as long as'), alt(map(alt(lit("it's not"), lit("it isn't"), lit('it is not')), () => true), map(alt(word("it's"), lit('it is')), () => false)), lazy(() => isA), many(map(seq(word('or'), lazy(() => isA)), ([, f]) => f))), ([, no, first, more]) => {
+  const what: ObjectFilter = more.length === 0 ? first : { anyOf: [first, ...more] };
+  return JSON.stringify(what).includes('nameIsSelf') ? null : no ? { not: what } : what;
+});
 const hasA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(keywordName, (kw) => ({ keyword: kw })),
   map(seq(word('power', 'toughness'), number, cmpWords), ([s, n, c]) => (s === 'power' ? { power: [c, n] } : { toughness: [c, n] }) as ObjectFilter),
@@ -76,6 +83,8 @@ const ordinal_: P<number> = alt(map(word('first'), () => 1), map(word('second'),
 const SELF: Ref = { t: 'self' };
 const IT: Ref = { t: 'it' };
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an'].includes(tk.w) && tk.n === undefined ? tk.w : null));
+/** The same, and "exactly four", "fewer than four". */
+const soMany: P<[Comparison, number]> = alt(atLeast, map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]), map(seq(lit('fewer than'), number), ([, n]): [Comparison, number] => ['<', n]));
 const onIt = seq(word('counter', 'counters'), opt(seq(word('on'), alt(word('it'), lit('~')))));
 
 /** Counters of whatever kind (Quantity countersOn '*'): "four or more counters on it". */
@@ -112,11 +121,11 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ is attacking or'), opt(lit('~ is')), word('blocking')), () => ({ c: 'any' as const, conds: [{ attacking: true as const }, { blocking: true as const }].map((filter) => ({ c: 'is' as const, what: SELF, filter })) })),
   map(seq(lit('~'), doesntHave, keywordName), ([, , kw]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { keyword: kw } } })),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
-  map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~ has'), soMany, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
   map(seq(lit('there are no'), counterKind, word('counter', 'counters'), lit('on ~')), ([, kind]) => noCounter(SELF, kind)),
   // "There are four or more page counters on ~" (CR 122.1).
-  map(seq(lit('there are'), atLeast, counterKind, word('counter', 'counters'), lit('on ~')), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(alt(lit('there are'), lit('there is')), soMany, counterKind, word('counter', 'counters'), lit('on ~')), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has fewer than'), number, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '<' as const, b: n })),
   map(seq(lit('~ has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('~ has'), hasA), ([, filter]) => ({ c: 'is' as const, what: SELF, filter })),
@@ -129,7 +138,7 @@ const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
   map(alt(lit("it's tapped"), lit('it is tapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: true } })),
   map(seq(lit('it has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
-  map(seq(lit('it has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('it has'), soMany, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('it has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('it has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
 );
@@ -193,7 +202,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
-  map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), atLeast, counterKind, onIt),
+  map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), soMany, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
   // "If that permanent had mana value 3 or less": as it last was (CR 608.2h).
@@ -296,6 +305,11 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
+  // "There are twenty or more counters on ~ or you have twenty or more cards in hand": counters of every kind (CR 122.1).
+  map(seq(lit('there are'), atLeast, lit('counters on ~'), opt(map(seq(word('or'), lazy(() => condition)), ([, other]) => other))), ([, n, , other]) => {
+    const c = { c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] };
+    return other ? { c: 'any' as const, conds: [c, other] } : c;
+  }),
   aboutOthers,
   lifeVersus,
   aboutAttached,

@@ -28,7 +28,7 @@ import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule,
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { tuck } from './tuck.js';
-import { ableToEnter, thenEnchant } from './aside.js';
+import { ableToEnter, statsOf, thenEnchant } from './aside.js';
 import { OVER_IN_ORDER, UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 import { holdsSecret } from '../hidden.js';
@@ -161,9 +161,9 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const from = (step.of ? playersOfRef(run, step.of) : [seat]).filter((s) => poisoned === undefined || playerOf(state, s).poison >= poisoned);
   if (from.length === 0) return 'next';
   // Face down: only whoever may play it gets to look at it (CR 406.3).
-  // Exiled and no more: "the cards exiled this way" are these (effects/results.ts).
-  const moved = step.now && !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
-    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {});
+  // Face up: "the cards exiled this way", "if you exiled a land card this way" are these (effects/results.ts).
+  const moved = !step.faceDown ? moveNoted(run, 'exiled', from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect')
+    : moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', { faceDown: true, onlyFor: [seat] });
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.linked && run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
@@ -490,7 +490,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       const must = mustFind(step, max);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: must, max, text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: must, max, ...(step.atMost ? { atMost: { ...step.atMost, values: statsOf(run, from, step.atMost.stat) } } : {}), text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.atMost ? ' with total ' + (step.atMost.stat === 'manaValue' ? 'mana value' : step.atMost.stat) + ' ' + step.atMost.n + ' or less' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: from.slice(0, must) },
       }));
     }
@@ -537,7 +537,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
     if (scr.lib) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);
-    const top = tuck(run, now, 'top');
+    const top = step.at !== undefined ? moveAll(run, now, 'library', 'effect', { pos: step.at }) : tuck(run, now, 'top');
     // The searcher knows what they put there; with "reveal it", so does everyone (CR 701.20a).
     showTo(state, step.reveal ? [...top].sort() : top, step.reveal ? 'all' : [seat]);
     memo.them = top;
@@ -546,7 +546,9 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   // "If an opponent controls more lands than you, you may put that card onto the battlefield tapped": asked with the card in front of everyone.
   if (step.mayEnter && scr.field === undefined) {
     if (answers) scr.field = answers[0]?.k === 'yesNo' && answers[0].yes;
-    else if (rest.length === 0 || (step.mayEnter.cond !== undefined && holdsNow(run, step.mayEnter.cond) !== true)) scr.field = false;
+    else if (rest.length === 0) scr.field = false;
+    else if (step.mayEnter.cond !== undefined && holdsNow({ ...run, memo: { ...memo, them: rest } }, step.mayEnter.cond) !== true) scr.field = false;
+    else if (step.mayEnter.must) scr.field = true;
     else {
       if (step.reveal) showTo(state, rest, 'all');
       return askFor(run, makePrompt(state, {
@@ -559,12 +561,14 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const moved: ObjId[] = [];
   const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
   split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
-  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
+  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (scr.lib) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
+  // "Put the exiled card into your hand if it wasn't cast this way" (effects/aside.ts putRest).
+  if (step.faceDown) memo.hits = memo.them;
   return thenEnchant(run, moved);
 }
 
@@ -660,11 +664,14 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   const seat = players(run, step.who)[0];
   const n = whole(quantity(run, step.n));
   const take = whole(quantity(run, step.take));
-  if (seat === undefined) return 'next';
+  const owner = step.of ? playersOfRef(run, step.of)[0] : seat;
+  if (seat === undefined || owner === undefined) return 'next';
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
-  const top = topOf(state, seat, n);
+  const top = topOf(state, owner, n);
+  const your = step.of ? 'that' : 'your', their = step.of ? "that player's" : 'your';
   if (top.length === 0) {
     if (step.to === 'hand') began(run, 'returned');
+    if (step.to === 'exile') began(run, 'exiled');
     // Nothing is looked at, so nothing is taken: what follows speaks of no card, and all of "for each card fewer" is short.
     memo.them = [];
     return step.shortProliferates && take > 0 ? Array.from({ length: take }, () => ({ op: 'proliferate' as const })) : 'next';
@@ -681,10 +688,10 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : step.to === 'graveyard' ? 'into your graveyard' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
-    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of ' + your + ' library' : step.to === 'graveyard' ? 'into ' + their + ' graveyard' : step.to === 'exile' ? 'into exile' + (step.faceDown ? ' face down' : '') : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
+    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into ' + their + ' graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of ' + your + ' library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
-      seat, title: 'looking at the top of their library', private: !step.reveal,
+      seat, title: step.of ? 'looking at the top of a library' : 'looking at the top of their library', private: !step.reveal,
       body: { k: 'chooseObjects', from, min, max, text: stays(step) ? (max === 0 ? 'This card cannot be revealed.' : 'You may reveal this card.') : max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + (step.oneOf ? ': at most ' + eachKindText(step.oneOf) : '') + (step.to === 'library' && max > 1 ? ', the first one you choose on top' : '') + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
@@ -710,7 +717,7 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
   if (rest.length < 2 || !(step.rest === 'bottom' ? !step.random : step.rest === 'top' && step.order)) return finishDig(run, step, seat, top, chosen);
   run.memo.scr = { taken: chosen };
   return askFor(run, makePrompt(run.state, {
-    seat, title: step.rest === 'top' ? 'putting cards back on top of a library' : 'putting cards on the bottom of their library', private: step.rest === 'bottom' || !step.reveal,
+    seat, title: step.rest === 'top' ? 'putting cards back on top of a library' : step.of ? 'putting cards on the bottom of a library' : 'putting cards on the bottom of their library', private: step.rest === 'bottom' || !step.reveal,
     body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: step.rest === 'top' ? OVER_IN_ORDER : UNDER_IN_ORDER },
     default: { k: 'chooseObjects', objs: [] },
   }));
@@ -731,14 +738,15 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   }
   const rest = top.filter((id) => !chosen.includes(id));
   // Put into a hand is what "if you put a card into your hand this way" asks about (CR 608.2c).
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', chosen, 'hand', 'effect') : step.to === 'library' ? tuck(run, chosen, 'top') : step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : {}) : moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}), ...(step.counters ? { counters: { ...step.counters } } : {}) } : {});
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && (step.to === 'hand' || step.to === 'library')) showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
     const under = tuck(run, rest, 'bottom');
     // "in a random order": nobody knows which of them is where, the player who looked included.
-    if (step.random) randomizeBottom(state, seat, under);
+    const [owner] = under.map((id) => getObject(state, id).owner);
+    if (step.random && owner !== undefined) randomizeBottom(state, owner, under);
   } else if (step.rest === 'top' && step.order && rest.length > 1) {
     // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
     tuck(run, rest, 'top');

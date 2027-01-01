@@ -453,6 +453,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What was beheld or revealed from a hand for it, when anything was (CR 701.4a). */
+  beheld?: ObjId[];
   /** What a cost exiled for the permanent the spell becomes to speak of, as it is in exile (CR 607.2a). */
   linked?: ObjId[];
   /** What the source itself became, where the cost moved it to a public zone: the ability finds it there (CR 400.7j). */
@@ -591,6 +593,8 @@ export interface CastWay {
   prototyped?: true;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
+  /** "A spell cast this way costs {2} more to cast" (CR 601.2f), whatever else is paid for it. */
+  more?: CostSymbol[];
   /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
   anyMana?: true;
   /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a). */
@@ -628,6 +632,8 @@ export interface ManaUnit {
   source: ObjId | null;
   /** That permanent was an artifact as it made the mana (a Treasure is gone by the time the mana is spent). */
   artifact?: true;
+  /** It was a Treasure as it made the mana, kept for the same reason. */
+  treasure?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   /** Mana a player keeps: true until the turn ends, 'combat' until the combat phase ends (CR 500.5). */
@@ -884,6 +890,9 @@ export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: str
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
 
+/** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
+export interface CastHow { from: ZoneName | null; treasure?: true }
+
 /**
  * What has happened in one turn, kept by triggers.collect as it reads the events: enough for the
  * conditions cards ask about ("if a creature died this turn", "your second spell each turn",
@@ -976,6 +985,8 @@ export interface TurnLog {
   asEntered?: Derived[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
+  /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
+  castHow?: Record<ObjId, CastHow>;
   /** The zones each seat cast spells from this turn, one entry for each spell (CR 601.2a). */
   castFrom?: ZoneName[][];
   /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
@@ -1219,7 +1230,7 @@ export interface ContinuousEffect {
   source: ObjId | null;
   controller: Seat;
   /** locked: the set fixed when the effect began (CR 611.2c). filter: re-evaluated every time. */
-  affected: { locked: ObjId[] } | { filter: ObjectFilter };
+  affected: ({ locked: ObjId[] } | { filter: ObjectFilter }) & { /** Of those, only what fits this too as the effect applies (StaticIR fits). */ fits?: ObjectFilter };
   modify: Modification;
   /**
    * From a characteristic-defining ability (CR 604.3): within its layer it applies before every
@@ -1238,6 +1249,8 @@ export interface ContinuousEffect {
   youControl?: true;
   /** "For as long as ~ remains tapped" (CR 611.2b): it also ends as source untaps. */
   sourceTapped?: true;
+  /** "For as long as it has a flood counter on it" (CR 611.2b): of each of the objects, over once it has none of this kind (control.settleControl). */
+  whileCounter?: string;
   /** "Until this card is cast from exile": the card in exile; it ends as that is cast (casting.ts), and is the spell while that is being cast. */
   untilCast?: ObjId;
 }
@@ -1302,7 +1315,7 @@ export interface RuleEffect {
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
-  cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
+  cast?: { free?: true; /** "A spell cast this way costs {2} more to cast" (CR 601.2f). */ more?: CostSymbol[]; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). anyColor: of any color only. */
     anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */

@@ -121,9 +121,8 @@ describe('in words, and what is not read', () => {
     expect(steps(said)).toStrictEqual(steps(text));
   });
   it.each([
-    // No shuffle said; another end; whose cards; a name nobody chose.
+    // No shuffle said; whose cards; a name nobody chose.
     "Search target opponent's library for a creature card and exile it.",
-    "Search target opponent's library for a card and exile it face down. Then that player shuffles.",
     "Search target opponent's library and hand for a card and exile it. Then that player shuffles.",
     "Search target opponent's graveyard, hand, and library for any number of cards with that name and exile them. Then that player shuffles.",
     "Search target opponent's library for a creature card you own and exile it. Then that player shuffles.",

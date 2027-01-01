@@ -5,10 +5,14 @@ import type { CostIR, EffectIR, StepIR } from '../ir.js';
 /** A combat cost the engine pays itself: mana only (rules.ts payableByEngine, kept here so this file imports no engine module). */
 const payableByEngine = (cost: CostIR): boolean => cost.parts.length === 0 && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
 
+/** The instructions that end with the counter they speak of ("for as long as it has a flood counter on it"): those that make a continuous effect of the kind state.effects holds. */
+const WHILE_COUNTER: readonly StepIR['op'][] = ['become', 'grant', 'pump', 'control'];
+
 /** For the confirm prompt and tests: whether every instruction of an effect has an executor (none is manual). */
 export function fullyAutomatic(steps: readonly StepIR[]): boolean {
   const ok = (e: EffectIR | undefined): boolean => e === undefined || fullyAutomatic(e.steps);
   return steps.every((s) => {
+    if ('dur' in s && typeof s.dur === 'string' && s.dur.startsWith('whileCounter:') && !WHILE_COUNTER.includes(s.op)) return false;
     switch (s.op) {
       case 'manual': return false;
       case 'may': return ok(s.body) && ok(s.ifYouDo) && ok(s.whenYouDo) && ok(s.ifYouDont);

@@ -44,6 +44,7 @@ import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, life
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem } from './restrictions.js';
+import { asPaid, lifeColors } from './anyMana.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
 import { hasRuleOfOwn, ruleBoard } from './rules.js';
@@ -488,7 +489,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
   if (info.life > 0 && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
   if (info.sacrificeSelf && sacrificeBarred(state, lib, id)) return refuse(d.name + " can't be sacrificed to activate an ability.");
-  if (info.mana && poolFor(state, seat, info.mana, d) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
+  if (info.mana && poolFor(state, lib, seat, info.mana, d, info.life) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
   if (info.energy !== undefined && info.energy > energyOf(state, seat)) return refuse(NO_ENERGY);
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
@@ -499,12 +500,17 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
 }
 
 /** Which units of the pool pay this mana for an ability of d, those that may be spent on little else first, then colorless and then the most plentiful kind first; null when they cannot. Mana that may only be spent on something else is left alone (CR 106.6). */
-function poolFor(state: GameState, seat: Seat, cost: readonly CostSymbol[], d: Derived): number[] | null {
+function poolFor(state: GameState, lib: CardLibrary, seat: Seat, cost: readonly CostSymbol[], d: Derived, taken: number): { units: number[]; life: number } | null {
   const pool = playerOf(state, seat).pool;
   const many = (t: ManaType): number => (t === 'C' ? 99 : pool.filter((u) => u.type === t).length);
   const free = pool.map((u, i) => ({ u, i })).filter((x) => maySpend(x.u, { kind: 'ability', d })).sort((a, b) => Number(a.u.restriction === null) - Number(b.u.restriction === null) || many(b.u.type) - many(a.u.type) || a.i - b.i);
-  const used = requirementsOf(cost, 0).map((req) => assignUnits(req, free.map((x) => x.u))).find((u) => u !== null) ?? null;
-  return used === null ? null : used.map((k) => (free[k] as { i: number }).i);
+  // Life only where a rule lets a symbol be paid with it, and the mana is not there (CR 119.4).
+  for (const req of requirementsOf(asPaid(state, lib, seat, { kind: 'ability', d }, cost), 0)) {
+    if (req.life > 0 && (req.life + taken > playerOf(state, seat).life || lifeLocked(state, lib, seat, 'lose', 'payment') || lifeBarred(state, lib))) continue;
+    const used = assignUnits(req, free.map((x) => x.u));
+    if (used !== null) return { units: used.map((k) => (free[k] as { i: number }).i), life: req.life };
+  }
+  return null;
 }
 
 /** The most X can be for an ability whose cost removes X counters: the counters there are, less those the rest of the cost takes (CR 107.3, 118.3). */
@@ -534,7 +540,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
   const own = made.length - (info.bonus ?? 0);
-  const from = d.types.includes('artifact') ? { artifact: true as const } : {};
+  const from = { ...(d.types.includes('artifact') ? { artifact: true as const } : {}), ...(d.subtypes.includes('Treasure') ? { treasure: true as const } : {}) };
   const added = (type: ManaType, i: number): ManaUnit => {
     const by = info.bonusFrom?.[i - own];
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
@@ -577,15 +583,17 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], given: readonly number[], x: number, paying = false): void {
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
-  if (info.mana) { const spent = new Set(poolFor(state, seat, info.mana, d) ?? []); const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spent.has(i)); }
+  const spending = info.mana ? poolFor(state, lib, seat, info.mana, d, info.life) : null;
+  if (spending) { const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spending.units.includes(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
   // Once a turn, or so many times a turn (restrictions.ts counts the entries).
   if (info.oncePerTurn || (ir?.kind === 'activated' && ir.perTurn !== undefined)) obj.usedAbilities.push(index);
-  if (info.life > 0) {
-    playerOf(state, seat).life -= info.life;
-    emit(state, 'public', { k: 'life', seat, delta: -info.life, cause: 'payment' });
+  const life = info.life + (spending?.life ?? 0);
+  if (life > 0) {
+    playerOf(state, seat).life -= life;
+    emit(state, 'public', { k: 'life', seat, delta: -life, cause: 'payment' });
   }
   payEnergy(state, seat, info.energy ?? 0);
   for (const c of [...info.removeCounters, ...(x > 0 ? (info.x?.counters ?? []).map((kind) => ({ kind, n: x })) : [])]) {
@@ -832,7 +840,7 @@ export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { 
 
 /** The mana abilities that cost mana which the seat's pool can pay now (CR 605.3a), or energy they have (CR 107.14). */
 export function paidManaSources(state: GameState, lib: CardLibrary, seat: Seat): { source: ObjId; ability: number; produces: ManaType[][] }[] {
-  if (playerOf(state, seat).pool.length === 0 && energyOf(state, seat) === 0) return [];
+  if (playerOf(state, seat).pool.length === 0 && energyOf(state, seat) === 0 && lifeColors(state, lib, seat).length === 0) return [];
   const found: { source: ObjId; ability: number; produces: ManaType[][] }[] = [];
   for (const d of allChars(state, lib, 'battlefield')) {
     if (d.controller !== seat) continue;
@@ -855,7 +863,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */

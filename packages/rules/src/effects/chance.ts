@@ -26,7 +26,7 @@ const MAX_DICE = 100;
  * So many dice rolled, with one more for each "roll that many dice plus one and ignore the lowest roll" of the player
  * (CR 706.6, 616.1: one after the other). An ignored roll never happened: it is told in words, and is no roll event.
  */
-function rolled(run: Run, sides: number, n: number): number[] {
+function rolled(run: Run, sides: number, n: number, by = 0, best = false): number[] {
   const { state } = run;
   const kept = Array.from({ length: n }, () => nextInt(state, sides) + 1);
   if (n > 0) for (const { rule, src } of ruleBoard(state, run.lib).mods) {
@@ -35,6 +35,17 @@ function rolled(run: Run, sides: number, n: number): number[] {
     const lowest = Math.min(...kept);
     kept.splice(kept.lastIndexOf(lowest), 1);
     emit(state, 'public', { k: 'note', text: src.name + ': one more die is rolled, and a ' + lowest + ' is ignored.' });
+  }
+  // "Ignore the lower roll": that one never happened (CR 706.6).
+  if (best && kept.length > 1) {
+    const top = Math.max(...kept);
+    emit(state, 'public', { k: 'note', text: 'Rolled ' + kept.join(' and ') + ': the ' + top + ' counts.' });
+    kept.splice(0, kept.length, top);
+  }
+  // CR 706.2: the result is what the die shows with what is added to it or taken from it.
+  if (by !== 0) {
+    emit(state, 'public', { k: 'note', text: 'The die shows ' + kept.join(', ') + '; ' + (by > 0 ? by + ' is added.' : -by + ' is subtracted.') });
+    for (const [k, x] of kept.entries()) kept[k] = x + by;
   }
   for (const result of kept) emit(state, 'public', { k: 'roll', seat: run.you, sides, result });
   return kept;
@@ -61,10 +72,36 @@ export function eachNames(run: Run, step: StepOf<'eachNames'>, answers: Answer[]
   return 'next';
 }
 
-export function roll(run: Run, step: StepOf<'roll'>): Out {
+export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = null): Out {
   const { state } = run;
+  const settle = (result: number): 'next' => {
+    run.st.bindings.rolled = { n: result };
+    // "That much", "that many" right after a roll is the result: the number said last.
+    run.st.bindings.amount = { n: result };
+    return 'next';
+  };
   if (!Number.isInteger(step.sides) || step.sides < 1 || step.sides > MAX_SIDES) return MANUAL('Roll the die (the engine has no die with ' + step.sides + ' sides).');
-  if (step.n !== undefined) {
+  if (step.keep === 'choose') {
+    // "Roll two d8 and choose one result" (CR 706.2, 608.2d): both are rolled in front of everyone, then one is picked.
+    const had = run.memo.scr as { dice?: number[] } | null;
+    const dice = answers && Array.isArray(had?.dice) ? had.dice : rolled(run, step.sides, 2);
+    const [a = 1, b = 1] = dice;
+    if (!answers && a !== b) {
+      run.memo.scr = { dice };
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing one of two results',
+        body: { k: 'modes', min: 1, max: 1, texts: dice.map((d, i) => d + ' (the other result is ' + dice[1 - i] + ')') }, default: { k: 'modes', modes: [0] },
+      }));
+    }
+    const second = answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1;
+    run.memo.scr = null;
+    run.st.bindings.rolledOther = { n: second ? a : b };
+    if (a !== b) emit(state, 'public', { k: 'choice', seat: run.you, text: String(second ? b : a) });
+    return settle(second ? b : a);
+  }
+  const [plus, minus] = [step.add, step.subtract].map((q) => (q === undefined ? 0 : whole(quantity(run, q))));
+  if (plus === null || minus === null || plus === undefined || minus === undefined) return MANUAL('Roll the die (the engine could not work out what is added to it).');
+  if (step.n !== undefined && step.keep === undefined) {
     const n = whole(quantity(run, step.n));
     const more = step.more === undefined ? 0 : whole(quantity(run, step.more));
     if (n === null || more === null || n + more > MAX_DICE) return MANUAL('Roll the dice (the engine could not work out how many).');
@@ -78,11 +115,7 @@ export function roll(run: Run, step: StepOf<'roll'>): Out {
     return 'next';
   }
   // CR 706.1a: one of the numbers from 1 to the number of sides, each as likely as the others.
-  const result = rolled(run, step.sides, 1)[0] as number;
-  run.st.bindings.rolled = { n: result };
-  // "That much", "that many" right after a roll is the result: the number said last.
-  run.st.bindings.amount = { n: result };
-  return 'next';
+  return settle(rolled(run, step.sides, step.keep === 'higher' ? 2 : 1, plus - minus, step.keep === 'higher')[0] as number);
 }
 
 /**

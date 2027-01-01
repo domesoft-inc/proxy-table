@@ -526,7 +526,7 @@ function finish(
 }
 
 export const planPayment: PaymentModule['planPayment'] = (state, lib, seat, cost, opts) =>
-  plan(state, lib, seat, cost.mana ?? [], opts, {});
+  plan(state, lib, seat, cost.mana ?? [], opts, cost.free ? { free: true } : {});
 
 /** planPayment with the extras of PlanExtra. */
 export function planPaymentWith(
