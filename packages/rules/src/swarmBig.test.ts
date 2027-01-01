@@ -27,7 +27,11 @@ it.each<[string, Way, Deed[]]>([
   ['Persist', 'own', ['die', 'attack', 'target']],
 ])('%s (%s) does to a hundred thousand, a million and a billion what it does to a few', (text, way, deeds) => {
   for (const deed of deeds) {
-    const few = [0, 1, 2, 3].map((i) => flat(play(artifact(text), way, deed, AT + i, false, LIFE)!));
+    const few = [0, 1, 2, 3].map((i) => {
+      const p = play(artifact(text), way, deed, AT + i, false, LIFE)!;
+      expect(p.stopped, deed).toBeNull();
+      return flat(p);
+    });
     for (const n of SIZES) {
       const p = play(artifact(text), way, deed, n, true, LIFE)!;
       expect(p.stopped).toBeNull();
