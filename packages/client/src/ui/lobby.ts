@@ -1,7 +1,7 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
 import { tokenPrintingsFrom } from '../data/tokenArt.js';
-import { LIMITS, ROOM_GONE, type PlayerView, type RoomSummary } from '@proxytable/shared';
+import { BOOKIE_ZONE_MS, LIMITS, ROOM_GONE, type PlayerView, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
@@ -673,7 +673,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       if (!part) return showHome('The game against the computer could not be loaded. Check your connection and try again.');
       try {
         // The test page lets one person bet against the computer; otherwise such a game is practice.
-        connection = part.connectOffline(name, entry.roomName, profileState().test ? { bookieZoneMs: 60_000 } : {});
+        connection = part.connectOffline(name, entry.roomName, profileState().test ? { bookieZoneMs: BOOKIE_ZONE_MS } : {});
       } catch (error) {
         // The room would not seat the player (a name it does not take): its own words say why.
         return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');

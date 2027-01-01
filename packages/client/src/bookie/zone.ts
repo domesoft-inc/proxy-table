@@ -1,4 +1,4 @@
-// The Bookie Zone: the minute of betting between "everyone is ready" and the first hand. Flat menus:
+// The Bookie Zone: the two minutes of betting between "everyone is ready" and the first hand. Flat menus:
 // the players at the left, the board in the middle, the bet slip, the specials and the chat at the
 // right, and the way out along the bottom. The bets stay in this player's own profile; the room
 // hears only whether they are done (server bookie.ts) and the lobby says when it is over.

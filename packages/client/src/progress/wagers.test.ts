@@ -29,6 +29,8 @@ describe("a watcher's wagers", () => {
   it('are settled from the end-of-match rows, once the game shown is over', async () => {
     showGameWagers(game);
     await settle();
+    // Nothing of the bets is on the table while the game runs.
+    expect((document.body as unknown as FakeElement).textContent).not.toMatch(/wager/i);
     const rows = names.map((name, seat) => ({ seat, name, level: 1, won: seat === 0, seconds: 600 }));
     for (const hear of held.heard) hear({ t: 'tableReceipts', gameId: 'g', rows });
     await settle();
@@ -48,7 +50,7 @@ describe("a watcher's wagers", () => {
     showGameWagers(table);
     await settle();
     const click = (label: RegExp) => (document.body as unknown as FakeElement).find(String(label), (el) => el.tagName === 'button' && label.test(el.textContent)).click();
-    click(/locked/);
+    click(/Settle wagers/);
     showGameWagers({ ...table, life: [20, 0] });
     click(/game is over/);
     await settle();

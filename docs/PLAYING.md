@@ -1091,7 +1091,7 @@ game then misbehaves, close the window and start again.
 
 Your first finished game from level 1 unlocks the **Sportsbook**. From then on you can bet Pizza Rolls in the
 **Bookie Zone**, a den run by a goblin with too many teeth. In an online game it opens by itself once
-everyone has a deck and is ready. You have **one minute**; the game starts sooner when everyone has
+everyone has a deck and is ready. You have **two minutes**; the game starts sooner when everyone has
 locked in. The host can switch the zone off in the room's **Game settings**.
 
 1. Click any outcome to put it on your **bet slip**. You can bet on anyone at the table, also against
@@ -1129,5 +1129,5 @@ In the desktop app your earlier games are read from the group's Google Drive. A 
 judge (for example the figures of a computer player) gives your stake back.
 
 A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
-what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at
-the bottom left after everyone's second turn, press **The game is over** and say who won.
+what you won or lost, and what the game came to altogether, which can be less than nothing. Your bets do not show
+while you play. At the free table, a **Settle wagers** button comes up at the bottom left after everyone's second turn: click it, press **The game is over** and say who won.

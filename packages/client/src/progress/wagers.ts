@@ -2,7 +2,7 @@
 // starts. A rules game settles them from what the server reports; at the free table, where the
 // server does not judge, someone says who won. Nothing is sent to the others.
 import './wagers.css';
-import { describeWager, hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, wasPlayed, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
+import { hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, wasPlayed, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { act, profile, profileState } from './profile.js';
 import { button, make } from './ui.js';
@@ -191,11 +191,14 @@ onServerMessage((message: ServerMsg) => {
   judge();
 });
 
-/** A small mark that bets are riding, which opens to list them; at the free table also to say how the game went. */
+/**
+ * Nothing shows of the bets while a game runs. Only the free table, which cannot tell who won, gets a
+ * button to say how the game went, once it can have been decided.
+ */
 function drawChip(): void {
   const at = game;
   const bets = at ? betsIn(at.room) : [];
-  if (!at || !bets.length || at.over) {
+  if (!at || at.rules || !bets.length || at.turn <= at.names.length * EARLIEST_TURNS) {
     chip?.remove();
     chip = null;
     return;
@@ -203,58 +206,52 @@ function drawChip(): void {
   chip ??= make('aside', 'wg-ledger');
   // On the page itself: the table is redrawn from scratch and would take it along.
   if (!chip.isConnected) document.body.append(chip);
-  const ready = !at.rules && at.turn > at.names.length * EARLIEST_TURNS;
-  const now = JSON.stringify([bets, ready, ledger, at.names]);
+  const now = JSON.stringify([bets, ledger, at.names]);
   if (now === chipDrawn && chip.firstChild) return;
   chipDrawn = now;
-  const toggle = button('wg-chip', `🔒 ${bets.length} wager${bets.length === 1 ? '' : 's'} locked`, () => {
+  const toggle = button('wg-chip', 'Settle wagers', () => {
     ledger = !ledger;
     drawChip();
   });
   if (!ledger) return void chip.replaceChildren(toggle);
   const box = make('div', 'wg-ledger-body');
-  for (const w of bets) box.append(make('p', '', `${describeWager(w)}: pays ${n(pays(w))}`));
-  if (at.rules) box.append(make('p', 'wg-about', 'The game settles these by itself when it ends.'));
-  else if (!ready) box.append(make('p', 'wg-about', 'You can say how it went after everyone’s second turn.'));
-  else {
-    const winner = make('select');
-    winner.setAttribute('aria-label', 'Winner');
-    winner.append(...[...at.names, 'Nobody (a draw)'].map((name, i) => {
-      const item = make('option', '', name);
-      item.value = String(i);
-      return item;
-    }));
-    const inputs = new Map<number, HTMLInputElement>();
-    const rows: HTMLElement[] = [];
-    for (const seat of new Set(bets.flatMap((w) => w.legs ?? [w]).filter((leg) => leg.kind === 'draws').map((leg) => leg.seat))) {
-      const input = make('input');
-      input.type = 'number';
-      input.min = '0';
-      input.value = String(Math.max(0, (at.opened[seat] ?? 0) - (at.libraryCounts[seat] ?? 0)));
-      input.setAttribute('aria-label', `Cards ${at.names[seat]} drew`);
-      inputs.set(seat, input);
-      const row = make('label', '', `${at.names[seat]} drew `);
-      row.append(input);
-      rows.push(row);
-    }
-    const over = button('wg-chip', 'The game is over', () => {
-      // Read now: the form is not redrawn when life or the turn moves on.
-      const at = game;
-      if (!at) return;
-      const picked = Number(winner.value);
-      const started = Math.min(...bets.map((w) => w.locked ?? Date.now()));
-      void settle(at.room, {
-        winner: picked < at.names.length ? picked : null,
-        life: [...at.life],
-        turns: at.turn,
-        seconds: Math.round((Date.now() - started) / 1000),
-        stats: at.names.map((_, seat) => (inputs.has(seat) ? { draws: Math.max(0, Math.floor(Number(inputs.get(seat)!.value) || 0)) } : null)),
-      }, true);
-    });
-    const label = make('label', '', 'Winner ');
-    label.append(winner);
-    box.append(make('p', 'wg-about', 'When the game is over, say how it went. Life is read off the table.'), label, ...rows, over);
+  const winner = make('select');
+  winner.setAttribute('aria-label', 'Winner');
+  winner.append(...[...at.names, 'Nobody (a draw)'].map((name, i) => {
+    const item = make('option', '', name);
+    item.value = String(i);
+    return item;
+  }));
+  const inputs = new Map<number, HTMLInputElement>();
+  const rows: HTMLElement[] = [];
+  for (const seat of new Set(bets.flatMap((w) => w.legs ?? [w]).filter((leg) => leg.kind === 'draws').map((leg) => leg.seat))) {
+    const input = make('input');
+    input.type = 'number';
+    input.min = '0';
+    input.value = String(Math.max(0, (at.opened[seat] ?? 0) - (at.libraryCounts[seat] ?? 0)));
+    input.setAttribute('aria-label', `Cards ${at.names[seat]} drew`);
+    inputs.set(seat, input);
+    const row = make('label', '', `${at.names[seat]} drew `);
+    row.append(input);
+    rows.push(row);
   }
+  const over = button('wg-chip', 'The game is over', () => {
+    // Read now: the form is not redrawn when life or the turn moves on.
+    const at = game;
+    if (!at) return;
+    const picked = Number(winner.value);
+    const started = Math.min(...bets.map((w) => w.locked ?? Date.now()));
+    void settle(at.room, {
+      winner: picked < at.names.length ? picked : null,
+      life: [...at.life],
+      turns: at.turn,
+      seconds: Math.round((Date.now() - started) / 1000),
+      stats: at.names.map((_, seat) => (inputs.has(seat) ? { draws: Math.max(0, Math.floor(Number(inputs.get(seat)!.value) || 0)) } : null)),
+    }, true);
+  });
+  const label = make('label', '', 'Winner ');
+  label.append(winner);
+  box.append(make('p', 'wg-about', 'When the game is over, say how it went. Life is read off the table.'), label, ...rows, over);
   chip.replaceChildren(toggle, box);
 }
 

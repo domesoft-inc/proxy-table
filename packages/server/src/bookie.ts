@@ -1,4 +1,4 @@
-// The Bookie Zone: the minute between everyone being ready and the first hand, when bets are placed.
+// The Bookie Zone: the two minutes between everyone being ready and the first hand, when bets are placed.
 // The server knows nothing of the bets, which each player's own app keeps. It holds the clock, who
 // is done, and what each player's app tells of their deck and earlier games for the odds (numbers
 // only, shared/progress/scout.ts). Kept free of Node APIs, because it runs in the browser too.

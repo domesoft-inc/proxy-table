@@ -6,6 +6,8 @@ import type { MatchRecord } from './history.js';
 import { MARKETS, WAGER_STATS, figureOf, lifeRanges, marketOf, rangesFor, shifted, topOf, type Market, type Theme, type Trait, type WagerStat } from './markets.js';
 import type { Scout } from './scout.js';
 
+/** How long the Bookie Zone stays open. */
+export const BOOKIE_ZONE_MS = 120_000;
 /** The most bets open at once. */
 export const WAGERS_OPEN = 20;
 /** The most picks in one parlay. */

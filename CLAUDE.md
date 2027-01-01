@@ -68,7 +68,7 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   rooms), `progress/` (XP, items, match MVP). `fixtures/` holds the invented sets and decks.
 - `packages/server/src`: `server.ts` and `rooms.ts` (connections, rooms, watchers), `game.ts` (routes
   messages), `game/` (the free table; `game/view.ts` decides what each seat sees), `game/rules/host.ts`
-  (the rules engine in a room), `bot.ts` (the computer player's seat), `bookie.ts` (the minute of betting before a game), `clock.ts` (timers).
+  (the rules engine in a room), `bot.ts` (the computer player's seat), `bookie.ts` (the time for betting before a game), `clock.ts` (timers).
 - `packages/rules/src`: `index.ts` (public API), one file per rules area, `effects/` (one function per
   effect), `text/` (the card-text reader; `text/gaps.ts` lists what it cannot read), `bot/`,
   `testing/`. Read `docs/RULES-ENGINE.md` first.

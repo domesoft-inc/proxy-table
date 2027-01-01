@@ -87,7 +87,7 @@ export function createRoomSettings(onChange: (change: Partial<GameSettings>) => 
     { hidden: true },
     h('h4', null, 'Bookie Zone'),
     h('label.check', null, bets, 'Open the Bookie Zone before the game'),
-    h('p.ptl-hint', null, 'A minute to bet Pizza Rolls once everyone is ready. Only the host can switch it.'),
+    h('p.ptl-hint', null, 'Two minutes to bet Pizza Rolls once everyone is ready. Only the host can switch it.'),
   );
   const element = h(
     'section.room-settings.ptl-card.ptl-settings',

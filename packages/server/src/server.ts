@@ -3,7 +3,7 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { BOOKIE_ZONE_MS, isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
 import { DuelHall, type DuelSocket } from './duels.js';
 import { MarbleHall, type MarbleSocket } from './marbles.js';
@@ -48,7 +48,7 @@ export interface ServerOptions {
   soloRoomTtlMs?: number;
   /** How long a disconnected seat is held before the game starts. Default 60 s. */
   seatGraceMs?: number;
-  /** How long the Bookie Zone stays open before a game. Default a minute; 0: there is none. */
+  /** How long the Bookie Zone stays open before a game. Default BOOKIE_ZONE_MS; 0: there is none. */
   bookieZoneMs?: number;
   /**
    * Most rooms open at once. Default 500. At the limit a new room evicts a room nobody is connected
@@ -265,7 +265,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     now,
     maxRooms: opts.maxRooms ?? 500,
     seatGraceMs: opts.seatGraceMs ?? 60_000,
-    bookieZoneMs: opts.bookieZoneMs ?? 60_000,
+    bookieZoneMs: opts.bookieZoneMs ?? BOOKIE_ZONE_MS,
     makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g, now) }),
     playmatBudget: new PlaymatBudget(opts.maxPlaymatBytes, opts.maxPlaymatBytesPerRoom),
     rng,
