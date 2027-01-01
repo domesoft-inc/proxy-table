@@ -119,3 +119,50 @@ describe('"with a single target if that target is you" (CR 115.7)', () => {
     expect(() => t.cast(1, 'Ward Off')).toThrow();
   });
 });
+
+describe('"it" in an instruction is what was just spoken of (CR 608.2c)', () => {
+  const play = (text: string, target = 'Ant') => {
+    const aura = (name: string) => readCard(name, 'Enchantment — Aura', '{0}', 'Enchant creature');
+    const t = playedWhole({ hands: [[spell(text), aura('Veil'), aura('Shroud')], []], battlefield: [[being('Ant'), being('Bee')], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Veil', aimAt(['Bee']));
+    t.cast(0, 'Shroud', aimAt(['Bee']));
+    t.cast(0, 'Test Spell', aimAt([target]));
+    return t.hand(0).length;
+  };
+  it('an even number of counters', () => {
+    expect(play('Put a +1/+1 counter on target creature. If it has an even number of counters on it, draw a card.')).toBe(0);
+    expect(play('Put two +1/+1 counters on target creature. If it has an even number of counters on it, draw a card.')).toBe(1);
+    expect(play('Put a +1/+1 counter on target creature. If it has an odd number of counters on it, draw a card.')).toBe(1);
+  });
+  it('two or more Auras', () => {
+    expect(play('Tap target creature. If it is enchanted by two or more Auras, draw a card.', 'Bee')).toBe(1);
+    expect(play('Tap target creature. If it is enchanted by two or more Auras, draw a card.', 'Ant')).toBe(0);
+  });
+  it('the Ring-bearer', () => {
+    const t = playedWhole({ hands: [[spell('The Ring tempts you.', 'Lure'), spell('Tap target creature. If it is your Ring-bearer, draw a card.')], []], battlefield: [[being('Ant')], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Lure');
+    t.cast(0, 'Test Spell', aimAt(['Ant']));
+    expect(t.hand(0).length).toBe(1);
+  });
+  it('the creature of the event, asked also as it triggers (CR 603.4)', () => {
+    const [a] = compileText('Whenever a creature you control attacks, if it is your Ring-bearer, draw a card.');
+    expect(a).toMatchObject({ kind: 'triggered', conf: 'understood', ifCond: { c: 'is', what: { t: 'it' }, filter: { designation: 'ringBearer' } } });
+  });
+  it('the source of an ability that has acted on nothing yet', () => {
+    const t = playedWhole({ battlefield: [[being('Bear', "{0}: Draw a card. If it has an even number of counters on it, draw a card."), being('Elk', "{0}: Draw a card. If it has an odd number of counters on it, draw a card.")], []], libraries: [deck(), deck()] });
+    t.activate(0, 'Bear', 0);
+    expect(t.hand(0).length).toBe(2);
+    t.activate(0, 'Elk', 0);
+    expect(t.hand(0).length).toBe(3);
+  });
+  it('not its source once it has spoken of another', () => {
+    const [a] = compileText("{2}: You may put a creature card from your hand onto the battlefield. If it's a Wolf, untap ~.");
+    expect(a).toMatchObject({ conf: 'understood', effect: { steps: [{ op: 'may' }, { op: 'if', cond: { what: { t: 'it' } } }] } });
+  });
+  it('in a static ability it is the permanent itself, as before', () => {
+    for (const cond of ['it has an even number of counters on it', 'it is your Ring-bearer', 'it is enchanted by two or more Auras']) {
+      expect(JSON.stringify(compileText('~ has flying as long as ' + cond + '.'))).not.toMatch(/"t":"it"|"that"|"none"/);
+    }
+    expect(conf("~ can't attack or block unless it has an even number of counters on it.", false)).toEqual(['understood']);
+  });
+});
