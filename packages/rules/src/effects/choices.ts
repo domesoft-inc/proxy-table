@@ -613,7 +613,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && (peeked || lookingAt(run, seat)));
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
+      // "Gain control of a creature that player controls": of that player's, and you choose it (CR 608.2d).
+      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
       body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));

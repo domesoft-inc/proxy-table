@@ -32,8 +32,11 @@ describe('tokens a text creates by name', () => {
     const both = new Map([...byName, ['Beacon Keeper Token', { ...byName.get('Spirit')!, name: 'Beacon Keeper Token' }]]);
     expect(namedTokens('Create a Beacon Keeper token.', both).map((c) => c.name)).toEqual(['Beacon Keeper Token']);
   });
-  it('are only tokens this database has', () => {
-    expect(names('Create a Beacon Keeper token. Create an Unheard Of token. Sacrifice a token.')).toEqual([]);
+  it('are what the card of that name is where there is no such token (CR 111.11)', () => {
+    expect(names('Create a Beacon Keeper token.')).toEqual(['Beacon Keeper']);
+  });
+  it('are only what this database has', () => {
+    expect(names('Create an Unheard Of token. Sacrifice a token.')).toEqual([]);
   });
 });
 

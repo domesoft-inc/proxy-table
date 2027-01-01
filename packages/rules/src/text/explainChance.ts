@@ -118,3 +118,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     default: return null;
   }
 }
+
+/** "For each player who chose fame": the choice by its name, where the instruction knows only which of them it was. */
+export const choiceNamed = (said: string, options: readonly string[]): string =>
+  said.replace(/ of whom this is true: for that player, the number that player chose is equal to (\d+),/g, (all: string, n: string) => (options[Number(n)] === undefined ? all : ' who chose ' + (options[Number(n)] as string) + ','));

@@ -5,7 +5,7 @@ import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { isPlaying } from '../state.js';
-import { orList } from '../text/explainChance.js';
+import { choiceNamed, orList } from '../text/explainChance.js';
 import { inWords } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SAID, askFor, players } from './context.js';
@@ -23,7 +23,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
   const min = number?.min ?? 0;
   const max = number?.max ?? HIGHEST;
   const rest = memo.q.slice(1).filter((s): s is StepIR => !s.op.startsWith('_'));
-  const then = rest.length === 0 ? '' : ' Then: ' + inWords(run, { steps: rest }).replace(/\.$/, '') + '.';
+  const then = rest.length === 0 ? '' : ' Then: ' + choiceNamed(inWords(run, { steps: rest }), options ?? []).replace(/\.$/, '') + '.';
   const ask = (seat: Seat): Prompt => makePrompt(state, {
     seat, for: run.obj.id, title: 'choosing in secret', private: true,
     ...(options ? { body: { k: 'chooseType' as const, options: [...options], free: false as const, text: 'Choose ' + orList(options) + ' in secret.' + then }, default: { k: 'chooseType' as const, type: options[0] as string } }

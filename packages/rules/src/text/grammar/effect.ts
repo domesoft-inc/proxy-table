@@ -1358,8 +1358,9 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(lit("~ 's base power"), opt(lit('and toughness')), lit("become equal to that creature's power"), opt(lit('and toughness')), duration), ([, both, , too, dur]) => ((both === undefined) !== (too === undefined) ? null
     : one({ op: 'become', what: { t: 'self' }, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'it' } }, toughness: both === undefined ? null : { stat: 'toughness', of: { t: 'it' } } } }], dur }))),
   // "You may have the base power and toughness of other creatures you control become equal to ~'s power and toughness until end of turn" (CR 613.4b): its own as this is carried out (CR 608.2h).
-  map(seq(opt(lit('the')), lit('base power and toughness of'), objectRef, lit("become equal to ~ 's power and toughness"), duration), ([, , what, , dur]) =>
-    one({ op: 'become', what, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'self' } }, toughness: { stat: 'toughness', of: { t: 'self' } } } }], dur })),
+  // "... become equal to ~'s power": both are its power.
+  map(seq(opt(lit('the')), lit('base power and toughness of'), objectRef, lit("become equal to ~ 's power"), opt(lit('and toughness')), duration), ([, , what, , both, dur]) =>
+    one({ op: 'become', what, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'self' } }, toughness: { stat: both === undefined ? 'power' : 'toughness', of: { t: 'self' } } } }], dur })),
   // "Double the power and toughness of each creature you control until end of turn", "double target creature's power ..." (CR 701.10b).
   map(seq(word('double', 'triple'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, opt(seq(amount, word('times'))), duration), ([verb, , double, , what, often, dur]) => (often && verb === 'triple' ? null :
     one({ op: 'pump', what, p: 0, t: 0, dur, double, ...(verb === 'triple' ? { triple: true as const } : {}), ...(often ? { doubleTimes: often[0] } : {}) }))),
@@ -2053,7 +2054,7 @@ function saidOfReflexive(steps: StepIR[]): StepIR[] {
 /** "If it entered under your control" (conditionAsked.ts). */
 const ENTERED_YOURS = JSON.stringify({ controller: 'you' });
 /** What is said of a permanent once it is there: "it gains haste", "put a +1/+1 counter on it". */
-const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it')
+const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump' || s.op === 'become') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it')
   || (s.op === 'if' && s.cond.c === 'is' && s.cond.what.t === 'it' && JSON.stringify(s.cond.filter) === ENTERED_YOURS);
 /** These steps with more put into the wait their last one ends with, when that wait brings something to the battlefield; null when it does not. */
 function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] | null {
@@ -2063,6 +2064,9 @@ function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] |
   if (last?.op === 'delayed' && last.when.ev === 'step' && !last.on) {
     const brings = last.body.steps[last.body.steps.length - 1];
     if (brings && ((brings.op === 'move' && brings.to === 'battlefield') || brings.op === 'token')) out = { ...last, body: { ...last.body, steps: [...last.body.steps, ...more] } };
+  } else if (last?.op === 'delayed' && last.dur !== undefined && !last.watch && !last.on && last.when.filter && !steps.slice(0, -1).some((s) => JSON.stringify(s).includes('"what":"object"'))) {
+    // "Whenever a creature you control attacks alone this turn, put a counter on it. It gains trample": the one that attacked, each time.
+    out = { ...last, body: { ...last.body, steps: [...last.body.steps, ...more] } };
   } else if (last?.op === 'may' && last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const ifYouDo = put(last.ifYouDo); if (ifYouDo) out = { ...last, ifYouDo }; }
   else if (last?.op === 'pay' && last.then && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
   else if (last?.op === 'if' && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
@@ -2830,8 +2834,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(alt(untilEotWhenever, eachCombatThisTurn), opt(punct(',')))(t, s, c);
+    // ("..., exile the top card of your library. You may play it this turn": one instruction in two sentences.)
+    const turnAll = forTurn && forTurn.i < e ? acrossSentences(all, forTurn.i, c) : null;
+    if (forTurn && turnAll && turnAll.i > e && boundary(turnAll.i)) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: { steps: turnAll.v }, dur: 'untilEOT' }); skipTo = turnAll.i; return; }
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     const forRound = seq(untilNextWhenever, opt(punct(',')))(t, s, c);
+    const roundAll = forRound && forRound.i < e ? acrossSentences(all, forRound.i, c) : null;
+    if (forRound && roundAll && roundAll.i > e && boundary(roundAll.i)) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: { steps: roundAll.v }, dur: 'untilYourNextTurn' }); skipTo = roundAll.i; return; }
     if (forRound && forRound.i < e) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: body(forRound.i), dur: 'untilYourNextTurn' }); return; }
     const nextTurnToo = seq(untilNextTurnWhenever, opt(punct(',')))(t, s, c);
     if (nextTurnToo && nextTurnToo.i < e) { out.steps.push({ op: 'delayed', when: nextTurnToo.v[0], body: body(nextTurnToo.i), dur: 'untilEndOfYourNextTurn' }); return; }

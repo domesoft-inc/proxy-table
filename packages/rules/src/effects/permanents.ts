@@ -117,6 +117,9 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
   return 'next';
 }
 
+/** "The exiled card", as an ability given by the effect that exiled it says it. */
+const EXILED_HERE = '{"t":"result","of":"exiled"}';
+
 export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   // Permanents; and cards in a graveyard for the keywords that work there ("each creature card in
@@ -147,6 +150,13 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
     const { color } = chosenFor(state, run.self, run.st.sourceLki);
     abilities = abilities.flatMap((a) => (a.kind !== 'keyword' || !a.filter?.chosenColor ? [a] : color === undefined ? [] : [{ ...a, filter: { colors: [color] } }]));
   }
+  // "Exile it. ... create a token. It gains "when this token deals combat damage to a player, return the exiled card"": what this effect exiled, linked to the one that gets the ability (CR 607.2a), which knows nothing of this effect.
+  abilities = abilities.map((a) => {
+    const said = JSON.stringify(a);
+    if (!said.includes(EXILED_HERE) || said.includes('"op":"exile"')) return a;
+    for (const id of ids) noteLinks(state, id, 'exiled', objectsOf(run, { t: 'result', of: 'exiled' }));
+    return JSON.parse(said.replaceAll(EXILED_HERE, '{"t":"linked","key":"exiled"}')) as AbilityIR;
+  });
   addEffect(run, '6', ids, { k: 'addAbilities', abilities: clone(abilities) }, step.dur);
   memo.them = ids;
   return 'next';
@@ -158,7 +168,8 @@ export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   const kinds = new Set(step.kinds.flatMap(keywordsOfKind));
   const found = new Map<string, AbilityIR>();
-  for (const d of allChars(state, lib, 'battlefield')) {
+  // ("If a creature card in your graveyard has flying": read where the filter looks.)
+  for (const d of allChars(state, lib, step.among.zone ?? 'battlefield')) {
     if (!matchesObjectFilter(state, step.among, d, run.you, run.self, filterEnv(run))) continue;
     for (const { ir } of d.abilities) {
       if (ir.kind !== 'keyword' || !kinds.has(ir.kw)) continue;
@@ -329,7 +340,7 @@ function attachAny(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): 
 }
 
 export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
-  const { state, lib } = run;
+  const { state, lib, memo } = run;
   if (step.any) return attachAny(run, step, answers);
   // "Attach any number of target Equipment you control to target creature you control", "attach all Equipment on the battlefield to it": every one of them.
   if (step.pick === undefined && (step.what.t === 'each' || (step.what.t === 'target' && step.what.req.max > 1))) {
@@ -356,6 +367,8 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
     const chosen = chosenOf(answers, 0).find((id) => from.includes(id)) ?? from[0];
     if (open === step.what) what = chosen; else to = chosen;
   }
+  // "Attach it to target creature you control. That creature gains shroud": the creature is what was spoken of last, also when nothing could be attached to it (CR 608.2c).
+  if (step.to.t === 'target' && (step.what.t === 'it' || step.what.t === 'self')) memo.them = objectsOf(run, step.to);
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';
