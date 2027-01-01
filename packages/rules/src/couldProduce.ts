@@ -186,16 +186,16 @@ function eachLand(state: GameState, lib: CardLibrary): { lands: Derived[]; known
   const board = allChars(state, lib, 'battlefield');
   const lands = board.filter((d) => d.types.includes('land'));
   let known: Record<string, ManaType[]> = {};
-  // Each round can only add; six types and a handful of lands end it soon.
+  // Until a round changes no land's types. An effect on a whole output ("two or more mana ... {C} instead") may take a type
+  // away as well as add one, so lands that hang on each other could go round for ever: a state met before ends it too.
+  const met = new Set<string>();
   for (let round = 0; round <= lands.length * MANA_TYPES.length; round++) {
     const next: Record<string, ManaType[]> = {};
-    let changed = false;
-    for (const d of lands) {
-      next[d.id] = ofLand(state, lib, d, lands, known, board);
-      if ((next[d.id] as ManaType[]).length !== (known[d.id] ?? []).length) changed = true;
-    }
+    for (const d of lands) next[d.id] = ofLand(state, lib, d, lands, known, board);
     known = next;
-    if (!changed) break;
+    const key = lands.map((d) => (next[d.id] as ManaType[]).join('')).join();
+    if (met.has(key)) break;
+    met.add(key);
   }
   return { lands, known };
 }
