@@ -83,11 +83,16 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   const again = memo.sub === 1;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.
-    const scr = memo.scr as { spell?: string } | null;
+    const scr = memo.scr as { spell?: string; card?: string } | null;
     const spell = scr && typeof scr.spell === 'string' ? findObject(state, scr.spell) : undefined;
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
     for (const id of cast) noteHere(run, 'cast', id);
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
+    // Of the cards copied, each is copied once (CR 707.12): the card itself is still where it was.
+    if (step.copy && scr && typeof scr.card === 'string') {
+      const max = step.max === undefined ? undefined : step.max - 1;
+      return max === 0 ? 'next' : [{ ...step, ...(max === undefined ? {} : { max }), except: [...(step.except ?? []), scr.card as ObjId] }];
+    }
     // "Up to two": that many fewer of the same cards.
     if (step.max !== undefined) return step.max > 1 ? [{ ...step, max: step.max - 1 }] : 'next';
     // "Any number": on to the next one.
@@ -105,6 +110,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (step.whose) { const theirs = players(run, step.whose)[0]; ids = ids.filter((id) => findObject(state, id)?.owner === theirs); }
   // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed): "copy the exiled card", as long as it is there.
   if (step.copy && step.what.t === 'result' && memo.res?.ran.exiled === undefined) ids = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(state, b.obj)?.zone === 'exile' ? [b.obj] : []));
+  if (step.except) ids = ids.filter((id) => !step.except?.includes(id));
   // "Choose one of them at random" (CR 608.2d): settled before anything is asked, so the question speaks of that one.
   if (step.random && !again) {
     if (ids.length === 0) { memo.them = []; return 'next'; }
@@ -247,7 +253,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
       const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : [])];
       return kinds.every((f) => matchBody(state, { ...f, controller: 'any' }, d, run.you, run.self, filterEnv(run)));
     } },
-    (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell }, asked: null }) }),
+    (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell, ...(step.copy ? { card: chosen as ObjId } : {}) }, asked: null }) }),
     { ...run.t, memo: asJson(without) });
   if (!began.ok) { memo.them = []; return 'next'; }
   return 'asked';

@@ -51,7 +51,7 @@ export const SAME_RARE: readonly Pair[] = [
   [/(~ deals \d+ damage to any target) and doesn't untap during your next untap step\./g, "$1. ~ doesn't untap during your next untap step."],
   [/^Return an? (\w+) card from your graveyard to your hand, then do the same for (\w+), (\w+), and (\w+)\./gm, 'Return a $1 card from your graveyard to your hand. Return a $2 card from your graveyard to your hand. Return a $3 card from your graveyard to your hand. Return a $4 card from your graveyard to your hand.'],
   // One player, chosen as a target, whose cards are spoken of (CR 115.1).
-  [/(^|: )[Ee]xile (the bottom card of|all but the bottom card of) (target (?:player|opponent))'s (library|graveyard)(?=[.,])/gm, "$1Choose $3. Exile $2 that player's $4"],
+  [/(^|: )[Ee]xile (the bottom card of) (target (?:player|opponent))'s (library|graveyard)(?=[.,])/gm, "$1Choose $3. Exile $2 that player's $4"],
   [/(^|: )[Tt]arget player puts the bottom card of their library into their graveyard\./gm, "$1Choose target player. Put the bottom card of that player's library into their graveyard."],
   [/(^|: |, )([Tt])arget creature attacks target opponent this turn if able\./gm, (_all: string, lead: string, t: string) => lead + (t === 'T' ? 'C' : 'c') + 'hoose target opponent. Target creature attacks that player this turn if able.'],
   [/^(Ward—Sacrifice a legendary artifact or) legendary creature\./gm, '$1 creature.'],

@@ -368,6 +368,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const said = JSON.stringify(d.abilities);
+    const convoked = obj.stack?.convoked;
     const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said), ...paidMarks(obj.stack?.way?.tag, said), ...controlledMarks(obj.stack?.asCast)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
@@ -387,6 +388,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
+    if (now && convoked !== undefined && said.includes('"t":"convoked"')) now.convokedBy = convoked;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.

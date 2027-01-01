@@ -577,7 +577,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[controller]?.life ?? null : null;
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => counted(state, lib, x, controller, source, targets));
-    return a == null || b == null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a == null || b == null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   // The rest as a trigger's condition works it out: devotion, kinds, what entered this turn.
   return quantity(state, lib, q, ctx);

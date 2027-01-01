@@ -31,7 +31,7 @@ describe('read', () => {
   ])('a spell: %s', (text, said) => { expect(spell(text).extra.map((a) => explainAbility(a)).join(' ')).toContain(said); });
   it.each([
     ['{U}: ~ loses defender and gains "~ can\'t be blocked."', "can't be blocked"], ["{6}: ~'s owner shuffles him into their library and draws three cards.", 'draws three cards'], ['{3}{B}: Put this card from exile onto the battlefield tapped. Activate only as a sorcery.', 'battlefield tapped'],
-    ['{B}: Destroy target creature this creature is blocking.', 'blocked by ~'], ['{1}: Shuffle any number of cards from your hand into your library, then draw that many cards.', 'put into your library this way'], ['{1}: ~ deals damage equal to the number of time counters on it to each creature and each player.', 'to each player'],
+    ['{B}: Destroy target creature this creature is blocking.', '~ is block'], ['{1}: Shuffle any number of cards from your hand into your library, then draw that many cards.', 'put into your library this way'], ['{1}: ~ deals damage equal to the number of time counters on it to each creature and each player.', 'to each player'],
     ['{1}: Choose a basic land type. Each land you control becomes that type until end of turn.', 'basic land type of your choice'], ['{T}: ~ deals 2 damage to any target and doesn\'t untap during your next untap step.', "doesn't untap"], ['Face-down creatures you control enter with a flying counter on them.', 'flying counter'],
     ['When ~ enters, create a 0/1 white Goat creature token for each white mana symbol in the mana costs of permanents you control.', 'devotion to white'],
   ])('an ability: %s', (text, said) => { expect(thing(text).extra.map((a) => explainAbility(a)).join(' ')).toContain(said); });
@@ -91,7 +91,7 @@ describe('play', () => {
 
 describe('ends of a library and a graveyard, what regenerates itself, and other words (CR 401.1, 404.2, 701.19b)', () => {
   it.each([
-    ['{2}: Put the top card of your graveyard on the bottom of your library.', 'the top card of your graveyard'], ["{T}: Exile the bottom card of target player's graveyard.", 'bottom card of that player\'s graveyard'], ["{3}: Exile all but the bottom card of each opponent's library.", 'all but the bottom card'],
+    ['{2}: Put the top card of your graveyard on the bottom of your library.', 'the top card of your graveyard'], ["{T}: Exile the bottom card of target player's graveyard.", 'bottom card of that player\'s graveyard'], ["{3}: Exile all but the bottom card of each opponent's library.", 'For each opponent, exile the top'],
     ['{3}: Target player puts the bottom card of their library into their graveyard. If it\'s a creature card, you create a 2/2 black Zombie creature token.', 'the bottom card of that player\'s library'], ['If ~ would be destroyed, regenerate it.', 'regenerate it'],
     ['{T}: Target creature attacks target opponent this turn if able.', 'attacks that player this turn'], ['{T}: ~ deals 4 damage to target attacking, blocking, or tapped creature.', 'attacking, blocking, or tapped'], ['{T}: Target blocking or blocked creature you control gets +2/+2 until end of turn.', 'blocking or blocked'],
     ['{T}: ~ deals X damage to any target, where X is 2 plus the number of creatures and/or Spacecraft you control.', 'Spacecraft'], ['Ward\u2014Sacrifice a legendary artifact or legendary creature.', 'legendary'],

@@ -3,7 +3,8 @@
 // its own so that neither has to be loaded before the other.
 import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
+import { saidInSecret } from './secretly.js';
+import { alt, lazy, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 
 export const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
@@ -40,6 +41,8 @@ const entered = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a:
  * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
  */
 export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  lazy(() => saidInSecret),
+  map(seq(word('has', 'have'), number, lit('or more poison counters')), ([, n]) => ({ c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: '>=' as const, b: n })),
   // "has more life than each other player": more than any of them, so a tie is not enough (CR 107.1).
   map(seq(compared, lit('than each other player')), ([a]) => ({ c: 'compare' as const, a, cmp: '>' as const, b: { othersMost: a } })),
   // "Has at least two more cards in hand than you do", "has at least two fewer creature cards in their graveyard than you do".

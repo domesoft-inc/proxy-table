@@ -326,8 +326,13 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
     }
-    case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
-    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
+    case 'convoked': {
+      // "When ~ enters, put a flying counter on each creature that convoked it": of the permanent, which keeps them (stack.ts).
+      const of = run.obj.stack?.convoked ?? (run.self === null ? undefined : findObject(state, run.self)?.convokedBy ?? []);
+      if (of === undefined) run.blind = 'which creatures convoked it';
+      return (of ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    }
+    case 'voted': return (ref.any ? votedFor(run) : run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'dealt': return damagedObjects(run, ref.creature);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
@@ -337,7 +342,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       if (ref.end === undefined && ref.zone === undefined) return topOf(state, seat, n);
       // The last of the list is on top, in a graveyard too (CR 401.1, 404.2).
       const list = zoneList(state, ref.zone ?? 'library', seat);
-      return ref.end === 'bottom' ? list.slice(0, Math.max(n, 0)) : ref.end === 'butBottom' ? list.slice(Math.max(n, 0)) : n <= 0 ? [] : list.slice(-n).reverse();
+      return ref.end === 'bottom' ? list.slice(0, Math.max(n, 0)) : n <= 0 ? [] : list.slice(-n).reverse();
     }); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
@@ -704,6 +709,19 @@ export function filterEnv(run: Run): FilterEnv {
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
+/** The names of the bindings that say what each player chose in secret, or how many votes a player or a thing got (secretly.ts, vote.ts). */
+export const SAID = 'said:';
+const saidNumbers = (run: Run): number[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' ? [b.n] : []));
+/** The things that got one vote or more. */
+const votedFor = (run: Run): ObjId[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' && b.n > 0 && findObject(run.state, k.slice(SAID.length)) ? [k.slice(SAID.length)] : []));
+function saidNumber(run: Run, q: Extract<Quantity, { said: unknown }>): number | null {
+  if (q.said === 'most' || q.said === 'least') { const all = saidNumbers(run); return all.length === 0 ? null : q.said === 'most' ? Math.max(...all) : Math.min(...all); }
+  const one = q.said === 'it' ? objectsOf(run, { t: 'it' })[0] : players(run, q.said)[0];
+  if (one === undefined) return null;
+  const b = run.st.bindings[SAID + one + (q.option === undefined ? '' : ':' + q.option)];
+  return b && 'n' in b && typeof b.n === 'number' ? b.n : null;
+}
+
 export function quantity(run: Run, q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return run.st.x ?? 0;
@@ -795,6 +813,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const d = derivedOf(run, q.colorsOf);
     return d ? d.colors.length : null;
   }
+  if ('said' in q) return saidNumber(run, q);
   if ('poison' in q) {
     const seat = players(run, q.poison)[0];
     return seat === undefined ? null : run.state.players[seat]?.poison ?? null;
@@ -816,7 +835,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('minus' in q) {
     const a = quantity(run, q.minus[0]);
     const b = quantity(run, q.minus[1]);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
   // Of the creatures that died together: worked out as the ability triggered (triggers.ts totalTogether).

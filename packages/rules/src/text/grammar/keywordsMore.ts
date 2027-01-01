@@ -10,7 +10,7 @@ import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.
 import { GIFTS, keywordAbility } from '../../ir.js';
 import type { CostIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, end, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { costText } from '../explain.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -75,6 +75,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('paradigm'), () => ({ kw: 'paradigm' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
+  map(word('aftermath'), () => ({ kw: 'aftermath' as const })),
   map(word('jump-start'), () => ({ kw: 'jumpStart' as const })),
   map(word('conspire'), () => ({ kw: 'conspire' as const })),
   map(seq(lit('casualty x'), punct('.'), lit("the copy isn't legendary and has starting loyalty x")), () => ({ kw: 'casualty' as const, arg: 'x' })),
@@ -85,7 +86,8 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(lit('for mirrodin'), opt(punct('!'))), () => ({ kw: 'forMirrodin' as const })),
   map(seq(lit('start your engines'), opt(punct('!'))), () => ({ kw: 'startEngines' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
-  // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
+  // Mayhem with no cost (CR 702.187c) is for lands: compile.ts mayhemOfLands leaves it unread elsewhere.
+  map(seq(word('mayhem'), end), () => ({ kw: 'mayhem' as const })),
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
   // CR 702.49d: also from the command zone.
   map(seq(lit('commander ninjutsu'), opt(dash), cost), ([, , c]) => ({ kw: 'ninjutsu' as const, cost: c, arg: 'commander' })),
@@ -240,7 +242,7 @@ const populate: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "Discover 4" (CR 701.57a). */
-const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
+const discover: P<Steps> = map(seq(word('discover'), alt(amount, map(lit('again for the same value'), (): Quantity => ({ bound: 'amount' })))), ([, n]): Steps => [{ op: 'discover', n }]);
 
 /** "A creature card exiled with ~" (CR 607.2a): one of them, chosen as it is done (CR 608.2d). */
 const exiledWithIt: P<Ref> = map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {

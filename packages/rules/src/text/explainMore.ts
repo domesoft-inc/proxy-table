@@ -53,6 +53,7 @@ function countersText(c: NonNullable<ObjectFilter['counters']>): string {
 export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) => string): string[] {
   const out: string[] = [];
   if (f.owner === 'you') out.push('you own');
+  if (f.owner === 'thatPlayer') out.push('that player owns');
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
@@ -73,13 +74,16 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.makesMana) out.push('with a mana ability');
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
+  if (trait?.colorOfIt) out.push((many ? 'that share' : 'that shares') + ' a color with it');
+  if (trait?.extreme) out.push('with the ' + (trait.extreme.least ? 'least ' : 'greatest ') + (trait.extreme.stat === 'manaValue' ? 'mana value' : trait.extreme.stat) + ' among ' + filterText(trait.extreme.among, true));
+  if (trait?.madeBySource) out.push('created with ~');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
   if (trait?.own) out.push('with ' + trait.own.stat + ' ' + (THAN[trait.own.cmp] ?? '') + ' its ' + (trait.own.than === 'basePower' ? 'base power' : trait.own.than));
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
   if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
   else if (f.attachedOther) out.push('with another Aura attached to it');
   else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
-  if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? f.attachedTo + 's' : 'a ' + f.attachedTo));
+  if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'you' ? 'you' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? f.attachedTo + 's' : 'a ' + f.attachedTo));
   if (f.counters) out.push(countersText(f.counters));
   if (f.plain) out.push('with no abilities');
   if (f.not?.plain) out.push('with abilities');
@@ -130,7 +134,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.not?.chosenType) out.push("that aren't of the chosen type");
   if (f.chosenColor) out.push('of the chosen color');
   if (f.chosenName) out.push('with the chosen name');
-  if (f.attackingYou) out.push('attacking you');
+  if (f.attackingYou) out.push(f.attackingYou === 'orWalker' ? 'attacking you or a planeswalker you control' : 'attacking you');
   if (f.attackingFoe) out.push('attacking one of your opponents');
   if (f.ofEnchanted) out.push('enchanted player controls');
   if (f.attackingThat) out.push('attacking that player');

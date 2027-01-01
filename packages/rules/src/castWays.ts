@@ -294,7 +294,9 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
   if (a.kind !== 'keyword') return null;
   const own: CostIR | null = a.ownManaCost ? (manaCost === null ? null : { mana: [...manaCost], parts: a.cost?.parts ?? [] }) : a.cost ?? null;
   if (a.kw === 'flashback' || a.kw === 'escape' || a.kw === 'harmonize') return own;
-  if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? own : null;
+  if (a.kw === 'aftermath') return manaCost === null ? null : { mana: [...manaCost], parts: [] };   // CR 702.127a
+  // CR 702.187c: with no cost of its own, as on a land, it is played for what it costs anyhow.
+  if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? (a.cost ? own : manaCost === null ? null : { mana: [...manaCost], parts: [] }) : null;
   // CR 702.196a: a creature its caster controls goes back to its owner's hand as part of the cost.
   if (a.kw === 'beamMeUp') return own && { ...own, parts: [...own.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'] } }, n: 1 }] };
   // CR 702.133a: its own costs, and a card discarded.
@@ -446,6 +448,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     if (zone === 'graveyard') {
       // Flashback, escape, mayhem, retrace: each is its own permission and its own cost.
       for (const a of [...abilities, ...grantedYardKeywords(state, lib, obj)]) {
+        // CR 702.127a: a leave to cast it from there, for what it costs anyhow.
+        if (a.kind === 'keyword' && a.kw === 'aftermath') { perms.push({ plain: true }); continue; }
         const cost = yardCost(state, obj, a, noManaCost ? null : manaCost);
         if (cost !== null && a.kind === 'keyword') out.push(pricedWay(state, lib, seat, a.kw, cost, {}));
       }
@@ -612,6 +616,8 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
   if (obj.zone === 'hand') return true;
   const given = grantsFor(state, seat, obj, d);
   if (given.some((e) => !e.cast?.spellsOnly)) return true;
+  // CR 702.187c: a land with mayhem, on the turn it was discarded.
+  if (obj.zone === 'graveyard' && obj.owner === seat && d.abilities.some(({ ir }) => ir.kind === 'keyword' && ir.kw === 'mayhem' && yardCost(state, obj, ir, []) !== null)) return true;
   // "You may cast that card" is no leave to play a land, whoever owns it: only a static ability can still allow it.
   return staticsFor(state, lib, seat, obj, d).some((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));
 }
@@ -851,10 +857,15 @@ export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, 
 /** Whether zone is one whose cards only some players may see (CR 400.2). */
 export const hiddenZone = (zone: ZoneName): boolean => zone === 'hand' || zone === 'library';
 
+/** CR 702.127a: the half of a split card that can't be cast from anywhere but a graveyard. */
+export const yardOnly = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'keyword' && a.kw === 'aftermath');
+
 /** CR 702.34a, 702.133a: the spell was cast from a graveyard by its flashback ability, or by harmonize, jump-start or beam me up (CR 702.196a), which exile it too. */
 export function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
   // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
+  // CR 702.127a: a half with aftermath is exiled however it came to be cast from there.
+  if (obj.stack.castFrom === 'graveyard' && yardOnly(chars(state, lib, obj.id).abilities.map((a) => a.ir))) return true;
   if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize' || obj.stack.way.tag === 'jumpStart' || obj.stack.way.tag === 'beamMeUp';
   return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
 }

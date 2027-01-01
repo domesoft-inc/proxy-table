@@ -16,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { filterEnv, spokenOf } from './context.js';
+import { THOSE, filterEnv, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -262,6 +262,11 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
 export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true | 'not', card?: true): ObjId[] {
   const out: ObjId[] = [];
+  // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed), and exiled none itself: those still there.
+  if (of === 'exiled' && run.memo.res?.ran.exiled === undefined) {
+    const handed = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile' ? [b.obj] : []));
+    if (handed.length > 0) return handed.filter((id) => (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) && (yours === undefined || (findObject(run.state, id)?.owner === run.you) === (yours === true)));
+  }
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
   const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
   for (const x of items) {

@@ -523,6 +523,10 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   map(seq(alt(map(seq(word('copy'), alt(word('it'), lit('that card'), lit('the exiled card'))), () => ({})), map(lit('choose one of them at random and copy it'), () => ({ random: true as const }))), punct('.'), lit('you may cast the copy'),
     alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })))),
     ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
+  // "Copy those cards. Cast the copies if able without paying their mana costs", "You may cast any number of the copies ...": each of them once.
+  map(seq(word('copy'), alt(word('them'), lit('those cards'), lit('the exiled cards')), punct('.'),
+    alt(map(seq(lit('you may cast'), opt(lit('any number of')), lit('the copies')), () => ({ optional: true as const })), map(seq(lit('cast the copies if able')), () => ({}))), lit('without paying their mana (cost|costs)')),
+    ([, , , may]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, any: true, copy: true, free: true, ...may }]),
   exiledLeave,
   lazy(() => leaveForKind),
   castFromZone,

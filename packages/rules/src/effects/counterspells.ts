@@ -163,6 +163,15 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   const id = ids[0];
   if (!answers) memo.paid = null;
   if (!answers) began(run, 'countered');
+  // "Counter all spells your opponents control": each of them, one after the other (CR 608.2c).
+  // With nothing to ask, they are one counting for what comes after ("for each spell countered this way").
+  if (!answers && ids.length > 1 && !step.unless && !step.ifTopMatches && step.to !== 'either') {
+    const gone: string[] = [];
+    for (const one of ids) { counterOne(run, step, one, null); gone.push(...memo.them); }
+    memo.them = gone;
+    return 'next';
+  }
+  if (!answers && ids.length > 1) return [{ op: 'eachOne', what: step.what, body: { steps: [{ ...step, what: { t: 'it' } }] } }];
   if (id === undefined) return 'next';
   const target = getObject(state, id);
   if (step.ifTopMatches) {
@@ -223,7 +232,13 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     // "If they don't, ..." (ConditionIR unpaid) asks about this.
     memo.paid = false;
   }
-  // CR 701.6a; CR 101.2 for a spell that can't be countered.
+  return counterOne(run, step, id, answers);
+}
+
+/** Counters one spell or ability, unless it can't be (CR 701.6a, 101.2). */
+function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjId, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const target = getObject(state, id);
   const lki = clone(chars(state, lib, id));
   // (Only a spell that counters is a "blue spell"; an ability of a blue permanent is not.)
   const source = run.st.kind === 'spell' && findObject(state, run.obj.id) ? chars(state, lib, run.obj.id) : null;

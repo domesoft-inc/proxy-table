@@ -1,7 +1,7 @@
 // The rarest trigger events (CR 603.2), read beside those of eventsWide.ts: searches and shuffles, a
 // dilemma faced, creatures that fight, evolve or become renowned, life paid, attacks counted for one
 // player, and one event said of two descriptions ("an artifact creature or Vehicle you control").
-import type { ObjectFilter, TriggerIR } from '../../ir.js';
+import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
@@ -19,6 +19,9 @@ const deed: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(shuffle|shuffles) (your|their) library')), ([w]) => ({ ev: 'shuffles' as const, whose: w })),
   map(lit('a spell or ability causes a player to shuffle their library'), () => ({ ev: 'shuffles' as const, whose: 'each' as const })),
   map(seq(whoseWord, lit('(face|faces) a dilemma')), ([w]) => ({ ev: 'facesDilemma' as const, whose: w })),
+  map(seq(whoseWord, word('discover', 'discovers')), ([w]) => ({ ev: 'discovers' as const, whose: w })),
+  map(seq(whoseWord, lit('(manifest|manifests) dread')), ([w]) => ({ ev: 'manifestsDread' as const, whose: w })),
+  map(seq(whoseWord, word('draw', 'draws'), lit('(your|their) first card during each of (your|their) draw steps')), ([w]) => ({ ev: 'draws' as const, whose: w, more: { drawStepFirst: true as const } })),
   map(seq(whoseWord, lit('(pay|pays) life')), ([w]) => ({ ev: 'paysLife' as const, whose: w })),
   // CR 701.54a: a creature is chosen each time the Ring tempts them, if they control one.
   map(lit('you choose a creature as your ring-bearer'), () => ({ ev: 'ringTempts' as const, whose: 'your' as const, more: { chosen: true as const } })),
@@ -89,8 +92,21 @@ const ownMove: P<TriggerIR> = map(lit('~ is put into your graveyard from your li
 /** "A creature with a coin counter on it dies or is put into exile": a permanent is put there only from the battlefield. */
 const gone: P<TriggerIR> = map(seq(subject, lit('dies or is put into exile')), ([f]): TriggerIR | null => f.nameIsSelf ? null : ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] }));
 
+const excessDamage = alt(map(lit('excess damage'), () => ({})), map(lit('excess noncombat damage'), () => ({ noncombat: true as const })), map(lit('excess combat damage'), () => ({ combat: true as const })));
 /** Things done to a permanent or with creatures, as few cards say them. */
 const seldom: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(seq(subject, lit('becomes tapped'), punct(','), lit("if it isn't being declared as an attacker")), ([f]) => ({ ev: 'tapped' as const, filter: f, more: { notDeclared: true as const } })),
+  // CR 120.10.
+  map(seq(subject, lit('is dealt'), excessDamage), ([f, , k]) => ({ ev: 'dealtExcess' as const, filter: f, ...k })),
+  map(seq(lit('one or more'), filterPhrase, lit('are dealt'), excessDamage), ([, f, , k]) => { const what = f.plural ? onField(f.f) : null; return what && { ev: 'dealtExcess' as const, filter: what, oneOrMore: true as const, ...k }; }),
+  map(seq(alt(attachedSubject, map(subject, (f) => ({ filter: f }))), lit('becomes blocked by'), number, lit('or more creatures')), ([a, , n]) => ({ ev: 'becomesBlocked' as const, ...a, more: { blockers: ['>=', n] as [Comparison, number] } })),
+  map(alt(lit('one or more cards are put into a library from anywhere')), () => ({ ev: 'putIntoLibrary' as const, whose: 'each' as const, oneOrMore: true as const, filter: { token: false } })),
+  map(alt(lit('one or more cards are put into your library from anywhere')), () => ({ ev: 'putIntoLibrary' as const, whose: 'your' as const, oneOrMore: true as const, filter: { token: false } })),
+  // CR 702.171c, 702.122d.
+  map(seq(subject, alt(map(lit('saddles a mount or crews a vehicle'), () => ['Mount', 'Vehicle']), map(lit('saddles a mount'), () => ['Mount']))), ([f, subtypes]) => ({ ev: 'crews' as const, filter: f, opposing: { subtypes } })),
+  map(seq(subject, lit('deals damage to a creature or opponent')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, victim: { types: ['creature' as const] }, or: [{ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const }] })),
+  // CR 702.95: the source itself, and what it is paired with while it is.
+  map(lit("~ or a creature it's paired with is dealt damage"), () => ({ ev: 'dealtDamage' as const, filter: SELF, or: [{ ev: 'dealtDamage' as const, filter: { pairedWithSource: true as const, other: true as const } }] })),
   map(seq(lit('you tap an untapped'), filterPhrase), ([, f]) => { const what = f.plural ? null : onField(f.f); return what?.controller === 'opponent' ? { ev: 'tapped' as const, filter: what, more: { byYou: true as const } } : null; }),
   map(seq(subject, word('explores'), alt(map(lit('a land card'), () => 'land' as const), map(lit('a nonland card'), () => 'nonland' as const))), ([f, , explored]) => ({ ev: 'explores' as const, filter: f, more: { explored } })),
   map(seq(alt(lit('a player attacks'), lit('any player attacks')), ahead(punct(','))), () => ({ ev: 'attacks' as const, whose: 'each' as const, oneOrMore: true as const, filter: ATTACKERS })),

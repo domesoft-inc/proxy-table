@@ -4,7 +4,9 @@
 // change what a card already reads as.
 import type { Card } from '@proxytable/shared';
 import { SAME_RARE } from './sameWordsRare.js';
+import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_TAIL } from './sameWordsTail.js';
+import { SAME_AS_TOO } from './sameWordsTriggers.js';
 
 /**
  * Spree and tiered (CR 702.172, 702.183) say in one word what is otherwise written "choose ... and
@@ -787,6 +789,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // There is one Ring-bearer of each player (CR 701.54a).
   [/\byour Ring-bearer's power\b/g, 'the greatest power among Ring-bearers you control'],
   [/\b(Exile the top [a-z]+ cards of your library\. Put all (?:[a-z]+ )?cards) from among them onto the battlefield\.$/gm, '$1 exiled this way onto the battlefield.'],
+  ...PLAYED_WORDS,
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -813,5 +816,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_RARE].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

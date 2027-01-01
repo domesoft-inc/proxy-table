@@ -82,6 +82,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.nameIsSelf && p.obj.id !== source) return false;
   if (f.namedAsSelf) { const me = all?.find((x) => x.obj.id === source)?.v.name; if (me ? v.name !== me : p.obj.id !== source) return false; }   // CR 201.2
   if (f.onSource && (p.obj.attachedTo === null || !('obj' in p.obj.attachedTo) || p.obj.attachedTo.obj !== source)) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && p.obj.owner !== you) return false;
   if (f.commander !== undefined && (p.commander === true) !== f.commander) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
@@ -253,7 +254,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('half' in q) {
     const v = quantityPrinted(state, q.half, all, you, source, that, lib);

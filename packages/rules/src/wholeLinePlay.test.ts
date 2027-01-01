@@ -13,10 +13,10 @@ const murder = () => written('Test Murder', 'Instant', '{1}{B}', 'Destroy target
 const library = () => [basic('Forest', 'Top 1'), basic('Forest', 'Top 2'), basic('Forest', 'Top 3')];
 
 describe('class 1: nothing of a line runs around its unread part', () => {
-  const MOURNER = 'When this creature dies, draw a card if it was blocking. Otherwise, each opponent loses 1 life.';
+  const MOURNER = 'When this creature dies, draw a card if it was frobnicated. Otherwise, each opponent loses 1 life.';
   const mourner = () => written('Test Mourner', 'Creature — Spirit', '{1}{B}', MOURNER, { pt: '1/1' });
 
-  it('"draw a card if it was blocking. Otherwise, each opponent loses 1 life": the life is not taken', () => {
+  it('"draw a card if it was frobnicated. Otherwise, each opponent loses 1 life": the life is not taken', () => {
     expect(readings(mourner())).toStrictEqual(['none']);
     const t = playTable({ players: 2, hands: [[murder()], []], battlefield: [[mourner()], []], libraries: [library(), []] });
     const events = t.cast(0, 'Test Murder', aimAt(['Test Mourner']));

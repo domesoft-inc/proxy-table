@@ -207,6 +207,8 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** The same of a blocking creature (CR 509.1g). */
+  leftBlocking?: true;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
   /** What it devoured (GameObject.devoured). */
@@ -283,6 +285,10 @@ export interface GameObject {
   card: CardKey | null;
   /** The modes already chosen for its "choose one that hasn't been chosen" abilities (CR 700.2), each as the ability's place and the mode's. */
   modesChosen?: string[];
+  /** The creatures that convoked the spell it was, kept only where an ability of its own asks (Ref convoked, CR 702.51c). */
+  convokedBy?: ObjId[];
+  /** For a token: the permanent whose ability made it, kept only where an ability of that one asks (Trait madeBySource). */
+  madeBy?: ObjId;
   /** That it has dealt damage since it became this object, and whether combat damage (TurnFactIR dealtEver); kept only for one whose abilities ask. */
   dealt?: 'any' | 'combat';
   /** For kind 'token'. null otherwise. */
@@ -1505,6 +1511,8 @@ export interface DelayedTrigger {
   created: number;
   controller: Seat;
   source: ObjId | null;
+  /** Made by a spell, when what it does later includes damage: the spell as it was while it resolved, for it is the source and is gone by then (CR 603.7d, 608.2h). */
+  spell?: Derived;
   when: TriggerIR;
   effect: EffectIR;
   bindings: Record<string, Binding>;

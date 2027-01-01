@@ -58,6 +58,7 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("it's that player's turn"), lit("it is that player's turn")), () => ofThatPlayer({ c: 'theirTurn' })),
   // "Whenever a creature attacks one of your opponents, if that player is the monarch" (CR 726.1): the player attacked.
   map(lit('that player is the monarch'), () => ({ c: 'forPlayer', who: 'defendingPlayer', cond: { c: 'playerIs', as: 'monarch' } })),
+  map(seq(lit('it was kicked'), alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n))), ([, n]) => ({ c: 'compare' as const, a: { bound: 'timesPaid' }, cmp: '>=' as const, b: n })),
   map(alt(lit('it was kicked'), lit('it was kicked with its kicker')), () => ({ c: 'kicked' })),
   lazy(() => eventFacts),
 );

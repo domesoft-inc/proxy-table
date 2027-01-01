@@ -18,6 +18,7 @@ import { forEachTurnFact, turnFactAmount, wereDealt, wereDealtBy } from './turnF
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
+import { forVotesReceived } from './secretly.js';
 import { forEachVote, votesAmount } from './voting.js';
 
 /** A kind of thing that is devoured: one type or one subtype. */
@@ -174,6 +175,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
   map(alt(lit("the number of cards you've discarded this turn"), lit('the number of cards you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  // "That excess damage", of the event that says so (CR 120.10).
+  map(lit('that excess damage'), (): Quantity => ({ bound: 'amount' })),
   // "The amount of life you gained", of the event of this trigger; "this turn" is another amount (settleAmount.ts keeps it to an event with one).
   map(seq(lit('the amount of life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   // "3 minus the number of cards in their hand": never less than nothing (CR 107.1b).
@@ -255,8 +258,13 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
 );
 
+const oneOrOther: P<Quantity> = map(seq(alt(number, plainQuantity), word('or'), plainQuantity, opt(punct(',')), lit('whichever is greater')), ([a, , b]): Quantity => ({ minus: [a, b], greater: true }));
+/** "the number of Zombies you control or the number of Zombie cards in your graveyard, whichever is greater" (CR 107.1); looked for only where those words stand. */
+const whicheverGreater: P<Quantity> = (t, i, c) => (t.some((tk, k) => k > i && tk.k === 'word' && tk.w === 'whichever') ? oneOrOther(t, i, c) : null);
+
 /** "... plus 1", "... minus 2" after a quantity (CR 107.1). */
 export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
+  whicheverGreater,
   map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
   // "one plus the number of instant and sorcery spells you've cast this turn".
@@ -289,10 +297,14 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit("for each card in defending player's hand"), () => ({ count: { zone: 'hand' as const, controller: 'defendingPlayer' as const } })),
   lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
-  lazy(() => forEachVote),
+  lazy(() => forEachVote), lazy(() => forVotesReceived),
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  // "for each creature blocking it beyond the first": one fewer, and never less than none (CR 107.1b).
+  map(seq(lit('for each'), filterPhrase, lit('beyond the first')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { minus: [{ count: f.f }, 1] as [Quantity, Quantity] })),
+  map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
+  map(lit('for each card type among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
   map(seq(lit('for each card fewer than'), number, lit("in that player's hand")), ([, n]) => ({ minus: [n, { cards: 'hand' as const, of: 'thatPlayer' as const }] as [Quantity, Quantity] })),
