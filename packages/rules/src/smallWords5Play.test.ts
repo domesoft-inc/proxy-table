@@ -196,8 +196,17 @@ it('conditions after an event: how it was tapped, cast, kicked, and what it was'
   const u = table([elk('Test Bull', 1, 9), elk('Test Calf', 1, 1), host("When ~ dies, if it wasn't blocking, draw a card.", '1/1'), host('When ~ dies, if it was blocking, draw a card.', '1/1', '{1}', 'Other Host')], [], [elk('Big Bull', 9, 9), elk('Bigger Bull', 9, 9)], { turn: { active: 1, step: 'main1', priority: 1 } });
   fight(u, [['Big Bull', 0], ['Bigger Bull', 0]], [['Test Host', 'Big Bull'], ['Other Host', 'Bigger Bull']]);
   expect([...where(u, 'Test Host', 'Other Host'), u.sc.state.zones.hand[0]?.length]).toEqual(['graveyard', 'graveyard', 1]);
-  const v = table([], [written('Test Ward', 'Creature \u{2014} Ox', '{1}', 'Multikicker {1}\nWhen ~ enters, if it was kicked twice, draw a card.', { pt: '1/1' })], [], { mana: [20, 20] } as never);
-  expect(v.sc.find('Test Ward').zone).toBe('hand');
+  for (const [times, drawn] of [[0, 0], [1, 0], [2, 1]] as const) {
+    const v = table([], [written('Test Ward', 'Creature \u{2014} Ox', '{1}', 'Multikicker {1}\nWhen ~ enters, if it was kicked twice, draw a card.', { pt: '1/1' })]);
+    v.cast(0, 'Test Ward', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: times } : undefined));
+    expect([v.sc.find('Test Ward').zone, v.hand(0).length, v.asked.some((p) => p.body.k === 'confirmReading')]).toEqual(['battlefield', drawn, false]);
+  }
+  // Each of two kickers counts (CR 702.33c).
+  for (const [kicks, drawn] of [[[0], 0], [[1], 0], [[0, 1], 1]] as const) {
+    const v = table([], [written('Test Gate', 'Creature \u{2014} Ox', '{1}', 'Kicker {1} and/or {2}\nWhen ~ enters, if it was kicked twice, draw a card.', { pt: '1/1' })]);
+    v.cast(0, 'Test Gate', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [...kicks] } : undefined));
+    expect([v.hand(0).length, v.asked.some((p) => p.body.k === 'confirmReading')]).toEqual([drawn, false]);
+  }
   const w = table([basic('Forest', 'F1'), basic('Island', 'I1'), basic('Swamp', 'S1'), basic('Plains', 'P1')], [], [host("At the beginning of each player's upkeep, if there are four or more basic land types among lands that player controls, ~ deals 3 damage to that player.")], { turn: { active: 1, step: 'end', priority: 1 } });
   const before = life(w, 0);
   advance(w, (g) => g.turn.active === 0 && g.turn.step === 'main1');

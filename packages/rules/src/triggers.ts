@@ -16,7 +16,7 @@ import { expandKeywords } from './builtin.js';
 import { extraTriggers, roomsAgain, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing, hasStory } from './blessing.js';
-import { onlyIfPaid, paidKeyword } from './copyKeywords.js';
+import { TIMES_PAID, onlyIfPaid, paidKeyword } from './copyKeywords.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
@@ -91,6 +91,8 @@ interface Ctx {
   player?: Seat;
   /** How much mana the spell of a cast event was cast with. */
   mana?: number;
+  /** How often what the event was about was kicked ("if it was kicked twice", CR 702.33c). */
+  paid?: number;
 }
 
 /** The mana the spell of the event, or the spell the source was, was cast with (CR 601.2h); null when nobody can say any more. */
@@ -225,7 +227,7 @@ function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aim
   // so it is in "whenever you cast a spell with {X} in its mana cost" (CR 107.3e).
   if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && (reads.has(ANNOUNCED_X) || condOfX(ir.ifCond))) out[ANNOUNCED_X] = { n: fact.x };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
-  if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
+  if (reads.has(TIMES_PAID) || JSON.stringify(ir.ifCond ?? null).includes('"' + TIMES_PAID + '"')) out[TIMES_PAID] = { n: fact.paid ?? 0 };
   return out;
 }
 
@@ -287,7 +289,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   // The mana the spell of the event was cast with; or, of "when ~ enters", the spell the source was (spent.ts).
   if ('devoured' in q) return howManyDevoured((ctx.source === null ? undefined : findObject(state, ctx.source)?.devoured) ?? ctx.lki?.devoured, q.devoured);
   if ('bound' in q && q.bound === 'timesMutated') return (ctx.source === null ? undefined : findObject(state, ctx.source)?.mutated) ?? ctx.lki?.mutated ?? 0;
-  if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : null;
+  if ('bound' in q) return q.bound === CAST_MANA ? ctx.mana ?? null : q.bound === TIMES_PAID ? ctx.paid ?? null : null;
   if ('spent' in q && q.of !== 'this' && q.from) { const units = paidFor(state, q.of, ctx); return units && countFrom(state, lib, units, q.from, ctx.controller); }
   if ('spent' in q && q.of !== 'this' && q.spent !== 'colors') return paidFor(state, q.of, ctx)?.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length ?? null;
   if ('half' in q) {
@@ -1905,7 +1907,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), /* "Whenever ~ deals damage to a creature, if that creature ...": what was dealt it, as the effect's "it" is. */ it: fact.ev === 'dealsDamage' && when.victim && fact.victim ? fact.victim : fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
+            const seen: Ctx = { ...ctx, paid: paid ?? 0, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), /* "Whenever ~ deals damage to a creature, if that creature ...": what was dealt it, as the effect's "it" is. */ it: fact.ev === 'dealsDamage' && when.victim && fact.victim ? fact.victim : fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);
