@@ -147,6 +147,8 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
   const card = [obj, ...(obj.pile ?? []).map((p) => partAlone(obj, p))].map((o) => printedValues(state, lib, o)).find((v) => v?.types.some((k) => k === 'instant' || k === 'sorcery')) ?? printedValues(state, lib, obj);
   if (card?.types.some((k) => k === 'instant' || k === 'sorcery')) {
     emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' shows a face-down creature: it is ' + card.name + ', and stays face down.' });
+    // Everyone has seen the card, so the action is final (engine.ts isFinal).
+    emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
     return;
   }
   obj.status.faceDown = false;
