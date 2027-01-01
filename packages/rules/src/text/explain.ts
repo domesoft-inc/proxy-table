@@ -345,6 +345,7 @@ export function quantityText(q: Quantity): string {
   if ('commanderCasts' in q && q.commanderCasts === 'it') return "the number of times it's been cast from the command zone this game";
   if ('commanderCasts' in q && q.commanderCasts === 'targetPlayer') return "the number of times they've cast a commander from the command zone this game";
   if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
+  if ('twoToX' in q) return '2 to the power of X';
   if ('times' in q && q.times > 1) return (q.times === 2 ? 'twice ' : q.times + ' times ') + quantityText(q.of);
   if ('half' in q) return (q.parts === 3 ? 'a third of ' : 'half ') + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
@@ -1127,7 +1128,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if ('both' in s.with) return one('two target players exchange life totals');
       return one('exchange ' + total(s.who) + ' with ' + ('stat' in s.with ? (s.with.of.t === 'self' ? '~' : refText(s.with.of)) + "'s " + s.with.stat : total(s.with.who)));
     }
-    case 'exchangeControl': return s.b?.t === 'target' && s.b.req.ofItsController ? one('its controller chooses target permanent another player controls that shares a card type with it. Exchange control of those permanents') : one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
+    case 'exchangeControl': if (s.all) return one('you and that player each gain control of all ' + (s.a.t === 'each' ? filterText({ ...s.a.filter, controller: undefined } as ObjectFilter, true) : 'permanents') + ' the other controls until end of turn');
+      return s.b?.t === 'target' && s.b.req.ofItsController ? one('its controller chooses target permanent another player controls that shares a card type with it. Exchange control of those permanents') : one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
     case 'become':
       if (s.mods[0]?.modify.k === 'setTypes' && s.mods[0].modify.subtypes?.[0] === 'Treasure' && s.mods[2]?.modify.k === 'addAbilities') return one(refText(s.what) + ' becomes a Treasure artifact with "' + s.mods[2].modify.abilities.map((a) => a.span.text).join(' ') + '" and loses all other card types and abilities');
       // Assimilate (CR 701.72a; grammar/keywordsMore.ts).
@@ -1299,7 +1301,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
           : from !== '' ? '. If damage' + from + ' is prevented this way, you gain that much life' : '. You gain life equal to the damage prevented this way'));
     }
     if (s.chosenSource) {
-      const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? ' and/or permanents you control' : '') : refText(s.what as Ref)) : '';
+      const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : ' and planeswalkers you control' : '') : refText(s.what as Ref)) : '';
       const kind = (s.combat ? 'combat ' : '') + 'damage';
       if (s.n !== undefined && !isNum(s.n) && !('x' in s.n)) pendingX = s.n;
       if (s.n !== undefined) return one('prevent the next ' + (isNum(s.n) ? s.n : 'X') + ' ' + kind + ' that ' + chosenSourceText(s.chosenSource) + ' would deal' + to + ' this turn');
@@ -1309,7 +1311,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.avenge) return one("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back");
       else if (s.n !== undefined) {
       // A shield that is used up (CR 615.7).
-      const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? ' and/or permanents you control' : '') : s.what ? refText(s.what) : 'you';
+      const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : ' and planeswalkers you control' : '') : s.what ? refText(s.what) : 'you';
       const amount = isNum(s.n) ? String(s.n) : 'X';
       if (!isNum(s.n) && !('x' in s.n)) pendingX = s.n;
       return one('prevent the next ' + amount + ' ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt to ' + whom + ' this turn');
@@ -1319,7 +1321,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     if (s.player || s.sources || s.thisCombat) {
       const side = s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ';
       const from = !s.sources ? '' : Object.keys(s.sources).join() === 'controller' ? " by sources you don't control" : ' by ' + (s.sources.types ? filterText(s.sources, true) : filterText(s.sources, true).replace(/permanents/, 'sources'));
-      return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt' + (s.player ? (s.player === 'eachPlayer' ? ' to players' : ' to you') : s.what ? side + refText(s.what) : '') + (s.thisCombat ? ' this combat' : ' this turn') + from);
+      return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt' + (s.player ? (s.player === 'eachPlayer' ? ' to players' : ' to you' + (s.andPermanents === 'planeswalkers' ? ' and planeswalkers you control' : '')) : s.what ? side + refText(s.what) : '') + (s.thisCombat ? ' this combat' : ' this turn') + from);
     }
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));

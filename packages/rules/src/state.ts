@@ -1451,7 +1451,7 @@ export interface PreventionShield {
   /** With left: damage that would be dealt to these players is prevented too. */
   seats?: Seat[];
   /** With seats: and damage to the permanents those players control ("to you and/or permanents you control"). */
-  withPermanents?: true;
+  withPermanents?: true | 'planeswalkers';
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */

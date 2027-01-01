@@ -727,6 +727,15 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],
   // One size change for two, with an amount that is counted.
   [/^(?:~|This creature) and enchanted creature each get (\+X\/\+X, where X is [^\n.]+)\.$/gm, '~ gets $1.\nEnchanted creature gets $1.'],
+  [/\b2ˣ cards\b/g, 'two to the power of X cards'],
+  [/\bPut a ([a-z+/0-9]+) counter or a ([a-z+/0-9]+) counter on it\b/g, 'Put your choice of a $1 counter or a $2 counter on it'],
+  [/\b(a|an) ([A-Z]?[a-z]+) card and another card rather than pay\b/g, '$1 $2 card and discard a card rather than pay'],
+  [/, then draw (?:another|a) card if (the sacrificed permanent was [^\n,."]+)\./g, '. If $1, draw a card.'],
+  [/\bexile ~ and (each [^\n.,"]+? your opponents control)\b/g, 'exile ~, then exile $1'],
+  [/\bPut a land card from their graveyard onto\b/g, "Put a land card from that player's graveyard onto"],
+  [/\bUntap all ([a-z ]+?) you control and all \1 target opponent controls\./g, 'Untap all $1 you control. Untap all $1 target opponent controls.'],
+  [/\bopponent who has more cards in their hand than you\b/g, 'opponent who has more cards in hand than you'],
+  [/\b(Each (?:player|opponent)) chooses (an? [a-z]+(?:, an? [a-z]+)*, and an? [a-z]+) from among the ([a-z ]*permanents) they control, then sacrifices the rest\b/g, '$1 chooses from among the $3 they control $2, then sacrifices the rest'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

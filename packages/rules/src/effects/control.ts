@@ -73,6 +73,15 @@ export function exchangeControl(run: Run, step: StepOf<'exchangeControl'>): Out 
   const { state, lib, memo } = run;
   const here = (ids: string[]): string[] => ids.filter((id) => getObject(state, id).zone === 'battlefield');
   const first = here(objectsOf(run, step.a));
+  if (step.all && step.b !== undefined) {
+    const theirs = here(objectsOf(run, step.b));
+    const foe = players(run, 'thatPlayer')[0];
+    if (foe === undefined) { memo.them = []; return 'next'; }
+    const changes = [...first.map((obj) => ({ obj, to: foe })), ...theirs.map((obj) => ({ obj, to: run.you }))].filter(({ obj, to }) => mayTake(state, lib, getObject(state, obj), to));
+    giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: step.all });
+    memo.them = [...first, ...theirs];
+    return 'next';
+  }
   const both = step.b === undefined ? first : [...first, ...here(objectsOf(run, step.b))];
   const wanted = step.b === undefined ? first.length === 2 : first.length === 1 && both.length === 2;
   const [a, b] = both;

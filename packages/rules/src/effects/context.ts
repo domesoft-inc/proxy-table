@@ -720,6 +720,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const v = quantity(run, q.half);
     return v === null ? null : partOf(q, v);
   }
+  if ('twoToX' in q) { const x = quantity(run, { x: true }); return x === null ? null : 2 ** x; }
   if ('times' in q) {
     const n = quantity(run, q.of);
     return n === null ? null : n * q.times;

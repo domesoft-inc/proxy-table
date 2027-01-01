@@ -15,7 +15,7 @@ import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from '
 import { counted, saidOfPlayer } from './otherPlayers.js';
 import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
-import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
+import { commanderBack, commanderIn, commandersIn, goadedWhile } from './commandZone.js';
 import { actionClauses } from './keywordDeeds.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { cost, manaRun, manaSymbol } from './cost.js';
@@ -1149,7 +1149,8 @@ const preventSources: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && f.f.zone === undefined ? f.f : null)),
 );
 /** The damage prevented by "to you", or to one thing by certain sources; the time is said apart. */
-const preventTo: P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side'>> = alt<P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side'>>[]>(
+const preventTo: P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side' | 'andPermanents'>> = alt<P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 'side' | 'andPermanents'>>[]>(
+  map(lit('to you and planeswalkers you control'), () => ({ player: 'you' as const, andPermanents: 'planeswalkers' as const, side: 'to' as const })),
   map(lit('to you'), () => ({ player: 'you' as const, side: 'to' as const })),
   map(lit('to players'), () => ({ player: 'eachPlayer' as const, side: 'to' as const })),
   map(seq(word('to'), objectRef), ([, what]) => ({ what, side: 'to' as const })),
@@ -1295,7 +1296,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Sacrifice one of them": of those the event was about (CR 608.2d).
   map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
   counterMoves,
-  commanderIn, commanderBack, goadedWhile,
+  commanderIn, commandersIn, commanderBack, goadedWhile,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)
   ...laterClauses,

@@ -204,6 +204,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you controlled'), alt(map(word('it'), () => IT), itWords)), ([, what]) => ({ c: 'is' as const, what, filter: { controller: 'you' as const } })),
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
+  map(seq(itWords, word("isn't", "wasn't"), isA), ([what, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what, filter } })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), soMany, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
@@ -461,7 +462,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */
-export const effectCondition: P<ConditionIR> = alt(condition, aboutIt);
+export const effectCondition: P<ConditionIR> = alt(
+  // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
+  map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
+  condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */
 /** "Another creature you control", "a creature card in your graveyard": other than the object itself, which the engine leaves out. */

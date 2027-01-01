@@ -36,6 +36,7 @@ const whom: P<Whom> = alt<P<Whom>[]>(
   // ("and/or" is three tokens.)
   map(seq(word('you'), alt(seq(word('and'), punct('/'), word('or')), word('and'), word('or')), alt(lit('permanents you control'), lit('a permanent you control'))),
     (): Whom => ({ player: 'you', andPermanents: true })),
+  map(lit('you and planeswalkers you control'), (): Whom => ({ player: 'you', andPermanents: 'planeswalkers' })),
   map(target, (r): Whom => ({ what: r })),
   map(lit('target player'), () => one('targetPlayer')),
   map(lit('target opponent'), () => one('targetOpponent')),

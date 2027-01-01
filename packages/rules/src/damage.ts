@@ -126,7 +126,7 @@ function shieldCovers(state: GameState, board: readonly Derived[], s: Prevention
       if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return true;
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return true;
       // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
-      return s.withPermanents === true && target !== null && s.seats.includes(target.controller);
+      return s.withPermanents !== undefined && target !== null && (s.withPermanents === true || hasType(target, 'planeswalker')) && s.seats.includes(target.controller);
     }
     const of = (d: Derived): boolean => s.objs === null || s.objs.includes(d.id) || (s.match !== undefined && s.you !== undefined && !s.except?.includes(d.id)
       && (s.matchSeat === undefined || s.matchSeat === d.controller) && matchBody(state, s.match, d, s.you, null, { all: board }));

@@ -5,6 +5,7 @@ import { goadedBy, ruleBoard } from './rules.js';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { inKnownWords } from './text/sameWords.js';
+import { basic, commander } from './testing/scenario.js';
 import { aimAt, playedWhole, readCard, type PlayTable } from './testing/play.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(inKnownWords({ name: 'Test Thing', text } as never), { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
@@ -78,5 +79,59 @@ describe('rules about attacking and players', () => {
     expect(size(t, 'Gob')).toEqual([2, 2]);
     t.cast(0, 'Test Howl', aimAt(['Gob']));
     expect(size(t, 'Gob')).toEqual([4, 4]);
+  });
+});
+
+describe('one choice, one exchange, one shield', () => {
+  it('two to the power of X cards', () => {
+    const t = playedWhole({ hands: [[spell('Target player draws 2\u02e3 cards.', '{X}{U}')], []], libraries: [Array.from({ length: 12 }, (_, i) => being('Card ' + i)), []] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : aimAt([0])(p, t)));
+    expect(t.hand(0)).toHaveLength(8);
+  });
+  it('an Island card and another card instead of the mana cost: two cards, one of them an Island', () => {
+    const t = playedWhole({ hands: [[readCard('Test Spell', 'Instant', '{2}{U}{U}', "You may discard an Island card and another card rather than pay this spell's mana cost.\nYou gain 3 life."), basic('Island'), being('Bear A')], []] });
+    const from = t.sc.state.players[0]!.life;
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.life(0)).toBe(from + 3);
+  });
+  it('another card for a commander that was sacrificed, and every commander comes in', () => {
+    const text = "{1}: You may sacrifice another creature or planeswalker. If you do, draw two cards, then draw another card if the sacrificed permanent was a commander.\n{2}: Gain control of all commanders. Put all commanders from the command zone onto the battlefield under your control.";
+    const t = playedWhole({ battlefield: [[thing('Test Seat', text), being('Bear A')], []], command: [[], [commander('Old King', '{4}', 4, 4)]], libraries: [Array.from({ length: 5 }, (_, i) => being('Card ' + i)), []] });
+    t.activate(0, 'Test Seat', 0, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.hand(0)).toHaveLength(2);
+    t.activate(0, 'Test Seat', 1);
+    expect(t.sc.find('Old King')).toMatchObject({ zone: 'battlefield', controller: 0 });
+  });
+  it('the two players have each other\u2019s creatures until end of turn', () => {
+    const t = playedWhole({ hands: [[spell('Untap all creatures you control and all creatures target opponent controls. You and that opponent each gain control of all creatures the other controls until end of turn. Those creatures gain haste until end of turn.')], []], battlefield: [[being('Bear A'), thing('Rock', '')], [being('Bear B'), being('Bear C')]] });
+    t.cast(0, 'Test Spell', aimAt([1]));
+    const at = (n: string) => chars(t.sc.state, t.sc.lib, t.sc.id(n));
+    expect(['Bear A', 'Bear B', 'Bear C', 'Rock'].map((n) => at(n).controller)).toEqual([1, 0, 0, 0]);
+    expect(['Bear A', 'Bear B'].every((n) => at(n).keywords.includes('haste'))).toBe(true);
+  });
+  it('each keeps one nonland permanent, then cards for who has more', () => {
+    const tide = spell('Each player chooses a nonland permanent they control. Return all nonland permanents not chosen this way to their owners\u2019 hands. Then you draw a card for each opponent who has more cards in their hand than you.'.replaceAll('\u2019', "'"));
+    const t = playedWhole({ hands: [[tide], []], battlefield: [[being('Bear A')], [being('Bear B'), being('Bear C'), being('Bear D')]], libraries: [[being('Top'), being('Next')], []] });
+    t.cast(0, 'Test Spell');
+    expect(t.sc.state.zones.battlefield).toHaveLength(2);
+    expect([t.hand(0).length, t.hand(1).length]).toEqual([1, 2]);
+  });
+  it('each opponent keeps one of each kind named and sacrifices their other nonland permanents', () => {
+    const t = playedWhole({ hands: [[spell('Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.')], []], battlefield: [[being('Mine A'), being('Mine B')], [being('Bear B'), being('Bear C'), thing('Rock', ''), basic('Island')]] });
+    t.cast(0, 'Test Spell');
+    expect(t.sc.state.zones.battlefield).toHaveLength(5);
+  });
+  it('a copy only when the creature is not legendary, a choice of counter, and either kind of card from the hand', () => {
+    expect(auto("Return target creature card from your graveyard to the battlefield. Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1.", true)).toBe(true);
+    const t = playedWhole({ hands: [[spell('Return target creature card from your graveyard to the battlefield. Put a +1/+1 counter or a loyalty counter on it.'), being('Red One', '2/2')], []], graveyards: [[being('Dead')], []], battlefield: [[thing('Forge', '{2}: You may put a white creature card or a Bear creature card from your hand onto the battlefield.')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Dead']));
+    expect(counters(t, 'Dead')).toEqual({ '+1/+1': 1 });
+    t.activate(0, 'Forge', 0, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.sc.find('Red One').zone).toBe('battlefield');
+  });
+  it('a shield for you and your planeswalkers, not for your creatures', () => {
+    const t = playedWhole({ hands: [[spell('Prevent all combat damage that would be dealt to you and planeswalkers you control this turn.')], []] });
+    t.cast(0, 'Test Spell');
+    expect(t.sc.state.shields?.[0]).toMatchObject({ seats: [0], withPermanents: 'planeswalkers', combat: true });
   });
 });
