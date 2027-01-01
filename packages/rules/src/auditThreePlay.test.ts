@@ -423,3 +423,12 @@ it('"whenever a creature dealt damage by enchanted creature this turn dies, put 
   fight(t, [['Test Host', 1]], [['Test Prey', 'Test Host']]);
   expect(countersOf(t, 'Test Host')).toBe(1);
 });
+
+it('"{X}: put X +1/+1 counters on ~. Then you may have the base power and toughness of each other creature you control become equal to ~\'s power": the X paid (CR 107.3a)', () => {
+  const t = playedWhole({
+    libraries: libraries(),
+    battlefield: [[bear('Test Second'), ...Array.from({ length: 4 }, (_, i) => basic('Forest', 'Test Wood ' + i)), readCard('Test Racer', 'Creature — Human', '{G}', "{X}{G}: Put X +1/+1 counters on this creature. Then you may have the base power and toughness of each other creature you control become equal to this creature's power until end of turn.", '1/3')], []],
+  });
+  t.activate(0, 'Test Racer', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  expect(['Test Racer', 'Test Second'].map((n) => [of(t, n).power, of(t, n).toughness])).toStrictEqual([[4, 6], [4, 4]]);
+});

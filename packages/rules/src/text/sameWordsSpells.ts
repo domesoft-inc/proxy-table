@@ -107,7 +107,6 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\b([Yy]ou may) change (?:the|any) targets of target /g, '$1 choose new targets for target '],
   [/\bIf any of them are suspected, they're no longer suspected\./g, "They're no longer suspected."],
   [/\bdeals (\d+) damage to that player and (\d+) damage to each creature they control\./g, 'deals $1 damage to that player. It deals $2 damage to each creature that player controls.'],
-  [/\b([Tt])he base power and toughness of each other creature you control become equal to (?:this creature|~)'s power until end of turn\./g, "Other creatures you control have base power and toughness X/X until end of turn, where X is ~'s power."],
   // An effect that says no end has none (CR 611.2a).
   [/(^|[:.] )((?:~|[Tt]his creature|It|[Tt]arget [a-z ]*?creature) (?:gets [+-]\d+\/[+-]\d+|(?:gets [+-]\d+\/[+-]\d+ and )?gains ((?:flying|first strike|double strike|trample|vigilance|haste|reach|menace|lifelink|deathtouch|indestructible|hexproof|shroud|defender)(?:(?:,|, and| and) (?:flying|first strike|trample|vigilance|haste|reach|menace|lifelink|deathtouch))*)))\.(?= |$)/gm, '$1$2 for the rest of the game.'],
   [/\bReturn two of them at random to the battlefield and put the other on the bottom of your library\./g, 'Return two of them chosen at random to the battlefield. Put the other on the bottom of your library.'],

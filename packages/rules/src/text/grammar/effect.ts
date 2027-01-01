@@ -1324,8 +1324,9 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(lit("~ 's base power"), opt(lit('and toughness')), lit("become equal to that creature's power"), opt(lit('and toughness')), duration), ([, both, , too, dur]) => ((both === undefined) !== (too === undefined) ? null
     : one({ op: 'become', what: { t: 'self' }, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'it' } }, toughness: both === undefined ? null : { stat: 'toughness', of: { t: 'it' } } } }], dur }))),
   // "You may have the base power and toughness of other creatures you control become equal to ~'s power and toughness until end of turn" (CR 613.4b): its own as this is carried out (CR 608.2h).
-  map(seq(opt(lit('the')), lit('base power and toughness of'), objectRef, lit("become equal to ~ 's power and toughness"), duration), ([, , what, , dur]) =>
-    one({ op: 'become', what, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'self' } }, toughness: { stat: 'toughness', of: { t: 'self' } } } }], dur })),
+  // "... become equal to ~'s power": both are its power.
+  map(seq(opt(lit('the')), lit('base power and toughness of'), objectRef, lit("become equal to ~ 's power"), opt(lit('and toughness')), duration), ([, , what, , both, dur]) =>
+    one({ op: 'become', what, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'self' } }, toughness: { stat: both === undefined ? 'power' : 'toughness', of: { t: 'self' } } } }], dur })),
   // "Double the power and toughness of each creature you control until end of turn", "double target creature's power ..." (CR 701.10b).
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
