@@ -48,7 +48,8 @@ function lastSaid(before: readonly StepIR[], other: boolean): Said {
 function itselfFirst(body: AbilityBody): AbilityBody {
   if (body.kind !== 'activated' && !(body.kind === 'triggered' && body.when.ev === 'step')) return body;
   const [first, second, ...rest] = body.effect.steps;
-  if (first?.op !== 'counters' || first.on.t !== 'it') return body;
+  // ("At the beginning of enchanted creature's controller's upkeep, ... that creature": the one enchanted, settleThat.ts.)
+  if (first?.op !== 'counters' || first.on.t !== 'it' || (body.kind === 'triggered' && body.when.player === 'attachedController' && first.on.noun !== undefined)) return body;
   const itself: Ref = { t: 'self' };
   const next = second?.op === 'blightToll' && second.on.t === 'it' ? { ...second, on: itself } : second;
   return { ...body, effect: { ...body.effect, steps: [{ ...first, on: itself }, ...(next ? [next] : []), ...rest] } };

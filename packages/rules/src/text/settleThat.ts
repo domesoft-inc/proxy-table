@@ -200,7 +200,7 @@ export function settleThat(said: Body): Settled {
     // "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": not one of those attacking.
     if (st.kept && !each && fits(noun, st.kept.kinds) === 'yes') return { t: 'bound', name: 'aimed' };
     // "At the beginning of enchanted creature's controller's upkeep, ... untap that creature": no event about it, but it was named.
-    if (b.when?.player === 'attachedController' && !b.when.or && noun !== 'card' && noun !== 'spell' && noun !== 'token' && !each && (st.cur === null || fits(noun, st.cur.kinds) === 'no')) return { t: 'enchanted' };
+    if (b.when?.player === 'attachedController' && !b.when.or && noun !== 'card' && noun !== 'spell' && noun !== 'token' && !each && (st.cur === null || (st.cur.ref === null && st.cur.kinds === null && st.seen.length === 0) || fits(noun, st.cur.kinds) === 'no')) return { t: 'enchanted' };
     if (each && st.cur !== null && cardsOnly(st.cur)) return plain;
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {

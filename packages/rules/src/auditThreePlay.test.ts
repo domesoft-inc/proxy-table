@@ -357,3 +357,17 @@ it('"each equipped creature and Equipment you control gains deathtouch": the Equ
   t.activate(0, 'Test Vial', 0);
   expect(['Test Bare', 'Test Armed', 'Test Blade'].map((n) => of(t, n).keywords.includes('deathtouch'))).toStrictEqual([false, true, true]);
 });
+
+it.each([
+  ['put a -1/-1 counter on that creature', { '-1/-1': 1 }, false],
+  ["that player may pay {3}. If they don't, this Aura deals 2 damage to that player and you tap that creature", {}, true],
+])('"at the beginning of enchanted creature\'s controller\'s upkeep, %s": the enchanted creature, not the Aura (CR 608.2c)', (text, counters, tapped) => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[readCard('Test Whip', 'Enchantment — Aura', '{B}', "Enchant creature\nAt the beginning of enchanted creature's controller's upkeep, " + text + '.')], [bear('Test Held', '4/4')]],
+  });
+  t.sc.find('Test Whip').attachedTo = { obj: t.sc.id('Test Held') };
+  advance(t, (s) => s.turn.active === 1 && s.turn.step === 'upkeep');
+  t.settle();
+  const held = t.sc.find('Test Held');
+  expect([held.counters, held.status.tapped, t.sc.find('Test Whip').counters]).toStrictEqual([counters, tapped, {}]);
+});
