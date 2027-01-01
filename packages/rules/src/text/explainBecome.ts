@@ -1,14 +1,17 @@
 // Words for "becomes", "loses", base power and toughness and switching them (StepIR become, and
 // the same Modifications in a static ability): the ones grammar/become.ts reads back.
-import type { BecomeMod, Quantity } from '../ir.js';
+import type { AbilityIR, BecomeMod, Quantity } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { Modification } from '../state.js';
+import { keywordText } from './explain.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
 const and = (items: readonly string[]): string =>
   (items.length <= 2 ? items.join(' and ') : items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1]);
 const num = (q: Quantity | null): string => (typeof q === 'number' ? String(q) : '?');
 const article = (words: string): string => (/^[aeiou]/i.test(words) ? 'an ' : 'a ') + words;
+/** "flying", "protection from red". */
+const keywordWords = (a: Extract<AbilityIR, { kind: 'keyword' }>): string => (a.filter || a.quality ? keywordText(a).replace(/^[A-Z]/, (c) => c.toLowerCase()) : KEYWORDS[a.kw].name.toLowerCase());
 
 type Types = Extract<Modification, { k: 'setTypes' | 'addTypes' }>;
 const typeWords = (m: Types): string => [...(m.supertypes ?? []), ...(m.subtypes ?? []), ...(m.types ?? [])].join(' ');
@@ -67,12 +70,12 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
       const words = (pt ? num(pt.power) + '/' + num(pt.toughness) + ' ' : '') + (color ? and(color.colors.map((c) => COLOR_NAMES[c])) + ' ' : '') + typeWords(m);
       const last = mods[i + (color ? 1 : 0) + (pt ? 1 : 0) + 1]?.modify;
       const has = last && last.k === 'addAbilities' ? last : null;
-      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : '')
+      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? keywordWords(a) : '"' + a.span.text + '"'))) : '')
         + (m.k === 'addTypes' ? ' in addition to its other ' + (color ? 'colors and types' : 'types') : ''));
       i += (color ? 1 : 0) + (pt ? 1 : 0) + (has ? 1 : 0);
       continue;
     }
-    out.push(becomeModText(m, 'becomes', false, say) ?? (m.k === 'addAbilities' ? 'has ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : 'changes'));
+    out.push(becomeModText(m, 'becomes', false, say) ?? (m.k === 'addAbilities' ? 'has ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? keywordWords(a) : '"' + a.span.text + '"'))) : 'changes'));
   }
   return out.join(' and ');
 }

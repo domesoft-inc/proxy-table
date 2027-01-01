@@ -147,6 +147,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.keyword) out.push('with ' + KEYWORDS[f.keyword].name.toLowerCase());
   if (f.not?.keyword) out.push('without ' + KEYWORDS[f.not.keyword].name.toLowerCase());
   if (f.not?.anyOf?.length && f.not.anyOf.every((n) => Object.keys(n).join() === 'keyword')) out.push('without ' + list(f.not.anyOf.map((n) => KEYWORDS[n.keyword as keyof typeof KEYWORDS].name.toLowerCase()), 'or'));
+  else if (f.not?.anyOf) for (const n of f.not.anyOf) if (n.keyword && Object.keys(n).length === 1) out.push('without ' + KEYWORDS[n.keyword].name.toLowerCase());
   if (f.not?.owner === 'you') out.push("you don't own");
   for (const x of f.not?.anyOf ?? []) if (x.counters && Object.keys(x).length === 1) out.push('without ' + article(x.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
   if (f.not?.counters) out.push('without ' + article(f.not.counters.kind) + ' counter on ' + (many ? 'them' : 'it'));
@@ -1056,6 +1057,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (eq) return one(base + ' life ' + eq);
       if (twiceThat(s.n)) return one(base + ' twice that much life');
       if (!isNum(s.n) && 'bound' in s.n && s.n.bound !== 'timesMutated' && !perCastWord(s.n)) return one(base + ' that much life');
+      if (!isNum(s.n) && 'mostOfOneType' in s.n) return one(base + ' X life, where X is ' + quantityText(s.n));
       return one(base + ' ' + amountText(s.n) + ' life' + amountTail(s.n));
     }
     case 'counters':
@@ -1140,7 +1142,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.hold && s.n === 1) return one('search your library for ' + article(filterText(s.filter).replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ' and reveal it');
       if (s.hold) return one('search your library for ' + (s.differentNames || s.upTo ? 'up to ' : '') + s.n + ' ' + (filterText(s.filter).replace(/ ?cards?$/, '') + ' cards').trim() + (s.differentNames ? ' with different names' : '') + ' and reveal them');
       if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
-      if (s.attachTo) return one('search your library for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
+      if (s.attachTo) return one('search your ' + (s.zones && s.zones.length > 1 ? s.zones.slice(0, -1).join(', ') + ', and/or ' + s.zones[s.zones.length - 1] : 'library') + ' for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
       const wide = wideSearchText(s, { filterText, amountText, article, refText });
       if (wide !== null) return one(wide);
       const many = s.n !== 1;
