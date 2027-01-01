@@ -261,12 +261,27 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     draw();
   }
 
+  /** The pick on the slip that keeps this one off it; singles each ride on their own stake, so there nothing does. */
+  function blockedBy(pick: WagerPick): WagerPick | undefined {
+    if (mode !== 'parlay') return undefined;
+    const market = marketOf(pick.kind)!;
+    // Another answer to a question already on the slip is not blocked: a click takes that one's place.
+    const swaps = (p: WagerPick): boolean => p.kind === pick.kind && (market.subject === 'who' || market.subject === 'table' || (p.seat === pick.seat && p.foe === pick.foe));
+    if (picks.some(swaps)) return undefined;
+    return picks.find((p) => clash(p, pick, state!.startingLife, state!.names.length));
+  }
+
   /** One outcome: how likely, what it pays, and a click that puts it on the slip. */
   function option(label: string, pick: WagerPick): HTMLElement {
     const p = oddsOf(pick);
     const on = picks.some((x) => same(x, pick));
     const el = button('bz-opt', '', () => toggle(pick));
-    el.disabled = !p || !canBet();
+    const blocker = blockedBy(pick);
+    el.disabled = !p || !canBet() || !!blocker;
+    if (blocker) {
+      el.classList.add('blocked');
+      el.title = `Cannot share a parlay with: ${describePick(legOf(blocker, table()))}`;
+    }
     el.setAttribute('aria-pressed', String(on));
     el.setAttribute('aria-label', `${describePick(legOf(pick, table()))}: ${percent(p)}, pays ${timesFor(p)} times`);
     const fill = make('span', 'bz-fill');
@@ -311,7 +326,13 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     box.append(head);
     if (market.about) box.append(make('p', 'bz-about', market.about));
     const rows = make('div', 'bz-rows');
-    if (market.subject === 'who') rows.append(...at.names.map((_, i) => option(who(i), { kind, seat: i, pick: 0 })));
+    /** The outcomes offered here, for the line that says why they are gray. */
+    const offers: WagerPick[] = [];
+    const offer = (label: string, pick: WagerPick): HTMLElement => {
+      offers.push(pick);
+      return option(label, pick);
+    };
+    if (market.subject === 'who') rows.append(...at.names.map((_, i) => offer(who(i), { kind, seat: i, pick: 0 })));
     else if (kind === 'exact') {
       const input = make('input', 'bz-exact');
       input.type = 'number';
@@ -320,6 +341,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       input.value = String(exactLife);
       input.setAttribute('aria-label', 'Exact life');
       const slot = make('div');
+      offers.push({ kind, seat: s, pick: exactLife });
       const show = (): void => slot.replaceChildren(option(`exactly ${exactLife}`, { kind, seat: s, pick: exactLife }));
       input.addEventListener('input', () => {
         exactLife = Math.floor(Number(input.value) || 0);
@@ -329,9 +351,11 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       rows.append(input, slot);
     } else {
       const about = market.subject === 'table' ? { kind, seat: 0 } : market.subject === 'pair' ? { kind, seat: s, foe: against } : { kind, seat: s };
-      rows.append(...rangesFor(kind, at.startingLife, at.names.length).flatMap((r, pick) => (oddsOf({ ...about, pick }) ? [option(r.label, { ...about, pick })] : [])));
+      rows.append(...rangesFor(kind, at.startingLife, at.names.length).flatMap((r, pick) => (oddsOf({ ...about, pick }) ? [offer(r.label, { ...about, pick })] : [])));
     }
     box.append(rows);
+    const blocker = offers.map(blockedBy).find(Boolean);
+    if (blocker) box.append(make('p', 'bz-blocked', `Grayed out: too close to your pick “${describePick(legOf(blocker, table()))}”.`));
     return box;
   }
 
@@ -452,7 +476,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         const box = make('section', 'bz-panel');
         box.append(
           make('h2', '', 'How a parlay works'),
-          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Picks that go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
+          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Once a pick is on the slip, bets about the same thing turn gray: a player’s exact life and their range of life, say. Picks that only go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
         );
         const cards = make('div', 'bz-cards');
         cards.append(...ready().map(specialCard));
@@ -603,7 +627,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     if (picks.length) {
       const all = parlay() ? quote(picks) : null;
       if (all) {
-        if (all.reason) out.push(make('p', 'bz-warn', (picks.flatMap((a, i) => picks.slice(0, i).map((b) => clash(a, b, at.startingLife))).find(Boolean) ?? all.reason)));
+        if (all.reason) out.push(make('p', 'bz-warn', (picks.flatMap((a, i) => picks.slice(0, i).map((b) => clash(a, b, at.startingLife, at.names.length))).find(Boolean) ?? all.reason)));
         else {
           const sum = make('div', 'bz-sum');
           sum.append(make('span', '', 'Combined pay'), make('b', '', sayTimes(all.times)), make('span', '', 'Chance they all come in'), make('b', '', longShot(all.p)));
@@ -744,7 +768,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
   function drawBoard(): void {
     if (!state) return;
     for (const b of tabs.children) b.setAttribute('aria-pressed', String(!search && (b as HTMLElement).dataset.tab === tab));
-    part(board, [book(), tab, seat, foe, statKind, search, [...open], picks], boardOf);
+    part(board, [book(), tab, seat, foe, statKind, search, [...open], picks, mode], boardOf);
   }
 
   function draw(): void {

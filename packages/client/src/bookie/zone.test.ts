@@ -66,6 +66,21 @@ describe('the Bookie Zone screen', () => {
     at.zone.destroy();
   });
 
+  it('grays out what is about the same thing as a pick, in a parlay only', () => {
+    const at = open();
+    const button = (words: string) => all(at.zone.element as unknown as FakeElement).find((e) => e.tagName.toLowerCase() === 'button' && `${e.textContent}`.startsWith(words))! as unknown as HTMLButtonElement;
+    at.press('Players');
+    at.press('exactly 20');
+    expect(button('21 to 40').disabled).toBe(true);
+    expect(button('21 to 40').title).toContain('Ann ends on exactly 20 life');
+    expect(at.text()).toContain('Grayed out: too close to your pick');
+    // The pick itself can still be taken off, and singles may overlap.
+    expect(button('exactly 20').disabled).toBe(false);
+    at.press('Singles');
+    expect(button('21 to 40').disabled).toBe(false);
+    at.zone.destroy();
+  });
+
   /** Two single bets sent off together, the first of them still being saved. */
   function placing() {
     const at = open();

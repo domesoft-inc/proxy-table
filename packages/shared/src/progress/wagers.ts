@@ -4,6 +4,7 @@
 import type { AdvancedStats } from './advanced.js';
 import type { MatchRecord } from './history.js';
 import { MARKETS, WAGER_STATS, figureOf, lifeRanges, marketOf, rangesFor, shifted, topOf, type Market, type Theme, type Trait, type WagerStat } from './markets.js';
+import { overlaps } from './overlap.js';
 import type { Scout } from './scout.js';
 
 /** How long the Bookie Zone stays open. */
@@ -242,15 +243,17 @@ function linked(a: Pick, b: Pick): number {
   return 0.25;
 }
 
-/** Why two picks cannot both come in at a table that starts on `life`, in words for the player; null when they can. */
-export function clash(a: Pick, b: Pick, life: number): string | null {
+/**
+ * Why two picks cannot share a parlay at a table of `players` that starts on `life`, in words for the
+ * player; null when they can. Either they cannot both come in, or they are about the same thing.
+ */
+export function clash(a: Pick, b: Pick, life: number, players: number): string | null {
   const one = marketOf(a.kind);
   const two = marketOf(b.kind);
   if (!one || !two) return 'That wager cannot be made.';
   if (a.kind === b.kind) {
     if (one.subject === 'who') return 'Only one player can come in there.';
     if (one.subject === 'table' || (a.seat === b.seat && a.foe === b.foe)) return 'Two picks of the same bet cannot both come in.';
-    return null;
   }
   const pair = (x: Pick, y: Pick): string | null => {
     if (x.kind === 'exact' && y.kind === 'life' && x.seat === y.seat && !lifeRanges(life)[y.pick]?.holds(x.pick)) return 'Nobody ends on two life totals.';
@@ -261,7 +264,7 @@ export function clash(a: Pick, b: Pick, life: number): string | null {
     if (y.kind === 'outTurn' && (x.seat === y.seat) !== (y.pick === rangesFor('outTurn', 40).length - 1)) return 'Only the winner never goes out.';
     return null;
   };
-  return pair(a, b) ?? pair(b, a);
+  return pair(a, b) ?? pair(b, a) ?? (overlaps(a, b, players) ? 'Those two are about the same thing, so they cannot share a parlay.' : null);
 }
 
 export interface Quote {
@@ -285,7 +288,7 @@ export function quoteParlay(picks: readonly Pick[], table: TableAsk, matches: re
   for (const [i, { pick, p }] of odds.entries()) {
     let most = 0;
     for (const { pick: other } of odds.slice(0, i)) {
-      const why = clash(pick, other, table.startingLife);
+      const why = clash(pick, other, table.startingLife, table.names.length);
       if (why) return bad(why);
       most = Math.max(most, linked(pick, other));
     }
@@ -418,7 +421,7 @@ export function specials(table: TableAsk, matches: readonly MatchRecord[], rules
     { name: 'The long haul', about: `${who(best)} wins after 13 rounds or more`, picks: [pick('winner', best), pick('rounds', 0, 3)] },
     { name: 'Bloodbath', about: 'Huge damage, a pile of bodies and exactly two board wipes', picks: [pick('tableDamage', 0, lastOf('tableDamage') - 1), pick('tableDeaths', 0, lastOf('tableDeaths') - 1), pick('boardWipes', 0, 2)] },
     ...(holds('tokens') ? [{ name: 'Token factory', about: `${who(lead('tokens'))} floods the table with tokens`, picks: [pick('tokens', lead('tokens'), 3), pick('tenCreatures', lead('tokens'), 0)] }] : []),
-    { name: 'Library card', about: `${who(lead('draw'))} draws the most and never stops`, picks: [pick('top:draws', lead('draw')), pick('draws', lead('draw'), 3)] },
+    { name: 'Library card', about: `${who(lead('draw'))} draws the most cards and casts 15 to 24 spells`, picks: [pick('top:draws', lead('draw')), pick('spells', lead('draw'), 3)] },
     { name: 'Untouchable', about: `${who(best)} wins without taking any combat damage`, picks: [pick('winner', best), pick('noCombatDamage', best, 0)] },
     { name: 'Glass cannon', about: `${who(lead('burn'))} draws first blood, then is first out`, picks: [pick('firstBlood', lead('burn')), pick('firstOut', lead('burn'))] },
     { name: 'One life to live', about: `${who(worst)} falls to exactly 1 life and still wins`, picks: [pick('fellTo1', worst, 0), pick('winner', worst)] },
