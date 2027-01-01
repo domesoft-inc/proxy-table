@@ -31,7 +31,7 @@ export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepI
   const kind = (/\bcards?\b/.test(bare) ? bare.replace(/ ?\bcards?\b/, noun) : bare.replace(/(?= with(?:out)? | that | named |$)/, noun)).trim();
   // Without "up to" one has to be put there: nobody is asked whether.
   return (s.upTo ? 'you may ' : '') + 'put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
-    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
+    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with ' + (next.counters.n === 1 ? 'a ' + next.counters.kind + ' counter' : next.counters.n + ' ' + next.counters.kind + ' counters') + ' on it' + (next.countersIf ? ' if it is ' + article(filterText(next.countersIf, false)) : '') : ''));
 }
 
 const PILE_GOES: Readonly<Record<PileFate, string>> = {

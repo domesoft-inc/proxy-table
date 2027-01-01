@@ -71,6 +71,9 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   // Chosen in secret and shown in the next breath.
   [/(\bsecretly chooses? [^.\n]*)\. Then those (choices|numbers) are revealed\./g, '$1, then those $2 are revealed.'],
   [/(\bsecretly votes? [^.\n]*)\. Then those votes are revealed\./g, '$1, then those votes are revealed.'],
+  // It enters with two counters of different kinds: put on it as soon as it is there.
+  [/\b(onto|to) the battlefield under (its owner's|your) control with an? ([a-z+\/0-9-]+) counter and an? ([a-z+\/0-9-]+) counter on it\./g, '$1 the battlefield under $2 control. Put a $3 counter and a $4 counter on it.'],
+  [/\bFor each ([a-z ]*card) revealed this way, add (\{[WUBRGC]\}) and you gain (\d+) life\./g, 'Add $2 for each $1 revealed this way. You gain $3 life for each $1 revealed this way.'],
   // A counter put on or taken off: one of the two, chosen as it is done.
   [/\bPut (an? [a-z+\-/0-9]+ counter) on (target [^.,\n]+) or remove one from it\./g, (_all: string, counter: string, what: string) => 'Choose ' + what + '. Choose put or remove: | 1 | Put ' + counter + ' on that permanent. | 2 | Remove ' + counter + ' from that permanent.'],
   // Whoever is dealt the damage also gets the thing that deals it.

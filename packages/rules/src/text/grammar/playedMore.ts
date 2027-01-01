@@ -4,6 +4,7 @@ import type { ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { ahead, alt, end, lit, map, not, number, opt, punct, seq, word } from './kit.js';
+import { cardOnly } from './library.js';
 import { manaRun } from './cost.js';
 import { count } from './quantity.js';
 import { thatRef } from './referents.js';
@@ -83,12 +84,25 @@ const apartFrom: P<Steps> = (t, i, c) => {
   if (!to || f.f.zone !== 'graveyard' || f.f.controller !== 'you') return null;
   return { v: [pick, to.v === 'hand' ? { op: 'returnToHand', what: IT } : { op: 'move', what: IT, to: 'battlefield' }], i: to.i };
 };
+/** "For each creature exiled this way, its controller reveals cards ...", "... cloaks the top card of their library": as often for each player as they controlled such ones (CR 608.2h), in turn order. */
+const eachLost: P<Steps> = map(seq(lit('for each'), alt(map(seq(filterPhrase, lit('exiled this way')), ([f]) => (f.plural || f.f.controller !== undefined ? null : f.f)), map(lit('of those creatures'), (): ObjectFilter => ({ types: ['creature'] }))), punct(','), lit('its controller'), alt<P<StepIR>[]>(
+  map(lit('cloaks the top card of their library'), (): StepIR => ({ op: 'cloak', who: 'thatPlayer' })),
+  map(seq(lit('reveals cards from the top of their library until they reveal a'), filterPhrase, punct(','), lit('puts that card onto the battlefield'), punct(','), lit('then shuffles'), alt(lit('the rest into their library'), lit('their library'))), ([, f]): StepIR | null => {
+    const until = f.plural ? null : cardOnly(f.f);
+    return until === null ? null : { op: 'revealUntil', who: 'thatPlayer', until, to: 'battlefield', rest: 'shuffle' };
+  }),
+)), ([, f, , , step]) => [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'process', times: { result: 'exiled', filter: sortFilter({ ...f, controller: 'thatPlayer' }) }, body: { steps: [step] } }] } }]);
+/** "Return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker." */
+export const eachBack: P<Steps> = map(seq(lit('at the beginning of the next end step'), punct(','), lit("return each of them to the battlefield under its owner's control"), punct('.'), lit("each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker")), () => {
+  const more = (type: 'creature' | 'planeswalker', kind: string): StepIR => ({ op: 'if', cond: { c: 'is', what: IT, filter: { types: [type] } }, then: { steps: [{ op: 'counters', kind, n: 1, on: IT }] } });
+  return [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'move', what: IT, to: 'battlefield', under: 'owner' }, { op: 'eachOne', what: IT, body: { steps: [more('creature', '+1/+1'), more('planeswalker', 'loyalty')] } }] } }];
+});
 /** "Populate X times" (CR 701.36a): one after the other. */
 const populateTimes: P<Steps> = map(seq(word('populate'), alt(map(word('x'), (): Quantity => ({ x: true })), map(number, (n): Quantity => n)), word('times')), ([, times]) => [{ op: 'process', body: { steps: [{
   op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'each', filter: { types: ['creature'], controller: 'you', token: true } } } },
 }] }, times }]);
 
-export const playedClauses: P<Steps>[] = [allButBottom, counterAll, eachPicks, othersExiled, eachAttached, apartFrom, turnsForHeads, twoCombats, populateTimes];
+export const playedClauses: P<Steps>[] = [allButBottom, counterAll, eachPicks, othersExiled, eachAttached, eachLost, apartFrom, turnsForHeads, twoCombats, populateTimes];
 
 /** Later moments of a turn (CR 603.7): "at the beginning of the next combat", "at the beginning of your next first main phase". */
 export const combatLater: P<TriggerIR> = alt<P<TriggerIR>[]>(

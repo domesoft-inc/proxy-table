@@ -186,6 +186,14 @@ const puts: P<Part> = alt<P<Part>[]>(
   // "You may put that card onto the battlefield. If you don't, put it into your hand."
   map(seq(lit('you may put'), thatCard, lit('onto the battlefield'), opt(word('tapped')), opt(seq(punct('.'), lit("if you don't"), opt(punct(',')), word('put'), thatCard, lit('into your hand')))), ([, , , tapped, hand]) =>
     ({ steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: IT, to: 'battlefield', under: 'you', ...(tapped ? { tapped: true as const } : {}) }] }, ...(hand ? { ifYouDont: { steps: [{ op: 'putRest', to: 'hand', hits: true } as StepIR] } } : {}) }], one: true as const, done: 'put' as const })),
+  // "... onto the battlefield tapped. If you don't, put a card from among them into your hand": seen by nobody else, so which it is stays with the player.
+  map(seq(lit('you may put'), among, ontoField, punct('.'), lit("if you don't"), opt(punct(',')), lit('put a card from among them into your hand')), ([, g, [, , tapped, kind]]): Part | null => (g.many || kind ? null : { steps: [
+    { op: 'chooses', who: 'you', filter: g.filter, n: 1, upTo: true, aside: true }, { op: 'move', what: IT, to: 'battlefield', under: 'you', ...(tapped ? { tapped: true as const } : {}) },
+    { op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'entered' } }, then: { steps: [{ op: 'chooses', who: 'you', filter: {}, n: 1, aside: true }, { op: 'move', what: IT, to: 'hand' }] } }] })),
+  // "If that card has mana value 3 or less, it enters with three additional +1/+1 counters on it" (CR 614.1c).
+  map(seq(lit('you may put'), among, ontoField, punct('.'), lit('if that card has mana value'), number, lit('or less'), punct(','), lit('it enters with'), number, word('additional'), counterKind, lit('counters on it')), ([, g, [, , tapped, kind], , , mv, , , , n, , more]): Part | null => (g.many || kind ? null : { steps: [
+    { op: 'chooses', who: 'you', filter: g.filter, n: 1, upTo: true, aside: true },
+    { op: 'move', what: IT, to: 'battlefield', under: 'you', ...(tapped ? { tapped: true as const } : {}), counters: { kind: more, n }, countersIf: { manaValue: ['<=', mv] } }] })),
   map(seq(alt(map(lit('you may put'), () => true), map(word('put'), () => false)), among, ontoField), ([may, g, [, , tapped, kind]]): Part | null => ({
     // One that must be put there: only told from cards everyone sees.
     ...(!may && !g.many ? { open: true as const } : {}),

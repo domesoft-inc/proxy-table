@@ -1124,7 +1124,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
     case 'process': if (typeof s.times === 'object' && 'said' in s.times) return one('for each ' + (s.times.option ?? '') + ' vote ' + (s.times.said === 'you' ? 'you' : 'that player') + ' cast, ' + chainText(s.body.steps));
-      if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'X plus one') + ' times: ' + chainText(s.body.steps));
+      if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'result' in s.times ? 'as many times as there were ' + quantityText(s.times).replace(/^the number of /, '') + ':' : 'X plus one') + (typeof s.times === 'object' && 'result' in s.times ? ' ' : ' times: ') + chainText(s.body.steps));
       return one(chainText(s.body.steps));
     case 'again': return one('repeat this process' + (s.once ? ' once' : ''));
     case 'exileEach': if (s.who === 'you' && s.total !== undefined) return one('exile cards from the top of your library until you have exiled cards with total mana value ' + s.total + ' or greater');

@@ -258,3 +258,47 @@ describe('other tokens, other draws (CR 614.1a, 614.11)', () => {
     expect([zone(a, 'hand', 0).length, zone(a, 'hand', 1).length]).toEqual([2, 1]);
   });
 });
+
+describe('a card from among those seen, those lost and those that come back (CR 608.2c, 614.1c)', () => {
+  const land = (name: string) => readCard(name, 'Land', '', '{T}: Add {G}.');
+  const deck = [land('Glade'), being('Cub', '1/1'), being('Ogre', '5/5'), being('Deep'), being('Deeper')];
+  it('puts a land onto the battlefield, or else a card into the hand', () => {
+    const text = 'Look at the top three cards of your library. You may put a land card from among them onto the battlefield tapped. If you don\'t, put a card from among them into your hand. Put the rest on the bottom of your library in a random order.';
+    const at = (take: boolean) => {
+      const t = playedWhole({ hands: [[spell(text)], []], libraries: [deck, []] });
+      t.cast(0, 'Test Spell', ({ body: p }) => (p.k === 'chooseObjects' && p.min === 0 ? { k: 'chooseObjects', objs: take ? p.from.slice(0, 1) : [] } : undefined));
+      return [t.names(t.sc.state.zones.battlefield), zone(t, 'hand', 0).length, zone(t, 'library', 0).length];
+    };
+    expect([at(true), at(false)]).toEqual([[['Glade'], 0, 4], [[], 1, 4]]);
+  });
+  it('gives the counters only to a card of that mana value', () => {
+    const text = 'Look at the top three cards of your library. You may put a creature card from among them onto the battlefield. If that card has mana value 2 or less, it enters with three additional +1/+1 counters on it. Put the rest on the bottom of your library in a random order.';
+    const big = readCard('Giant', 'Creature — Giant', '{5}{G}', '', '6/6');
+    const at = (top: typeof big, name: string) => {
+      const t = playedWhole({ hands: [[spell(text)], []], libraries: [[top, land('A'), land('B')], []] });
+      t.cast(0, 'Test Spell', ({ body: p }) => (p.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id(name)] } : undefined));
+      return countersOf(t, name, '+1/+1');
+    };
+    expect([at(being('Cub', '1/1'), 'Cub'), at(big, 'Giant')]).toEqual([3, 0]);
+  });
+  it('as often for each player as they lost a creature; what comes back has the counters of its kind', () => {
+    const t = playedWhole({ hands: [[spell('Exile two target creatures. For each of those creatures, its controller reveals cards from the top of their library until they reveal a creature card, puts that card onto the battlefield, then shuffles the rest into their library.')], []],
+      libraries: [[land('L1'), being('Mine')], [land('L2'), being('Yours'), being('Yours too')]], battlefield: [[being('Ox')], [being('Elk'), being('Owl')]] });
+    t.cast(0, 'Test Spell', aimAt(['Elk', 'Owl']));
+    expect(t.names(t.sc.state.zones.battlefield).sort()).toEqual(['Ox', 'Yours', 'Yours too']);
+    const b = playedWhole({ hands: [[spell("Exile any number of target creatures and/or planeswalkers you control. At the beginning of the next end step, return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker.")], []], battlefield: [[being('Ox'), being('Elk')], []] });
+    b.cast(0, 'Test Spell', aimAt(['Ox', 'Elk']));
+    expect(b.names(b.sc.state.zones.battlefield)).toEqual([]);
+    for (let i = 0; i < 40 && b.sc.state.turn.step !== 'end'; i++) b.d.pass(b.sc.state.turn.priority!);
+    b.settle();
+    expect(['Ox', 'Elk'].map((n) => countersOf(b, n, '+1/+1'))).toEqual([1, 1]);
+  });
+  it('another card than the one sacrificed; a count of the cards every player revealed', () => {
+    const t = playedWhole({ hands: [[spell('Each player sacrifices a creature of their choice. If you sacrificed a creature this way, you may return another permanent card from your graveyard to the battlefield.')], []], graveyards: [[being('Old')], []], battlefield: [[being('Ox')], [being('Elk')]] });
+    t.cast(0, 'Test Spell', both(say(true), ({ body: p }) => (p.k === 'chooseObjects' && p.from.length === 1 ? { k: 'chooseObjects', objs: p.from } : undefined)));
+    expect(t.names(t.sc.state.zones.battlefield)).toEqual(['Old']);
+    const s = playedWhole({ libraries: [[being('A'), being('A2')], [land('B'), being('B2')]], battlefield: [[thing('Test Dial', '{T}: Each player reveals the top card of their library. For each nonland card revealed this way, add {G} and you gain 1 life. Then each player draws a card.')], []] });
+    s.activate(0, 'Test Dial', 0);
+    expect([s.sc.state.players[0]!.life, zone(s, 'hand', 0).length, zone(s, 'hand', 1).length]).toEqual([41, 1, 1]);
+  });
+});
