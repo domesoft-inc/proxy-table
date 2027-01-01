@@ -704,6 +704,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
+          // "Whenever a land an opponent controls enters, that player exiles the top two cards of their library": who controls it.
+          else if (theirs && st.prev === undefined && s.op === 'impulse' && body.kind === 'triggered' && body.when.ev === 'enters' && !own.includes('"t":"target"')) { out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR; }
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;

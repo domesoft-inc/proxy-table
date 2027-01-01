@@ -303,6 +303,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('you control'), () => ({ controller: 'you' as const })),
   youOwn,
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
+  map(lit("you own but don't control"), () => ({ owner: 'you' as const, controller: 'opponent' as const })),
   map(lit('you do not control'), () => ({ controller: 'opponent' as const })),
   map(lit('(an|each) opponent controls'), () => ({ controller: 'opponent' as const })),
   map(lit('your opponents control'), () => ({ controller: 'opponent' as const })),

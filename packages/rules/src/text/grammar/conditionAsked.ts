@@ -34,6 +34,8 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
     (JSON.stringify(b).includes('"t":"it"') ? null : { c: 'compare', a: { stat, of: IT }, cmp: '>', b })),
   // "Unless ~ is your Ring-bearer" (CR 701.54a).
   map(lit('~ is your ring-bearer'), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: RING_BEARER_YOURS })),
+  // "If it entered under your control" (CR 110.2a), right after it did.
+  map(lit('it entered under your control'), () => isIt({ controller: 'you' })),
   // ("If it doesn't have suspend, it gains suspend" is read whole: suspend.ts.)
   map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => (kw === 'suspend' ? null : not(isIt({ keyword: kw })))),
   map(seq(alt<P<unknown>[]>(word("it's", "he's", "she's"), lit('it is'), lit('that creature is')), word('modified')), () =>

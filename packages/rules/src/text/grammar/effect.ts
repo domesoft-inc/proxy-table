@@ -1245,6 +1245,8 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   manaStep, theyAdd, bothOfYou, severalTokens, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry, exilesTop,
 
   halfOfTheirs, eachOfTargets, whereFirst, lifeBecomes, life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  // "Choose a card at random in your graveyard" (CR 404.2): nobody chooses, and nothing is asked.
+  map(lit('choose a card at random in your graveyard'), () => one({ op: 'chooses', who: 'you', filter: { controller: 'you', zone: 'graveyard' }, n: 1, any: true, random: true })),
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
@@ -1918,8 +1920,11 @@ function saidOfReflexive(steps: StepIR[]): StepIR[] {
   return until === 0 ? steps : [...steps.slice(0, at), { ...own, whenYouDo: { ...own.whenYouDo, steps: [...own.whenYouDo.steps, ...after.slice(0, until)] } }, ...after.slice(until)];
 }
 
+/** "If it entered under your control" (conditionAsked.ts). */
+const ENTERED_YOURS = JSON.stringify({ controller: 'you' });
 /** What is said of a permanent once it is there: "it gains haste", "put a +1/+1 counter on it". */
-const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it');
+const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it')
+  || (s.op === 'if' && s.cond.c === 'is' && s.cond.what.t === 'it' && JSON.stringify(s.cond.filter) === ENTERED_YOURS);
 /** These steps with more put into the wait their last one ends with, when that wait brings something to the battlefield; null when it does not. */
 function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] | null {
   const last = steps[steps.length - 1];
@@ -2363,6 +2368,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const dealer = prev.some(itDeals);
       const folded = dealer ? foldInstead(prev.map(hideDealer), cond, y.map(hideDealer), all) : foldInstead(prev, cond, y, all);
       if (folded) out.steps = [...out.steps.slice(0, from), ...(showDealer(folded) as StepIR[])];
+      // "You may pay {1}. If you do, put a +1/+1 counter on it. If it's an Elf, put two +1/+1 counters on it instead": in place of what is done once it is paid.
+      const offer = folded === null && !whole && !all && !dealer && prev.length < 2 ? out.steps[out.steps.length - 1] : undefined;
+      const done = offer?.op === 'pay' && !offer.otherwise && !offer.each ? offer.then : offer?.op === 'may' && !offer.ifYouDont && !offer.whenYouDo ? offer.ifYouDo : undefined;
+      const inner = done ? foldInstead(done.steps, cond, y, all) : null;
+      if (offer && inner) { out.steps = [...out.steps.slice(0, -1), { ...offer, [offer.op === 'pay' ? 'then' : 'ifYouDo']: { ...done, steps: inner } } as StepIR]; return true; }
       return folded !== null;
     };
     // "That creature gets -13/-13 until end of turn instead if a creature died this turn": the condition said last.

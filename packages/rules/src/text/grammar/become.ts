@@ -354,7 +354,7 @@ const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = su
   [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
 
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */
-const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is')), word('goaded')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]);
+const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is'), lit('the token is'), lit('that token is'), lit('the tokens are'), lit('those tokens are')), word('goaded'), opt(lit('for the rest of the game'))), ([, , ever]): Steps => [{ op: 'goad', what: { t: 'it' }, ...(ever ? { dur: 'permanent' as const } : {}) }]);
 
 /**
  * "Until end of turn, target creature gets +1/+0 and becomes an artifact in addition to its other
