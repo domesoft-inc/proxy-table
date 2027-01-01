@@ -90,7 +90,7 @@ import { digOf, digs, sinkOf } from './digs.js';
 import { changesAimed, changesTarget } from './changeTarget.js';
 import { outsideOffer, outsideOrExiled, outsideTold } from './outside.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
-import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
+import { reselects, reselectsEach, saidOfThatPlayer, sameIncubated, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
 import { endsInWideSearch, foundThenCast, foundThenPut, libraryAcross, libraryClauses, maySacrificeSome, orHalves, shuffleIfSearched, topOrElse } from './library.js';
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
@@ -3213,7 +3213,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = whole;
     }
   }
-  out.steps = paidEnergy(processOf(out.steps), sliceText(text, toks, from, to));
+  out.steps = paidEnergy(processOf(sameIncubated(out.steps)), sliceText(text, toks, from, to));
   out.steps = foldCopies(saidOfReturned(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps)))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };

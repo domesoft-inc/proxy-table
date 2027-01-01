@@ -65,6 +65,12 @@ describe('"for each card discarded this way, put two +1/+1 counters on it"', () 
   });
 });
 
+it('incubating twice for "its mana value" is the same number both times (CR 608.2h)', () => {
+  const t = playedWhole({ battlefield: [[], [creature('Bear', '{3}{G}', 4, 4)]], hands: [[spell('Exile target creature. Incubate X twice, where X is its mana value.')], []] });
+  t.cast(0, 'Test Spell', aimAt(['Bear']));
+  expect(t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]?.counters['+1/+1'] ?? 0)).toStrictEqual([4, 4]);
+});
+
 describe('"each of them" of several', () => {
   it('is not read where each fights: the instruction has one creature (CR 701.14a)', () => {
     expect(unread('Choose any number of target creatures you control. Each of them fights target creature an opponent controls.', 'Sorcery')).toBe(true);

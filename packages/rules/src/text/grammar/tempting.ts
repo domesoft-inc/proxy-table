@@ -26,6 +26,17 @@ const incubate: P<Steps> = alt(
   map(seq(lit('its controller incubates'), alt(map(seq(word('x'), punct(','), lit('where x is its mana value')), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } })), map(seq(amount, not(punct(','))), ([n]) => n))), ([, n]) => incubator(n, 'controllerOfIt')),
 );
 
+/** "Incubate X twice, where X is its mana value": one X for both (CR 608.2h), as it was for the first; "it" is the first Incubator by the second. */
+export const sameIncubated = (steps: readonly StepIR[]): StepIR[] => steps.map((s, i) => {
+  const before = steps[i - 1];
+  const words = JSON.stringify(s);
+  if (s.op !== 'token' || s.spec.predefined !== 'Incubator' || !words.includes('"stat":') || JSON.stringify(before) !== words) return s;
+  return JSON.parse(words, (_k, v: unknown) => {
+    const q = v as { stat?: string; of?: { t?: string } } | null;
+    return typeof q === 'object' && q !== null && q.stat !== undefined && q.of?.t === 'it' ? { ...q, again: true } : v;
+  }) as StepIR;
+});
+
 /** "Its controller sacrifices it", "that creature's controller sacrifices it": its controller, whoever that is (CR 701.21a). */
 const theirSacrifice: P<Steps> = alt(
   map(seq(word('that'), word("creature's", "permanent's"), lit('controller sacrifices it')), ([, w]): Steps => [{ op: 'sacrifice', what: { t: 'it', noun: w === "creature's" ? 'creature' : 'permanent' }, byController: true }]),
