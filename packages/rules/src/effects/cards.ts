@@ -265,7 +265,8 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     if (!upTo && chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
     all.push(...chosen.slice(0, n));
   }
-  memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  const gone = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  if (!(step.op === 'discard' && step.keepIt)) memo.them = gone;
   return 'next';
 }
 

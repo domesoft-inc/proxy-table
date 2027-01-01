@@ -1593,7 +1593,9 @@ function aimedObjects(v: unknown, out: TargetReq[] = []): TargetReq[] {
   for (const x of Object.values(v)) aimedObjects(x, out);
   return out;
 }
-const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true }> = alt(
+const unlessPays: P<{ who: PlayerRef; cost: CostIR; per?: Quantity; they?: true; together?: true; own?: true }> = alt(
+  // "Sacrifice this creature unless you pay its mana cost", of an ability given to it (CR 202.1).
+  map(seq(word('unless'), lit('you pay'), alt(word('its'), lit("~'s")), lit('mana cost')), () => ({ who: 'you' as const, cost: { parts: [] }, own: true as const })),
   // "unless all players pay a combined cost of {5}" (payments.ts).
   unlessTogether,
   // "unless you pay {1} for each card in your hand": the payment so many times over.
@@ -2783,6 +2785,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         return;
       }
       const before = chain(text, toks, s, u, c);
+      if (r.v.own) {
+        const gone = before.length === 1 && before[0]?.op === 'sacrifice' && before[0].what.t === 'self' ? before[0] : null;
+        if (!gone) break;
+        out.steps.push({ op: 'pay', who: 'you', cost: r.v.cost, manaOf: { t: 'self' }, otherwise: { steps: [gone] } });
+        return;
+      }
       // "Each opponent sacrifices a permanent unless they pay {2}": each decides for themselves, before anything happens (CR 101.4).
       const all = before.length === 1 && before[0] && 'who' in before[0] ? before[0] : undefined;
       if (r.v.they && r.v.who === 'thatPlayer' && all && (all.who === 'eachOpponent' || all.who === 'eachPlayer') && calledOff(before) && !/"eachP|"eachO/.test(JSON.stringify({ ...all, who: '' }))) {

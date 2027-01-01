@@ -513,6 +513,8 @@ export type StepIR =
       some?: true;
       /** For discard: "their hand", of several players: every card there; n is then not used. */
       all?: true;
+      /** With all: what was spoken of before is still "it" afterwards ("... and returns to their hand each card they exiled this way"). */
+      keepIt?: true;
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
       unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
@@ -547,7 +549,7 @@ export type StepIR =
   /** "That player loses all unspent mana" (CR 106.4). */
   | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
-  | { op: 'anotherCounter'; on: Ref; each?: true }
+  | { op: 'anotherCounter'; on: Ref; each?: true; /** With each: "or remove one from it", chosen for each kind (CR 608.2d). */ orRemove?: true }
   /** "Unlock a locked door of a Room you control": one door, chosen as this resolves (CR 709.5, 608.2d). of: of that Room only. lock: or a door that is unlocked is locked instead. */
   | { op: 'unlock'; of?: Ref; lock?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -575,6 +577,10 @@ export type StepIR =
    * out, otherwise otherwise is ("you may pay {2}. If you do, ..."; "... unless that player pays {1}").
    */
   | { op: 'pay'; /** "for each age counter on it": the cost so many times over (CR 702.24a). */ per?: Quantity; who: PlayerRef; whoRef?: Ref; cost: CostIR; then?: EffectIR; otherwise?: EffectIR;
+      /** "Pay {4} for each creature chosen this way": the cost so many times over as there are objects just spoken of; with none nothing is asked. */
+      perThem?: true;
+      /** "Unless you pay its mana cost" (CR 202.1, 118.6): cost is that of this object, with {X} as 0; one that has none can't be paid. */
+      manaOf?: Ref;
       /** What the {X} of cost stands for, worked out as the payment is offered ("pay {X}, where X is ...", CR 107.3c). */
       x?: Quantity;
       /** "Pay {1}{W} any number of times", "up to three times" (max): the payer chooses how many times, and that many is the X of what follows. */

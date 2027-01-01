@@ -7,6 +7,7 @@ import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.j
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { eitherPay, unlessEither } from './offers.js';
+import { theirAcross, theirClauses } from './theirTurn.js';
 import { that } from './referents.js';
 import { target } from './target.js';
 
@@ -102,6 +103,6 @@ const castsLinked: P<Steps> = map(seq(opt(lit('you may')), lit('cast any number 
   [{ op: 'castNow', what: { t: 'linked', key: 'exiled', all: true }, free: true, optional: true, any: true }]);
 
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith, turnsUp);
+export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight, lentWith, turnsUp, theirAcross);
 /** Single instructions. */
-export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff, castsLinked, looksUnder, burnsEach];
+export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome, itsControllerGivesUp, ownerCasts, comesAttached, comesOff, castsLinked, looksUnder, burnsEach, ...theirClauses];

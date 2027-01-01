@@ -335,6 +335,20 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     return step.then?.steps ?? 'next';
   };
   let cost = step.cost;
+  if (step.perThem) {
+    const n = objectsOf(run, { t: 'it' }).length;
+    if (n === 0) return 'next';
+    const { perThem: _p, ...once } = step;
+    const all = timesCost(cost, n);
+    return all === null ? MANUAL('Pay this ' + n + ' times, or not: ' + wholeCost(cost) + '.') : pay(run, { ...once, cost: all }, answers);
+  }
+  if (step.manaOf) {
+    const [of] = objectsOf(run, step.manaOf);
+    const d = of === undefined ? undefined : chars(state, run.lib, of);
+    // No mana cost (a token, a land): it can't be paid (CR 118.6).
+    if (!d || d.manaCost.length === 0) return step.otherwise?.steps ?? 'next';
+    cost = withX({ mana: [...d.manaCost], parts: [] }, 0);
+  }
   if (step.x !== undefined) {
     // "pay {X}, where X is ...": worked out as the payment is offered (CR 107.3c, 608.2h).
     const x = whole(quantity(run, step.x));
