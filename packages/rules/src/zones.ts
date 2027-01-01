@@ -504,7 +504,11 @@ function moveAsItIs(
     }
   }
   const shuffled = req.shuffle === true && req.to === 'library';
-  if (shuffled && !canSee(state, obj, null)) emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
+  if (shuffled && !canSee(state, obj, null)) {
+    // Shown as what it is, so that the event can say which card it was (events.ts): the object it becomes in the library is hidden again.
+    obj.revealedTo = 'all';
+    emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
+  }
   const result: MoveResult = carryOut(state, lib, req, last, batch, batchNo);
   // Not at once: shuffling makes every card of the library a new object, and what moved this one may still be counting them (a mill).
   if (shuffled) shuffleLater(state, obj.owner);
