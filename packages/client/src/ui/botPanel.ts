@@ -161,20 +161,20 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     const picker = new DeckPicker(index, (selection, byPlayer) => {
       if (!selection || !byPlayer) return;
       choose({ k: 'chosen', selection });
-      deal(true);
+      deal(online);
     });
     const another = h('button.ptl-btn.ptl-bot-own', { type: 'button' }, `Another of ${they.his} own`);
     another.addEventListener('click', () => {
       choose({ k: 'unset' });
       other.open = false;
-      deal(true);
+      deal(online);
     });
     const other = h('details.ptl-bot-decks', null, h('summary', null, 'Choose another deck'), picker.element);
     other.addEventListener('toggle', () => void (other.open && picker.inForce === null && picker.open()));
     copy.addEventListener('click', () => {
       choose({ k: 'copy' });
       other.open = false;
-      deal(true);
+      deal(online);
     });
     const line = h('span.ptl-hint');
     const level = h('select', { 'aria-label': `How well ${name} plays` }, ...LEVELS.map((l) => h('option', { value: l.level }, l.title)));
@@ -213,6 +213,8 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       const mine = ++dealt;
       const give = (): void => {
         if (closed || mine !== dealt || rows.get(name)?.element !== element) return;
+        // The connection went meanwhile: sent once it is back.
+        if (!online) { sent = null; return; }
         for (const m of deckMessages(seat, want, index)) send(m);
       };
       if (evilKnown()) give();

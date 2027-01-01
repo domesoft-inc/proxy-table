@@ -111,7 +111,9 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
       // A fix or a concession while a loop is played ends it where it is.
       if (action.t !== 'setStops') {
         delete draft.loops;
+        const from = draft.eventSeq;
         priority.advance(draft, lib);
+        events.push(...eventsSince(draft, from));
       }
     } else if (loops.readyToRun(draft)) {
       const ran = playLoop(draft, lib);

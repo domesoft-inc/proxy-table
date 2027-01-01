@@ -43,7 +43,7 @@ import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, task,
+  permanentsOf, playerOf, sameTarget, tally, task,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
@@ -1378,7 +1378,8 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
   if (req.min === 0) return true;
   const legal = targetCandidates(state, lib, as, req);
   const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
-  if (!req.onePer) return open.length >= req.min;
+  // Each token of a stack is one to choose: they are taken out of it once the question is asked (swarm.ts loosenTargets).
+  if (!req.onePer) return tally(open.map((c) => ('obj' in c ? findObject(state, c.obj) ?? {} : {}))) >= req.min;
   const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
   return players(open) === players(legal);
 }

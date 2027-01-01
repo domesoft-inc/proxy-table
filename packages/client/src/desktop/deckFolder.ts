@@ -96,7 +96,8 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
       const text = (await folder.exists(file)) ? await folder.read(file) : undefined;
       // Written, or cut off in the middle of it (then it is written again).
       if (text !== undefined && (text === next || !whole(text))) {
-        files[file] = { ...before, disk: text, made: text };
+        // (made is the deck it was to say, so that nothing reads the name out of half a file.)
+        files[file] = { ...before, disk: text, made: next };
         for (const [old, its] of Object.entries(files)) if (old !== file && its.id === about.id && !its.theirs) files[old] = { id: '', disk: its.disk, made: its.made, stale: true };
       } else if (before.disk === '') delete files[file];
       else files[file] = before;
@@ -115,7 +116,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     const made = textOf(deck);
     // The player's own file still says what the deck says: no copy is needed.
     if (old === undefined && Object.values(files).some((k) => k.theirs && k.id === deck.id && k.made === made)) return;
-    if (old !== undefined && files[old]!.made === made && (await folder.exists(old))) return;
+    if (old !== undefined && files[old]!.made === made && whole(files[old]!.disk) && (await folder.exists(old))) return;
     const name = deck.name.trim() || 'Untitled deck';
     // Windows takes two names that differ only in case for one file.
     const same = (a: string, b: string | undefined): boolean => a.toLowerCase() === b?.toLowerCase();

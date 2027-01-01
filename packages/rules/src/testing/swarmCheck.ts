@@ -273,10 +273,13 @@ export function play(w: Wording, way: Way, deed: Deed, n: number, stacked: boole
 /** Words whose result hangs on chance: the two tables draw different lots. */
 export const byChance = (text: string): boolean => /at random|random order|shuffl|flip|\broll|\bd\d+\b|exiles? cards from the top|reveal(s|ed)? cards from the top/i.test(text);
 
+/** Where the check itself gives up: what a player does by hand, and a game that goes on and on. Any other stop is a bug, on both tables too. */
+const GIVEN_UP: readonly string[] = ['by hand', 'too long'];
+
 /** The first part of the result that is not the same on both tables, or null. */
 export function differs(a: Played, b: Played): string | null {
   if (a.stopped !== b.stopped) return 'stopped: ' + a.stopped + ' / ' + b.stopped;
-  if (a.stopped !== null) return null;
+  if (a.stopped !== null) return GIVEN_UP.includes(a.stopped) ? null : 'both stopped: ' + a.stopped;
   for (const k of Object.keys(a.sum)) {
     const [x, y] = [a.sum[k], b.sum[k]].map((v) => JSON.stringify(v));
     if (x === y) continue;

@@ -120,6 +120,11 @@ describe('the window', () => {
     setPref('seen-notes', undefined);
   });
 
+  it('says which version the notes are of when they are an older one’s', () => {
+    expect(openPatchNotes('0.3.0', '## Next version\n\n## 0.4.0\n- One.\n', '0.5.0')).toBe(true);
+    expect(panels()[0]!.textContent).toContain('Version 0.4.0');
+  });
+
   it('has something to show from the real file', () => {
     openPatchNotes();
     expect(panels()[0]!.elements().some((el) => el.tagName === 'li')).toBe(true);

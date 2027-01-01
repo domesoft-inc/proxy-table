@@ -40,6 +40,7 @@ describe('words that came to something else with a stack', () => {
     // (Few: each of them doubles what the one before it made.)
     const text = 'If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.';
     const made = [true, false].map((stacked) => play({ type: 'Enchantment', text }, 'given', 'make', 5, stacked)!);
+    expect(made.map((m) => m.stopped)).toEqual([null, null]);
     expect(differs(made[0]!, made[1]!)).toBeNull();
   });
 });

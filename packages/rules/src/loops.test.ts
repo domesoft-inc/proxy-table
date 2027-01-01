@@ -479,7 +479,7 @@ describe('repeating a loop', () => {
   });
 
   it('is ended by a fix or by someone leaving while it is played', () => {
-    for (const end of [{ t: 'fix', op: { op: 'life', seat: 3, set: 30 } }, { t: 'concede' }] as unknown as Action[]) {
+    for (const end of [{ t: 'fix', op: { op: 'life', seat: 3, set: 30 } }, { t: 'fix', op: { op: 'life', seat: 3, set: 0 } }, { t: 'concede' }] as unknown as Action[]) {
       const t = four();
       t.propose(400);
       for (const seat of [1, 2, 3]) {
@@ -489,6 +489,10 @@ describe('repeating a loop', () => {
       const now = t.life()[0]!;
       expect(now).toBeGreaterThan(43);
       expect(now).toBeLessThan(443);
+      // Whoever watches is told all that came of it, also what the game did once the loop was over.
+      const from = t.sc.state.eventSeq;
+      const r = apply(t.sc.state, t.sc.lib, 3, end, t.sc.state.v);
+      expect(r.ok && r.events).toEqual(r.ok && r.state.events.filter((e) => e.seq >= from));
       t.d.act(3, end);
       expect(goOn(t.sc.state, t.sc.lib)).toBeNull();
       expect(t.life()[0]).toBe(now);

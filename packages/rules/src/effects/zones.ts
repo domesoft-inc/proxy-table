@@ -249,13 +249,26 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
     const n = whole(quantity(run, step.pick.n));
     if (n === null) return MANUAL('Choose which of them to move (the engine could not work out how many).');
-    // One out of a swarm is one of them (swarm.ts).
-    if (!answers && !step.pick.random) { const all = ids; ids = withParts(state, all, () => { loosen(state, all, n); }); }
-    const max = Math.min(n, ids.length);
+    const size = (list: readonly ObjId[]): number => tally(list.map((id) => getObject(state, id)));
+    // What was asked about stays what can be chosen: "them" names a swarm by its first part only, and it was divided for the question.
+    const held = answers ? (memo.scr as { from?: ObjId[]; lot?: ObjId[]; lotOf?: number } | null) : null;
+    if (held?.from) ids = held.from.filter((id) => findObject(state, id) !== undefined);
+    // One out of a swarm is one of them (swarm.ts); of very many the rest is not asked about, and is chosen already (lot).
+    let lot: ObjId[] = [];
+    if (!answers && !step.pick.random) {
+      const upTo = step.pick.upTo === true;
+      const all = ids;
+      ids = withParts(state, all, () => { if (upTo) loosen(state, all, n); else lot = readyToChoose(state, all, n); });
+    } else if (held?.lot) lot = refill(state, held.lot, held.lotOf ?? 0, ids, chosenOf(answers, 0));
+    const from = ids;
+    const lotOf = size(lot);
+    ids = ids.filter((id) => !lot.includes(id));
+    const max = Math.min(n - lotOf, step.pick.random || !step.pick.upTo ? size(ids) : ids.length);
     const min = step.pick.upTo ? 0 : max;
     if (step.pick.random) {
       ids = drawAtRandom(run, ids, max);
-    } else if (!answers && max > 0 && (min < max || ids.length > max)) {
+    } else if (!answers && max > 0 && (min < max || size(ids) > max)) {
+      memo.scr = { from, lot, lotOf };
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
         body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + movedFor(step, max > 1) + '.' },
@@ -264,8 +277,9 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     const all = ids;
     let chosen = step.pick.random ? ids : answers ? [...new Set(chosenOf(answers, 0))].filter((id) => all.includes(id)).slice(0, max) : all.slice(0, max);
-    if (chosen.length < min) chosen = [...chosen, ...all.filter((id) => !chosen.includes(id))].slice(0, min);
-    ids = chosen;
+    // What was chosen and is gone by a fix is made up for, out of a swarm with no more than is missing.
+    if (min > 0 && size(chosen) < min) chosen = refill(state, chosen, min, all, []);
+    ids = [...lot, ...chosen];
   }
   // "Just beneath the top X cards, where X is the result": as many cards above it as the die showed.
   const rolled = run.st.bindings.rolled;

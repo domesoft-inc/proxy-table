@@ -43,24 +43,29 @@ export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: An
     }));
   }
   let taken = 0;
+  /** What each of them was divided into by the kinds before: the next kind comes off all of those. */
+  const parts = new Map<ObjId, ObjId[]>();
   now.forEach((p: { id: ObjId; kind: string; n: number }, i) => {
     const a = answers[i];
     const n = Math.max(least(most(p)), Math.min(most(p), a?.k === 'chooseNumber' ? Math.floor(a.n) : 0));
     if (n <= 0) return;
     // Of a swarm, as many lose all they have as that makes, and one more the rest.
     memo.them = withParts(state, (memo.them as ObjId[] | undefined) ?? on, () => {
+      const own = parts.get(p.id) ?? [p.id];
+      parts.set(p.id, own);
       let left = n;
-      for (let at: ObjId | null = p.id; at !== null && left > 0;) {
+      for (let k = 0; k < own.length && left > 0; k++) {
+        const at = own[k] as ObjId;
         const each = getObject(state, at).counters[p.kind] ?? 0;
-        if (each <= 0) break;
-        const next = separate(state, at, Math.max(1, Math.floor(left / each)));
+        if (each <= 0) continue;
+        const rest = separate(state, at, Math.max(1, Math.floor(left / each)));
+        if (rest !== null) own.splice(k + 1, 0, rest);
         const off = Math.min(left, each);
         changeCounters(state, { obj: at }, p.kind, -off, run.you);
         left -= off * howMany(findObject(state, at));
-        at = next;
       }
+      taken += n - left;
     });
-    taken += n;
   });
   resultLog(run).countersRemoved += taken;
   if (step.n === undefined || taken >= step.n) return 'next';

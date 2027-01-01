@@ -641,6 +641,34 @@ describe('a deck file when the app is closed in the middle', () => {
     expect(at.files.get(next.name + '.cod')).toBe(writeCod(storedToDeckList(next)));
   });
 
+  it('keeps the name the player gave a file that was cut off, also when the deck then says what it said before', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).save(deck);
+    at.files.set('Mine.cod', at.files.get('Harbor.cod')!);
+    at.files.delete('Harbor.cod');
+    await deckFolder(at, store).scan();
+    const edited = { ...deck, entries: [{ ...deck.entries[0]!, name: 'Island' }] };
+    const write = at.write;
+    at.write = async (name, text) => {
+      await write(name, text.slice(0, text.indexOf('<deckname') + 11));
+      throw new Error('closed');
+    };
+    await deckFolder(at, store).save(edited).catch(() => {});
+    at.write = write;
+    for (const now of [edited, deck]) {
+      const cut = new Map(at.files);
+      const record = await store.get('mydecks:files');
+      await decks.save(now);
+      await deckFolder(at, store).save(now);
+      expect([...at.files]).toEqual([['Mine.cod', writeCod(storedToDeckList(now))]]);
+      at.files.clear();
+      for (const [name, text] of cut) at.files.set(name, text);
+      await store.set('mydecks:files', record);
+    }
+  });
+
   it('is removed later when the deck was deleted while something held it open', async () => {
     const { at, store, decks } = table();
     const deck = named('Harbor');

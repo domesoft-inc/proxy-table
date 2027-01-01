@@ -127,6 +127,7 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
   state.zones.battlefield.splice(state.zones.battlefield.indexOf(id) + 1, 0, to);
   speakAlso(state, id, to);
   for (const part of [state.combatRules, state.shields, state.turn.log]) nameBeside(part, id, to, rest);
+  divideDone(state, id, to, n);
   // "Once each turn" of a replacement effect (replace.ts): each of them had its own, and so many of those are used.
   const used = state.usedReplacements;
   if (used) for (const key of new Set(used.keys.filter((k) => k.startsWith(id + '#')))) {
@@ -159,6 +160,19 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
 export const doneForAll = (state: GameState, key: string, source: ObjId | null, was: { many?: number } | null = null): boolean =>
   (readTurnLog(state)?.counts?.[key] ?? 0) >= howMany((source === null ? undefined : findObject(state, source)) ?? was);
 export function noteDone(state: GameState, key: string): void { const counts = (turnLog(state).counts ??= {}); counts[key] = (counts[key] ?? 0) + 1; }
+
+const DONE = ':done';
+/** A swarm was divided: what it did of "only once each turn" is one use of one token each, so the uses are divided too, and not had twice. */
+function divideDone(state: GameState, id: ObjId, to: ObjId, n: number): void {
+  const counts = state.turn.log?.counts;
+  if (!counts) return;
+  const put = (key: string, used: number): void => { if (used > 0) counts[key] = used; else delete counts[key]; };
+  for (const [key, used] of Object.entries(counts)) {
+    if (!key.startsWith(id + ':') || !key.endsWith(DONE)) continue;
+    put(key, Math.min(used, n));
+    put(to + key.slice(id.length), used - Math.min(used, n));
+  }
+}
 
 /** From here on the id is one permanent: the others of its swarm go on under another. */
 export function single(state: GameState, id: ObjId): void {
@@ -242,12 +256,15 @@ export function singleAll(state: GameState, v: unknown): void {
   else if (isRecord(v)) for (const x of Object.values(v)) singleAll(state, x);
 }
 
-/** What the turn has counted about each object (turnFacts.ts), as words to compare: two that did different things are not alike. */
-export function countedOf(state: GameState): Map<ObjId, string> {
+/**
+ * What the turn has counted about each object (turnFacts.ts), as words to compare: two that did different things are not alike.
+ * pooled: also the uses a swarm has of "only once each turn", which say nothing of one token of it.
+ */
+export function countedOf(state: GameState, pooled = true): Map<ObjId, string> {
   const out = new Map<ObjId, string>();
   for (const [key, n] of Object.entries(state.turn.log?.counts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const at = key.indexOf(':');
-    if (at > 0) out.set(key.slice(0, at), (out.get(key.slice(0, at)) ?? '') + key.slice(at) + '=' + n);
+    if (at > 0 && (pooled || !key.endsWith(DONE))) out.set(key.slice(0, at), (out.get(key.slice(0, at)) ?? '') + key.slice(at) + '=' + n);
   }
   return out;
 }
@@ -315,6 +332,9 @@ export function gather(state: GameState, mana: MakesMana = () => false): void {
     const [one, ...others] = same.slice(looseOf(same[0] as GameObject, mana));
     if (!one) continue;
     setMany(one, 1 + others.length);
+    // (Each of them had its own use of "only once each turn": the swarm has all of those.)
+    const counts = state.turn.log?.counts ?? {};
+    for (const key of Object.keys(counts)) if (key.startsWith(one.id + ':') && key.endsWith(DONE)) counts[key] = (counts[key] as number) * (1 + others.length);
     for (const o of others) { delete state.objects[o.id]; gone.add(o.id); }
   }
   // (What the turn remembers of those that entered stays as it is: it counts the same, one by one.)
@@ -331,7 +351,7 @@ export function loosenTargets(state: GameState, reqs: readonly { max: number }[]
   const swarms = ids.filter((id) => findObject(state, id)?.zone === 'battlefield' && howMany(findObject(state, id)) > 1);
   if (want < 2 || swarms.length === 0) return false;
   const entered = new Set(state.turn.log?.entered ?? []);
-  const counted = countedOf(state);
+  const counted = countedOf(state, false);
   const aimed = new Set(state.zones.stack.flatMap((s) => (state.objects[s]?.stack?.targets ?? []).flat().flatMap((t) => ('obj' in t ? [t.obj] : []))));
   const look = (id: ObjId): string => lookOf(state, state.objects[id] as GameObject, entered, counted);
   const free = new Map<string, number>();
@@ -352,7 +372,7 @@ export function topUp(state: GameState, mana: MakesMana): void {
     .sort((a, b) => howMany(b) - howMany(a));   // (Out of the biggest: one a player divided off stays as they made it.)
   if (swarms.length === 0) return;
   const entered = new Set(state.turn.log?.entered ?? []);
-  const counted = countedOf(state);
+  const counted = countedOf(state, false);
   const beside = new Map<string, number>();
   for (const id of state.zones.battlefield) {
     const o = state.objects[id] as GameObject;

@@ -9,11 +9,11 @@ import { dealDamage } from './damage.js';
 import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
-import { howMany, MAX_POOL, stamp, tally } from './state.js';
+import { howMany, MAX_POOL, stamp, tally, turnLog } from './state.js';
 import { spellCostChanges } from './playerRules.js';
 import { extraLandDrops } from './rules.js';
 import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
-import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany } from './swarm.js';
+import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany, topUp } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -791,5 +791,99 @@ describe('what takes several tokens one by one', () => {
       expect(asked).toBe(true);
       expect(tally(t.frogs().filter((o) => o.zone === 'battlefield'))).toBe(37);
     }
+  });
+});
+
+describe('what a stack was divided for', () => {
+  const offered = (t: ReturnType<typeof table>, name: string): boolean => viewFor(t.sc.state, t.sc.lib, 0).myActions.some((h) => h.action.t === 'activate' && h.obj === t.sc.id(name));
+  /** "Tap all creatures you control. Exile so many of them." */
+  const pick = (how: { n: number; upTo?: true; random?: true }): CardSpec => {
+    const spec = clone(device("{0}: Tap all creatures you control. Return them to their owner's hand.", 'Pit'));
+    const steps = (spec.extra[0] as unknown as { effect: { steps: object[] } }).effect.steps;
+    expect(steps).toHaveLength(2);
+    steps[1] = { op: 'move', what: { t: 'it' }, to: 'exile', pick: how };
+    return spec;
+  };
+
+  it.each([2, 150, 299, 300, 400])('%i of them go, and not the rest of the stack with them', (n) => {
+    const t = table([kiln, pick({ n })]);
+    t.crowd(300, true);
+    t.use('Pit');
+    expect(tally(t.frogs())).toBe(Math.max(0, 300 - n));
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('those the player chose go, and as many as chance takes', () => {
+    const t = table([kiln, pick({ n: 3, upTo: true })]);
+    t.crowd(50, true);
+    let chosen: string[] = [];
+    t.use('Pit', (p) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      chosen = p.body.from.filter((id) => howMany(t.sc.state.objects[id]) === 1).slice(-2);
+      return { k: 'chooseObjects', objs: chosen };
+    });
+    expect(chosen).toHaveLength(2);
+    expect(chosen.filter((id) => t.sc.state.objects[id])).toEqual([]);
+    expect(tally(t.frogs())).toBe(48);
+    const r = table([kiln, pick({ n: 3, random: true })]);
+    r.crowd(50, true);
+    r.use('Pit');
+    expect(tally(r.frogs())).toBe(47);
+  });
+
+  it('is offered what needs as many targets as there are tokens', () => {
+    for (const many of [2, 1]) {
+      const t = table([kiln, device('{0}: Destroy two target creatures.', 'Pit')]);
+      t.crowd(many, true);
+      expect(offered(t, 'Pit')).toBe(many === 2);
+      if (many === 2) t.use('Pit');
+      expect(tally(t.frogs())).toBe(many === 2 ? 0 : 1);
+    }
+  });
+
+  it('counters of a second kind come off all its parts', () => {
+    const t = table([kiln, device('{0}: Remove any number of counters from among permanents on the battlefield. You draw cards and lose life equal to the number of counters removed this way.', 'Pit')]);
+    t.crowd(10, true);
+    t.frogs()[0]!.counters = { '+1/+1': 1, charge: 1 };
+    const take = [4, 9];
+    t.use('Pit', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: take.shift()! } : undefined));
+    const left = (kind: string): number => t.frogs().reduce((n, o) => n + (o.counters[kind] ?? 0) * howMany(o), 0);
+    expect([left('+1/+1'), left('charge'), t.sum().life[0]]).toEqual([6, 1, 387]);
+  });
+
+  it('life for each that would die is not cut off at a hundred', () => {
+    const t = table([kiln, device('If a creature you control would die, instead exile it and you gain 2 life.', 'Stone'), device('{0}: Destroy all creatures.', 'Pit')]);
+    t.crowd(180, true);
+    t.use('Pit');
+    expect(t.sum().life[0]).toBe(760);
+  });
+
+  it('thousands of mana more and thousands less are told apart', () => {
+    const t = table([kiln, device('Spells you cast cost {G} more to cast for each creature you control.', 'Tax'), device('Spells you cast cost {G} less to cast for each creature you control with power 2 or greater.', 'Gift')]);
+    t.crowd(5000, true);
+    separate(t.sc.state, t.frogs()[0]!.id, 2000);
+    t.frogs()[0]!.counters = { '+1/+1': 1 };
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
+    expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0)).toMatchObject({ add: { length: MAX_POOL + 1 }, reduce: [] });
+  });
+
+  it('has the uses of "only once each turn" it had, divided or made one again', () => {
+    const t = table([kiln]);
+    t.crowd(150, true);
+    const id = t.frogs()[0]!.id;
+    const counts: Record<string, number> = { [id + ':0:done']: 3, [id + ':0']: 1 };
+    turnLog(t.sc.state).counts = counts;
+    const done = (): number => Object.entries(turnLog(t.sc.state).counts!).reduce((n, [k, x]) => n + (k.endsWith(':done') ? x : 0), 0);
+    const other = separate(t.sc.state, id, 2)!;
+    expect(turnLog(t.sc.state).counts).toEqual({ [id + ':0:done']: 2, [id + ':0']: 1, [other + ':0:done']: 1, [other + ':0']: 1 });
+    for (let i = 0; i < 3; i++) topUp(t.sc.state, () => false);
+    expect(done()).toBe(3);
+    expect(t.frogs().length).toBeLessThan(25);
+    const one = table([kiln]);
+    one.crowd(130, false);
+    turnLog(one.sc.state).counts = Object.fromEntries(one.frogs().map((o) => [o.id + ':0:done', 1]));
+    gather(one.sc.state);
+    const big = one.frogs().find((o) => howMany(o) > 1)!;
+    expect(turnLog(one.sc.state).counts![big.id + ':0:done']).toBe(howMany(big));
   });
 });

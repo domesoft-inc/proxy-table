@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFakeDom } from '../../testing/tableKit.js';
 import type { FakeElement } from '../../testing/fakeDom.js';
 
-const app = vi.hoisted(() => ({ folder: null as string | null, exported: [] as string[], shown: [] as string[], refuse: false }));
+const app = vi.hoisted(() => ({ folder: null as string | null, exported: [] as string[], shown: [] as string[], refuse: false, found: async (): Promise<void> => {} }));
 vi.mock('../../net/serverAddress.js', async (real) => ({ ...(await real<object>()), isDesktopApp: () => true }));
 vi.mock('../../desktop/deckCopies.js', () => ({ chosenDeckFolder: () => app.folder }));
 vi.mock('../../desktop/deckFolder.js', () => ({
@@ -11,6 +11,7 @@ vi.mock('../../desktop/deckFolder.js', () => ({
     if (app.refuse) throw new Error('That folder belongs to Cockatrice');
     app.folder = 'D:\\Decks';
   },
+  folderRead: () => app.found(),
   stopDeckCopies: async () => void (app.folder = null),
   showDeckFile: async (_store: unknown, id?: string) => void app.shown.push(id ?? 'folder'),
   showLibraryDecks: async () => {
@@ -25,7 +26,7 @@ import { makeCtx } from './testKit.js';
 useFakeDom();
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 const row = (layer: FakeElement): string => layer.elements().find((el) => el.tagName === 'p' && el.textContent.includes('.cod file') && el.classList.contains('de-dim'))!.textContent;
-beforeEach(() => Object.assign(app, { folder: null, exported: [], shown: [], refuse: false }));
+beforeEach(() => Object.assign(app, { folder: null, exported: [], shown: [], refuse: false, found: async () => {} }));
 
 describe('in the desktop app', () => {
   it('opens the folder of decks, one deck’s file, and says when it cannot', async () => {
@@ -47,20 +48,26 @@ describe('in the desktop app', () => {
   });
 
   it('says where copies are kept, and lets the player choose, or go back to the app’s own', async () => {
-    const { ctx, layer, toasts } = makeCtx();
+    const { ctx, state, layer, toasts } = makeCtx();
     openDeckDialog(ctx);
+    await settle();
     expect(row(layer)).toContain('the app’s own folder');
     app.refuse = true;
     layer.button('Choose another folder…').click();
     await settle();
     expect(toasts).toEqual(['That folder belongs to Cockatrice']);
     app.refuse = false;
+    // A deck that is in the folder already is listed as soon as it has been read.
+    app.found = () => state.decks.save({ ...emptyDeck('Lantern', 1), id: 'lantern', entries: [{ zone: 'main', count: 1, name: 'Plains', set: '', num: '' }] }).then(() => undefined);
+    expect(layer.textContent).not.toContain('Lantern');
     layer.button('Choose another folder…').click();
     await settle();
     expect(row(layer)).toContain('D:\\Decks');
+    expect(layer.textContent).toContain('Lantern');
     layer.button('Use the app’s own folder').click();
     await settle();
     expect(row(layer)).toContain('the app’s own folder');
+    expect(toasts).toHaveLength(1);
   });
 
   it('says a file was saved only when it was', async () => {

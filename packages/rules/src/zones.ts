@@ -27,7 +27,7 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
-import { canSwarm, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, setMany, withParts } from './swarm.js';
+import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, setMany, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
@@ -363,7 +363,12 @@ function moveOne(
   }
   const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
-  if (leaving.life && !lifeLocked(state, lib, leaving.life.seat, 'gain')) for (let k = 0; k < Math.min(howMany(obj), MAX_SWARM_TRIGGERS); k++) gainLife(state, lib, leaving.life.seat, leaving.life.n);
+  if (leaving.life && !lifeLocked(state, lib, leaving.life.seat, 'gain')) {
+    // Once for each of a swarm, up to as many times as anything triggers for one: the last of those is the rest together (damage.ts).
+    const times = Math.min(howMany(obj), MAX_SWARM_TRIGGERS);
+    for (let k = 1; k < times; k++) gainLife(state, lib, leaving.life.seat, leaving.life.n);
+    gainLife(state, lib, leaving.life.seat, forEach(leaving.life.n, obj) - leaving.life.n * (times - 1));
+  }
   const instead = leaving.token;
   if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, howMany(obj));
   req = entering.req;

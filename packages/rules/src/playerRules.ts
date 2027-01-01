@@ -509,6 +509,22 @@ export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: s
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
   colored?: CostSymbol[] }
 
+/**
+ * Writes the counted mana out as symbols. A stack can make a spell cost thousands of {G} more and another thousands less: one {G}
+ * less takes one {G} more off first (CR 118.7c), so the two are netted as numbers, and only what is left is bounded: one more than
+ * any pool holds cannot be paid either.
+ */
+function writeOut(found: CostChanges, counts: Record<'add' | 'reduce' | 'colored', Map<string, number>>): void {
+  for (const less of [counts.reduce, counts.colored]) for (const [key, n] of less) {
+    const both = Math.min(n, counts.add.get(key) ?? 0);
+    less.set(key, n - both);
+    if (both > 0) counts.add.set(key, (counts.add.get(key) ?? 0) - both);
+  }
+  for (const list of ['add', 'reduce', 'colored'] as const) for (const [key, n] of counts[list]) for (let i = 0; i < Math.min(n, MAX_POOL + 1); i++) {
+    (found[list] ??= []).push(key === 'C' ? { kind: 'colorless' } : { kind: 'color', c: key as Extract<CostSymbol, { kind: 'color' }>['c'] });
+  }
+}
+
 const symbolWords = (s: CostSymbol): string =>
   s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : s.kind === 'colorless' ? '{C}' : s.kind === 'snow' ? '{S}' : s.kind === 'x' ? '{X}' : 'mana';
 
@@ -521,6 +537,8 @@ const symbolWords = (s: CostSymbol): string =>
  */
 export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived, caster: Seat, targets: number): CostChanges {
   const found: CostChanges = { add: [], reduce: [], notes: [] };
+  /** Mana of one color (or {C}), by the list it goes into: how many, netted before they are written out one by one. */
+  const counts = { add: new Map<string, number>(), reduce: new Map<string, number>(), colored: new Map<string, number>() };
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string, many = 1): void => {
     let times = many;
     if (rule.per !== undefined) {
@@ -535,10 +553,12 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       found.notes.push(rule.life * times + ' life more' + (name === '' ? '' : ' (' + name + ')'));
       return;
     }
-    const into = rule.reduce ? (rule.coloredOnly ? (found.colored ??= []) : found.reduce) : found.add;
+    const list = rule.reduce ? (rule.coloredOnly ? 'colored' : 'reduce') : 'add';
+    const into = (found[list] ??= []);
     let generic = 0;
     for (const s of rule.delta) {
       if (s.kind === 'generic') generic += s.n * times;
+      else if (s.kind === 'color' || s.kind === 'colorless') { const key = s.kind === 'color' ? s.c : 'C'; counts[list].set(key, (counts[list].get(key) ?? 0) + times); }
       else for (let i = 0; i < Math.min(times, MAX_POOL + 1); i++)   // (One more than any pool holds: too much is never cut to what can be paid.)
         into.push(clone(s));
     }
@@ -581,5 +601,6 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (a.ir.cond && condition(state, lib, a.ir.cond, { controller: caster, source: d.id }) !== true) continue;
     for (const mod of a.ir.mods) if ('rule' in mod && mod.rule.k === 'costChange' && mod.rule.self && narrowed(mod.rule, caster, d.id)) take(mod.rule, caster, d.id, '');
   }
+  writeOut(found, counts);
   return found;
 }

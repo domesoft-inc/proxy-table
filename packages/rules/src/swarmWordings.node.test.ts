@@ -28,10 +28,10 @@ it('a stack does what as many single tokens do', { timeout: 60_000 + RUNS * 60_0
     for (const way of WAYS) for (let j = 0; j < 3; j++) {
       const deed = DEEDS[(k * 3 + j) % DEEDS.length]!;
       const stack = play(w, way, deed, 8, true);
-      if (!stack) continue;
       const single = play(w, way, deed, 8, false);
+      if (!stack && !single) continue;
       plays++;
-      const d = single ? differs(stack, single) : 'only the stack could';
+      const d = stack && single ? differs(stack, single) : 'only the ' + (stack ? 'stack' : 'single tokens') + ' could';
       if (d !== null) wrong.push({ way, deed, text: w.text, d });
     }
   }
