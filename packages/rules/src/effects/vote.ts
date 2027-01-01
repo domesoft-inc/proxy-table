@@ -42,8 +42,8 @@ const playerOrNone = (seat: Seat, options: Seat[], then: string, again: string) 
   body: { k: 'chooseType' as const, options: [...options.map(seatWord), NO_MORE_VOTES], free: false as const, text: again + 'Vote for a player.' + then }, default: { k: 'chooseType' as const, type: seatWord(options[0] ?? seat) },
 });
 
-/** The votes so far, each with the player who cast it, and who is being asked: a player may leave the game meanwhile. */
-interface Ballot { cast: [Seat, string | null][]; asked: Seat[] }
+/** The votes so far, each with the player who cast it, who is being asked, and which of those need not vote: a player, and what gives another vote, may leave the game meanwhile. */
+interface Ballot { cast: [Seat, string | null][]; asked: Seat[]; may: Seat[] }
 
 export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -70,10 +70,12 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
     ...(people && mayPass(seat) ? playerOrNone(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : people ? playerVote(seat, people.filter((p) => step.players !== 'another' || p !== String(seat)).map(Number), then(seat), again(seat)) : options ? { body: { k: 'chooseType' as const, options: [...options, ...(mayPass(seat) ? [NO_MORE_VOTES] : [])], free: false as const, text: again(seat) + 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
       : { body: { k: 'chooseObjects' as const, from: things, min: step.upTo || mayPass(seat) ? 0 : 1, max: 1, text: again(seat) + (step.upTo || mayPass(seat) ? 'Vote for one of these, or for none.' : 'Vote for one of these.') + then(seat) }, default: { k: 'chooseObjects' as const, objs: step.upTo ? [] : things.slice(0, 1) } }),
   });
+  // An answer is read as the question that was asked, whatever has changed since.
   const said = (a: Answer | undefined, seat: Seat): string | null => {
-    if (people) { const open = people.filter((p) => step.players !== 'another' || p !== String(seat)); if (mayPass(seat) && a?.k === 'chooseType') return open.find((x) => seatWord(Number(x)) === a.type) ?? null; const p = a?.k === 'choosePlayer' ? String(a.seat) : ''; return open.includes(p) ? p : open[0] ?? null; }
+    const could = scr?.may.includes(seat) === true;
+    if (people) { const open = people.filter((p) => step.players !== 'another' || p !== String(seat)); if (could && a?.k === 'chooseType') return open.find((x) => seatWord(Number(x)) === a.type) ?? null; const p = a?.k === 'choosePlayer' ? String(a.seat) : ''; return open.includes(p) ? p : open[0] ?? null; }
     const v = a?.k === 'chooseType' ? a.type : chosenOf(a ? [a] : null, 0)[0] ?? null;
-    return v !== null && choices.includes(v) ? v : step.upTo || mayPass(seat) ? null : choices[0] ?? null;
+    return v !== null && choices.includes(v) ? v : step.upTo || could ? null : choices[0] ?? null;
   };
   const say = (seat: Seat, v: string | null): void => {
     const name = v === null ? 'nothing' : people ? seatWord(Number(v)) : options ? v : chars(state, lib, v).name || 'a face-down permanent';
@@ -85,14 +87,14 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
       if (answers) scr?.asked.forEach((seat, i) => { if (!seats.includes(seat)) return; const v = said(answers[i], seat); cast.push([seat, v]); });
       // Those with another vote are asked again, still before anything is shown.
       const left = answers ? seats.filter(wants) : seats;
-      if (left.length > 0) { memo.scr = { cast, asked: left }; return askFor(run, left.map(prompt), 'parallel'); }
+      if (left.length > 0) { memo.scr = { cast, asked: left, may: left.filter(mayPass) }; return askFor(run, left.map(prompt), 'parallel'); }
       for (const [seat, v] of cast) say(seat, v);
     } else {
       const seat = scr?.asked[0];
       // Whoever was asked and has left the game since votes for nothing (CR 800.4a).
       if (answers && seat !== undefined && seats.includes(seat)) { const v = said(answers[0], seat); cast.push([seat, v]); say(seat, v); }
       const next = seats.find(wants);
-      if (next !== undefined) { memo.scr = { cast, asked: [next] }; return askFor(run, prompt(next)); }
+      if (next !== undefined) { memo.scr = { cast, asked: [next], may: [next].filter(mayPass) }; return askFor(run, prompt(next)); }
     }
   }
   const votes = cast.map(([, v]) => v);
