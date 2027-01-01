@@ -16,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { THOSE, filterEnv, momentOf, players, spokenOf } from './context.js';
+import { THOSE, asItEnters, filterEnv, momentOf, players, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -117,7 +117,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }), momentOf(run, of + to));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}), ...asItEnters(run) }); }), momentOf(run, of + to));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {

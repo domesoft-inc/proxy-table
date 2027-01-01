@@ -1059,9 +1059,12 @@ export function momentOf(run: Run, kind: string): number | undefined {
   return batches === undefined ? undefined : (batches[kind] ??= run.state.eventSeq);
 }
 
-export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+/** What is done as a permanent enters is no event that permanent sees (CR 603.6d, 614.12; enterDeed.ts): also where a move waits for an answer. */
+export const asItEnters = (run: Run): Partial<MoveRequest> => (run.st.asEnters === undefined ? {} : { asEnters: run.st.asEnters });
+
+export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}, own: (id: ObjId) => Partial<MoveRequest> = () => ({})): ObjId[] {
   if (cause === 'discard') over = { by: run.you, ...over };
-  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
+  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, { ...(goes === to ? { ...over, ...own(id) } : {}), ...asItEnters(run) }); });
   if (reqs.length === 0) return [];
   return zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + to)).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }

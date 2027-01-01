@@ -1600,6 +1600,8 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
   // The same of life paid as it enters.
   if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters === c.d.id) return false;
+  // And of whatever else is done as it enters, but for the counters it enters with (CR 122.6).
+  if (e.asEnters === c.d.id && !(e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === c.d.id)) return false;
   if (c.left?.asEnters !== undefined && ((e.e.k === 'zone' && e.e.to === 'battlefield' && (e.e.new === c.left.asEnters || e.e.batch === c.left.entry)) || (e.e.k === 'created' && e.e.obj === c.left.asEnters))) return false;
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;

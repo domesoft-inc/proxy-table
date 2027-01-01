@@ -191,6 +191,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // Whatever this instruction did, this spell or ability's card did it.
     const source = run.st.kind === 'spell' ? run.obj.id : run.st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
+    if (run.st.asEnters !== undefined) for (const ev of eventsSince(state, before)) ev.asEnters = run.st.asEnters;
     if (out === 'asked') return;
     if (FINDS.has(step.op) && run.blind === null) memo.none = memo.them.length === 0;
     if (watched) {
