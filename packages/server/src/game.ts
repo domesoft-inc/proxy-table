@@ -335,9 +335,9 @@ export class Game {
     return this.g.rules?.isOut(seat) ?? false;
   }
 
-  /** A rules room's game that has a verdict, counted; null otherwise. */
-  count(): GameCount | null {
-    return this.g.rules?.count() ?? null;
+  /** A rules room's game that has a verdict, counted; null otherwise. `computers`: the seats of computer players. */
+  count(computers: readonly number[] = []): GameCount | null {
+    return this.g.rules?.count(computers) ?? null;
   }
 
   /** The room is closing: a rules room drops its card data, library and game. */

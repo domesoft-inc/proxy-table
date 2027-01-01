@@ -599,7 +599,7 @@ export class RulesRoom implements RulesHost {
     return state !== undefined && state.result === null && status !== undefined && status !== 'playing';
   }
 
-  count(): GameCount | null {
+  count(computers: readonly number[] = []): GameCount | null {
     const game = this.game;
     if (!game) return null;
     // Read off the table as it is, and remembered nowhere: the room tells a new ending from one it has handed out.
@@ -607,8 +607,6 @@ export class RulesRoom implements RulesHost {
     const over = view.result;
     if (!over) return null;
     const advanced = finalTally(game.tally, this.g.seats.map((s) => s.name), over.winners, this.now());
-    // A computer player has no profile.
-    const computers = this.g.seats.flatMap((s, seat) => (s.playerId === undefined ? [seat] : []));
     const byHand = this.g.seats.map((_, seat) => decidedByHand(game.tally, seat, over.winners, computers));
     const stats = game.counts.map((count, seat) => finalStats(count, seat, view.turn.number, this.now()));
     const unearned = (seat: number): Unearned | null => (!wasPlayed(stats[seat]!.turns) ? 'short' : satOut(stats[seat]!) ? 'idle' : byHand[seat] ? 'byHand' : null);

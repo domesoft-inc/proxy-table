@@ -93,8 +93,8 @@ export interface RulesHost {
   verdict(): string | null;
   /** Whether the seat is out (lost, conceded or left) of a game the others still play. */
   isOut(seat: number): boolean;
-  /** The game as it stands, counted; null while it has no verdict. */
-  count(): GameCount | null;
+  /** The game as it stands, counted; null while it has no verdict. `computers`: the seats of computer players. */
+  count(computers?: readonly number[]): GameCount | null;
   /** The room is closing: drop the cards, the library and the game. */
   close(): void;
 }

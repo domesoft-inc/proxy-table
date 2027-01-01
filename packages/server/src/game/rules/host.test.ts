@@ -467,6 +467,15 @@ describe('a finished rules game in its room', () => {
     expect([table(ann), table(bob)]).toEqual([[[false, [true, false]]], [[true, [true, false]]]]);
   });
 
+  it('does not take a person without a profile for a computer player', () => {
+    const { room, ann, bob } = started();
+    const say = (p: typeof ann, action: object) => act(room, p, { t: 'rules', action, v: lastView(p.got)!.v } as never);
+    for (const p of [ann, bob]) say(p, { t: 'answer', prompt: lastView(p.got)!.myPrompt!.id, answer: { k: 'mulligan', keep: true } });
+    // Done to a person, who sees it and can put it right: no reason to take the win away.
+    say(ann, { t: 'fix', op: { op: 'life', seat: 1, set: 0 } });
+    expect(ann.of('gameResult' as never)).toMatchObject([{ won: true, table: [expect.not.objectContaining({ byHand: true }), expect.not.objectContaining({ byHand: true })] }]);
+  });
+
   it('replaces the result when a fix changes the verdict of a game that stays over', () => {
     const { room, ann, bob, end } = started();
     const results = (p: typeof ann) => p.of('gameResult' as never) as unknown as { gameId: string; won: boolean; supersedes?: string }[];

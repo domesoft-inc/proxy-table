@@ -700,7 +700,7 @@ export class Room {
     const replaced = was.k === 'none' ? was.replaced : [...(was.result.replaces ?? []), was.result.gameId];
     // A game counts, for everyone in it, when at least two people played it; alone against computer players it is practice.
     const bots = new Set(this.bots.map((b) => b.seat));
-    const count = verdict !== null ? this.game.count() : null;
+    const count = verdict !== null ? this.game.count([...bots]) : null;
     const people = count?.seats.map((s) => s.seat).filter((seat) => !bots.has(seat)) ?? [];
     if (verdict === null || !count || people.length < 2) {
       if (verdict !== null && this.bots.length > 0 && this.practice?.verdict !== verdict) this.tellPractice(verdict);
@@ -752,7 +752,8 @@ export class Room {
    * is owed to nobody: one who is away for it goes without.
    */
   private tellPractice(verdict: string): void {
-    const count = this.game.count();
+    const bots = new Set(this.bots.map((b) => b.seat));
+    const count = this.game.count([...bots]);
     if (!count) return;
     const supersedes = this.practice?.gameId;
     const replaces = this.practice ? [...this.practice.replaced, this.practice.gameId] : [];
@@ -760,7 +761,6 @@ export class Room {
     this.practice = { verdict, gameId, replaced: replaces };
     const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
     this.openTable(gameId, count, seconds);
-    const bots = new Set(this.bots.map((b) => b.seat));
     for (const [seat, peer] of this.peers) {
       const own = count.seats.find((s) => s.seat === seat);
       if (!own || bots.has(seat)) continue;
