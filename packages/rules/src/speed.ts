@@ -20,7 +20,10 @@ export const speedOf = (state: GameState, seat: Seat): number => state.players[s
 export function setSpeed(state: GameState, seat: Seat, n: number): void {
   if (speedOf(state, seat) === n) return;
   const p = playerOf(state, seat);
-  if (n > 0) p.speed = n; else delete p.speed;
+  if (n <= 0) { delete p.speed; delete p.speedSince; } else {
+    if (p.speed === undefined) p.speedSince = state.eventSeq;
+    p.speed = n;
+  }
   emit(state, 'public', { k: 'speed', seat, n });
 }
 
@@ -36,6 +39,8 @@ export function speedTriggers(state: GameState, e: GameEvent): Omit<PendingTrigg
   const seat = state.turn.active;
   if (b.k !== 'life' || b.delta >= 0 || b.cause === 'fix' || b.seat === seat || !isPlaying(state, seat)) return [];
   const p = playerOf(state, seat);
+  // (The ability is theirs only from when they have speed: life lost before that is no event of it, though it is looked at afterwards.)
+  if (e.seq < (p.speedSince ?? 0)) return [];
   if (p.speed === undefined || p.speed >= MAX_SPEED || p.spedUp === state.turn.number) return [];
   p.spedUp = state.turn.number;
   const steps: StepIR[] = [{ op: 'speedUp' }];

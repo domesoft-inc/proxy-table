@@ -790,6 +790,8 @@ export interface PlayerState {
   dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
+  /** The number of the event in which they first had speed: no life lost before it raises it (CR 702.179d). */
+  speedSince?: number;
   /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
   castNames?: Record<string, number>;
   /** The first spell they cast this game: kept only in a game with a card that asks (foretell.ts noteAsCast). */
