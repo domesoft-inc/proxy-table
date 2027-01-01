@@ -106,7 +106,7 @@ describe('the sentence after an ability that waits is said of what it is about (
     t.cast(0, 'Test Waltz', aimAt(['Test Ox']));
     const gone = t.sc.state.zones.exile;
     expect(gone).toHaveLength(2);
-    t.d.act(0, { t: 'playLand', obj: gone[0] as string });
+    t.d.act(0, { t: 'playLand', obj: gone[0] as string, face: 'front' });
     expect(t.sc.state.zones.exile).toHaveLength(1);
   });
   it('the creature that attacked alone is the one that gains trample', () => {
@@ -122,4 +122,10 @@ describe('the sentence after an ability that waits is said of what it is about (
     const back = of(t, 'Test Foe');
     expect([back.controller, [...back.subtypes].sort(), [...back.colors].sort(), back.power]).toStrictEqual([0, ['Bear', 'Zombie'], ['B', 'G'], 3]);
   });
+});
+
+it('"if a creature card in your graveyard has flying. The same is true for ..." reads the graveyard (CR 608.2h)', () => {
+  const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Wake', 'Enchantment', '{W}', 'At the beginning of combat on your turn, creatures you control gain flying until end of turn if a creature card in your graveyard has flying. The same is true for first strike, deathtouch, and trample.'), bear('Test Cub')], [readCard('Test Foe', 'Creature — Ogre', '{R}', 'Trample', '2/2')]], graveyards: [[readCard('Test Wasp', 'Creature — Insect', '{G}', 'Flying\nDeathtouch', '1/1')], []] });
+  fight(t, [['Test Cub', 1]]);
+  expect([...of(t, 'Test Cub').keywords].sort()).toStrictEqual(['deathtouch', 'flying']);
 });

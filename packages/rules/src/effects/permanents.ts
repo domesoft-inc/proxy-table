@@ -154,7 +154,8 @@ export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   const kinds = new Set(step.kinds.flatMap(keywordsOfKind));
   const found = new Map<string, AbilityIR>();
-  for (const d of allChars(state, lib, 'battlefield')) {
+  // ("If a creature card in your graveyard has flying": read where the filter looks.)
+  for (const d of allChars(state, lib, step.among.zone ?? 'battlefield')) {
     if (!matchesObjectFilter(state, step.among, d, run.you, run.self, filterEnv(run))) continue;
     for (const { ir } of d.abilities) {
       if (ir.kind !== 'keyword' || !kinds.has(ir.kw)) continue;
