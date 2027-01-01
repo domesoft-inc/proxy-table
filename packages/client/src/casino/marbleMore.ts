@@ -1,6 +1,6 @@
 // Fifty more contraptions for the marble course, one entry each: its name on the course, its colour,
 // how much height it takes and how it is laid out. marbleCourse.ts shuffles them in with its own.
-import type { Bar, Course, Disc, Zone } from './marbleCourse.js';
+import type { Arc, Bar, Course, Disc, Zone } from './marbleCourse.js';
 
 /** What a contraption is built with. Its strip runs `wide` across from `left`, its top at `y`. */
 export interface Tools {
@@ -17,14 +17,17 @@ export interface Tools {
   any(): number;
   disc(x: number, at: number, r: number, kind: Disc['kind'], swing?: Disc['swing'], more?: Partial<Disc>): void;
   bar(kind: Bar['kind'], x: number, at: number, half: number, angle: number, more?: Partial<Bar>): void;
+  /** A curve: part of a ring of `r` round (x, at), its middle at the angle `mid`, `half` of it each way. */
+  arc(x: number, at: number, r: number, mid: number, half: number, more?: Partial<Arc>): void;
   shelf(from: number, at: number, long: number, slope: number, kind?: Bar['kind'], more?: Partial<Bar>): void;
   wheel(x: number, at: number, half: number): void;
 }
 
-interface Contraption {
+export interface Contraption {
   title: string;
   hue: number;
-  height: number;
+  /** How much of the course it takes; some are as tall as their strip is wide. */
+  height: number | ((wide: number) => number);
   lay(t: Tools): void;
 }
 
@@ -261,12 +264,6 @@ export const MORE = {
   battery: { title: 'CANNON BATTERY', hue: 18, height: 360, lay: (t) => {
     for (const i of each(3)) zone(t, { kind: 'cannon', x: at(t, 0.18 + i * 0.32), y: t.y + 120 + (i % 2) * 110, r: 30, phase: t.any(), struck: -9 });
     scatter(t, 320, 80);
-  } },
-  swapgates: { title: 'SWAP GATES', hue: 295, height: 420, lay: (t) => {
-    for (const way of [-1, 1]) zone(t, { kind: 'portal', x: t.mid + way * t.wide * 0.3, y: t.y + 150, r: 34, tx: t.mid - way * t.wide * 0.3, ty: t.y + 290, struck: -9 });
-    t.shelf(-1, t.y + 70, t.wide * 0.25, 0.4);
-    t.shelf(1, t.y + 70, t.wide * 0.25, 0.4);
-    t.wheel(t.mid, t.y + 250, 70);
   } },
   relaybelts: { title: 'RELAY BELTS', hue: 140, height: 440, lay: (t) => {
     for (const i of each(4)) {

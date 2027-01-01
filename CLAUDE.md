@@ -102,7 +102,9 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
 - `packages/client/src`: `data/` (card folder, decks), `net/` (connection), `ui/` (screens and table),
   `ui/rules/` (rules games), `ui/deckEditor/`, `workshop/` with `ui/workshop/`, `store/` and
   `cosmetics/`, `progress/` (profile, results), `audio/`, `offline/` (a game against the computer in
-  the page), `desktop/` (only the app), `testing/` (fake DOM and file system).
+  the page), `casino/` (`games.ts` lists the games; a new one also needs a place in `floor/plan.ts` and a
+  shape in `floor/machines.ts` or, for the arcade games, `floor/arcade/`; the open
+  tables have their rules in `packages/shared/src/tables` and their look in `casino/tables/`), `desktop/` (only the app), `testing/` (fake DOM and file system).
 
 ## Pitfalls
 

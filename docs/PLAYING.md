@@ -366,13 +366,44 @@ answering during it. A free table has no end and no rules to count with, so it h
 ## The casino
 
 The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
-already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
-in it. Playing alone works with nobody hosting;
+already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the doors to a casino you walk around in.
+
+- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. Click the picture to look around with
+  the mouse. The left and right arrows turn you too.
+- **Esc** opens the menu, with the way back to the game, the **Games list**, **Settings** and the way out. In the app, **F11** fills
+  the whole screen, anywhere, and brings the window back.
+- Walk up to a machine or a table and press **E** (or click) to play it, and **E** again to leave it. While you
+  play, hold the right mouse button and move the mouse to turn the view round the game.
+- Most tables have two views, such as from your chair and from above: press **V** or the **View** button to change.
+  Each game remembers the one you left it on.
+- Everything is in one big room: the tables stand round the fountain, with the card tables to the left and the board
+  games to the right, and the slots, races, arcade games and TVs line the walls. A sign hangs over every table.
+- Friends who are in the casino on the same game server walk around with you, with their names over their heads
+  and the game they are playing. How someone looks goes by their name, so a friend looks the same each time. With no server you have the place to yourself.
+- You play right there, at the machine or table itself, so anyone who walks up behind you sees your game as
+  you play it. A machine for one can only be watched while somebody is on it; play the same game from the
+  **Games list** in the menu meanwhile.
+- **Open tables:** Blackjack, Roulette, the card tables and the board games have no table to set up first. Walk up, press **E**
+  and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
+- At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
+  walks up is offered **Join**.
+- **Games list**, in the menu, shows every game on one board instead: click one to play it. The casino then
+  opens that way until you press **Walk the floor**. A computer that cannot draw the 3D floor always gets
+  the board.
+- **The two TVs**, one on the left wall and one on the right, each play a YouTube video of their own that everyone in the casino on your game server sees and hears, so two groups can watch two things. Walk
+  up, press **E**, type what you are looking for and click a video, or paste a YouTube link. In a web browser only
+  a link works. Anyone can change it or turn it off. A TV gets louder as you come closer, and between the two
+  you hear both. The casino's music makes way for them. **Your volume for this TV** changes that one, for you only. Some videos may not be played outside YouTube: pick another.
+- **The jukebox** beside the exit turns the casino's music off, or up and down, for you only. Its slider is
+  the music volume of **Settings** > **Display and sound**: move one and the other moves too.
+
+There is no real money in it. Playing alone works with nobody hosting;
 playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
-  slot it lands in multiplies your bet.
+  slot it lands in multiplies your bet. Choose 1, 5, 10 or 25 balls a press, and press **Drop** as often
+  as you like, even while others are still falling; each ball costs one bet.
 - **Scratch cards:** you cannot buy them. From level 10, finishing a game of Magic can drop some: one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
   rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
@@ -386,11 +417,32 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
   marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
-  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 80 kinds of
-  obstacle: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more. Leaving during a race loses
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from more than 1,000
+  obstacles: windmills, cannons, buzzsaws, trapdoors, half pipes, ski jumps, slime, moon gravity and many more.
+  The marbles are heavy glass: they roll, pick up speed and shoot off curved ramps. In every race the
+  whole field has to get through **the Tumblers**, big turning circles with gaps in them, and **the Big
+  Squeeze**, one giant funnel with a single way out.
+  Now and then the course forks left and right, and one side may hide a pad that shoots a marble down
+  ahead. Leaving during a race loses
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
   the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
+  The race fills the window; **Show the controls** puts it back in its place.
+- **Gravy Downs:** horse races on the big screen on the right-hand wall. Pick one of eight horses and a bet (a button, or
+  your own amount up to 1,000 typed in the box), and press
+  **And they're off!** The favourite pays 3.8 times your bet, the outsider 30.7 times. Everyone near the screen sees
+  the race. One player bets at a time.
+- **Roulette:** pick a chip and click the table to bet, on as many places as you like; right-click takes a chip
+  back. Click the line between two numbers to bet on both, or the corner where four meet to bet on all four.
+  A single number pays 35 to 1, two numbers 17 to 1, four numbers 8 to 1, a dozen or a column 2 to 1, and red, black, odd, even, low and high 1 to
+  1. The wheel has one zero. Up to six can stand at the table in the casino, and everyone plays the same ball:
+  when one of you presses **Spin**, the others have eight seconds for their last bets.
+- **Video Poker:** bet and get five cards. Click the ones to keep, then **Draw** changes the others once. A pair
+  of jacks or better gives your bet back, and a royal flush pays 800 times the bet.
+- **Claw Machine:** steer the claw over a capsule with **W A S D** or the arrow keys and press **Space**. Each
+  capsule holds a cosmetic from the Store, and the panel says which one is under the claw. A grab costs 50
+  Pizza Rolls, and the claw nearly always lets go on the way: even a good grab wins only 1 time in 100, and
+  down to 1 in 750 for the rarest. What you win goes to your **Inventory**.
 - **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
   open a table and play a friend on your game server. A win pays 10 Pizza Rolls
   against the easy computer and 50 against the other one or a friend. The other one never loses, so
@@ -406,6 +458,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Battleship:** hide five ships, then take turns firing. To place them, click a ship
   in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
   Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
+  Under the enemy sea, a list shows which of their ships you have sunk and which are still afloat.
 - **Air Hockey:** drag your mallet; first to seven goals wins. Play the computer (25, 50 or 100 for a
   win, or just for fun) or a friend.
   In both games against a friend, whoever opens the table names a wager (0 for fun), both press
@@ -418,15 +471,111 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   strength and click. After a foul the other side puts the cue ball where they like. Sink your own
   group, then the black.
 
-### Slot machine
+### The arcade games
+
+A round costs 10 Pizza Rolls, a race 20. Every game has four goals, shown before you start: **Bronze** pays
+three times what you paid, **Silver** six times and **Gold** twelve times. **Platinum** is hard to reach: it pays what Gold
+does and puts a chest in your Inventory that can hold an item of any theme. Your best score is kept. How to play is on the
+machine. You play alone, against the computer in the races, and anyone who walks up sees your game.
+
+- **Redline Harbor** (cars), **Canyon Howl** (motorbikes) and **Crust Cup** (karts): three laps against seven rivals.
+  Steer with **A** and **D**, brake with **S**. **Space** is nitro, or in the karts uses what you found in a box.
+  Fourth place wins Bronze, second Silver and first Gold. Win by a wide margin, 10 to 15 metres, for Platinum.
+- **Lantern Lagoon:** fish from a rowboat by night. **A** and **D** row, the mouse lowers the lamp. Two or three fish
+  hauled up together are worth much more. Mind the jellyfish and the eels.
+- **Buzzer Beater:** basketball against the clock. Hold the mouse button to wind up and let go to shoot.
+- **Hail Mary Heat:** throw footballs through the rings, some of which move.
+- **Lucky Lane:** roll nine balls up the ramp into the rings.
+- **Dragon's Hoard:** a coin pusher. Drop 25 coins and push the pile over the front.
+- **Goblin Bonk:** hit the goblins as they pop up, but not the cook.
+- **Mana Halo:** stop the racing light on the great lamp.
+- **Ogre's Bell:** the power fills and drains beside the tower; strike when there is plenty of it. A little luck comes into it.
+- **Dragon Barrow:** shoot the draugr with the mouse, reload with **Space**, and shout with **W** when you have earned it.
+- **Step Riot:** press the arrows to the beat.
+- **Tilt Tower:** drop each floor squarely on the last.
+- **Raccoon Rush:** cross the roads and rivers.
+- **Star Skirmish:** fly, dodge and shoot down the waves.
+
+### Card tables
+
+- **Poker:** Texas Hold'em, Omaha, Seven-Card Stud and Five-Card Draw each have a table of their own, for up to six. Buy
+  chips with 100 to 5,000 Pizza Rolls to sit down. The blinds are 5 and 10 (at Stud, everyone puts in a small ante). When you
+  get up, the chips in front of you turn back into Pizza Rolls; getting up during a hand gives up what you have
+  already bet. Hands follow each other for as long as somebody plays.
+- **Uno** and **Phase 10** are just for fun: no buy-in, nothing to win. At Uno, the name of whoever is to play glows, with an arrow above it.
+- **Phase 10** can be played as the classic game, or as **Masters** (make the phases in any order, and hold a card back),
+  **Flip** (cards with two sides) or **Twist** (a board of bonus phases). Choose how many phases you play to as well: 10, 20, 30, 40 or 50.
+
+### Board games
+
+**Monopoly**, **Chess**, **Checkers**, **Chinese Checkers**, **Connect 4**, **Go**, **Othello**, **Backgammon**,
+**Dominoes**, **Yahtzee**, **Trouble**, **Candyland**, **Jenga**, **Break the Ice**, **Operation**, **Hungry Hungry
+Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Gizmo**, **Spellwright**,
+**The Quizzard’s Tower**, **Steamways**, **Fortune’s Road** and
+**Hearth & Harbour**. They are free and pay nothing.
+
+- Sit down, wait for your friends, and press **Start**. Nobody around? Press **+** beside **Computer players** to add one. You only
+  get computer players if you ask for them.
+- **Coming late is fine:** whoever walks up during a game takes over a free chair or one the computer plays. If you
+  leave, your chair stays free for the next one, and the others can let the computer play it.
+- **How to play** at each table gives its rules in a few lines. Some tables have choices before you start, such as the
+  size of the Go board.
+- While others wait for you there is a clock on your turn; when it runs out, a move is made for you.
+- **Monopoly** is the full game for 2 to 8: streets, stations, auctions, houses and hotels, mortgages, jail, both decks of cards and
+  trading. Click a property on the board to read its deed.
+- **Jenga** and **Operation** want a steady hand: hold the left mouse button and move slowly. At Jenga, hold the right
+  button to look all the way round the tower, and use the wheel to come closer.
+- **I Spy** has five books of ten pages: Toy Chest, Wizard's Study, Night Market, Under the Sea and Haunted Attic.
+  Everyone at the table searches the same picture.
+- **Mancala** has three sets of rules to choose from: Kalah, Oware and Avalanche.
+- **Cornerstones:** lay your stones so that they touch only at the corners. Turn a stone with **R** and flip it with **F**.
+  Its add-ons are buried gems, ruins, and one leap for each player.
+- **Mystery Guest:** ask questions to find out which guest the other holds, a friend or the computer. Pick a question from the
+  list or type your own. There are three guest lists: a masked ball, lagoon monsters and robots.
+- **Spellwright:** lay crossing words. Click the square where your word starts, click it again to go down instead of across,
+  then click your tiles. The button says what the word is worth. With the spells add-on everyone has three spells, each once.
+- **The Quizzard’s Tower:** answer questions to climb. Pick a subject and how hard it may be: a harder question takes you
+  further up, or further down if you are wrong. There are packs on Magic, Skyrim, the NBA and food.
+- **Hearth & Harbour:** settle the isles with houses, cities and roads, and trade for what you lack. Pick what to build below
+  the board, then click one of the lights. Your cards lie on the right, and the sheet on the left says what everything costs.
+  There are four maps, three of them with ships, and up to six can play. **Cities and raiders** adds guards, progress cards
+  and a fleet that comes to burn a city. **Harbour life** adds fish and a harbourmaster. You can switch both on.
+- **Steamways:** lay track from city to city and join the two ends of your tickets. Take carriages from the cards on the
+  right, and click a track to see what it costs. There are four maps: the league’s cities, Europe, the Skyrim holds and five
+  realms of magic. Stations and passengers are add-ons.
+- **Fortune’s Road:** spin the wheel, drive, and see what becomes of you. There are three lives to lead: in town, in a realm
+  of magic and in the basketball league. Pets, fame and secret goals are add-ons.
+- **The Gizmo** shouts for one of its parts: click that part, or press its number, before its lamps go out. Hand it
+  round, play all at once, or play back its tune. Two add-ons bring more parts. You can play it on your own.
+
+### Slot machines
+
+There are two machines, each standing in the casino under the **Slots** sign.
+
+#### Pizza Roll Slots
 
 - Pick a bet of 10, 25, 50 or 100 and press **Spin**. There are no free spins.
 - Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
-  bet back. The screen shows the whole pay table.
+  bet back. What everything pays is beside the buttons (**How it pays** hides
+  it) and on the front of the machine.
 - Over many spins you get back a bit less than you put in, so games stay the best way to earn.
 - Three in a row plays a jingle and the machine spits out pizza rolls. Its sounds follow the card
   sounds volume in **Settings**.
 - The spin is decided and saved as soon as you press it; closing the app does not undo it.
+
+#### Ogre Stomp
+
+- Five reels, three rows. Pick a bet of 10, 25, 50 or 100 and press **Stomp!** A symbol pays when it
+  is on three or more reels in a row from the left, once for every way it lines up. The screen shows
+  the pay table.
+- Six golden anvils at once spin the wheel. It gives a jackpot (Mini, Minor, Major or Grand: 5, 20, 80
+  or 500 times your bet) or six free spins:
+  - **Fort:** anvils build huts, towers and castles. Afterwards the ogre stomps each one and you get
+    what was hidden under it.
+  - **Rockfall:** boulders fall on the reels and count as any symbol.
+  - **Forge:** every anvil pays at once.
+- **Skip ahead** hurries through a bonus. The whole round is decided and saved as soon as you press
+  **Stomp!**, so you lose nothing by skipping or leaving.
 
 ### Blackjack
 
@@ -436,8 +585,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - A win pays your bet, an ace with a ten dealt pays one and a half times, a tie gives the bet back.
 - The dealer stands on 17. There is no splitting or insurance yet.
 - A hand you leave half played is still there when you come back.
-- **With friends:** up to four sit at one table against the same dealer. One of you presses **With
-  friends** and opens a table, the others sit down at it, and everyone presses **Bet**. You play your
+- **The table is open:** up to four play the same dealer. You start as soon as you sit down, and a friend can sit
+  down beside you at any time; then everyone presses **Bet** and you play your
   hands in turn. Whoever has not bet after 30 seconds sits that hand out, and whoever takes more than
   45 seconds to move stands. Getting up in the middle of a hand loses the bet.
 

@@ -17,9 +17,9 @@ afterEach(() => {
 });
 
 it('moves the featured prize at the speed the store does, and stops once it is off the page', async () => {
-  const { look } = await import('./prize.js');
+  const { prizeArt } = await import('./prize.js');
   const { ITEMS } = await import('../store/catalog.js');
-  const box = look(ITEMS.find((i) => i.category === 'border')!.id, 100, 100);
+  const box = prizeArt(ITEMS.find((i) => i.category === 'border')!.id, 100, 100);
   document.body.append(asElement(box as never));
   vi.advanceTimersByTime(400);
   // A preview counts in milliseconds: ten steps of 40, not of a twenty-fifth of one.

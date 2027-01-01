@@ -6,6 +6,8 @@ import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
 import { DuelHall, type DuelSocket } from './duels.js';
+import { FloorHall, type FloorSocket } from './floor.js';
+import { TableHall, type TableSocket } from './tables.js';
 import { MarbleHall, type MarbleSocket } from './marbles.js';
 import { NoughtsHall, type NoughtsSocket } from './noughts.js';
 import { PoolHall, type PoolSocket } from './pool.js';
@@ -294,6 +296,22 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     return socket;
   };
 
+  const floor = new FloorHall(timers, Math.random, now);
+  const floorSockets = new WeakMap<Conn, FloorSocket>();
+  const floorSocket = (conn: Conn): FloorSocket => {
+    let socket = floorSockets.get(conn);
+    if (!socket) floorSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const tables = new TableHall(timers, Math.random, now);
+  const tableSockets = new WeakMap<Conn, TableSocket>();
+  const tableSocket = (conn: Conn): TableSocket => {
+    let socket = tableSockets.get(conn);
+    if (!socket) tableSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
   const noughts = new NoughtsHall<TimerId>(timers);
   const noughtsSockets = new WeakMap<Conn, NoughtsSocket>();
   const noughtsSocket = (conn: Conn): NoughtsSocket => {
@@ -392,6 +410,20 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       timers.clearTimeout(conn.joinTimer);
       conn.joinTimer = undefined;
       if (!duels.handle(duelSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'table' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'table');
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!tables.handle(tableSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'floor' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'floor');
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!floor.handle(floorSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
     if (typeof type !== 'string' || !Object.hasOwn(CLIENT_TYPES, type)) return abuse(conn, 'Unknown message type.');
@@ -593,7 +625,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   /** Gets a connection up from every game hall's table but `keep`'s, as a lost line would: the seat waits. */
   function leaveHalls(conn: Conn, keep?: string): void {
-    const halls = [['pool', pool, poolSockets], ['ttt', noughts, noughtsSockets], ['marbles', marbles, marbleSockets], ['blackjack', blackjack, blackjackSockets], ['duel', duels, duelSockets]] as const;
+    const halls = [['pool', pool, poolSockets], ['ttt', noughts, noughtsSockets], ['marbles', marbles, marbleSockets], ['blackjack', blackjack, blackjackSockets], ['duel', duels, duelSockets], ['floor', floor, floorSockets], ['table', tables, tableSockets]] as const;
     for (const [type, hall, sockets] of halls) {
       const socket = sockets.get(conn);
       // Each hall knows its own sockets only.

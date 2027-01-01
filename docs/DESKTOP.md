@@ -146,6 +146,9 @@ of another site. The addresses allowed are in `sync.rs` for the sync, and in
 `capabilities/default.json` for what the page fetches through the shell (`hosts.txt`, and the sync
 when it falls back). A file whose checksum does not match the list is not kept.
 
+The page may also fetch YouTube's search page through the shell, for the casino's TV
+(`casino/floor/youtube.ts`): it has no key, and breaks if YouTube changes the page.
+
 `sync-state.json` in the card folder records what the sync put there: only files it names are ever
 removed. The shell also notes each file's size and time, and reads a file again only when those have
 changed. A synced file that was changed or damaged on this computer is fetched again; files of the
@@ -176,7 +179,10 @@ To try the app itself there are two ways:
 - **Let GitHub build it.** Every push to a branch that touches the app runs the `desktop`
   workflow, which keeps a bare `proxy-table.exe` (and `proxy-table-server.exe`, which
   must stay in the same folder for "Host a game") for a week under the run's "Artifacts". It needs
-  no install and uses the same card folder and settings as an installed copy.
+  no install and uses the same card folder and settings as an installed copy. It is a **test build**
+  (`VITE_TEST_BUILD`, `progress/testBuild.ts`): it runs on a test profile with the casino and the
+  sportsbook open, Pizza Rolls to spend and the "Test:" buttons. Your own profile is neither read nor
+  written, and it offers no updates.
   This is how the app has been tested so far.
 - **Build it on Windows**, with Rust and Microsoft's C++ build tools installed:
   `npm run dev -w @proxytable/desktop` (a window on the Vite dev server) or

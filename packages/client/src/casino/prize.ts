@@ -5,7 +5,7 @@ import { itemById } from '../store/catalog.js';
 import { preview } from '../store/preview.js';
 
 /** The item's look, moving if it is one that moves, for as long as it is on the page. */
-export function look(id: string, width: number, height: number): HTMLElement {
+export function prizeArt(id: string, width: number, height: number): HTMLElement {
   const box = make('div', 'cs-prize-art');
   const item = itemById(id);
   if (!item) return box;
@@ -69,7 +69,7 @@ export function prizeCard(
     const { name, rarity, color } = told(item.id);
     element.setAttribute('style', `--tier: ${color}`);
     element.replaceChildren(
-      make('span', 'cs-prize-kicker', 'FEATURED PRIZE'), look(item.id, 190, 190), make('b', 'cs-prize-name', name),
+      make('span', 'cs-prize-kicker', 'FEATURED PRIZE'), prizeArt(item.id, 190, 190), make('b', 'cs-prize-name', name),
       make('span', '', `${rarity} · ${open ? `1 spin in ${odds[item.rarity]} wins it` : 'Yours already'}`), left,
     );
   };
@@ -96,7 +96,7 @@ export function showPrize(root: HTMLElement, id: string): void {
   });
   const card = make('div', 'cs-win-card');
   const claim = button('cs-spin', 'Claim it', () => over.remove());
-  card.append(make('h2', '', 'JACKPOT!'), look(id, 260, 260), make('b', 'cs-prize-name', name), make('span', '', `${rarity} · now in your Inventory`), claim);
+  card.append(make('h2', '', 'JACKPOT!'), prizeArt(id, 260, 260), make('b', 'cs-prize-name', name), make('span', '', `${rarity} · now in your Inventory`), claim);
   over.append(make('div', 'cs-win-rays'), ...bits, card);
   root.append(over);
   claim.focus();
