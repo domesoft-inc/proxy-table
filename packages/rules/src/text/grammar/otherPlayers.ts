@@ -44,8 +44,8 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(compared, lit('than each other player')), ([a]) => ({ c: 'compare' as const, a, cmp: '>' as const, b: { othersMost: a } })),
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
-  map(seq(lit("doesn't control"), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null
-    : { c: 'not' as const, cond: { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) } })),
+  map(seq(alt(lit("doesn't control"), lit("don't control")), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null
+    : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp: '<=' as const, b: 0 })),
   // "controls two or more basic lands".
   map(seq(word('controls', 'control'), number, orBeyond, filterPhrase), ([, n, cmp, f]) => (!f.plural || f.f.controller !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' as const }) }, cmp, b: n })),
   // "have exactly three or exactly four cards in hand".

@@ -2,6 +2,7 @@
 // power N or more". costs.ts asks here what the creatures chosen add up to, which ones to suggest,
 // and whether an answer to the question is enough (team: for teamwork, CR 702.194a, where nothing that only helps to crew counts); keywordCrewSuspend.ts builds the ability.
 import { chars } from './characteristics.js';
+import { objectCant } from './playerRules.js';
 import { crewBonus, ruleBoard } from './rules.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, Prompt } from './prompts.js';
@@ -11,6 +12,7 @@ import { findObject } from './state.js';
 /** The power one permanent adds (CR 208.3: a permanent that is no creature has none). */
 function powerOf(state: GameState, lib: CardLibrary, id: ObjId, team?: true): number {
   if (!findObject(state, id)) return 0;
+  if (!team && objectCant(state, lib, id, 'crewVehicles')) return 0;
   const d = chars(state, lib, id);
   return (d.power ?? 0) + (team ? 0 : crewBonus(state, ruleBoard(state, lib), d));
 }

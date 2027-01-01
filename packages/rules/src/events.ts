@@ -143,7 +143,7 @@ export type EventBody =
   /** A player foretold a card (CR 702.143c): which card is not said. */
   | { k: 'foretold'; seat: Seat }
   | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
-  | { k: 'tap' | 'untap'; obj: ObjId; /** Tapped by an effect: whose (CR 701.26a). */ by?: Seat; /** Tapped as it was declared as an attacker (CR 508.1f). */ attacks?: true }
+  | { k: 'tap' | 'untap'; obj: ObjId; /** Tapped by an effect: whose (CR 701.26a). */ by?: Seat }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
   | { k: 'phase'; obj: ObjId; out: boolean }
   | { k: 'counters'; on: Target; kind: string; delta: number;

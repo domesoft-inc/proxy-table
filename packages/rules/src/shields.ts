@@ -52,7 +52,7 @@ export function covers(state: GameState, s: PreventionShield, hit: ShieldHit, ta
   if ('player' in hit.to) return (s.seats ?? []).includes(hit.to.player);
   if (!target) return false;
   if ((s.objs ?? []).includes(target.id)) return true;
-  return s.withPermanents === true && (s.seats ?? []).includes(target.controller);
+  return s.withPermanents !== undefined && (s.withPermanents === true || target.types.includes('planeswalker')) && (s.seats ?? []).includes(target.controller);
 }
 
 /**

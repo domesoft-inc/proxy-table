@@ -5,7 +5,8 @@
 // "target", "each", "two") belongs to the caller. A phrase the ObjectFilter cannot say exactly
 // (two card types at once, "artifact creature"; alternatives across fields, "creature or Vehicle")
 // is refused rather than read loosely.
-import type { Color } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
+import { parseManaCost } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import { counterKind } from './counterWords.js';
@@ -33,6 +34,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (w === 'untapped') return { tapped: false };
   if (w === 'attacking') return { attacking: true };
   if (w === 'blocking') return { blocking: true };
+  if (w === 'blocked') return { more: { attacking: true, blocked: true } };   // CR 509.1h
   if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
   if (w === 'non-outlaw') return { more: { not: { subtypes: [...OUTLAWS] } } };
@@ -53,7 +55,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
 });
 
 /** One noun: a card type, a subtype, "permanent", "spell", "card", with "token"/"card"/"spell" after. */
-interface Noun { commander?: true; types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
+interface Noun { commander?: true; designation?: 'ringBearer'; types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
   /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
   anyOf?: ObjectFilter[];
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
@@ -87,6 +89,9 @@ const noun: P<Noun> = (t, i, c) => {
   // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
   const chief = commanderNoun(t, i, c);
   if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
+  // CR 701.54a: a creature its controller chose as its Ring-bearer.
+  const bearer = word('ring-bearer', 'ring-bearers')(t, i, c);
+  if (bearer) return { v: { types: [], subtypes: [], designation: 'ringBearer', plural: bearer.v === 'ring-bearers' }, i: bearer.i };
   const outlaw = outlawNoun(t, i, c);
   const subs = outlaw ? { v: [], i: outlaw.i } : subtypes(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
@@ -215,8 +220,8 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
     return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
-  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
-    return { types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
+    return { ...(first.zone ? { zone: first.zone } : {}), types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
@@ -293,9 +298,14 @@ const youOwn: P<Suffix> = (t, i, c) => {
   return ownedByYou(t, i, c);
 };
 
+/** One mana symbol of a cost (CR 107.4). */
+const oneSymbol: P<CostSymbol> = tok((tk) => { const read = tk.k === 'sym' && tk.s !== 'T' && tk.s !== 'Q' ? parseManaCost('{' + tk.s + '}') : null; return read === null || read.length > 1 ? null : read[0] ?? { kind: 'generic', n: 0 }; });
+
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   // First: "with flash or haste" before "with flash".
   traitSuffix,
+  map(seq(lit('with mana cost'), oneSymbol, opt(seq(word('or'), oneSymbol))), ([, a, b]): Suffix => ({ trait: { manaCosts: b ? [[a], [b[1]]] : [[a]] } })),
+  map(seq(lit('that (shares|share) a color with'), word('a', 'an'), lazy(() => filterPhrase)), ([, , g]): Suffix | null => (g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' || g.f.controller !== 'you' ? null : { trait: { sharesColor: g.f } })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
   map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
@@ -410,6 +420,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
+  // "Snow and Zombie creatures": either (several of them, so none has to be both).
+  (t, i, c) => { const r = seq(word('snow', 'legendary'), word('and'), oneSubtype)(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; },
   // "a red or green creature", "white, blue, or black", "black and/or green" (CR 105.2).
   map(many(colorWord, alt(eitherJoin, lit('and / or')), 2), (colorsAny): Adj => ({ colorsAny })),
   adjectiveWord,
@@ -487,6 +499,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     f.token = true;
   }
   if (n.commander) f.commander = true;
+  if (n.designation) f.designation = n.designation;
   if (n.zone) f.zone = n.zone;
   if (n.permanentCard) {
     const next = addNot(f, { types: ['instant', 'sorcery'] });

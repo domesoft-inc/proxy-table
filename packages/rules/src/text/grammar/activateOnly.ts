@@ -41,6 +41,8 @@ export function duringText(during: readonly Step[]): string {
 }
 
 const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
+  map(lit('during combat on your turn before blockers are declared'), () => ({ during: BEFORE_BLOCKS, cond: yourTurn() })),
+  map(lit("during the declare blockers step on an opponent's turn"), () => ({ during: ['declareBlockers'] as Step[], cond: { c: 'not' as const, cond: yourTurn() } })),
   // "after blockers are declared": the declare blockers step and what is left of combat (CR 509, 510, 511).
   map(lit('during combat after blockers are declared'), () => ({ during: COMBAT.slice(2) })),
   map(lit('during combat before blockers are declared'), () => ({ during: BEFORE_BLOCKS })),
@@ -66,6 +68,12 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit('during your end step'), () => ({ during: ['end' as const], cond: yourTurn() })),
   // "during your turn, before attackers are declared" (CR 508.1): every step up to and with the beginning of combat.
   map(lit('during your turn , before attackers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[], cond: yourTurn() })),
+  map(lit("during an opponent's turn , before attackers are declared"), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[], cond: { c: 'not' as const, cond: yourTurn() } })),
+  map(lit('before attackers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[] })),
+  map(lit('before blockers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers'] as Step[] })),
+  map(lit('after combat'), () => ({ during: ['main2', 'end', 'cleanup'] as Step[] })),
+  map(lit("during an opponent's turn after their upkeep step"), () => ({ during: ['draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat', 'main2', 'end', 'cleanup'] as Step[], cond: { c: 'not' as const, cond: yourTurn() } })),
+  map(lit('during your declare attackers step'), () => ({ during: ['declareAttackers'] as Step[], cond: yourTurn() })),
   map(lit('during your turn'), () => ({ cond: yourTurn() })),
   map(alt(lit("during an opponent's turn"), lit("during your opponents' turns")), () => ({ cond: { c: 'not' as const, cond: yourTurn() } })),
   map(alt(lit('as a sorcery'), lit('any time you could cast a sorcery')), () => ({ sorcery: true as const })),

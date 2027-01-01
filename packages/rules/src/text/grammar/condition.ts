@@ -26,6 +26,7 @@ import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
 import { eachColor, rareConditions } from './conditionRare.js';
+import { tailHeld } from './tailConditions.js';
 import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 const atLeast: P<[Comparison, number]> = alt(
@@ -106,6 +107,8 @@ const attachedWords: P<Ref> = alt<P<Ref>[]>(
  */
 export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(attachedWords, word('is'), isA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
+  map(seq(attachedWords, alt(lit("isn't"), lit('is not')), isA), ([what, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what, filter } })),
+  map(seq(attachedWords, word('has'), word('a', 'an'), counterKind, onIt), ([what, , , kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(attachedWords, word('has'), hasA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(attachedWords, lit('attacked this turn')), ([what]) => ({ c: 'attacked' as const, what })),
   map(seq(attachedWords, alt(lit("didn't attack this turn"), lit('did not attack this turn'))), ([what]) => ({ c: 'not' as const, cond: { c: 'attacked' as const, what } })),
@@ -207,6 +210,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you controlled'), alt(map(word('it'), () => IT), itWords)), ([, what]) => ({ c: 'is' as const, what, filter: { controller: 'you' as const } })),
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
+  map(seq(itWords, word("isn't", "wasn't"), isA), ([what, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what, filter } })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), soMany, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
@@ -254,6 +258,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
   map(alt(lit('a card left your graveyard this turn'), lit('one or more cards left your graveyard this turn')), () => once('cardLeftGraveyard', 'you')),
+  map(seq(youHave, word('put'), alt(lit('a +1/+1 counter'), lit('one or more +1/+1 counters')), lit('on a creature this turn')), () => once('plusOnCreatures', 'you')),
   map(seq(youHave, word('put'), alt(lit('a counter'), lit('one or more counters')), lit('on a creature this turn')), () => once('counterOnCreature', 'you')),
   map(seq(lit('an opponent has cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(lit('no creatures attacked this turn'), () => ({ c: 'not' as const, cond: once('attack', 'anyone') })),
@@ -311,7 +316,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => largerThanSource), lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
+  lazy(() => tailHeld), lazy(() => largerThanSource), lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
@@ -458,6 +463,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "A card exiled with it has flying".
   map(seq(alt(lit('a card exiled with ~ has'), lit('a card exiled with it has')), keywordName), ([, kw]) => ({ c: 'compare' as const, a: { count: { keyword: kw, linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('there are'), atLeast, lit('cards exiled with ~')), ([, n]) => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: n[0], b: n[1] })),
+  map(alt(lit('a card is exiled with ~'), lit('there is a card exiled with ~')), () => ({ c: 'compare' as const, a: { count: { linkedTo: 'exiled' as const, zone: 'exile' as const } }, cmp: '>=' as const, b: 1 })),
+  // "~ is your Ring-bearer": a Ring-bearer is that of its controller (CR 701.54a).
+  map(seq(alt(lit('~'), word('it')), lit('is your ring-bearer')), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: { designation: 'ringBearer' as const } })),
   // "~ is enchanted by two or more Auras" (CR 303.4).
   map(seq(alt(lit('~'), word('it')), lit('is enchanted by'), atLeast, word('auras')), ([, , n]) => ({ c: 'compare' as const, a: { count: { subtypes: ['Aura'], attachedTo: 'self' as const } }, cmp: n[0], b: n[1] })),
   // "~ has a counter on it": of whatever kind.
@@ -471,7 +479,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */
-export const effectCondition: P<ConditionIR> = alt(condition, aboutIt);
+export const effectCondition: P<ConditionIR> = alt(
+  // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
+  map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
+  condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */
 /** "Another creature you control", "a creature card in your graveyard": other than the object itself, which the engine leaves out. */
@@ -497,7 +508,7 @@ export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), joined), ([, 
 /** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
 export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */
-export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
+export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during your end step'), (): ConditionIR => ({ c: 'endStep', whose: 'your' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
 /** "... unless <condition>" after a restriction ("~ can't block unless you control three or more artifacts"): it applies while the condition does not hold. */
 export const unless: P<ConditionIR> = map(seq(opt(punct(',')), word('unless'), alt(condition, aboutSelfAsIt)), ([, , c]) => ({ c: 'not' as const, cond: c }));
 /** "If enchanted creature is a Warrior, it ...": the condition of a static ability written first (CR 611.3a). */

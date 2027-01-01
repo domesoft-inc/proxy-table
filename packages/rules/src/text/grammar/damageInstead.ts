@@ -23,7 +23,7 @@ export const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(eachKind, many(map(seq(word('or'), eachKind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, kinds, , controller]): ObjectFilter => ({ ...(kinds ? (kinds[1].length === 0 ? kinds[0] : { anyOf: [kinds[0], ...kinds[1]] }) : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
 
-export type Recipient = Pick<EventFilter, 'chosenSide' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
+export type Recipient = Pick<EventFilter, 'chosenSide' | 'sideOf' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
 /** "Equipped creature", "enchanted creature": what the source is attached to (CR 301.5, 303.4). */
 const wearer: P<Recipient> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|planeswalker)')), (): Recipient => ({ toAttached: true }));
 /** One permanent by description, on the battlefield. */
@@ -35,6 +35,7 @@ const there = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === '
 export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
+  map(lit('that player or a permanent that player controls'), (): Recipient => ({ sideOf: 'thatPlayer' })),
   map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled'), lit('an opponent or permanent they control')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
   // "you or a permanent you control", "you or a Hero you control".
@@ -99,6 +100,10 @@ const bySome: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(alt(lit("by sources you don't control"), lit('by sources your opponents control')), () => ({ controller: 'opponent' as const })),
   map(alt(lit("by creatures it's blocking"), lit('by creatures ~ is blocking'), lit('by creatures blocked by ~')), () => facing({ attacking: true })),
   map(alt(lit('by creatures blocking it'), lit('by creatures blocking ~')), () => facing({ blocking: true })),
+  // "By artifact sources", "by sources of the chosen color", "by sources with the chosen name" (CR 609.7, 607.2d).
+  map(seq(word('by'), lazy(() => eachKind), word('sources')), ([, f]) => f),
+  map(lit('by sources of the chosen color'), () => ({ chosenColor: true as const })),
+  map(lit('by sources with the chosen name'), () => ({ chosenName: true as const })),
   map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (there(f.f) && f.f.types?.length === 1)) ? f.f : null)),
 );
 const prevented = (match: EventFilter, combat: boolean | undefined): Rep => ({ event: 'damage', match: { ...inCombat(combat), ...match }, apply: { k: 'prevent', n: 'all' } });

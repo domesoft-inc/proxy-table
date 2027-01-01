@@ -46,6 +46,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(lit('level up'), cost), ([, c]) => ({ kw: 'levelUp' as const, cost: c })),
   // "Prototype {1}{W}{W} — 3/3" (CR 702.160a): the cost and the size of the inset frame.
   map(seq(word('prototype'), cost, dash, tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? tk.p + '/' + tk.t : null))), ([, c, , size]) => (c.mana && c.parts.length === 0 ? { kw: 'prototype' as const, cost: c, arg: size } : null)),
+  map(seq(lit('more than meets the eye'), dash, cost), ([, , c]) => ({ kw: 'castConverted' as const, cost: c })),
   map(seq(word('warp'), cost), ([, c]) => ({ kw: 'warp' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell', 'plot', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell' | 'plot' | 'madness' | 'miracle' | 'entwine' | 'disturb' | 'prowl' | 'surge' | 'freerunning' | 'sneak' | 'emerge', cost: c })),
@@ -404,6 +405,14 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     // A land is no spell (CR 305.1).
     const filter = addNot({ ...said, zone: 'hand' }, { types: ['land'] });
     return filter && [{ op: 'chooses', who: 'you', filter, n: 1, upTo: true }, { op: 'castNow', what: IT, free: true, optional: true }];
+  }),
+  // "Until end of turn, you may cast a spell from among those cards", said of cards just milled, whoever's (thisWay.ts asks for a mill before it).
+  map(alt(seq(lit('until end of turn'), punct(','), lit('you may cast a spell from among those cards')), lit('you may cast a spell from among those cards this turn')), (): Steps => [{ op: 'mayCast', what: { t: 'result', of: 'milled' }, dur: 'untilEOT', uses: 1 }]),
+  // "You may cast any number of spells from your hand without paying their mana costs": one after another, each chosen in private (CR 608.2g).
+  map(seq(opt(lit('you may')), lit('cast any number of'), filterPhrase, lit('without paying their mana costs')), ([, , f]): Steps | null => {
+    if (!f.plural || f.f.zone !== 'hand') return null;
+    const { zone: _hand, controller: _you, ...only } = f.f;
+    return [{ op: 'castNow', what: { t: 'each', filter: { controller: 'you', zone: 'hand' } }, free: true, optional: true, any: true, ...(Object.keys(only).length > 0 ? { only } : {}) }];
   }),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>

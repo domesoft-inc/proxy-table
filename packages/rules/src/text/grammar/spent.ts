@@ -80,6 +80,7 @@ export const spentCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you spent mana from'), word('a', 'an'), filterPhrase, paidFor), ([, , f, of]): ConditionIR | null => (f.plural ? null : { c: 'spentFrom', filter: f.f, of })),
   map(seq(lit('mana from'), word('a', 'an'), filterPhrase, lit('was spent'), paidFor), ([, , f, , of]): ConditionIR | null => (f.plural ? null : { c: 'spentFrom', filter: f.f, of })),
   // Adamant (an ability word, CR 207.2c): "at least three white mana was spent to cast it", "... mana of the same color ...".
+  map(seq(lit('at least'), number, lit('colorless mana was spent'), paidFor), ([, n, , of]): ConditionIR => ({ c: 'compare', a: { spent: 'C', of }, cmp: '>=', b: n })),
   map(seq(lit('at least'), number, colorWord, lit('mana was spent'), paidFor), ([, n, type, , of]): ConditionIR => ({ c: 'compare', a: { spent: type, of }, cmp: '>=', b: n })),
   map(seq(lit('at least'), number, lit('mana of the same color was spent'), paidFor), ([, n, , of]): ConditionIR =>
     ({ c: 'any', conds: (['W', 'U', 'B', 'R', 'G'] as const).map((spent) => ({ c: 'compare' as const, a: { spent, of }, cmp: '>=' as const, b: n })) })),

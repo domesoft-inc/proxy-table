@@ -27,8 +27,8 @@ describe('what was cast this turn', () => {
     };
     expect([play(false), play(true)]).toStrictEqual([2, 3]);
   });
-  it('leaves it by hand in the ability of a permanent', () => {
-    expect(() => readCard('Test Sage', 'Creature — Human', '{1}', "When Test Sage enters, draw cards equal to the number of other spells you've cast this turn.", '1/1')).toThrow('read as "none"');
+  it('is read as a permanent enters too, which does not count the spell it was', () => {
+    expect(() => readCard('Test Sage', 'Creature — Human', '{1}', "When Test Sage enters, draw cards equal to the number of other spells you've cast this turn.", '1/1')).not.toThrow();
   });
 });
 

@@ -25,6 +25,8 @@ import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
 import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
+import { asWhenItEnters, deedOf } from './enterDeed.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
@@ -694,7 +696,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
-      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -932,7 +934,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
   if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
-  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  // As it enters it is the last spell of its card, and a cost or "cast only if" is asked about before it is cast (triggers.ts turnedCount).
+  if (aimed.kind !== 'spell' && aimed.kind !== 'static' && !(aimed.kind === 'triggered' && aimed.when.ev === 'enters' && aimed.when.filter?.nameIsSelf === true) && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
@@ -1345,6 +1348,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
+  // "Put ~ onto the battlefield from the command zone": there, and nowhere else (CR 113.6m).
+  if (/\bput ~ onto the battlefield from the command zone\b/i.test(outsideQuotes(text))) { if (mana || body.zone !== undefined) return null; body.zone = 'command'; }
   if (eff.inYard) {
     if (body.zone !== undefined && body.zone !== 'graveyard') return null;
     body.zone = 'graveyard';
@@ -1672,6 +1677,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
       const step = modalStep('choose three', each, c);
       return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: times, max: times, repeat: times } : step] } }] };
+    }
+    // "Choose up to five {P} worth of modes" (CR 700.2i): each mode as many times over as its worth fits into the number.
+    const pawed = /^choose up to (three|four|five|six|seven) \{P\} worth of modes\. you may choose the same mode more than once\.?$/i.exec(text);
+    const costly = pawed ? modes.map((m) => /^((?:\{P\})+) — (.+)$/s.exec(m)) : [];
+    if (pawed && costly.length > 0 && costly.every((m) => m !== null)) {
+      const budget = ['three', 'four', 'five', 'six', 'seven'].indexOf((pawed[1] as string).toLowerCase()) + 3;
+      const offers = costly.flatMap((m) => { const n = (m[1] as string).length / 3; return Array.from({ length: Math.floor(budget / n) }, () => ({ n, text: m[2] as string })); });
+      const step = modalStep('choose three', offers.map((o) => o.text), c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: 0, max: budget, worth: offers.map((o) => o.n) } : step] } }] };
     }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
@@ -2190,9 +2204,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const read = readAbility(piece.text, piece.modes, f, c);
   const shown = piece.modes.length > 0 ? [piece.text, ...piece.modes.map((m) => '• ' + m), ...(piece.rider !== undefined ? [piece.rider] : [])].join('\n') : piece.text;
-  if (!read) return [unread(shown, span)];
+  const asItEnters = piece.modes.length === 0 ? asWhenItEnters(piece.text) : null;
+  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp, asItEnters.named);
+  if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
-  return read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const deed = asItEnters && !found.every((a) => isAutomatic(a)) ? done() : null;
+  return deed ? [deed] : found;
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */

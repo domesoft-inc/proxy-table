@@ -30,6 +30,8 @@ function withoutNested(steps: readonly StepIR[]): string {
 export function settleDesignations(body: AbilityBody | null): AbilityBody | null {
   if (body === null) return null;
   const all = JSON.stringify(body);
+  // ("Enchanted player can't gain life": playerRules.ts knows who that is for as long as it is attached, CR 303.4m.)
+  if (body.kind === 'static' && !NAMED.test(JSON.stringify({ ...body, mods: body.mods.map((m) => ('rule' in m && m.rule.k === 'playerCant' && m.rule.who === 'enchantedPlayer' ? { ...m.rule, who: 'you' } : m)) }))) return body;
   if (body.kind === 'static' || body.kind === 'replacement' || body.kind === 'keyword') return NAMED.test(all) ? null : body;
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (body.kind === 'spell' && ENCHANTED.test(all)) return null;

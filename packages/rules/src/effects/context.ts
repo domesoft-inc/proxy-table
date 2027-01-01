@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
@@ -442,6 +442,8 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const sides = run.st.sides;
       return sides?.now === undefined ? apnapOrder(state) : apnapOrder(state).filter((s) => sides.friends.includes(s) === (sides.now === 'friend'));
     }
+    case 'playerToLeft': { const s = nextSeat(state, run.you); return s === run.you ? [] : [s]; }
+    case 'playerToRight': { let s = run.you; for (let n = nextSeat(state, s); n !== run.you; n = nextSeat(state, n)) s = n; return s === run.you ? [] : [s]; }
     case 'eachButControllerOfIt': case 'eachButOwnerOfIt': case 'eachButThatPlayer': {
       const its = players(run, who === 'eachButControllerOfIt' ? 'controllerOfIt' : who === 'eachButOwnerOfIt' ? 'ownerOfIt' : 'thatPlayer');
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
@@ -725,6 +727,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const v = quantity(run, q.half);
     return v === null ? null : partOf(q, v);
   }
+  if ('twoToX' in q) { const x = quantity(run, { x: true }); return x === null ? null : 2 ** x; }
   if ('times' in q) {
     const n = quantity(run, q.of);
     return n === null ? null : n * q.times;
@@ -825,7 +828,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
-  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
+  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))), q.all);
+  if ('mostHappened' in q) { syncTurnLog(run.state, run.lib); return Math.max(0, ...opponentsOf(run.state, run.you).map((seat) => happened(run.state, q.mostHappened, 'you', seat))); }
   if ('devotion' in q || 'kindsAmong' in q || 'party' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);

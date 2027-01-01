@@ -7,7 +7,7 @@
 //    ReplacementOutcome moveInstead linked);
 //  - an ability that speaks of exiled or chosen objects on a card where nothing read exiles or
 //    chooses goes back to the players whole: the engine would find nothing and say nothing.
-import type { AbilityIR } from '../ir.js';
+import type { StepIR, AbilityIR } from '../ir.js';
 import { EXILED_FOR_COST } from '../ir.js';
 
 type Rec = Record<string, unknown>;
@@ -53,7 +53,9 @@ function ownExile<T>(v: T): T {
 }
 
 /** "{T}: Add one mana of any of the exiled card's colors": a mana ability is carried out at once (CR 605.3b), and with only {T} and mana to pay its source is still there. */
-const manaOfExiled = (a: AbilityIR): boolean => a.kind === 'activated' && a.effect.steps.length === 1 && a.effect.steps[0]?.op === 'addMana' && a.cost.parts.length === 0;
+/** "Add {C}. If a card is exiled with ~, add {C}{C} instead": asked at once, with the source there (CR 605.3b). */
+const manaEither = (s: StepIR | undefined): boolean => s?.op === 'if' && [s.then, s.otherwise].every((e) => e === undefined || e.steps.every((x) => x.op === 'addMana'));
+const manaOfExiled = (a: AbilityIR): boolean => a.kind === 'activated' && a.effect.steps.length === 1 && (a.effect.steps[0]?.op === 'addMana' || manaEither(a.effect.steps[0])) && a.cost.parts.length === 0;
 
 /** The one card or permanent an ability's cost exiled: "Exile a creature card from your graveyard: ... the exiled card" (CR 602.1a, 608.2h). */
 const costExiles = (a: AbilityIR): boolean => {

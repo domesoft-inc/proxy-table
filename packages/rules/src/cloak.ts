@@ -6,6 +6,8 @@
 // Turning it face up is a special action (CR 116.2b): it is offered and paid like suspend's
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
+import { deedAfterEntering } from './enterDeed.js';
+import { objectCant } from './playerRules.js';
 import type { Out, Run, StepOf } from './effects/context.js';
 import { MANUAL, askFor, chosenOf, moveAll, objectsOf, players, quantity, showTo, topOf, whole } from './effects/context.js';
 import { began, noteHere } from './effects/results.js';
@@ -19,6 +21,7 @@ import { dataSpan } from './ir.js';
 import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
+import { hasRuleOfOwn, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { getObject, stamp, zoneList } from './state.js';
 import { chars } from './characteristics.js';
@@ -138,7 +141,8 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, l
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
 export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
-  if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
+  if (obj.zone !== 'battlefield' || !obj.status.faceDown || objectCant(state, lib, obj.id, 'beTurnedUp')) return;
+  if (hasRuleOfOwn(state, ruleBoard(state, lib), 'cantTurnUp', chars(state, lib, obj.id))) return;
   // CR 701.40g, 701.58g: an instant or sorcery card is shown and stays as it is.
   // CR 731.2g: so does a merged permanent with such a card anywhere in it.
   const card = [obj, ...(obj.pile ?? []).map((p) => partAlone(obj, p))].map((o) => printedValues(state, lib, o)).find((v) => v?.types.some((k) => k === 'instant' || k === 'sorcery')) ?? printedValues(state, lib, obj);
@@ -156,6 +160,7 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
   for (const a of chars(state, lib, obj.id).abilities) {
     if (a.ir.kind === 'static') for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'asTurnedUp') putCounters(state, lib, obj.id, m.rule.kind, m.rule.n, obj.controller);
   }
+  deedAfterEntering(state, lib, obj.id, true);
   emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);

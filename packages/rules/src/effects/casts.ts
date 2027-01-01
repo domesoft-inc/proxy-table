@@ -53,7 +53,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const ids = objectsAfterCost(run, step.what).filter((id) => findObject(state, id)?.kind !== 'token');
   // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
   // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
-  const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)); });
+  const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'graveyard' || (o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)))); });
   const { mine, others } = open ? { mine: ids, others: false } : ownCards(run, ids);
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
@@ -115,7 +115,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.
   const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard') && !o.status.faceDown; });
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = (step.any === true || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = ((step.any === true && step.what.t !== 'each') || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
   const named = copied || dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => ['exile', 'library'].includes(findObject(state, id)?.zone ?? '') || !step.any), others: false } : ownCards(run, ids);

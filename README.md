@@ -23,7 +23,7 @@ tried before a release.
 
 ## Running it from the code
 
-Needs [Node.js](https://nodejs.org) 22 or newer.
+Needs [Node.js](https://nodejs.org) 22.15 or newer (of Node 23, only 23.5 and later).
 
 ```
 npm ci               # install exactly what package-lock.json says

@@ -1,10 +1,11 @@
 // Conditions few cards ask, of the board or of the player: the top card of a zone (CR 401.6), the most common color.
 import type { ConditionIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, map, opt, seq, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { withoutZone } from './otherPlayers.js';
+import { tailConditions } from './tailConditions.js';
 
 /** "The top card of your library is an artifact or creature card", "... is black". */
 const topCard: P<ConditionIR> = map(seq(lit('the top card of your'), word('library', 'graveyard'), word('is'), alt(colorWord, map(seq(opt(word('a', 'an')), filterPhrase), ([, f]) => f))), ([, zone, , f]) =>
@@ -28,4 +29,4 @@ const oneOfEachInYard: P<ConditionIR> = map(seq(lit('there is'), word('a', 'an')
   return { c: 'all' as const, conds: [some(a.f), some(b.f)] };
 });
 
-export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(oneOfEachInYard, topCard, commonColor, someAttacking);
+export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(oneOfEachInYard, topCard, commonColor, someAttacking, lazy(() => tailConditions));

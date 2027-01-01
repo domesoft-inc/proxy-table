@@ -15,7 +15,7 @@ const look = (t: PlayTable, name: string): ReturnType<typeof chars> => chars(t.s
 describe('near misses stay by hand', () => {
   it.each([
     'When ~ enters, target opponent manifests dread.', 'When ~ enters, suspect target player.', "When ~ enters, suspect target creature card in your graveyard.",
-    'When ~ enters, bolster.', 'Whenever you manifest dread, draw a card.', "Enchanted creature can't become suspected.",
+    'When ~ enters, bolster.', "Enchanted creature can't become suspected.",
   ])('%s', (text) => {
     expect(readings(written('Test Card', 'Creature — Elf', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
   });

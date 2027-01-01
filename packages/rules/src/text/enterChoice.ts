@@ -17,10 +17,14 @@
 //
 // Nothing is guessed: a line that speaks of a choice the card is not seen to make, or speaks of it
 // where the engine could not look it up, is left for its controller to confirm (partial).
+import { KNOWN_SUBTYPES } from './grammar/vocab.js';
+import { isCreatureType } from '../creatureTypes.js';
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
+import type { AbilityIR, CostPart, ReplacementOutcome, Span } from '../ir.js';
+import { namesObjects } from '../ir.js';
 import { CHOSEN_CARD_TYPES } from '../chosen.js';
 import { anchored } from './anchors.js';
+import { nameKindOf, nameKindText } from './grammar/searchTheirs.js';
 import type { Piece } from './split.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
@@ -36,6 +40,9 @@ const WORD = /^[A-Z][\w'’-]*(?: (?:[A-Z][\w'’-]*|and|of|the|&))*$/;
 const LABELLED = /^(.+?)\s*(?:—|–|:|\s-(?=\s))\s*(\S.*)$/;
 const NUMBER: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 3 };
 
+const BASIC_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const OTHER_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
+
 /** A choice that is not between words: "a color", "two creature types", "a card name", "a player", "an opponent". */
 function plainChoice(body: string): Choice | null {
   const b = body.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -49,10 +56,19 @@ function plainChoice(body: string): Choice | null {
     return n === 1 ? { k: 'chooseAsEnters', of: 'creatureType' } : { k: 'chooseAsEnters', of: 'creatureType', n };
   }
   if (b === 'a card type') return { k: 'chooseAsEnters', of: 'cardType', options: [...CHOSEN_CARD_TYPES] };
+  // "A basic land type", "a land type" (CR 305.6, 205.3i): kept as a type, which "of the chosen type" asks for.
+  if (b === 'a basic land type') return { k: 'chooseAsEnters', of: 'cardType', options: [...BASIC_TYPES] };
+  if (b === 'a land type') return { k: 'chooseAsEnters', of: 'cardType', options: [...BASIC_TYPES, ...OTHER_LAND_TYPES] };
+  const but = /^a card type other than (\w+)(?: or (\w+))?$/.exec(b);
+  if (but) return { k: 'chooseAsEnters', of: 'cardType', options: CHOSEN_CARD_TYPES.filter((x) => x !== but[1] && x !== but[2]) };
   // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
   const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
   if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
-  if (b === 'a card name') return { k: 'chooseAsEnters', of: 'cardName' };
+  // "Choose Elemental, Elf, or Faerie": creature types, only those (CR 205.3m).
+  const kinds = body.trim().split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
+  if (kinds.length > 1 && new Set(kinds).size === kinds.length && kinds.every((x) => KNOWN_SUBTYPES.includes(x) && isCreatureType(x))) return { k: 'chooseAsEnters', of: 'creatureType', options: kinds };
+  const name = nameKindOf(b);
+  if (name) return { k: 'chooseAsEnters', of: 'cardName', ...name };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
   return null;
@@ -214,6 +230,8 @@ function placed(a: AbilityIR): boolean {
       return a.mods.every((m) => {
         // Protection from the chosen colour is put in as the grant is made (statics.ts).
         if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
+        // "Enchanted land is the chosen type" (statics.ts).
+        if (!('rule' in m) && m.modify.k === 'setTypes' && m.modify.chosen && 't' in m.affected && m.affected.t === 'enchanted') return true;
         if (!('rule' in m)) return (!speaks(countedOf(m.modify)) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self') || ((m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && 'filter' in m.affected) || ((m.modify.k === 'setColors' || m.modify.k === 'addColors') && m.modify.chosenColor === true)) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
@@ -221,6 +239,9 @@ function placed(a: AbilityIR): boolean {
         if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         // The name a player has protection from is asked of the source (playerRules.ts qualityFits).
         if (m.rule.k === 'playerCant' && m.rule.what === 'protected') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
+        // "Activated abilities of sources with the chosen name cost {2} more" (costs.ts abilitiesLess asks from the source).
+        if (m.rule.k === 'abilitiesLess') return [...speaksOf(m.rule, new Set())].join() === 'cardName' && !speaks(m.rule.n);
+        if (m.rule.k === 'maxHandSize') return !speaks(m.rule.n);
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         // Mana of the chosen colour gives more of it (mana.ts asks the source).
         if (m.rule.k === 'tapBonus') return !speaks({ ...m.rule, chosenColor: undefined });
@@ -232,13 +253,19 @@ function placed(a: AbilityIR): boolean {
       return !speaksOf({ ...event, when: { ...a.when, player: undefined } }, new Set()).has('player');
     }
     // The color its mana must have is asked from the source (costs.ts genericOf).
-    case 'activated': return !speaks({ ...a.cost, only: undefined }) && !speaks(a.cond);
+    case 'activated': return !speaks({ ...a.cost, only: undefined, parts: a.cost.parts.map(chosenOf) }) && !speaks(a.cond);
     case 'spell': return true;
     // What enters, as the permanent that made the choice sees it (replace.ts).
-    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
+    case 'replacement': if (countsOnce(a)) return true; return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));
     default: return !speaks(a);
   }
 }
+
+/** A part of a cost paid with "a creature of the chosen type": what it can be is asked with its source (costs.ts candidatesFor). */
+const chosenOf = (p: CostPart): unknown => (namesObjects(p) && p.what.t === 'choose' ? { ...p, what: null } : p);
+/** "As ~ enters, choose a creature type. ~ enters with a counter on it for each creature you control of the chosen type": counted once the choice is made (replace.ts enteringAfterChoice). */
+const countsOnce = (a: Extract<AbilityIR, { kind: 'replacement' }>): boolean => a.rep.event === 'enter' && a.rep.match.what === 'self' && a.rep.apply.k === 'entersWithCounters' && !a.rep.optional
+  && [...speaksOf(a, new Set())].join() === 'creatureType' && !speaks({ ...a, rep: { ...a.rep, apply: null } });
 
 /** Protection from the chosen color: the quality is looked up as the ability is given (statics.ts chosenQuality). */
 const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
@@ -279,6 +306,8 @@ function chosenAtFirst(a: AbilityIR): Kind[] {
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
+    // "As ~ enters, look at an opponent's hand, then choose any card name" (enterDeed.ts).
+    if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'asEnters' && a.rep.apply.effect.steps.some((s) => s.op === 'chooseValue' && s.kept)) out.add('cardName');
     // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
     for (const k of chosenAtFirst(a)) out.add(k);
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
@@ -321,9 +350,9 @@ const NUMBER_WORDS = ['zero', 'a', 'two', 'three', 'four', 'five'];
 export function enterChoiceText(c: Choice): string {
   const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
-    : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
+    : c.of === 'creatureType' ? (c.options ? c.options.slice(0, -1).join(', ') + ', or ' + c.options[c.options.length - 1] : (c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
     : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
-    : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
+    : c.of === 'cardName' ? nameKindText(c.kind) : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
   return 'As ~ enters, choose ' + what;
 }

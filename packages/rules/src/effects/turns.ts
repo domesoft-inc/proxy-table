@@ -114,9 +114,9 @@ export function skip(run: Run, step: StepOf<'skip'>): Out {
   const n = times(step.n);
   for (const seat of players(run, step.who, step.whoRef)) {
     if (!isPlaying(state, seat)) continue;
-    for (let i = 0; i < n; i++) addSkip(state, { seat, what: step.unit, by: sourceName(run), ...(step.thisTurn ? { turn: state.turn.number } : {}) });
+    for (let i = 0; i < n; i++) addSkip(state, { seat, what: step.unit, by: sourceName(run), ...(step.thisTurn ? { turn: state.turn.number } : {}), ...(step.allOfTurn ? { all: true as const } : {}) });
     const words = SKIP_WORDS[step.unit];
-    emit(state, 'public', { k: 'note', text: seatWord(seat) + ' will skip their next ' + (n === 1 ? words : n + ' ' + words + 's') + (step.thisTurn ? ' this turn' : '') + ' (' + sourceName(run) + ').' });
+    emit(state, 'public', { k: 'note', text: seatWord(seat) + ' will skip ' + (step.allOfTurn ? 'all combat phases of ' : '') + 'their next ' + (step.allOfTurn ? 'turn' : n === 1 ? words : n + ' ' + words + 's') + (step.thisTurn ? ' this turn' : '') + ' (' + sourceName(run) + ').' });
   }
   return 'next';
 }

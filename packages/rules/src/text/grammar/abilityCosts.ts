@@ -16,6 +16,8 @@ const there = (f: { f: ObjectFilter; plural: boolean }, plural: boolean): boolea
 
 /** "Of creatures you control", "of enchanted creature". */
 const ofThese: P<NonNullable<Change['sources']>> = map(seq(word('of'), alt<P<ObjectFilter | 'holder' | null>[]>(holder,
+  // Wherever the card is: also cycling from a hand.
+  map(lit('sources with the chosen name'), () => ({ chosenName: true as const })),
   map(filterPhrase, (f) => (there(f, true) || (f.plural && f.f.zone === 'graveyard') ? f.f : null)))), ([, s]) => s);
 const activatedBy: P<'you' | 'opponents'> = alt(map(lit('you activate'), () => 'you' as const), map(lit('your opponents activate'), () => 'opponents' as const));
 /** "That target ~", "that target a Merfolk you control", "that target enchanted creature". */

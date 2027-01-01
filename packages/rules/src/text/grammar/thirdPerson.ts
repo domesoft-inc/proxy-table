@@ -127,7 +127,8 @@ export const playerSacrifices: P<Steps> = map(
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
+      const { controller: _mine, ...bare } = g.filter;
+      out.push({ op: 'playerSacrifices', who, filter: g.all && who === 'you' ? bare : g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
     }
     return out;
   },

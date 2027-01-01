@@ -1,6 +1,6 @@
 // Every soundboard effect, designed one at a time from the pieces in foley.ts.
 import { rng } from '../../cosmetics/fx.js';
-import { drive, env, filter, gainCurve, Mix, modal, noise, osc, path, sum } from './dsp.js';
+import { drive, env, filter, gainCurve, Mix, noise, osc, path, sum } from './dsp.js';
 import * as F from './foley.js';
 import type { Cue } from './foley.js';
 

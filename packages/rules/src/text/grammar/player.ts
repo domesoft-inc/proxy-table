@@ -16,6 +16,8 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit("each of that player's opponents"), () => 'eachButThatPlayer' as const),
   map(lit("each opponent who can't"), () => 'opponentsWhoCouldNot' as const),
   map(lit('each of those (opponents|players)'), () => 'thosePlayers' as const),
+  map(lit('the player to your right'), () => 'playerToRight' as const),
+  map(alt(lit('the player to your left'), lit('the next player in turn order')), () => 'playerToLeft' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
@@ -61,6 +63,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
+  playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',

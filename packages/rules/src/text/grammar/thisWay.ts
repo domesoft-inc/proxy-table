@@ -194,6 +194,11 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   }),
   // "If another Desert was returned this way": any but the source of the ability.
   map(seq(word('another'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), other: true }) })),
+  // "If you return four or more nontoken permanents you control this way": as they last were (CR 608.2h).
+  map(seq(lit('you (return|returned)'), orMore, filterPhrase, THIS_WAY), ([, n, { f, plural }]) => {
+    const { zone, ...rest } = f;
+    return !plural || rest.controller !== 'you' || (zone !== undefined && zone !== 'battlefield') ? null : { c: 'result' as const, of: 'returned' as const, n, filter: sortFilter(rest) };
+  }),
   // "When you sacrifice one or more Zombies this way, ..." (effect.ts).
   map(seq(word('you'), youDid, orMore, noun, THIS_WAY), ([, of, n, nn]) => (of !== 'sacrificed' || !nn.plural ? null : { c: 'result' as const, of, n, filter: sortFilter({ ...(nn.f ?? {}), controller: 'you' }) })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
@@ -238,8 +243,12 @@ const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (tok
   return r && { v: { ...r.v, card: toks.slice(i, r.i).some((t) => t.k === 'word' && /^cards?$/.test(t.w)) }, i: r.i };
 };
 const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrificed', 'exiled']);
-const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p }));
+const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = alt<P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }>[]>(
+  // "A creature card put into your graveyard this way": one you own (CR 404.1).
+  map(seq(pick, nounOrCard, lit('put into your graveyard'), THIS_WAY), ([p, n]) =>
+    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p })),
+  map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p })));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(
@@ -266,11 +275,11 @@ const someMilled: P<{ f: ObjectFilter; pick: Pick | null }> = alt<P<{ f: ObjectF
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
   // "Put a permanent card from among the cards milled this way into your hand", "return up to two permanent cards from among them
   // to your hand", "put all Elf cards from among them into your hand" (CR 701.17c).
-  map(seq(word('put', 'return'), someMilled, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('from among those cards'), lit('milled this way')),
-    alt<P<{ to: Move['to']; h?: How }>[]>(map(lit('(into|to) your hand'), () => ({ to: 'hand' as const })), map(lit('on top of your library'), () => ({ to: 'library' as const })), map(seq(lit('(onto|to) the battlefield'), how), ([, h]) => ({ to: 'battlefield' as const, h })))), ([, some, , { to, h }]): Steps | null => {
+  map(seq(word('put', 'return'), someMilled, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('from among those cards'), lit('milled this way'), map(lit('exiled this way'), () => 'exiled' as const)),
+    alt<P<{ to: Move['to']; h?: How }>[]>(map(lit('(into|to) your hand'), () => ({ to: 'hand' as const })), map(lit('on top of your library'), () => ({ to: 'library' as const })), map(seq(lit('(onto|to) the battlefield'), how), ([, h]) => ({ to: 'battlefield' as const, h })))), ([, some, from, { to, h }]): Steps | null => {
     const { zone: _z, controller, ...only } = some.f;
     if (controller !== undefined || (to === 'library' && some.pick?.n !== 1)) return null;
-    return [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, ...(to === 'library' ? { pos: 'top' as const } : {}), ...(h?.tapped ? { tapped: true as const } : {}), ...(h?.under ? { under: h.under } : {}), ...(some.pick ? { pick: some.pick } : {}) }];
+    return [{ op: 'move', what: { t: 'result', of: from === 'exiled' ? 'exiled' : 'milled', only: sortFilter(only) }, to, ...(to === 'library' ? { pos: 'top' as const } : {}), ...(h?.tapped ? { tapped: true as const } : {}), ...(h?.under ? { under: h.under } : {}), ...(some.pick ? { pick: some.pick } : {}) }];
   }),
   // "For each creature card exiled this way, you gain 1 life" (CR 608.2c).
   map(seq(forEachThisWay, opt(punct(',')), lit('you gain 1 life')), ([n]): Steps => [{ op: 'gainLife', who: 'you', n }]),
@@ -326,7 +335,8 @@ function leaves(s: StepIR): Kind[] {
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'takeCounters': return ['countersRemoved'];
-    case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
+    case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut', 'gotCounter'];
+    case 'become': return s.mods.some((m) => (m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && m.modify.types?.includes('creature')) ? ['becameCreature'] : [];
     case 'draw': return ['drew', 'drawn'];
     case 'shuffleInto': return ['tucked'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];

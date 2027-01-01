@@ -90,6 +90,9 @@ export const copyClauses: P<Steps>[] = [
   // "they may copy this spell and may choose a new target for that copy": the other player decides, makes and controls the copy.
   map(seq(mayCopy, lit('may copy'), spellRef, opt(seq(word('and'), opt(word('they')), opt(word('may')), newTargets))), ([by, , what, again]): Steps =>
     [copyStep(what, undefined, { by, optional: true, ...(again ? { newTargets: true as const } : {}) })]),
+  // "That player copies it and may choose new targets for the copy" (CR 707.10c): the copy is theirs.
+  map(seq(lit('that player copies'), spellRef, opt(seq(word('and'), opt(word('they')), word('may'), newTargets))), ([, what, again]): Steps | null =>
+    (what.t === 'target' ? null : [copyStep(what, undefined, { by: 'thatPlayer', ...(again ? { newTargets: true as const } : {}) })])),
   // Token copies with exceptions (below).
   lazy(() => copyEach),
   lazy(() => copyOfChosen),

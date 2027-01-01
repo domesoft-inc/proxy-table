@@ -158,12 +158,14 @@ function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, score
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);
+    let worth = b.worth ? b.max : Infinity;   // (CR 700.2i)
     const taken: number[] = [];
     for (const { i, score } of scores) {
       if (taken.length >= most || (taken.length >= b.min && score <= 0.3)) break;
       const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
-      if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
+      if ((b.worth?.[i] ?? 0) > worth || (sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
       taken.push(i);
+      worth -= b.worth?.[i] ?? 0;
       left -= draws[i] ?? 0;
     }
     if (taken.length >= b.min) return taken;

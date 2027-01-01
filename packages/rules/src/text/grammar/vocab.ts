@@ -21,7 +21,7 @@ export const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'bl
  * token"). Capitalised words in a subtype position are read as subtypes whether listed or not.
  */
 export const KNOWN_SUBTYPES: readonly string[] = [
-  'Advisor', 'Angel', 'Assassin', 'Aura', 'Bat', 'Bear', 'Beast', 'Bird', 'Cat', 'Cleric', 'Construct', 'Demon',
+  'Kithkin', 'Advisor', 'Angel', 'Assassin', 'Aura', 'Bat', 'Bear', 'Beast', 'Bird', 'Cat', 'Cleric', 'Construct', 'Demon',
   'Detective', 'Devil', 'Dinosaur', 'Djinn', 'Dog', 'Dragon', 'Drake', 'Druid', 'Dwarf', 'Elemental', 'Elf', 'Equipment',
   'Faerie', 'Fish', 'Fox', 'Fungus', 'Giant', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Horror', 'Horse', 'Human',
   'Hydra', 'Illusion', 'Insect', 'Knight', 'Merfolk', 'Minotaur', 'Monk', 'Mouse', 'Mutant', 'Ninja', 'Noble', 'Ogre',
@@ -86,7 +86,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
-  'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'tribute', 'haunt', 'haunts', 'haunting', 'devour', 'dredge', 'flanking', 'station',
+  'rebound', 'paradigm', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'tribute', 'haunt', 'haunts', 'haunting', 'devour', 'dredge', 'flanking', 'station',
   'ripple', 'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'saddle', 'saddled', 'saddles', 'suspect', 'suspected', 'warped', 'jump-start', 'casualty', 'splice', 'onto', 'conspire', 'champion', 'unlock', 'bolster', 'prototype', 'daybound', 'nightbound', 'dethrone', 'ingest', 'provoke', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
