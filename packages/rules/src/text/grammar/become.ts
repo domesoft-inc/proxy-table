@@ -211,7 +211,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities'), opt(lit('except mana abilities'))), ([, , mana]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const, ...(mana ? { exceptMana: true as const } : {}) } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
-const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'protection' || k === 'ward') ? ks : null));
+const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'flanking' || k === 'protection' || k === 'ward') ? ks : null));
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
 /** "lose hexproof and shroud and can't have hexproof or shroud" (CR 113.11): the same keywords twice, or it is not read. */
 const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), opt(lit('or gain')), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , , no]) =>

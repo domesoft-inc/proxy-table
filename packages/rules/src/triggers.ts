@@ -994,10 +994,12 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const from = cast?.castFrom ?? undefined;
       // Who let it be cast from there, for "a spell cast this way" (castWays.ts).
       const via = cast?.way?.via;
+      // How often a spell with kicker was kicked: each of its costs counts (CR 702.33c-e).
+      const kicks = (cast?.kicked ?? []).filter((i) => i !== cast?.buybackAt).length;
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }, { ...base, ev: 'spendsMana', subject: null, player: b.controller, bindings: { player: { player: b.controller } } }, ...dilemma(modes)];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times !== undefined ? { paid: cast.times } : kicks > 0 ? { paid: kicks } : {}), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }, { ...base, ev: 'spendsMana', subject: null, player: b.controller, bindings: { player: { player: b.controller } } }, ...dilemma(modes)];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.

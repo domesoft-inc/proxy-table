@@ -3,6 +3,7 @@
 // numbers against each other, a coloured symbol in its mana cost.
 import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, Trait } from './ir.js';
+import { isForetold } from './foretell.js';
 import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
@@ -99,6 +100,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const def = o?.card ? lib?.defs[state.cards[o.card]?.def ?? ''] : undefined;
     if ((plain(d.manaCost) === '[]' && (!o || !def || faceOf(def, o.face).noManaCost)) || !t.manaCosts.some((c) => plain(c) === plain(d.manaCost))) return false;
   }
+  if (t.foretold && !isForetold(state.objects[d.id])) return false;
   if (t.companion && !d.abilities.some((a) => a.ir.kind === 'deckRule' && a.ir.rule === 'doctorsCompanion')) return false;
   if (t.activates && !d.abilities.some((a) => a.ir.kind === 'activated' && (t.activates === 'any' || a.ir.mana !== true))) return false;
   if (t.makesMana && !d.abilities.some((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true)) return false;

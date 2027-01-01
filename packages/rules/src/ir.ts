@@ -1702,6 +1702,8 @@ export interface Trait {
   on?: 'creature' | 'land' | 'permanent';
   /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
   kicked?: true;
+  /** "A foretold card" (CR 702.143a): said of a card in exile. */
+  foretold?: true;
   /** "That's both red and white": every one of these colours (CR 105.2). */
   colorsAll?: Color[];
   /** "You don't own" (CR 108.3): another player's, whoever controls it. */

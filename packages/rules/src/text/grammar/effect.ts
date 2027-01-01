@@ -52,6 +52,7 @@ import { zoneMoves } from './zoneMove.js';
 import { tailClauses } from './tailConditions.js';
 import { moreClauses } from './others.js';
 import { fewAcross, tailFew } from './tailFew.js';
+import { tailLast } from './tailLast.js';
 import { moreAcross, tailMore, whenSourceGoes } from './tailMore.js';
 import { wholeAcross } from './tailWhole.js';
 import { wholeClauses, wholeMore } from './tailWholeMore.js';
@@ -1390,7 +1391,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   becomesTreasure, zoneMoves, flipOver, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
   ...moreClauses,
   ...tailClauses,
-  ...tailSpells, ...tailMore, ...tailFew, ...wholeClauses, ...nameClauses, ...sumClauses,
+  ...tailSpells, ...tailMore, ...tailFew, ...tailLast, ...wholeClauses, ...nameClauses, ...sumClauses,
   ...controlClauses,
   ...castClauses,
   behold,
@@ -2977,6 +2978,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const offered = last.then.steps[last.then.steps.length - 1];
       if (offered?.op === 'may' && !offered.ifYouDo && !offered.whenYouDo && !offered.ifYouDont) {
         out.steps[out.steps.length - 1] = { ...last, then: { steps: [...last.then.steps.slice(0, -1), { ...offered, ifYouDo: later(ifYouDo) }] } };
+        return;
+      }
+      // "Then if it has three or more counters on it, sacrifice it. If you do, draw a card": where that was done (CR 608.2c).
+      const gone = offered?.op === 'sacrifice' ? ifYouDid(offered) : null;
+      if (gone) {
+        out.steps[out.steps.length - 1] = { ...last, then: { steps: [...last.then.steps, { op: 'if', cond: gone, then: later(ifYouDo) }] } };
         return;
       }
     }

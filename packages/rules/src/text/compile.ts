@@ -997,7 +997,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "If you've cast another spell this turn" counts the spell that says it; of a permanent that was not cast nobody could say.
   if (unsettled.kind !== 'spell' && /\bcast another spell this turn\b/i.test(span.text)) return unread(span.text, span, '"another spell" is read only on an instant or sorcery');
   // "The number of times it was kicked" (CR 702.33c-e): of the spell itself or as the permanent it became enters; "it" of any other event is something else.
-  if (unsettled.kind === 'triggered' && JSON.stringify(unsettled).includes('"bound":"timesPaid"') && !((unsettled.when.ev === 'enters' || unsettled.when.ev === 'cast') && unsettled.when.filter?.nameIsSelf === true)) return unread(span.text, span, 'how often what was kicked');
+  if (unsettled.kind === 'triggered' && JSON.stringify(unsettled).includes('"bound":"timesPaid"') && !((unsettled.when.ev === 'enters' || unsettled.when.ev === 'cast') && (unsettled.when.filter?.nameIsSelf === true || (unsettled.when.ev === 'cast' && unsettled.when.filter?.trait?.kicked === true)))) return unread(span.text, span, 'how often what was kicked');
   // "The amount of life you gained": of the event that says so, and of no other (CR 603.2, 608.2h).
   const life = /\b(?:amount of|each 1) life you (gained|lost)\b(?! this turn)/i.exec(span.text)?.[1];
   const ofThatLife = (x: AbilityBody): boolean => x.kind === 'triggered' && x.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && x.when.whose === 'your' && !x.when.or;

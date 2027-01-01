@@ -399,6 +399,8 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   lazy(() => castEachMilled),
   lazy(() => castCommander),
   lazy(() => ownersLeave),
+  // "Whenever you discard a nonland card, you may cast it from your graveyard": as this resolves, for its cost (CR 608.2g).
+  map(seq(lit('you may cast'), alt(word('it'), lit('that card')), lit('from your graveyard')), (): Steps => [{ op: 'castNow', what: IT, optional: true }]),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast that card. If you don't, ...", in the words sameWords.ts puts it in: as part of this, and for its cost (CR 601.2, 608.2g).
   map(seq(lit('you may cast'), thoseCards, lit('now or never')), (): Steps => [{ op: 'castNow', what: IT, optional: true }]),
