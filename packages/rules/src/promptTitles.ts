@@ -35,4 +35,7 @@ export const PILE_ORDER_TITLE = 'arranging the cards of one permanent';
 export const SHOW_FOR_COUNTERS_TITLE = 'revealing cards as it enters';
 /** Assist (assist.ts, CR 702.132a): whom to ask for help with a cost, and how much that player pays. */
 export const ASSIST_TITLE = 'choosing a player to help pay';
+/** Of two coins that came up differently one is ignored; and whether another coin is flipped (effects/flow.ts). */
+export const COIN_TITLE = 'choosing which coin to ignore';
+export const FLIP_ON_TITLE = 'deciding whether to flip again';
 export const ASSIST_AMOUNT_TITLE = 'deciding how much to help pay';

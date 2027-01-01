@@ -76,6 +76,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'noncombatTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt noncombat damage this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
     case 'cardLeftGraveyard': return more(c.n, 'a card', 'cards') + ' left ' + (c.who === 'you' ? 'your' : 'a') + ' graveyard this turn';
+    case 'energySpent': return "you've paid or lost " + (c.n?.[1] ?? 1) + ' or more {E} this turn';
     case 'plusOnCreatures': return who + (c.who === 'you' ? '\'ve' : ' has') + ' put one or more +1/+1 counters on a creature this turn';
     case 'counterOnCreature': return who + ' put a counter on a creature this turn';
     case 'lifeLossTimes': return who + ' lost life ' + more(c.n, 'this turn', 'times this turn');
@@ -96,6 +97,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'surveilled' || q.happened === 'scriedOrSurveilled' ? 'the number of times you ' + (q.happened === 'surveilled' ? '' : 'scried or ') + 'surveilled this turn'
     : q.happened === 'crime' ? 'the number of crimes you committed this turn'
     : q.happened === 'artifactOrCreatureSacrificed' ? 'the number of artifacts and creatures ' + (q.who === 'you' ? 'you' : q.who === 'thatPlayer' ? 'that player' : 'players') + ' sacrificed this turn'
+    : q.happened === 'energySpent' ? "the amount of {E} you've paid or lost this turn"
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDiscarded' ? q.who === 'thatPlayer' ? 'the number of cards that player discarded this turn' : "the number of cards you've discarded this turn"
     : q.happened === 'cardDrawn' ? 'the number of cards ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' drew this turn'

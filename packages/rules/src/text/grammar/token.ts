@@ -50,8 +50,22 @@ const nameWord: P<string> = tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw
 /** "named Ember Wisp": capitalised words up to "with" or the end. */
 export const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, map(seq(word('of'), opt(word('the')), nameWord), ([, the, w]) => 'of ' + (the ? 'the ' : '') + w)), undefined, 1)), ([, ws]) => ws.join(' '));
 
+/** 'with "Spells you cast cost {2} less to cast" and "{T}: Draw a card."', 'with indestructible, "Equipped creature gets +5/+5," and equip {0}': a list with more than one thing that is no plain keyword. */
+const mixedList: P<AbilityIR[]> = (t, i, c) => {
+  const r = seq(word('with'), many(alt<P<AbilityIR | string>[]>(
+    map(tok((tk) => (tk.k === 'quote' ? tk.text : null)), (text) => text),
+    map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? keywordAbility(k) : null)),
+    map(keywordRead, ({ kw, ...extra }) => (kw === 'equip' || kw === 'ward' ? keywordAbility(kw, extra) : null)),
+  ), alt(seq(punct(','), word('and')), punct(','), word('and')), 2))(t, i, c);
+  if (!r || !r.v[1].some((x) => typeof x === 'string') || r.v[1].filter((x) => typeof x === 'string' || (x.kind === 'keyword' && (x.kw === 'equip' || x.kw === 'ward'))).length < 2) return null;
+  const nested = r.v[1].map((x) => (typeof x === 'string' ? c.compileQuoted(x.replace(/,$/, '.')) : [x]));
+  return nested.some((n) => n.length === 0) ? null : { v: nested.flat(), i: r.i };
+};
+
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
+  const mixed = mixedList(t, i, c);
+  if (mixed) return mixed;
   // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
   const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic', 'devour', 'annihilator', 'rampage', 'afflict', 'bushido', 'mobilize', 'renown', 'firebending'].includes(costed.v[2].kw)) {

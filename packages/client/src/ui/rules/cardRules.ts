@@ -222,6 +222,11 @@ function menuPoint(el: Element, e: { clientX: number; clientY: number }): { x: n
   return low ? { x: r.left + r.width + 4, y: r.top } : { x: r.left, y: bottom + 4 };
 }
 
+/** What the viewer may activate on the emblems of this player. */
+export function emblemUses(rules: RulesController, p: { emblems?: readonly { id: string }[] } | undefined): { label: string; action: Action }[] {
+  return (p?.emblems ?? []).flatMap((e) => rules.hintsFor(e.id).map((hint) => ({ label: hintLabel(hint), action: hint.action })));
+}
+
 /** The right-click menu of any card in a rules game: its actions, then the fixes. */
 export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const rules = ui.rules!;

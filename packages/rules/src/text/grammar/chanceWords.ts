@@ -27,7 +27,8 @@ export const chanceAmount: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** "for each flip you won", "for each even result". */
-export const forEachFlip: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('for each'), word('even', 'odd'), word('result')), ([, w]) => ({ bound: w === 'even' ? 'rolledEven' : 'rolledOdd' })), map(alt(lit('for each flip you won'), lit('for each coin flip you won'), lit('for each flip won')), () => ({ bound: FLIPS_WON })));
+export const forEachFlip: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('for each'), word('even', 'odd', 'different'), word('result')), ([, w]) => ({ bound: w === 'even' ? 'rolledEven' : w === 'odd' ? 'rolledOdd' : 'rolledKinds' })), map(alt(lit('for each flip you won'), lit('for each coin flip you won'), lit('for each flip won'), lit('for each flip you win')), () => ({ bound: FLIPS_WON })),
+  map(alt(lit('for each flip you lost'), lit('for each flip you lose')), () => ({ bound: 'flipsLost' })));
 
 const cmpAfter: P<Comparison> = alt(
   map(alt(lit('or greater'), lit('or more'), lit('or higher')), () => '>=' as const),
@@ -37,6 +38,8 @@ const equals = alt(word('equals', 'matches'), lit('is equal to'), lit('is the sa
 
 /** "the result equals the chosen number", "the result is 10 or greater", "you rolled a 6": inside an effect, after the roll. */
 export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "If you win two or more flips": of several coins (CR 705.2).
+  map(seq(word('you'), word('win', 'won'), number, lit('or more flips')), ([, , n]) => ({ c: 'compare' as const, a: { bound: FLIPS_WON }, cmp: '>=' as const, b: n })),
   // After "discover N" (CR 701.57a).
   map(seq(lit("the discovered card's mana value is less than"), number), ([, n]) => ({ c: 'compare' as const, a: { bound: 'discovered' }, cmp: '<' as const, b: n })),
   map(seq(result, equals, chosen), ([a, , b]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),

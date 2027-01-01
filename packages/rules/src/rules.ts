@@ -157,7 +157,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'noLoyaltyRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -248,7 +248,7 @@ export function protectedFrom(state: GameState, d: Derived, from: Derived, attac
   if (!d.keywords.includes('protection')) return false;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
-    if (attached && a.ir.spares === from.id) continue;
+    if (attached && (a.ir.spares === from.id || (a.ir.sparesAll === 'auras' && from.subtypes.includes('Aura')) || (a.ir.sparesAll === 'yours' && from.controller === a.ir.sparesOf))) continue;
     const f: ObjectFilter | undefined = a.ir.filter;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }
@@ -410,9 +410,15 @@ export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): numbe
   return Math.min(Infinity, ...staticRulesOn(state, rb, 'maxBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'maxBlockers', d).map((e) => e.rule.n));
 }
 
+/** How many creatures the player d attacks controls, tapped ones too. */
+function creaturesOfDefender(state: GameState, rb: RuleBoard, d: Derived): number {
+  const defender = state.turn.combat?.attackers.find((a) => a.id === d.id)?.defender;
+  return [...rb.byId.values()].filter((c) => c.controller === defender && c.zone === 'battlefield' && c.types.includes('creature')).length;
+}
+
 /** CR 509.1b, 702.111b: how few creatures may block d ("can't be blocked except by three or more creatures", menace); every such restriction holds, so the highest counts. */
 export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): number {
-  return Math.max(minBlockers(d.keywords), ...staticRulesOn(state, rb, 'minBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'minBlockers', d).map((e) => e.rule.n));
+  return Math.max(minBlockers(d.keywords), ...staticRulesOn(state, rb, 'minBlockers', d).map((m) => (m.rule.all ? creaturesOfDefender(state, rb, d) : m.rule.n)), ...combatRulesFor(state, rb, 'minBlockers', d).map((e) => e.rule.n));
 }
 
 /** The players d must attack if able, by "attack you this turn if able" (or "that player"), and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */

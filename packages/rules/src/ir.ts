@@ -182,6 +182,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       quality?: KeywordQuality;
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
+      /** "... doesn't remove Auras", "... Auras and Equipment you control that are already attached to it": all of those; once given, whose (CR 702.16c-d). */
+      sparesAll?: 'auras' | 'yours'; sparesOf?: number;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[]; }
   /** The body of an instant or sorcery (CR 113.3a). */
@@ -830,7 +832,7 @@ export type StepIR =
   /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
   | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
-  | { op: 'turnFace'; what: Ref; up: boolean }
+  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: { types: CardType[]; subtypes: string[] } }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
   | { op: 'peek'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
@@ -1016,7 +1018,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true }
+  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
@@ -1581,7 +1583,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
   | 'drawn';
 
 /** Where a pile goes, or what is done with the permanents in it ('stays': nothing). */
-export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays';
+export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays' | /** On the bottom of the library, in an order you choose; the other pile only. */ 'bottom';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
@@ -1638,6 +1640,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'thatOrController'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
+  /** "~'s owner" (CR 108.3): whoever controls the source now. */
+  | 'sourceOwner'
   /** "The exiled card's owner": each player who owns a card that a linked ability exiled and that is still in exile (CR 607.2a, 607.3). */
   | 'ownersOfExiled'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
@@ -1688,6 +1692,16 @@ export interface Trait {
   taps?: true;
   /** "With mana cost {0} or {1}" (CR 202.1): exactly one of these; what has no mana cost has none of them (CR 202.1b). */
   manaCosts?: CostSymbol[][];
+  /** "That you've put one or more +1/+1 counters on this turn" (CR 122.6): by the turn's log. */
+  plusByYou?: true;
+  /** "Attacking enchanted player" (CR 303.4m, 508.1b): the player the source is attached to, never a planeswalker of theirs. */
+  attackingHost?: true;
+  /** "That wasn't cast" (CR 707.10): a copy put on the stack. */
+  uncast?: true;
+  /** "Target loyalty ability" (CR 606.1): said of an ability on the stack. */
+  loyalty?: true;
+  /** Said of a creature: its controller did this at least once this turn ("each opponent who cast a spell this turn can't attack with creatures"). */
+  controllerDid?: 'spell' | 'attack';
   /** "With a mana ability" (CR 605.1). */
   makesMana?: true;
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
@@ -2058,7 +2072,7 @@ export type Quantity =
   | { asCast: Quantity }
   | { startingLife: number }
   /** "the number of experience counters you have" (CR 122.1). */
-  | { playerCounters: string; of: 'you' | /** Only inside a condition about each of several players. */ 'thatPlayer' }
+  | { playerCounters: string; of: 'you' | /** "Rad counters among players": everyone's. */ 'all' | /** Only inside a condition about each of several players. */ 'thatPlayer' }
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
@@ -2131,6 +2145,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'plusYouPut' | 'plusOnYours'
   /** +1/+1 counters the player put on creatures, whoever controlled those. */
   | 'plusOnCreatures'
+  /** energySpent: energy counters the player paid or lost (CR 107.14, 122.1). */
+  | 'energySpent'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**
@@ -2727,7 +2743,7 @@ export type RuleModIR =
   /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "can't be blocked except by three or more creatures" (CR 509.1b): menace with another number. */
-  | { k: 'minBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
+  | { k: 'minBlockers'; affected: { filter: ObjectFilter } | Ref; n: number; /** As many as the defending player controls: all of them or none, and n says nothing. */ all?: true }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
   /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
@@ -2740,6 +2756,8 @@ export type RuleModIR =
   | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } | Ref }
+  /** "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty" (CR 704.5i, 101.2). */
+  | { k: 'noLoyaltyRule'; affected: { filter: ObjectFilter } | Ref }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
@@ -2841,6 +2859,8 @@ export type RuleModIR =
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
         | 'protected';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number;
+      /** "Each opponent who attacked with a creature this turn": only a player who did. */
+      did?: 'attack' | 'spell' | /** "Attacked you or a planeswalker you control": the controller of the source. */ 'attackedYours';
       /** In an instruction, with limitPerTurn: "you can cast only one more spell this turn": that many beyond those cast before it. */
       more?: true; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
@@ -2868,7 +2888,8 @@ export type RuleModIR =
    */
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached'
       /** becomeUntapped: by no step, effect or cost (CR 701.26b, 101.2). beEnchanted: no Aura but the one that says so goes on it or stays on it (CR 303.4, 704.5m). crewVehicles: it is not tapped for a crew cost (CR 702.122a). */ | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles'
-      /** transform: CR 701.27. beTurnedUp: by nobody and nothing (CR 708.7). beEquipped: no Equipment goes on it or stays on it (CR 301.5c, 704.5n). */ | 'transform' | 'beTurnedUp' | 'beEquipped';
+      /** transform: CR 701.27. beTurnedUp: by nobody and nothing (CR 708.7). beEquipped: no Equipment goes on it or stays on it (CR 301.5c, 704.5n). */ | 'transform' | 'beTurnedUp' | 'beEquipped'
+      /** loseCounters: counters of counterKind are not removed from it (CR 122.1, 101.2); with stun counters it never untaps (CR 122.1d). */ | 'loseCounters';
       /** With beCountered: only by spells of these colors ("can't be countered by blue or black spells", CR 101.2). */ bySpells?: ObjectFilter;
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone';
         /** "Hexproof from that color" (CR 702.11e): only a spell or ability whose source has one of these. */
@@ -2893,6 +2914,7 @@ export type RuleModIR =
    */
   /** "You don't lose unspent red mana as steps and phases end" (CR 106.4, 500.5): mana of this color, or all of it. */
   | { k: 'keepsMana'; who: PlayerRef; color?: Color;
+      /** "... that mana becomes black instead". */ into?: Color;
       /** "If you would lose unspent mana, that mana becomes colorless instead": it stays, but as colorless mana. */
       colorless?: true }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true;
@@ -3115,6 +3137,12 @@ export type RuleModIR =
   | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR; /** "To activate ~'s abilities": only for those of the source itself. */ own?: true }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
+  /** "If you would flip a coin, instead flip two coins and ignore one" (CR 614.1a, 705.3): of two that differ the player who flips picks. */
+  | { k: 'twoCoins' }
+  /** "The first time you flip one or more coins each turn, those coins come up heads and you win those flips" (CR 705.3). */
+  | { k: 'firstCoinsWon' }
+  /** "Your devotion to each color and each combination of colors is increased by one" (CR 700.5). */
+  | { k: 'moreDevotion'; n: number }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
   | { k: 'lifeForColor'; color: Color }
   /** "Each spell that would cost less than three mana to cast costs three mana to cast": after every other change of its cost (CR 601.2f). */

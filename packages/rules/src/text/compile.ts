@@ -721,7 +721,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (s.op === 'aim' && s.what.t === 'target' && s.what.req.what === 'player' && s.what.req.max === 1) st.named = true;
         // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
         // "~ deals damage to target player equal to the number of cards in that player's hand": likewise.
-        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1)
+        const ofItself = ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) || (s.op === 'damage' && s.to.t === 'target' && (s.to.req.what === 'player' || s.to.req.who !== undefined) && s.to.req.max === 1)
           // "Separate all creatures target player controls into two piles ... of that player's choice".
           || (s.op === 'piles' && s.of?.t === 'each' && s.of.of?.t === 'target');
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
@@ -742,7 +742,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         // "Exile target player's graveyard. That player ...": the one player whose cards those were.
         if ('what' in s && typeof s.what === 'object' && s.what.t === 'each' && s.what.of?.t === 'target' && s.what.of.req.what === 'player' && s.what.of.req.max === 1) st.named = true;
         // "~ deals 2 damage to target player. Then that player ...": the one player the first instruction targeted (CR 608.2c).
-        if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && s.to.req.what === 'player' && s.to.req.max === 1) st.named = true;
+        if (s.op === 'damage' && st.prev === undefined && s.to.t === 'target' && (s.to.req.what === 'player' || s.to.req.who !== undefined) && s.to.req.max === 1) st.named = true;
       }
     }
     st.prev = out;

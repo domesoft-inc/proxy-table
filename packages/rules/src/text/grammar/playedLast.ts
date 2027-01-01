@@ -9,6 +9,7 @@ import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, tok, word } f
 import { oneOfEach as kindsApart } from './digs.js';
 import { objectRef } from './target.js';
 import { quantityPhrase } from './quantity.js';
+import { nextAcross, nextClauses } from './playedNext.js';
 
 type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
@@ -123,5 +124,5 @@ const onlyMore: P<Steps> = map(seq(lit('you can cast only'), number, lit('more (
 
 /** "Unless its controller pays mana equal to the greatest power among creatures you control." */
 export const unlessWorth: P<Quantity> = map(seq(lit('unless its controller pays mana equal to'), lazy(() => quantityPhrase)), ([, n]) => n);
-export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, exiledToYard, commandersHome, commandersToHand, harness, noCreature, overflowsToMana, restToYards];
-export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune, counteredInTime, asMuchToItself);
+export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, exiledToYard, commandersHome, commandersToHand, harness, noCreature, overflowsToMana, restToYards, ...nextClauses];
+export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune, counteredInTime, asMuchToItself, nextAcross);
