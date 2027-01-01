@@ -650,7 +650,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
-      case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -666,6 +667,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
+          // "Put target creature card from an opponent's graveyard onto the battlefield under your control. Then that player mills": whose graveyard it was is its owner (CR 404.1).
+          else if (plain && st.prev?.op === 'move' && st.prev.under === 'you' && st.prev.what.t === 'target' && st.prev.what.req.max === 1 && st.prev.what.req.what === 'object' && st.prev.what.req.filter?.zone === 'graveyard' && st.prev.what.req.filter.controller === 'opponent') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
           // (What was put onto the battlefield under your control has you for its controller: whose it was is then left open.)
           else if (st.prev && aboutTheirs(st.prev) && !(st.prev.op === 'move' && st.prev.under === 'you') && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;

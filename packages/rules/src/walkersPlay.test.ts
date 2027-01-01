@@ -97,6 +97,8 @@ describe('sizes, tokens and two verbs', () => {
     const t = playedWhole({ battlefield: [[readCard('Test Dish', 'Artifact Creature — Alien', '{2}', "{3}: Until end of turn, this creature's base power becomes equal to the number of lands you control.", '0/4'), basic('Forest', 'F1'), basic('Forest', 'F2')], []] });
     t.activate(0, 'Test Dish', 0);
     expect(sizeOf(t, 'Test Dish')).toStrictEqual([2, 4]);
+    const a = written('Test Dish', 'Artifact Creature — Alien', '{2}', "{3}: Until end of turn, this creature's base power becomes equal to the number of lands you control.", { pt: '0/4' }).extra[0];
+    expect(a && explainAbility(a)).toContain(' has base power equal to the number of lands you control');
   });
   it('its controller incubates its mana value', () => {
     const t = playedWhole({ hands: [[word('Exile target nonland permanent. Its controller incubates X, where X is its mana value.')], []], battlefield: [[], [ox('Far Ox', '{2}{G}')]] });

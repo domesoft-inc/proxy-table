@@ -119,6 +119,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(?<=: |\. |^)(~|This creature|[A-Z][a-z]+) deals ([^.\n"]*?) and gains ([a-z ]+ until end of turn)(?=\.)/gm, '$1 deals $2. $1 gains $3'],
   [/(?<=\bLook at the top card of your library\. You may )reveal (?:that card|it) and put it into your hand(?=\. If you do, )/g, 'put that card revealed into your hand'],
   [/\b[Uu]ntil end of turn, (~|this creature|this artifact)'s base power becomes equal to ([^.,\n"]+)(?=\.)/g, '$1 has base power equal to $2 until end of turn'],
+  [/(?<=\bput one of them into your hand and the (?:rest|other) on the bottom of your library(?: in (?:any|a random) order)?\. If [^.\n]*, )instead put (two|three) of them into your hand and the rest on the bottom of your library(?: in (?:any|a random) order)?(?=\.)/gi, 'put $1 of those cards into your hand instead'],
+  [/(?<=\bExile the top (?:[a-z]+|X) cards of your library\. You may cast )((?:instant|sorcery|creature|artifact)[a-z ]* spells (?:with mana value (?:X|\d+) or less )?from among them without paying their mana costs\. Then put )all cards exiled this way that weren't cast(?= into your graveyard\.)/g, 'any number of $1the rest'],
   // What the tokens have, said after an amount, is said with them.
   [/(?<=if any of those cards remain exiled, [^.\n"]*)(creature token)( for each card put into your graveyard this way)\. Those tokens have ("[^"\n]*")/gi, '$1 with $3$2.'],
   // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".
