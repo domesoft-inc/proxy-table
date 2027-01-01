@@ -372,7 +372,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           // rules.ts and mana.ts judge these without the library or anything to compare with.
           const k = mod.rule.k;
           // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
-          const { targets, ...rest } = mod.rule;
+          // (That a card has an Adventure is printed on it, traits.ts.)
+          const { targets, ...rest } = k === 'costChange' && isRec(mod.rule.spells) && JSON.stringify(mod.rule.spells.trait) === '{"adventure":true}' ? { ...mod.rule, spells: { ...mod.rule.spells, trait: undefined } } : mod.rule;
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attached') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }

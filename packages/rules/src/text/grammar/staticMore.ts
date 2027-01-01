@@ -51,7 +51,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard' || handSize(q.count)) && printed(q.count);
   if ('colorsAmong' in q) return !q.cast && (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('kindsAmong' in q) return q.kind !== 'power' && printed(q.kindsAmong);
-  if ('party' in q) return true;
+  if ('party' in q || ('yours' in q && q.yours === 'speed')) return true;
   if ('playerCounters' in q || 'commandersValue' in q) return true;
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
   if ('total' in q && q.total === 'counters') return (q.of.zone === undefined || q.of.zone === 'battlefield') && printed(q.of);

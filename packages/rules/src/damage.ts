@@ -2,7 +2,7 @@
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
 import { enchantedPlayer } from './enchantPlayer.js';
-import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js';
+import { conditionHolds, counted, isProtected, protectedByStatic } from './playerRules.js';
 import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
@@ -92,7 +92,9 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
       const { n, countersOnIt, half, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
       const but = half ? Math.floor(hit.n / 2) : ir.rep.apply.but;
-      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, you: src.controller, name: src.name, n, ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
+      // "Prevent X of that damage, where X is ...": counted as it would be dealt.
+      const some = n === 'all' ? n : counted(state, lib, n, src.controller, src.id, 0);
+      if (some !== null) out.push({ src: src.id, you: src.controller, name: src.name, n: some, ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
         ...(countersOnIt !== undefined && !eachPrevented && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }

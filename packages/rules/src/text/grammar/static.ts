@@ -411,6 +411,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
   map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(seq(filterPhrase, lit("aren't put into their owners' graveyards for having 0 loyalty")), ([f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLoyaltyRule', affected: { filter: f.f } })] } : null)),
+  map(lit("if there are exactly two permanents named ~ on the battlefield , the legend rule doesn't apply to them"), () => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: { namedAsSelf: true } } })], cond: { c: 'compare' as const, a: { count: { namedAsSelf: true as const } }, cmp: '=' as const, b: 2 } })),
   map(lit("the legend rule doesn't apply"), () => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: {} } })] })),
   map(seq(lit('if you would draw a card while your library has no cards in it'), punct(','), lit('you win the game instead')), () => ({ mods: [rule({ k: 'winOnEmptyDraw', who: 'you' })] })),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
