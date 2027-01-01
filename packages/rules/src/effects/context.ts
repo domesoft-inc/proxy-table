@@ -1138,6 +1138,18 @@ export function ofThem(run: Run, who: PlayerRef, seat: Seat, steps: readonly QSt
   return [{ op: '_player', binding: { player: seat } }, ...steps, { op: '_player', binding: null }];
 }
 
+/**
+ * "Its controller may put a +1/+1 counter on ~, then draw a card": all of it is done by the one player who was offered it
+ * (CR 608.2c, 608.2d). An instruction on the way may make something else "it", so they are "that player" while it is done.
+ */
+export function byWhoWasOffered(run: Run, who: PlayerRef, seat: Seat, steps: readonly StepIR[]): QStep[] {
+  const words = JSON.stringify(steps);
+  if (steps.length < 2 || (who !== 'controllerOfIt' && who !== 'ownerOfIt' && who !== 'thatOrController') || /"thatPlayer"|"name":"player"/.test(words)) return [...steps];
+  const told = words.replace(new RegExp('"(who|under)":"' + who + '"', 'g'), '"$1":"thatPlayer"');
+  if (told === words) return [...steps];
+  return [{ op: '_player', binding: { player: seat } }, ...(JSON.parse(told) as StepIR[]), { op: '_player', binding: run.st.bindings.player ?? null }];
+}
+
 /** What f finds while "that player" is this one. */
 export function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
   const { bindings } = run.st;
