@@ -314,6 +314,8 @@ const create: P<Steps> = alt(
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
   // "Investigate twice", "investigate once for each opponent who ..." (CR 701.16a).
+  // (processOf says what the process is.)
+  map(seq(lit('repeat this process'), opt(word('once'))), ([, once]) => one({ op: 'again', ...(once ? { once: true as const } : {}) })),
   map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n), map(lit('that many times'), () => ({ bound: 'amount' }) as Quantity), forEach)), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
   map(lit('proliferate twice'), (): Steps => [{ op: 'proliferate' }, { op: 'proliferate' }]),
   map(seq(word('proliferate'), amount, word('times')), ([, n]) => one({ op: 'proliferate', n })),
@@ -2037,6 +2039,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (copied && copied.i === e) { out.steps.push(...copied.v); return; }
     // "If you search your library this way, shuffle": the search of several zones before it does that itself (library.ts).
     if (whole(shuffleIfSearched) && endsInWideSearch(out.steps)) return;
+    // "... repeat this process once. If you search your library this way, shuffle.": each search here shuffles by itself (CR 701.23h would make them one search).
+    if (whole(shuffleIfSearched) && JSON.stringify(out.steps).includes('"op":"again"') && JSON.stringify(out.steps).includes('"op":"search","who":"you"')) return;
     // Instructions of several sentences: looking at the top cards, exiling them to play.
     const across = acrossSentences(all, s, c);
     if (across && (across.i === to || at(all, across.i, punct('.', ';'), c) !== null)) {
@@ -2605,8 +2609,19 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (did || cond) { skipTo = wideDo.i; return; }
     }
     if (ifYouDo !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: later(ifYouDo) } : null))) return;
+    // "If it's a permanent card, you may put it onto the battlefield. If you do, ...": of the choice, which was only offered then.
+    if (ifYouDo !== null && last?.op === 'if' && !last.otherwise) {
+      const offered = last.then.steps[last.then.steps.length - 1];
+      if (offered?.op === 'may' && !offered.ifYouDo && !offered.whenYouDo && !offered.ifYouDont) {
+        out.steps[out.steps.length - 1] = { ...last, then: { steps: [...last.then.steps.slice(0, -1), { ...offered, ifYouDo: later(ifYouDo) }] } };
+        return;
+      }
+    }
     // "Exile target card. If you do, ...": after an instruction that is no choice, whether it happened (namedTokens.ts).
-    const happened = ifYouDo === null ? null : ifYouDid(last);
+    const before = out.steps[out.steps.length - 2];
+    // "You may put it onto the battlefield" of a card just exiled is a choice of up to one and a move (aside.ts).
+    const entered: ConditionIR | null = last?.op === 'move' && last.to === 'battlefield' && last.what.t === 'it' && before?.op === 'chooses' && before.upTo && before.aside ? { c: 'result', of: 'entered' } : null;
+    const happened = ifYouDo === null ? null : entered ?? ifYouDid(last);
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && (last.op === 'counters' || (last.op === 'move' && last.what.t === 'linked' && last.pick))) { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
     if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: later(ifYouDo) }); return; }

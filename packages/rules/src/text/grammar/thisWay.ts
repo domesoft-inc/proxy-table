@@ -173,6 +173,10 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
+  // "If two cards that share a color were milled this way", "if two or more of those cards have the same name" (said of what was just exiled).
+  map(seq(number, opt(lit('or more')), noun, lit('that share'), alt(map(lit('a color'), () => 'color' as const), map(lit('a card type'), () => 'cardType' as const), map(lit('all their card types'), () => 'allCardTypes' as const)), isWas, done, THIS_WAY),
+    ([n, , nn, , share, , of]) => (n < 2 || !nn.plural ? null : withFilter({ c: 'result' as const, of, n: ['>=', n] as [Comparison, number], share }, nn.f))),
+  map(seq(number, lit('or more of those cards have the same name')), ([n]) => (n < 2 ? null : { c: 'result' as const, of: 'exiled' as const, n: ['>=', n] as [Comparison, number], share: 'name' as const })),
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
   // "If you didn't put a card into your hand this way", "if you put a Town card into your hand this way" (effects/cards.ts dig, a move to a hand).

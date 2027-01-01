@@ -1067,7 +1067,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
     case 'process': if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'X plus one') + ' times: ' + chainText(s.body.steps));
       return one(chainText(s.body.steps));
-    case 'again': return one('repeat this process');
+    case 'again': return one('repeat this process' + (s.once ? ' once' : ''));
     case 'exileEach': return one((s.who ? PLAYER_WORDS[s.who] : 'each player') + (s.reveals ? ' reveals' : ' exiles') + ' cards from the top of their library until they ' + (s.reveals ? 'reveal ' : 'exile ') + aFilter({ ...s.until }));
     case 'keepOut': return one('that player chooses one of the cards that stopped it');
     case 'shareKeywords': {
@@ -1994,6 +1994,7 @@ export function conditionText(c: ConditionIR): string {
       const more = c.n ? c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : c.n[0] === '=' ? ' ' : ' or more ') : null;
       const tail = ' this way';
       if (c.hand) return 'your hand was discarded' + tail;
+      if (c.share !== undefined) { const { share, ...plain } = c; return conditionText(plain).replace(' or more ', ' ').replace(/ (?=were )/, share === 'name' ? ' with the same name ' : ' that share ' + (share === 'color' ? 'a color ' : share === 'cardType' ? 'a card type ' : 'all their card types ')); }
       if (c.was) return 'it was ' + (Object.keys(c.filter ?? {}).join() === 'attacking' ? 'attacking' : aFilter(c.filter ?? {}));
       if (c.of === 'died') return (more !== null ? more + resultNoun('x', c.filter, true).replace(/ x$/, '') + ' died' : article(resultNoun('x', c.filter, false).replace(/ x$/, '')) + ' died') + tail;
       if (c.of === 'returned') return (more !== null ? more + resultNoun(c.of, c.filter, true).replace(' returned ', ' were returned ') : article(resultNoun(c.of, c.filter, false)).replace(' returned ', ' was returned ')) + tail;

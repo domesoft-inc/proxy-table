@@ -57,6 +57,8 @@ const COUNTERS_ON_SELF = '{"countersOn":{"t":"self"}';
  */
 function ofMaker(a: AbilityIR, raw: string, name: string): AbilityIR | null {
   if ((a.kind !== 'triggered' && a.kind !== 'activated' && a.kind !== 'spell') || !MAKES.test(raw)) return a;
+  // An explanation (explain.ts) writes "~" for the token in its own ability.
+  if (raw.includes('~')) return a;
   const said = namedIn(raw, name);
   // ("Each Garruk you control" is a description, "named Sound the Call" a name.)
   if (said === null || !/≈/.test(said.replace(/\bnamed ≈|\b(?:each|another|other) ≈/gi, ''))) return a;

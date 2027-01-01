@@ -15,7 +15,7 @@ import * as zones from '../zones.js';
 import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
-import type { GameState, ObjId, Target } from '../state.js';
+import type { Derived, GameState, ObjId, Target } from '../state.js';
 import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -31,6 +31,12 @@ function lastTargets(state: GameState, id: ObjId): Target[] {
   }
   return [];
 }
+
+type Shared = NonNullable<Extract<ConditionIR, { c: 'result' }>['share']>;
+/** What an object has that another may have too (CR 105.2, 205.2a, 201.2). */
+const sharedKeys = (d: Derived, by: Shared): string[] => (by === 'color' ? [...d.colors] : by === 'cardType' ? [...d.types] : by === 'allCardTypes' ? [[...d.types].sort().join()] : d.name ? [d.name] : []);
+/** The most of them that have one of these in common. */
+const mostAlike = (keys: readonly string[][]): number => Math.max(0, ...[...new Set(keys.flat())].map((k) => keys.filter((x) => x.includes(k)).length));
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
   const { state } = run;
@@ -272,7 +278,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
       const [cmp, n] = cond.n ?? ['>=', 1];
-      const have = items.length;
+      const have = cond.share === undefined ? items.length : mostAlike(items.map((x) => sharedKeys(x.lki, cond.share as Shared)));
       return { '<': have < n, '<=': have <= n, '=': have === n, '>=': have >= n, '>': have > n, '!=': have !== n }[cmp];
     }
     case 'spentFrom': {

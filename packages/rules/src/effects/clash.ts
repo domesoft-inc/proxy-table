@@ -47,11 +47,11 @@ export function process(run: Run, step: StepOf<'process'>): Out {
     run.memo.process = { body: step.body, times: 0, left: n - 1 };
     return n === 1 ? step.body.steps : [...step.body.steps, { op: 'again' }];
   }
-  run.memo.process = { body: step.body, times: 0 };
+  run.memo.process = { body: step.body, times: 0, them: [...run.memo.them] };
   return step.body.steps;
 }
 
-export function again(run: Run): Out {
+export function again(run: Run, step: StepOf<'again'>): Out {
   const p = run.memo.process;
   if (!p) return 'next';
   p.times += 1;
@@ -59,5 +59,9 @@ export function again(run: Run): Out {
     p.left -= 1;
     return p.left <= 0 ? p.body.steps : [...p.body.steps, { op: 'again' }];
   }
+  // "It" is again what it was as the process began.
+  if (p.them) run.memo.them = [...p.them];
+  // "... once": what comes before the instruction this one stands in.
+  if (step.once) return p.body.steps.slice(0, p.body.steps.findIndex((s) => JSON.stringify(s).includes('"op":"again"')));
   return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : p.body.steps;
 }

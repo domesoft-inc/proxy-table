@@ -124,7 +124,7 @@ export interface Memo {
   nobody?: true;
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
-  process?: { body: EffectIR; times: number; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
+  process?: { body: EffectIR; times: number; /** What "it" was as it began. */ them?: ObjId[]; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
   /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
   tuck?: ObjId[];
   /** What got the most votes (effects/vote.ts). */

@@ -856,7 +856,7 @@ export type StepIR =
   | { op: 'clash'; who: PlayerRef }
   /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
   | { op: 'process'; body: EffectIR; /** "Repeat the following process X times": how often in all, with no 'again' in it. */ times?: Quantity }
-  | { op: 'again'; /** Only as the reader works (grammar/clash.ts processOf): "repeat this process six more times". */ more?: Quantity }
+  | { op: 'again'; /** "If you control eight or more lands, repeat this process once": what comes before the instruction it stands in, and no more. */ once?: true; /** Only as the reader works (grammar/clash.ts processOf): "repeat this process six more times". */ more?: Quantity }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
   | { op: 'exileEach'; until: ObjectFilter; /** Absent: each player. reveals: they are shown and stay on top. */ who?: PlayerRef; reveals?: true }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
@@ -2058,6 +2058,7 @@ export type ConditionIR =
   | { c: 'unpaid' }
   /** "If an artifact was destroyed this way": the instruction before did it to one or more (n) such objects (CR 608.2c). */
   | { c: 'result'; of: ResultOf; filter?: ObjectFilter; n?: [Comparison, number]; paid?: true;
+      /** With n: that many of them have this in common ("two cards that share a color", "with the same name"). */ share?: 'color' | 'cardType' | 'allCardTypes' | 'name';
       /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
