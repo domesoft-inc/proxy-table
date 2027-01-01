@@ -189,7 +189,10 @@ export function askFor(run: Run, prompts: Prompt | Prompt[], order: PromptGroup[
 
 /** The source of the resolving object as it is, or as it last was (CR 113.7a, 608.2h). */
 export function sourceDerived(run: Run): Derived | null {
-  return sourceDerivedOf(run.state, run.lib, run.obj);
+  const { state, st } = run;
+  const now = sourceDerivedOf(state, run.lib, run.obj);
+  // "When that creature dies this turn, ~ deals 3 damage" of a spell that has resolved, or a permanent that has left: as it last was (CR 608.2h, 113.7a).
+  return now ?? (st.source === null ? null : leftAs(state, st.source, -1, 'stack') ?? leftAs(state, st.source));
 }
 
 export function bindingObj(b: Binding | undefined): ObjId | null {

@@ -248,3 +248,17 @@ describe('what was sacrificed or beheld in between is not "it" (CR 608.2c)', () 
     expect(land?.status.tapped).toBe(false);
   });
 });
+
+describe('"when that creature dies this turn, ~ deals damage" of a spell or permanent that is gone by then (CR 603.7, 608.2h)', () => {
+  const later = "When that creature dies this turn, Test Sear deals 3 damage to the creature's controller.";
+  it('a spell', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Sear', 'Instant', '{R}', 'Test Sear deals 2 damage to target creature. ' + later)], []], battlefield: [[], [bear('Test Foe')]] });
+    t.cast(0, 'Test Sear', aimAt(['Test Foe']));
+    expect([t.life(1), t.sc.state.zones.battlefield]).toStrictEqual([37, []]);
+  });
+  it('a permanent sacrificed for the ability', () => {
+    const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Sear', 'Artifact', '{R}', 'Sacrifice this artifact: This artifact deals 2 damage to target creature. ' + later)], [bear('Test Foe')]] });
+    t.activate(0, 'Test Sear', 0, aimAt(['Test Foe']));
+    expect([t.life(1), t.sc.state.zones.battlefield]).toStrictEqual([37, []]);
+  });
+});
