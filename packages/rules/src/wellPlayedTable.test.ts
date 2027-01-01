@@ -5,7 +5,7 @@ import { goadedBy, ruleBoard } from './rules.js';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { inKnownWords } from './text/sameWords.js';
-import { basic, commander } from './testing/scenario.js';
+import { basic, commander, type CardSpec } from './testing/scenario.js';
 import { aimAt, playedWhole, readCard, type PlayTable } from './testing/play.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(inKnownWords({ name: 'Test Thing', text } as never), { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
@@ -133,5 +133,22 @@ describe('one choice, one exchange, one shield', () => {
     const t = playedWhole({ hands: [[spell('Prevent all combat damage that would be dealt to you and planeswalkers you control this turn.')], []] });
     t.cast(0, 'Test Spell');
     expect(t.sc.state.shields?.[0]).toMatchObject({ seats: [0], withPermanents: 'planeswalkers', combat: true });
+  });
+});
+
+describe('cast converted, a Vehicle that is a creature in its own turn (CR 702.161, 702.162, 701.28)', () => {
+  const robot = (): CardSpec => {
+    const c = readCard('Test Robot', 'Legendary Artifact Creature — Robot', '{4}{R}', 'More Than Meets the Eye {2}{R}\nWhen Test Robot enters, you gain 1 life.', '3/4');
+    const back = readCard('Test Racer', 'Legendary Artifact — Vehicle', '', 'Living metal\n{1}: Convert Test Racer.', '3/2');
+    return { ...c, back };
+  };
+  it('from the hand for that cost, as its back face', () => {
+    const t = playedWhole({ hands: [[robot()], []] });
+    t.cast(0, 'Test Robot', undefined, 'back');
+    const at = () => chars(t.sc.state, t.sc.lib, t.sc.state.zones.battlefield[0]!);
+    expect(at()).toMatchObject({ name: 'Test Racer', types: ['artifact', 'creature'], power: 3, toughness: 2 });
+    expect(t.life(0)).toBe(40);
+    t.activate(0, 'Test Racer', at().abilities.findIndex((a) => a.ir.kind === 'activated'));
+    expect(at()).toMatchObject({ name: 'Test Robot', power: 3, toughness: 4 });
   });
 });

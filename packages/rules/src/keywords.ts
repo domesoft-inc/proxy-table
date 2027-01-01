@@ -82,6 +82,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   miracle: info('miracle', 'Miracle', '702.94', 4, 'cost'),
   entwine: info('entwine', 'Entwine', '702.42', 4, 'cost'),
   disturb: info('disturb', 'Disturb', '702.146', 4, 'cost'),
+  castConverted: info('castConverted', 'More Than Meets the Eye', '702.162', 4, 'cost'),
   prowl: info('prowl', 'Prowl', '702.76', 4, 'cost'),
   surge: info('surge', 'Surge', '702.117', 4, 'cost'),
   freerunning: info('freerunning', 'Freerunning', '702.173', 4, 'cost'),

@@ -102,6 +102,9 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // To convert a permanent is to transform it (CR 701.28a); first, so that the sentences below find the word they know.
+  [/\b([Cc])onvert(s?) (?=~|it\b|[A-Z])/g, (_all: string, c: string, more: string) => (c === 'C' ? 'T' : 't') + 'ransform' + more + ' '],
+  [/\bto the battlefield converted\b/g, 'to the battlefield transformed'],
   // "The amassed Army" right after amassing (CR 701.47b), "the exiled card" right after exiling one: what was just spoken of.
   [/\b([Aa]mass [A-Z][a-z]+ \d+), then ([^.\n]*), where X is the amassed Army's power\b/g, '$1. $2, where X is its power'],
   [/\b([Aa]mass [A-Z][a-z]+ \d+\. When you do, [^.\n]*? deals) X damage to ([^.\n]*), where X is the amassed Army's power\b/g, '$1 damage equal to its power to $2'],
@@ -736,6 +739,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bUntap all ([a-z ]+?) you control and all \1 target opponent controls\./g, 'Untap all $1 you control. Untap all $1 target opponent controls.'],
   [/\bopponent who has more cards in their hand than you\b/g, 'opponent who has more cards in hand than you'],
   [/\b(Each (?:player|opponent)) chooses (an? [a-z]+(?:, an? [a-z]+)*, and an? [a-z]+) from among the ([a-z ]*permanents) they control, then sacrifices the rest\b/g, '$1 chooses from among the $3 they control $2, then sacrifices the rest'],
+  // Living metal (CR 702.161a).
+  [/^Living metal(?: \([^)\n]*\))?$/gm, 'During your turn, ~ is a creature in addition to its other types.'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

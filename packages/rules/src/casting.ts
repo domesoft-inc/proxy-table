@@ -64,7 +64,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { SNEAK_TAG } from './dash.js';
-import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -168,7 +168,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   const def = getDef(lib, card.def);
   if (def.isToken) return def.name + ' is a token, not a card: it can be neither cast nor played.';
   if (def.two === 'prepare' && face === 'back') return 'The spell of ' + def.name + ' is cast only while a permanent with it is prepared.';   // CR 723.3
-  if (face === 'back' && def.faces.length > 1 && !choosesFace(def) && !(obj.zone === 'graveyard' && disturbCost(state, lib, obj))) {
+  if (face === 'back' && def.faces.length > 1 && !choosesFace(def) && turnedCost(state, lib, obj) === null) {
     return def.name + ' is cast and played front face up only: its other face comes up when it transforms.';
   }
   return null;
@@ -1935,7 +1935,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       const def = cardOf(state, card);
       // CR 712.8b, 712.9: only a modal double-faced card offers its back face.
       // CR 709.3, 716.3, 721.3: so do a split card its other half, and an adventurer or omen card its inset spell.
-      const faces: ('front' | 'back')[] = def && choosesFace(getDef(lib, def.def)) || (card.zone === 'graveyard' && disturbCost(state, lib, card)) ? ['front', 'back'] : ['front'];
+      const faces: ('front' | 'back')[] = def && choosesFace(getDef(lib, def.def)) || turnedCost(state, lib, card) !== null ? ['front', 'back'] : ['front'];
       for (const face of faces) {
         if (playLandProblem(state, lib, seat, card.id, face) === null) {
           hints.push({ action: { t: 'playLand', obj: card.id, face }, obj: card.id, label: 'Play' });

@@ -303,11 +303,14 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
   return null;
 }
 /** The disturb cost of a card (CR 702.146a), or null: read off its front face, whichever face is being looked at. */
-export function disturbCost(state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null {
+export const disturbCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, 'disturb');
+/** What its back face may be cast for from where the card is: disturb from the graveyard, More Than Meets the Eye from anywhere else it can be cast (CR 702.146a, 702.162a). */
+export const turnedCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, obj.zone === 'graveyard' ? 'disturb' : 'castConverted');
+function frontCost(state: GameState, lib: CardLibrary, obj: GameObject, kw: 'disturb' | 'castConverted'): CostIR | null {
   const own = cardOf(state, obj);
   const def = own ? getDef(lib, own.def) : null;
   if (!def || obj.kind !== 'card' || def.faces.length < 2) return null;
-  for (const a of faceOf(def, 'front').abilities) if (a.kind === 'keyword' && a.kw === 'disturb' && a.cost) return a.cost;
+  for (const a of faceOf(def, 'front').abilities) if (a.kind === 'keyword' && a.kw === kw && a.cost) return a.cost;
   return null;
 }
 
@@ -361,7 +364,7 @@ export const OVERLOAD_TAG = 'overload';
 
 /** The tag of an alternative cost the card's own text gives ("You may pay {1}{B} rather than pay this spell's mana cost"), which the card may ask about (ConditionIR castHow). */
 const OWN_COST = 'own';
-const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
+const WORDS: Record<string, string> = { own: 'alternative', flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', jumpStart: 'jump-start', life: 'life', warp: 'warp', cleave: 'cleave', awaken: 'awaken', airbend: 'airbend', disturb: 'disturb', castConverted: 'More Than Meets the Eye', prowl: 'prowl', surge: 'surge', freerunning: 'freerunning', sneak: 'sneak', emerge: 'emerge', mutate: 'mutate', beamMeUp: 'beam me up' };
 
 /** What a rule says becomes of the spell and of the permanent it becomes. */
 const onward = (r: CastFrom): Permission => ({ ...(r.after ? { after: r.after } : {}), ...(r.enterWith ? { enterWith: r.enterWith } : {}) });
@@ -428,6 +431,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     const turned = disturbCost(state, lib, obj);
     if (turned) return [altWay('disturb', turned, {})];
   }
+  // CR 702.162a: converted, for that cost only.
+  const converted = d.face === 'back' && (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) ? turnedCost(state, lib, obj) : null;
+  if (converted) return [altWay('castConverted', converted, {})];
   if (copy) perms.push({});
   else if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
     perms.push({ plain: true });
