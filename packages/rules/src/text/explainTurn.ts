@@ -123,6 +123,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'sourceDealt': return 'a source you controlled dealt ' + fact.n + ' or more damage this turn';
     case 'hitCreature': return name(fact.by) + ' dealt damage to another creature this turn';
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
+    case 'attackedLastTurn': return name(fact.what) + " attacked during its controller's last turn";
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';
     case 'exerted': return name(fact.what) + ' has been exerted this turn';
     case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + (fact.also === undefined ? '' : ' or ' + ordinalWord(fact.also)) + ' time this ability has resolved this turn';

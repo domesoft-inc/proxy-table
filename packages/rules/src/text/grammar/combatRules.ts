@@ -134,7 +134,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
 export const otherThan: P<{ filter: ObjectFilter }> = map(seq(filterPhrase, lit('other than'), filterPhrase), ([a, , b]) =>
   (a.plural && b.plural && !a.f.not && !b.f.not && b.f.controller === undefined && b.f.zone === undefined ? { filter: sortFilter({ ...a.f, not: b.f }) } : null));
 
-const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'];
 
 /** Static abilities that do not start with what they affect: "All creatures able to block ~ do so" (CR 509.1c). */
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>

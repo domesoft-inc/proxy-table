@@ -341,7 +341,7 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-const aThings: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && f.f.zone === undefined ? f.f : null));
+const aThings: P<ObjectFilter> = map(filterPhrase, (f) => { const { zone, ...rest } = f.f; return f.plural && (zone === undefined || zone === 'battlefield') ? rest : null; });
 /** "Lands you control enter tapped this turn": also those that come later in it (CR 611.2c: no characteristic is changed). */
 const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')), ([what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilEOT'));
 /** "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." */

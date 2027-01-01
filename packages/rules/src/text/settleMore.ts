@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'kinOf' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);

@@ -28,6 +28,8 @@ export interface FilterEnv {
   lib?: CardLibrary;
   /** The same from computed characteristics, when the caller has every permanent at hand. */
   all?: readonly Derived[];
+  /** While the layers are being worked out: every permanent as it is so far (layers.ts); asking for its final values would begin the layers again. */
+  board?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
   /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
@@ -150,7 +152,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = countersOf(d.counters, f.counters.kind);
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;

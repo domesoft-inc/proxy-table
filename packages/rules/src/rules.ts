@@ -276,6 +276,11 @@ export function untargetable(state: GameState, d: Derived, by: Seat, from: Deriv
 
 const LANDWALK: Partial<Record<string, string>> = { forestwalk: 'Forest', islandwalk: 'Island', swampwalk: 'Swamp', mountainwalk: 'Mountain', plainswalk: 'Plains' };
 
+/** CR 702.14a: landwalk of lands that are also something else, or of a supertype. */
+const LANDWALK_OF: readonly (readonly [KeywordId, (d: Derived) => boolean])[] = [
+  ['artifactLandwalk', (d) => hasType(d, 'artifact')], ['legendaryLandwalk', (d) => d.supertypes.includes('legendary')], ['snowLandwalk', (d) => d.supertypes.includes('snow')],
+];
+
 /** The keywords of both as this block is judged: "can be blocked as though they didn't have islandwalk", "can block Dragons as though it had reach" (CR 609.4). */
 function asThough(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): { ak: readonly KeywordId[]; bk: readonly KeywordId[] } {
   let ak: readonly KeywordId[] = attacker.keywords;
@@ -298,6 +303,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   if (ak.includes('intimidate') && !artifact && !blocker.colors.some((c) => attacker.colors.includes(c))) return false;
   // CR 702.14c: landwalk, by what the defending player controls.
   if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
+  for (const [k, fits] of LANDWALK_OF) if (ak.includes(k) && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && fits(d))) return false;
   if (ak.includes('nonbasicLandwalk') && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && !d.supertypes.includes('basic'))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;

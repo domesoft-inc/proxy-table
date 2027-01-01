@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target, ZoneName } from './state.js';
 import { clone } from './clone.js';
-import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
+import { attackedLastTurn, isCommander, findObject, readTurnLog, turnLog } from './state.js';
 import { castHow } from './spellKeywords.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -570,6 +570,10 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       if (id === undefined) return null;
       const log = readTurnLog(state);
       return id !== null && ((log?.attacked.includes(id) ?? false) || Object.values(log?.blocks ?? {}).some((by) => by.includes(id)));
+    }
+    case 'attackedLastTurn': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && attackedLastTurn(state, id);
     }
     case 'wasHurt': {
       const id = env.idOf(fact.what);

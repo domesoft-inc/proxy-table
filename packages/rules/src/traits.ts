@@ -6,16 +6,28 @@ import type { ObjectFilter, Trait } from './ir.js';
 import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
-import type { Derived, GameState, Seat } from './state.js';
-import { readTurnLog } from './state.js';
+import type { Derived, GameState, ObjId, Seat } from './state.js';
+import { attackedLastTurn, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
+import { chosenFor } from './chosen.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
-export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[]): boolean {
+export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null): boolean {
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
   if (t.monarchs && monarchOf(state) !== d.controller) return false;
+  if (t.attackedLastTurn && !attackedLastTurn(state, d.id)) return false;
+  if (t.attackingChosen) {
+    const on = source ? chosenFor(state, source).player : undefined;
+    const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (on === undefined || !at || !('player' in at) || at.player !== on) return false;
+  }
+  if (t.colorOfHost) {
+    const to = source ? state.objects[source]?.attachedTo : undefined;
+    const host = to && 'obj' in to ? all?.find((x) => x.id === to.obj) ?? (lib ? chars(state, lib, to.obj) : undefined) : undefined;
+    if (!host || !host.colors.some((c) => d.colors.includes(c))) return false;
+  }
   if (t.nameless && d.name !== '') return false;
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {

@@ -547,6 +547,8 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
   }
   // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.
   playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + (at(b, id)?.power ?? 0), 0);
+  const attackers = answer.attacks.map((a) => a.id);
+  if (attackers.length > 0) { const me = playerOf(state, state.turn.active); me.attackersOf = [...(me.attackersOf ?? []), { turn: state.turn.number, ids: attackers }]; }
   // CR 508.1k: they become attacking creatures.
   for (const { id, target } of answer.attacks) {
     const defender = defenderFor(state, lib, target);

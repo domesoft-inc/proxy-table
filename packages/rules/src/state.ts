@@ -727,6 +727,8 @@ export interface PlayerState {
   attackedPower?: number;
   /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
   attackedPlayers?: { seat: Seat; turn: number }[];
+  /** The creatures that attacked on this player's turns, for "attacked during your last turn" (CR 508.1): the turn being played and the one before it. */
+  attackersOf?: { turn: number; ids: ObjId[] }[];
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
@@ -763,6 +765,7 @@ export function countTurn(state: GameState, seat: Seat, n: number): void {
   p.prevTurn = p.lastTurn;
   p.lastTurn = n;
   p.turnsTaken = (p.turnsTaken ?? 0) + 1;
+  if (p.attackersOf) p.attackersOf = p.attackersOf.filter((a) => a.turn >= (p.prevTurn ?? 0));
   if (p.attackedPlayers) p.attackedPlayers = p.attackedPlayers.filter((a) => a.turn >= (p.prevTurn ?? 0));
 }
 
@@ -770,6 +773,12 @@ export function countTurn(state: GameState, seat: Seat, n: number): void {
 export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
   return state.players.filter((p) => p.seat !== seat && p.status === 'playing'
     && (p.attackedPlayers ?? []).some((a) => a.seat === seat && a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn))).map((p) => p.seat);
+}
+
+/** Whether this object attacked during the last turn its controller finished (CR 508.1). */
+export function attackedLastTurn(state: GameState, id: ObjId): boolean {
+  const p = state.players[state.objects[id]?.controller ?? -1];
+  return p?.attackersOf?.some((a) => a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn) && a.ids.includes(id)) ?? false;
 }
 
 /** The amounts of Quantity yours. */
@@ -1232,7 +1241,7 @@ export type Modification =
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }                                         // 6
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */

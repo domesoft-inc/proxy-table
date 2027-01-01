@@ -145,7 +145,7 @@ export const MORE_KEYWORDS = [
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
   'gift',
   // A Saga entered at a chosen chapter (keywordEnters.ts, CR 702.155).
-  'readAhead', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'] as const;
+  'readAhead', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];
@@ -1491,7 +1491,7 @@ export const EXILED_FOR_COST = 'exiledForCost';
 export type KeywordQuality = { k: 'itsColors' } | { k: 'colorsAmong' | 'manaValuesAmong'; of: ObjectFilter } | { k: 'exiledTypes' } | { k: 'chosenPlayer' };
 /** A keyword handed on by its kind: landwalk and protection stand for each of them there is, with its quality (CR 702.14a, 702.16a). */
 export type SharedKind = KeywordId | 'landwalk' | 'protection';
-const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+const WALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'];
 export const keywordsOfKind = (kind: SharedKind): readonly KeywordId[] => (kind === 'landwalk' ? WALKS : [kind]);
 
 /** What a total is counted in, of a choice under a limit. */
@@ -1637,6 +1637,12 @@ export interface Trait {
   monarchs?: true;
   /** "That don't have a name" (CR 201.2). */
   nameless?: true;
+  /** "That attacked during its controller's last turn" (CR 508.1): the last of their turns that is over, or the one before the one being played. */
+  attackedLastTurn?: true;
+  /** "Attacking the last chosen player": the one the source keeps as chosen (CR 607.2d); the player, never a planeswalker of theirs. */
+  attackingChosen?: true;
+  /** "That share a color with equipped creature": with what the source is attached to (CR 105.2, 301.5). */
+  colorOfHost?: true;
 }
 
 export interface ObjectFilter {
@@ -2074,6 +2080,8 @@ export type TurnFactIR =
   | { k: 'sourceDealt'; n: number }
   /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
   | { k: 'attackedOrBlocked'; what: Ref }
+  /** "It attacked during your last turn" (CR 508.1): the last turn its controller finished. */
+  | { k: 'attackedLastTurn'; what: Ref }
   /** "~ was dealt damage this turn" (CR 120.3). */
   | { k: 'wasHurt'; what: Ref }
   /** "~ has been exerted this turn" (CR 701.43). */
@@ -2529,7 +2537,8 @@ export type PricedKeyword = 'flashback' | 'buyback' | 'dash' | 'blitz';
  */
 export type RuleModIR =
   /** "Its activated abilities can't be activated" (CR 602.5). exceptMana: "unless they're mana abilities". */
-  | { k: 'cantActivate'; affected: { filter: ObjectFilter } | Ref; exceptMana?: true }
+  | { k: 'cantActivate'; affected: { filter: ObjectFilter } | Ref; exceptMana?: true;
+      /** "With {T} in their costs" (CR 602.5): only those. */ tapping?: true }
   /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
   | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number; /** "Using its toughness rather than its power", and n says nothing. */ toughness?: true }
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
@@ -2698,7 +2707,9 @@ export type RuleModIR =
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
       exceptMana?: true;
       /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
-      loyalty?: true }
+      loyalty?: true;
+      /** For activate, "players can't cycle cards" (CR 702.29a): only cycling abilities, typecycling among them. */
+      cycling?: true }
   /**
    * Something that can't happen to objects (CR 101.2, 614.17): they can't be sacrificed, can't get
    * counters (of counterKind, any kind when absent), can't be the target of spells (by.spells) or
