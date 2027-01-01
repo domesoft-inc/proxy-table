@@ -1799,6 +1799,7 @@ function tapBonus(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus'
     return f && !f.plural && f.f.zone === undefined && Object.keys(f.f).every((k) => TAPPED_FIELDS.includes(k)) ? { k: 'tapBonus', on: 'enchanted', ...of, add: symbolsOf(symbols as string), each: f.f } : null;
   }
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
+  if (/^Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color\.?$/i.test(text)) return { k: 'tapBonus', on: 'yours', add: 'produced', filter: { types: ['land'] }, chosenColor: true, anyWay: true };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   const each = /^Whenever a player taps an? (land|Plains|Island|Swamp|Mountain|Forest) for mana, that player adds (?:(an additional )?((?:\{[WUBRGC]\})+)|(?:an additional )?one mana of any type that land produced)\.?$/i.exec(text);

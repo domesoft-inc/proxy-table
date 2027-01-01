@@ -705,7 +705,7 @@ export type StepIR =
    */
   /** "Return that card to the battlefield", of the card sacrificed to pay for the ability: "it" is that card, where the payment left it (CR 608.2k, 400.7j); nothing when it is no longer there. */
   | { op: 'recall' }
-  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true }
+  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; /** "The exiled cards": all this effect exiled, what was found with them, as far as they are still in exile. */ all?: true; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true }
   /**
    * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
@@ -730,6 +730,12 @@ export type StepIR =
   | { op: 'dealOut'; n: number; to: ('hand' | /** It stays on top. */ 'top' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** Keeps what "it" is under a name of its own while other instructions are done, for a description that speaks of it after them (effects/mostPlayed.ts). */
+  | { op: 'hold'; what: Ref }
+  /** "Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat ..." (CR 608.2c). */
+  | { op: 'exileUntilAlike' }
+  /** "For each of those cards, pay 4 life or put the card on top of your library": cards in the controller's hand (CR 119.4). */
+  | { op: 'keptForLife'; what: Ref; life: number }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
   | { op: 'animate'; tapped?: true;
       /** "It becomes an Aura with 'enchant creature put onto the battlefield with ~'. Put target creature card from a graveyard onto the battlefield ... and attach ~ to it": this card, and the source is an Aura from then on. */
@@ -1040,7 +1046,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** "At random": the generator picks. */ random?: true; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
@@ -1889,7 +1895,7 @@ export interface ObjectFilter {
   /** "with base power 0" (CR 208.4b). */
   basePower?: number;
   /** A graveyard card that was put there this turn: from the battlefield, from anywhere, from a library, from anywhere other than the battlefield (CR 400.7); 'milled': by being milled (CR 701.17). */
-  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere' | 'milled' | /** Its owner cycled or discarded it (CR 701.9a, 702.29a). */ 'discarded';
+  diedThisTurn?: true | /** A card in a hand that was drawn this turn (CR 121.1). */ 'drawn' | 'anywhere' | 'library' | 'elsewhere' | 'milled' | /** Its owner cycled or discarded it (CR 701.9a, 702.29a). */ 'discarded';
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
@@ -2194,6 +2200,10 @@ export type TurnFactIR =
   | { k: 'hitCreature'; by: Ref }
   /** "a source you controlled dealt 5 or more damage this turn": one source, all it dealt in the turn added up (CR 120.7, 608.2i). */
   | { k: 'sourceDealt'; n: number }
+  /** "red sources you controlled dealt 4 or more noncombat damage this turn": all such sources together, each of that color as it dealt it (CR 105.2, 120.3, 608.2i). */
+  | { k: 'colorDealt'; color: Color; n: number }
+  /** "You've added mana with this ability this turn": said of the triggered ability whose condition it is. */
+  | { k: 'addedMana'; by: Ref }
   /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
   | { k: 'attackedOrBlocked'; what: Ref }
   /** "It attacked during your last turn" (CR 508.1): the last turn its controller finished. */
@@ -2988,7 +2998,9 @@ export type RuleModIR =
       /** "Whenever you tap a creature for mana", "a snow land": any permanent like this, land or not. */
       filter?: ObjectFilter;
       /** "... is tapped for mana of the chosen color, ... one mana of that color" (CR 607.2d); add is then not looked at. */
-      chosenColor?: true }
+      chosenColor?: true;
+      /** "Whenever a land's ability causes you to add one or more mana of the chosen color": also by an ability that does not tap it. */
+      anyWay?: true }
   /**
    * "If you tap a permanent for mana, it produces twice as much of that mana instead", "If a land is tapped for mana, it
    * produces {B} instead of any other type and amount" (CR 106.12b; tapMade.ts). of: which permanents; youTap: tapped by the

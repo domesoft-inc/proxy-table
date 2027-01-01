@@ -12,6 +12,7 @@ import { filterPhrase } from './filter.js';
 import { energySymbol, quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
 import { counterKind } from './counterWords.js';
+import { colorWord } from './vocab.js';
 
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
 const atLeast: P<[Comparison, number]> = alt(
@@ -159,6 +160,8 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(itself, lit('was dealt damage'), thisTurn), ([what]) => fact({ k: 'wasHurt', what })),
   map(seq(itself, alt(lit("wasn't dealt damage"), lit('was not dealt damage')), thisTurn), ([what]) => ({ c: 'not' as const, cond: fact({ k: 'wasHurt', what }) })),
   map(seq(number, lit('or more damage was dealt to'), alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), thisTurn), ([n, , what]) => ({ c: 'compare' as const, a: { damageOn: what }, cmp: '>=' as const, b: n })),
+  map(seq(colorWord, lit('sources you controlled dealt'), number, lit('or more noncombat damage'), thisTurn), ([color, , n]) => fact({ k: 'colorDealt', color, n })),
+  map(seq(lit("you haven't added mana with this ability"), thisTurn), () => ({ c: 'not' as const, cond: fact({ k: 'addedMana', by: SELF }) })),
   map(seq(lit('a source you controlled dealt'), number, lit('or more damage'), thisTurn), ([, n]) => fact({ k: 'sourceDealt', n })),
   map(seq(lit('~ dealt damage to another creature'), thisTurn), () => fact({ k: 'hitCreature', by: SELF })),
   map(seq(lit('~'), alt(lit("didn't enter"), lit('did not enter')), opt(lit('the battlefield')), thisTurn), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { enteredThisTurn: true as const } } })),

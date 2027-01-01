@@ -191,7 +191,8 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
+  if (f.diedThisTurn === 'drawn') { if (d.zone !== 'hand' || readTurnLog(state)?.cameBy?.[d.id] !== 'draw') return false; }
+  else if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;

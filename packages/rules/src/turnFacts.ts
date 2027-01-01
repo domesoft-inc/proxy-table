@@ -53,8 +53,15 @@ const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 
 const castFor = (state: GameState, id: ObjId): number => findObject(state, id)?.stack?.paid.mana.length ?? 0;
 
 /** Counts an event into the parts of the turn's log this file keeps. find: an object as it is or last was. */
-export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null): void {
+export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null, asks: { drawnCards: boolean; colorDealt: boolean }): void {
   const b = e.e;
+  if (asks.drawnCards && b.k === 'zone' && b.to === 'hand' && b.cause === 'draw' && b.new !== null) (turnLog(state).cameBy ??= {})[b.new] = 'draw';
+  if (asks.colorDealt && b.k === 'damage' && !b.combat && b.n > 0) {
+    const seat = controllerOfSource(state, b.src, find);
+    const left = find(b.src) ? undefined : [...state.events].reverse().find((x) => x.e.k === 'zone' && x.e.old === b.src);
+    const by = find(b.src) ?? (left?.e.k === 'zone' ? left.e.lki : null);
+    if (seat !== null) (turnLog(state).noncombatBy ??= []).push({ seat, colors: by ? [...by.colors] : null, n: b.n });
+  }
   const zeros = (): number[] => Array.from({ length: state.seats }, () => 0);
   const inRange = (seat: Seat): boolean => seat >= 0 && seat < state.seats;
   if ((b.k === 'zone' && b.from === 'battlefield' && b.to !== 'battlefield' && !b.lki.types.includes('land')) || (b.k === 'cast' && findObject(state, b.obj)?.stack?.way?.tag === 'warp')) { const log = turnLog(state); log.voided = (log.voided ?? 0) + 1; }
@@ -573,6 +580,16 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       return attacked || (fact.as !== 'attacker' && Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id)));
     }
     case 'sourceDealt': return Object.values(readTurnLog(state)?.bySource ?? {}).some((dealt) => (dealt[env.controller] ?? 0) >= fact.n);
+    case 'colorDealt': {
+      const mine = (readTurnLog(state)?.noncombatBy ?? []).filter((x) => x.seat === env.controller);
+      const total = (of: typeof mine): number => of.reduce((sum, x) => sum + x.n, 0);
+      if (total(mine.filter((x) => x.colors?.includes(fact.color))) >= fact.n) return true;
+      return total(mine.filter((x) => x.colors === null || x.colors.includes(fact.color))) >= fact.n ? null : false;
+    }
+    case 'addedMana': {
+      const id = env.idOf(fact.by);
+      return id === undefined ? null : id !== null && (readTurnLog(state)?.counts?.[id + ':mana'] ?? 0) > 0;
+    }
     case 'hitCreature': {
       const id = env.idOf(fact.by);
       return id === undefined ? null : id !== null && (readTurnLog(state)?.hitCreatures?.[id] ?? []).some((x) => x !== id);

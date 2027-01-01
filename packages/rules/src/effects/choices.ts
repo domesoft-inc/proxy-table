@@ -1,5 +1,6 @@
 // Choices made as the effect resolves: modes, "you may", choosing a player, a player choosing
 // (CR 608.2d, 700.2).
+import { syncTurnLog } from '../triggers.js';
 import { makePrompt } from '../agenda.js';
 import { effectSteps, modalMax, modeTexts } from '../casting.js';
 import type { Modal } from '../modes.js';
@@ -509,6 +510,8 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
  * (CR 115.1): hexproof and the like do not stop the choice.
  */
 export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null, taken: readonly ObjId[] = []): Out {
+  // What was drawn a moment ago is in the turn's log only once that is brought up to date.
+  if (step.filter.diedThisTurn === 'drawn') syncTurnLog(run.state, run.lib);
   const { state, lib, memo } = run;
   if (step.plus) {
     const { plus: _plus, ...alone } = step;

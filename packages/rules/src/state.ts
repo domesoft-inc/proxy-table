@@ -1059,7 +1059,9 @@ export interface TurnLog {
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
   /** How each card put into a graveyard or into exile this turn came there, by the ids they have there (CR 400.7): milled, surveilled, otherwise from a library, or from elsewhere. */
-  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other'>;
+  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other' | /** Of a card in a hand, kept only when a card of the game asks. */ 'draw'>;
+  /** Noncombat damage dealt by sources each seat controlled, with the source's colors as it dealt it (null: not known); kept only when a card of the game asks. */
+  noncombatBy?: { seat: Seat; colors: Color[] | null; n: number }[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */

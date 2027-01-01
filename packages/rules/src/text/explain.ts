@@ -1396,6 +1396,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const kept = list(s.kinds.map((k) => (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k), 'and');
         return one(s.by === 'you' ? 'for ' + whose + ', you choose from among the ' + filterText(s.filter, true) + ' that player controls ' + kept : whose + (whose === 'you' ? ' choose' : ' chooses') + ' from among the ' + filterText(s.filter, true) + (whose === 'you' ? ' you control ' : ' they control ') + kept);
       }
+      if (s.who === 'you' && s.filter.zone === 'hand' && s.filter.diedThisTurn === 'drawn') return one('choose ' + amountText(s.n) + ' cards in your hand drawn this turn');
       if (s.who === 'you' && s.filter.zone === 'hand' && Object.keys(s.filter).length === 1 && next?.op === 'move' && next.to === 'library' && (next.pos === 'top' || next.pos === 'bottom') && next.what.t === 'it') {
         return { text: 'put ' + (s.n === 1 ? 'a card' : s.upTo && typeof s.n === 'object' && 'cards' in s.n ? 'any number of cards' : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' cards') + ' from your hand on ' + (next.pos === 'top' ? 'top of' : 'the bottom of') + ' your library' + (s.n === 1 ? '' : ' in any order'), used: 2 };
       }
@@ -1641,6 +1642,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'animate': if (s.what) return one('~ becomes an Aura that enchants what it puts onto the battlefield. Put ' + refText(s.what) + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control and attach ~ to it');
       if (s.tapped) return one('put enchanted creature card onto the battlefield tapped under your control and attach ~ to it');
       return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
+    case 'hold': return one('');
+    case 'exileUntilAlike': return one('exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first');
+    case 'keptForLife': return one('for each of those cards, pay ' + s.life + ' life or put the card on top of your library');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
@@ -2259,6 +2263,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'happened' && c.cond.what === 'landPlayed') return "you haven't played a land this turn";
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';
+      if (c.cond.c === 'turnFact' && c.cond.fact.k === 'addedMana') return "you haven't added mana with this ability this turn";
       if (c.cond.c === 'attacked') return (c.cond.what.t === 'self' ? '~' : refText(c.cond.what)) + " didn't attack this turn";
       if (c.cond.c === 'controls' && !c.cond.n && c.cond.filter.controller !== 'opponent') { const { controller: _c, ...f } = c.cond.filter; return 'you control no ' + filterText(f, true); }
       if (c.cond.c === 'happened' && c.cond.what === 'leftBattlefield' && c.cond.who === 'anyone') return 'no permanents left the battlefield this turn';
@@ -2645,7 +2650,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       if (r.times !== undefined) return when + ', it produces ' + (r.times === 2 ? 'twice' : r.times + ' times') + ' as much of that mana instead';
       return when + ', it produces ' + (r.make === 'anyColor' ? 'mana of a color of your choice' : (r.make ?? []).map((m) => '{' + m + '}').join(' or ')) + ' instead of any other type' + (r.one ? ' and amount' : '');
     }
-    case 'tapBonus': if (r.filter) {
+    case 'tapBonus': if (r.anyWay) return "Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color";
+      if (r.filter) {
       const thing = article(filterText(r.filter)).replace(/ card$/, ' permanent');
       return 'Whenever ' + (r.on === 'each' ? 'a player taps ' : 'you tap ') + thing + ' for ' + (r.on === 'yoursForC' ? '{C}' : r.chosenColor ? 'mana of the chosen color' : 'mana') + ', ' + (r.on === 'each' ? 'that player adds ' : 'add ')
         + (r.chosenColor ? 'an additional one mana of that color' : typeof r.add === 'string' ? 'one mana of any type that permanent produced' : 'an additional ' + r.add.map((t) => '{' + t + '}').join(''));

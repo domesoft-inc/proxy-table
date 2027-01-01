@@ -193,6 +193,13 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
   }
   const options = step.of === 'number' ? (step.values ?? []).map(String) : step.options ?? [];
   if (options.length === 0) return MANUAL('Make the choice the card asks for (the engine could not tell among what).');
+  if (step.random && step.of === 'number') {
+    const n = step.values?.[nextInt(state, options.length)] ?? 0;
+    run.st.bindings.chosenValue = { n };
+    run.st.bindings.amount = { n };
+    say(String(n));
+    return 'next';
+  }
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing for an effect',

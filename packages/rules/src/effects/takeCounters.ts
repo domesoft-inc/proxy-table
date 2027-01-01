@@ -7,6 +7,7 @@ import type { ObjId } from '../state.js';
 import { findObject, getObject, playerOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, objectsOf, quantity, whole } from './context.js';
+import { counterStays } from '../playerRules.js';
 import { changeCounters } from './counters.js';
 import { began, resultLog } from './results.js';
 

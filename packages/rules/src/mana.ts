@@ -88,10 +88,8 @@ export interface ManaAbilityInfo {
   /** What the mana does when it is spent on a spell (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
-  /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
-  bonus?: number;
-  /** The permanent that produces each of those units, in order. */
-  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[];
+  /** For each option, the permanents that produce the units at its end that are not the ability's own ("is tapped for mana"), in order. */
+  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[][];
   /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
   rider?: StepIR[];
   /** The life that takes from the ability's controller, as far as can be told before it happens. */
@@ -268,7 +266,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     info.options = [...ways.values()].map((w) => w.made);
     info.given = [...ways.values()].map((w) => w.given);
   }
-  if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
 
@@ -289,6 +287,7 @@ function hasTapBonus(lib: CardLibrary): boolean {
  */
 function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
   for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+    if (!info.tap && !rule.anyWay) continue;
     const host = src ? findObject(state, src.id)?.attachedTo : undefined;
     if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
     if (rule.filter ? !matchesFilter(rule.filter, d, { controller, source }) : rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
@@ -299,25 +298,26 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
       const made = info.options.filter((o) => o.length > 0);
       const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"' + only + '"') : false;
       if (!inX && !made.some((o) => o.includes(only))) continue;
-      // One ability that makes that mana in some of the ways it offers only: the mana added would have no one place among them.
-      if (inX || !made.every((o) => o.includes(only))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
+      // How much of X is that mana is known too late for this.
+      if (inX) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
     }
     if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
     const often = rule.each === undefined ? 1 : amountNow(state, lib, d, field ?? allChars(state, lib, 'battlefield'), { count: rule.each }) ?? 0;
     if (often === 0) continue;
-    const next = new Map<string, { made: ManaType[]; given: number[] }>();
+    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
+    const next = new Map<string, { made: ManaType[]; given: number[]; from: NonNullable<ManaAbilityInfo['bonusFrom']>[number] }>();
     info.options.forEach((o, k) => {
       if (o.length === 0) return;
       const given = info.given[k] ?? [];
-      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
+      const from = info.bonusFrom?.[k] ?? [];
+      // A way that makes none of that mana has nothing added to it.
+      if (only !== undefined && !o.slice(0, o.length - from.length).includes(only)) { next.set(o.join(',') + '/' + given.join(',') + '/' + from.length, { made: o, given, from }); return; }
+      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - from.length))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
         : [Array.from({ length: often }, () => (color === undefined ? rule.add as ManaType[] : [color])).flat()];
-      for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(','), { made: [...o, ...x], given });
+      for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(',') + '/' + (from.length + x.length), { made: [...o, ...x], given, from: [...from, ...x.map(() => producer)] });
     });
     if (next.size === 0) continue;
-    const added = rule.add === 'anyTwo' ? 2 : typeof rule.add === 'string' ? 1 : rule.chosenColor ? 1 : rule.add.length * often;
-    info.bonus = (info.bonus ?? 0) + added;
-    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
-    info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
+    info.bonusFrom = [...next.values()].map((x) => x.from);
     info.options = [...next.values()].map((x) => x.made);
     info.given = [...next.values()].map((x) => x.given);
   }
@@ -585,10 +585,10 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const snow = d.supertypes.includes('snow');
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
-  const own = made.length - (info.bonus ?? 0);
+  const own = made.length - (info.bonusFrom?.[option]?.length ?? 0);
   const from = madeBy(d);
   const added = (type: ManaType, i: number): ManaUnit => {
-    const by = info.bonusFrom?.[i - own];
+    const by = info.bonusFrom?.[option]?.[i - own];
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
   };
   return made.map((type, i) => (i >= own ? added(type, i) : {
@@ -779,11 +779,11 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
-    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonus ?? 0));
+    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
-  const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonus: 0, bonusFrom: [] };
-  if (full.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
+  const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonusFrom: [] };
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
   const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, full.given[0] ?? [], x);
 }

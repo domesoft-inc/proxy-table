@@ -39,6 +39,7 @@ import { emit, eventsSince } from './events.js';
 import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TargetReq, TriggerIR } from './ir.js';
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
+import { libraryFacts } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
 import type { Binding, Derived, GameObject, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
@@ -778,7 +779,7 @@ export function syncTurnLog(state: GameState, lib: CardLibrary): void {
   const find = (id: ObjId): Derived | null => (findObject(state, id) ? characteristics.chars(state, lib, id) : null);
   for (const e of events) {
     noteForTurn(state, e, find);
-    noteMore(state, e, find);
+    noteMore(state, e, find, libraryFacts(lib));
       noteMainPhase(state, lib, e);
   }
   turnLog(state).noted = state.eventSeq;
@@ -1671,7 +1672,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const counted = readTurnLog(state)?.noted ?? 0;
     if (e.seq >= counted) {
       noteForTurn(state, e, find);
-      noteMore(state, e, find);
+      noteMore(state, e, find, libraryFacts(lib));
       noteMainPhase(state, lib, e);
     }
     // Of those counted already, the ones after this event are not part of its count (CR 603.2h).

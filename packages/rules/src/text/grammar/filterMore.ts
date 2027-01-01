@@ -244,6 +244,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
   // ("A card not named ~" is a search's own, library.ts.)
   (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } }))(t, i, c); },
+  map(lit('in your hand that (was|were) drawn this turn'), (): Part => ({ diedThisTurn: 'drawn', zone: 'hand', controller: 'you' })),
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),
