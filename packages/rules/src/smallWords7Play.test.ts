@@ -7,6 +7,7 @@ import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { compileCard, learnNames } from './text/compile.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -458,5 +459,83 @@ it('reads these as well', () => {
     "At the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.",
     'Whenever you attack, double the number of each kind of counter on each Spider and legendary creature you control.',
     'At the beginning of combat on your turn, target creature gains your choice of first strike or vigilance until end of turn. If that creature is equipped, it gains first strike and vigilance until end of turn instead.',
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
+});
+
+it('mana at the next main phase of this turn, and never in another turn (CR 603.7b)', () => {
+  const t = table([host('Whenever ~ attacks, add {C}{C} at the beginning of your next main phase this turn.', '2/2')]);
+  fight(t, [['Test Host', 1]]);
+  expect([t.sc.state.turn.step, t.sc.state.players[0]?.pool.length, t.sc.state.delayed.length]).toEqual(['main2', 2, 0]);
+});
+
+it('turned face up, or a counter', () => {
+  const text = 'Whenever a creature you control deals combat damage to a player, turn that creature face up or put a +1/+1 counter on it.';
+  const t = table([host(text), elk()], [written('Test Veil', 'Sorcery', '{1}', 'Manifest the top card of your library.')], [], { libraries: [[elk('Hidden Elk', 4, 4), ...wood('A')], wood('B')] });
+  t.cast(0, 'Test Veil');
+  fight(t, [['Test Elk', 1]], [], say(false));
+  expect(countersOf(t, 'Test Elk')).toBe(1);
+  advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1' && s.turn.number > 1);
+  expect(t.sc.find('Hidden Elk').status.faceDown).toBe(true);
+  fight(t, [['Hidden Elk', 1]], [], say(true));
+  expect([t.sc.find('Hidden Elk').status.faceDown, countersOf(t, 'Hidden Elk')]).toEqual([false, 0]);
+});
+
+it('a payment together with exiling what died, and a card discarded before another is drawn', () => {
+  const text = "Whenever another nontoken creature you control dies, you may pay 2 life and exile it. If you do, create a token that's a copy of that creature, except it's 1/1 and has toxic 1.";
+  const t = table([host(text), elk('Lost Elk', 3, 3)], [bolt()]);
+  t.cast(0, 'Test Bolt', both(aimAt(['Lost Elk']), say(true)));
+  const lost = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.name === 'Lost Elk');
+  expect([life(t, 0), t.sc.state.zones.exile.length, lost.map((d) => d.power)]).toEqual([38, 1, [1]]);
+  const claw = "When ~ enters, look at target player's hand. You may choose a card from it. If you do, that player discards that card, then draws a card.";
+  for (const taken of [true, false]) {
+    const u = table([], [host(claw, '2/2')], [], { hands: [[host(claw, '2/2')], [elk('Held Elk')]] });
+    u.cast(0, 'Test Host', both(aimAt([1]), taken ? pick('Held Elk') : pick()));
+    expect([where(u, 'Held Elk')[0], u.hand(1).length]).toEqual(taken ? ['graveyard', 1] : ['hand', 1]);
+  }
+});
+
+it('a token the card itself names is known by that name', () => {
+  const dog = host("Whenever ~ attacks, if you don't control a creature named Old Darkstar, create Old Darkstar, a legendary 2/2 white and black Dog creature token.", '3/3');
+  expect(learnNames([dog.card as never])).toContain('Old Darkstar');
+  expect(compileCard(dog.card as never, null, { names: learnNames([dog.card as never]) }).faces.flatMap((f) => f.abilities).map((a) => a.conf)).toEqual(['understood']);
+});
+
+it('and these', () => {
+  for (const text of [
+    'When ~ enters, exile cards from the top of your library until you exile a nonland permanent card. Put that card onto the battlefield or into your hand.',
+    'Whenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards.',
+    "Whenever you cast a spell, if it's the second creature spell you cast this turn, you may return ~ from your graveyard to the battlefield.",
+    'Whenever you cast a spell with mana value 4 or greater, you may exile the top card of your library. If you do, you may play that card until you exile another card with ~.',
+    'When ~ enters, discard your hand. Each opponent sacrifices a creature of their choice for each card discarded this way.',
+    "Whenever ~ attacks, if he's equipped, each opponent loses X life and you gain X life, where X is the number of Equipment attached to him.",
+    "When you cast this spell, if you've cast another spell this turn, copy this spell.",
+    "Whenever a creature dies, if another creature is on the battlefield, return the first card to the battlefield under its owner's control at the beginning of the next end step.",
+    'Whenever a creature dies, tap all untapped creatures that share a creature type with it or untap all tapped creatures that share a creature type with it.',
+    "Whenever a creature you control with menace becomes blocked, defending player sacrifices a creature of their choice that's blocking it.",
+    'When ~ enters, search your library for a basic Plains card and reveal it. If an opponent controls more lands than you, put it onto the battlefield tapped. Otherwise, put it into your hand. Then shuffle.',
+    'When ~ enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top. If you control a Dragon, put that card onto the battlefield tapped instead.',
+    'When ~ enters, you may search your library for an artifact card, reveal it, then shuffle. Put that card into your hand if you control an Assassin. Otherwise, put that card on top of your library.',
+  ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
+});
+
+it('another card put into your graveyard, but not the permanent itself', () => {
+  const t = table([host('Whenever another card is put into your graveyard from anywhere, you gain 1 life.', '2/2'), elk()], [bolt(), written('Second Bolt', 'Instant', '{R}', 'Destroy target creature.')]);
+  t.cast(0, 'Test Bolt', aimAt(['Test Elk']));
+  expect(life(t, 0)).toBe(42);
+  t.cast(0, 'Second Bolt', aimAt(['Test Host']));
+  expect(life(t, 0)).toBe(42);
+});
+
+it('and these too', () => {
+  for (const text of [
+    'Whenever one or more +1/+1 counters are put on one or more Humans you control, draw a card. This ability triggers only once each turn.',
+    'When ~ enters, exile up to one target creature card from a graveyard. If a card is put into exile this way, look at the top three cards of your library, then put one of those cards into your hand and the rest into your graveyard.',
+    "Whenever ~ attacks alone, return her to her owner's hand. If you do, each opponent loses 2 life and you gain 2 life.",
+    "When ~ dies, return him to the battlefield under his owner's control with a +1/+1 counter on him. He loses all abilities and gains haste.",
+    "Whenever you cast a Spirit or Arcane spell, destroy all permanents with that spell's mana value.",
+    "Whenever you cast a Spirit or Arcane spell, you may gain control of target creature with that spell's mana value until end of turn.",
+    "Whenever a permanent is returned to a player's hand, that player discards a card.",
+    'Whenever ~ becomes blocked by a creature, the blocking creature gets -1/-1 until end of turn.',
+    "Whenever you attack a player, target creature that's attacking that player gains first strike until end of turn.",
   ]) expect([text, ...readings(host(text, '2/2'))]).toEqual([text, 'understood']);
 });

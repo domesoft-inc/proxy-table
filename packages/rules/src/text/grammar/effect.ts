@@ -1667,6 +1667,14 @@ const delayedWhen: P<TriggerIR> = alt<P<TriggerIR>[]>(
   laterDelayedWhen, combatLater,
 );
 
+const NEXT_MAIN: TriggerIR = { ev: 'step', step: 'main1', whose: 'your', or: [{ ev: 'step', step: 'main2', whose: 'your' }] };
+const inNextMain = lit('at the beginning of your next main phase this turn');
+/** Where "at the beginning of your next main phase this turn" begins, when the sentence t[s, e) ends with it. */
+function lastsThisTurn(t: readonly Token[], s: number, e: number, c: ParseCtx): number | null {
+  for (let u = s + 1; u < e; u++) if (inNextMain(t, u, c)?.i === e) return u;
+  return null;
+}
+
 function at(t: readonly Token[], i: number, p: P<unknown>, c: ParseCtx): number | null {
   return p(t, i, c)?.i ?? null;
 }
@@ -2762,6 +2770,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (first && first.i < e) {
       out.steps.push(waitsIf(first.v[0], first.i) ?? { op: 'delayed', when: first.v[0], body: body(first.i) });
       return;
+    }
+    // "Add {R} at the beginning of your next main phase this turn": with no main phase left in the turn it never comes (CR 603.7b).
+    const nextMain = lastsThisTurn(t, s, e, c);
+    if (nextMain !== null) {
+      const waits = chain(text, toks, s, nextMain, c);
+      if (waits.length > 0 && waits.every((x) => x.op !== 'manual')) { out.steps.push({ op: 'delayed', when: clone(NEXT_MAIN), body: { steps: waits }, dur: 'untilEOT', once: true }); return; }
     }
     // ("If you do, sacrifice it at ..." is read below: the condition is looked at now.)
     const doneFirst = at(t, s, lit('if you do'), c) !== null;

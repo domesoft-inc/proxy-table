@@ -132,9 +132,12 @@ function poolNames(book: KeywordBook | undefined): readonly string[] {
 /** "token named Brass Shard": the name a card gives the token it makes (CR 111.4). */
 const TOKEN_NAMED = /\btokens? named ([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/g;
 
+/** "Create Brass Warden, a legendary 2/2 ... token": the same, the name said first. */
+const TOKEN_FIRST = /\bcreate ((?:The )?[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*), a legendary /g;
+
 /** The names of these cards and of the tokens they say they make (CR 201.2, 111.4), for CompileOptions.names. */
 export function learnNames(cards: readonly Card[]): string[] {
-  const made = cards.flatMap((c) => [...c.text.matchAll(TOKEN_NAMED)].map((m) => m[1] as string));
+  const made = cards.flatMap((c) => [...c.text.matchAll(TOKEN_NAMED), ...c.text.matchAll(TOKEN_FIRST)].map((m) => m[1] as string));
   return [...new Set([...cards.map((c) => c.name.trim()), ...made].filter((n) => n !== '' && !n.includes('\n')))].sort();
 }
 

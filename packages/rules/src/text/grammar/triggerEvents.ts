@@ -167,6 +167,7 @@ const graveyard: P<{ whose?: Whose }> = alt(
 
 /** CR 404: "a card leaves your graveyard", "a card is put into a graveyard from a library" (from anywhere when it says so). */
 const graveyardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(lit('another card is put into your graveyard from anywhere'), () => ({ ev: 'putIntoGraveyard' as const, filter: { other: true, token: false }, whose: 'your' as const })),
   map(seq(cards, word('leaves', 'leave'), graveyard), ([s, , g]) => (s.card ? { ev: 'leavesGraveyard' as const, ...group(s.group), ...some(s.kind), ...g } : null)),
   map(seq(cards, alt(lit('is put into exile'), lit('are put into exile')), fromZone), ([s, , z]) => (s.card ? { ev: 'exiled' as const, ...group(s.group), ...some(s.kind), ...z } : null)),
   map(seq(cards, alt(lit('is put into'), lit('are put into')), graveyard, alt(map(lit('from anywhere'), () => ({})), map(alt(lit('from a library'), lit('from your library'), lit('from their library')), () => ({ from: ['library' as ZoneName] })))),
