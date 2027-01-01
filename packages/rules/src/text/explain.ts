@@ -433,7 +433,7 @@ const turnedText = (q: Extract<Quantity, { turned: unknown }>, many: boolean): s
   q.turned === 'died' && !q.filter.types?.every((t) => t === 'creature' || t === 'planeswalker') && !q.filter.subtypes && !q.filter.nameIsSelf
     ? filterText(q.filter, many).replace(/\bcard(s?)\b/, 'permanent$1') + (q.who === 'you' ? ' you controlled' : q.who === 'opponent' ? ' an opponent controlled' : '') + ' put into a graveyard from the battlefield this turn' :
   q.turned === 'left' || q.turned === 'exiled' || q.turned === 'bounced' ? filterText((({ owner: _o, ...f }) => f)(q.filter), many).replace(/\bcard(s?)\b/, 'permanent$1') + (q.turned === 'left' ? ' that left the battlefield' : q.turned === 'exiled' ? ' that ' + (many ? 'were' : 'was') + ' exiled' : ' that ' + (many ? 'were' : 'was') + ' put into ' + (q.filter.owner === 'you' ? 'your' : "its owner's") + ' hand from the battlefield') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn' :
-  q.turned === 'cast' ? (q.butIt === 'self' ? 'other ' : '') + filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" + (q.butIt === 'before' ? ' before it' : '') : q.who === 'opponent' ? ' an opponent cast' : q.who === 'thatPlayer' ? ' that player cast' : ' cast') + ' this turn' : filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
+  q.turned === 'cast' ? (q.butIt === 'self' ? 'other ' : '') + filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" + (q.butIt === 'before' ? ' before it' : '') : q.who === 'opponent' ? ' an opponent cast' : q.who === 'thatPlayer' ? ' that player cast' : ' cast') + ' this turn' : (q.butIt ? 'other ' : '') + filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
 /** Said as "for each": how many there are, not the greatest or the total of their mana values. */
 const eachTurned = (q: Quantity): q is Extract<Quantity, { turned: unknown }> => typeof q === 'object' && 'turned' in q && !q.greatest && !q.sum;
 
@@ -2121,7 +2121,9 @@ export function conditionText(c: ConditionIR): string {
   switch (c.c) {
     case 'controls': {
       const theirs = c.filter.controller === 'opponent';
-      const f: ObjectFilter = theirs ? (({ controller: _c, ...rest }) => rest)(c.filter) : c.filter;
+      // "At least five other Mountains": other than the one the event was about.
+      const named: ObjectFilter = c.filter.notRef?.t === 'it' ? (({ notRef: _n, ...rest }) => ({ ...rest, other: true as const }))(c.filter) : c.filter;
+      const f: ObjectFilter = theirs ? (({ controller: _c, ...rest }) => rest)(named) : named;
       const head = theirs ? 'an opponent controls ' : 'you control ';
       if (!theirs && !c.n && Object.keys(f).join() === 'commander') return 'you control a commander';
       if (!theirs && !c.n && f.commander && f.owner === 'you') return 'you control your commander';

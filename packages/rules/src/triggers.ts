@@ -166,6 +166,8 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
   return {
     ...(lib ? { lib, amount: (q: Quantity) => quantity(state, lib, q, ctx) } : {}),
     look: (ref) => {
+      // What the event was about ("at least five other Mountains": other than the one that entered), as it is or last was.
+      if (ref.t === 'it') return ctx.it ?? null;
       if (ctx.source === null) return null;
       const src = findObject(state, ctx.source);
       if (ref.t === 'self') return src && lib ? characteristics.chars(state, lib, ctx.source) : ctx.lki ?? null;

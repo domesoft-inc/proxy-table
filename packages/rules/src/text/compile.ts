@@ -990,7 +990,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
-  const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
+  const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
+  const body = turned === null ? null : otherThanEntered(turned);
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const own = settleOwnWords(body);
@@ -1443,6 +1444,32 @@ function elsewhere(piece: Piece, f: FaceCtx, span: Span, said: string, when: str
   if (where.toLowerCase() === 'in your graveyard') return [{ ...one, zone: 'graveyard' }];
   if (one.zone !== undefined) return [unread(span.text, span, 'where the card must be')];
   return [{ ...one, zone: 'exile', ...(where.toLowerCase() === 'suspended' ? { ifCond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind: 'time' }, cmp: '>=' as const, b: 1 } } : {}) }];
+}
+
+/**
+ * "Whenever a Mountain you control enters, if you control at least five other Mountains", "whenever a Zombie you control enters, ... for each other Zombie
+ * that entered this turn": other than the one that entered, not than the source, which may be none of them (CR 603.4, 608.2h).
+ */
+function otherThanEntered(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'triggered' || body.when.ev !== 'enters' || body.when.or || body.when.oneOrMore || !body.when.filter || body.when.filter.nameIsSelf || body.when.filter.other) return body;
+  const { controller: _whose, ...entered } = body.when.filter;
+  const same = JSON.stringify(sortFilter(entered));
+  const besides = (f: ObjectFilter): ObjectFilter => {
+    const { other, ...kind } = f;
+    const { controller: _whoever, ...bare } = kind;
+    return other && !f.notRef && JSON.stringify(sortFilter(bare)) === same ? sortFilter({ ...kind, notRef: { t: 'it' } }) : f;
+  };
+  const walk = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x;
+    if (Array.isArray(x)) return x.map(walk);
+    const r = x as Record<string, unknown>;
+    const f = r.filter as ObjectFilter | undefined;
+    // What entered this turn is counted from what was noted of the turn, with a word of its own for "but not it".
+    if (r.turned === 'entered' && f && besides(f) !== f) { const { other: _it, ...kind } = f; return { ...r, filter: kind, butIt: true }; }
+    const counted = r.c === 'controls' && f ? { ...r, filter: besides(f) } : r;
+    return Object.fromEntries(Object.entries(counted).map(([k, v]) => [k, walk(v)]));
+  };
+  return JSON.stringify(body).includes('"other":true') ? walk(body) as AbilityBody : body;
 }
 
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {

@@ -444,3 +444,27 @@ it('"each opponent chooses fame or fortune. For each player who chose fame, gain
   });
   expect([asked, of(t, 'Test Second').controller]).toStrictEqual([[['chooseType', 1], ['chooseObjects', 0]], 0]);
 });
+
+it('"whenever a Mountain you control enters, if you control at least five other Mountains": other than that one, of a land that is no Mountain itself (CR 603.4)', () => {
+  const after = (had: number): number => {
+    const t = playedWhole({
+      libraries: libraries(), hands: [[basic('Mountain', 'Test Last')], []],
+      battlefield: [[...Array.from({ length: had }, (_, i) => basic('Mountain', 'Test Peak ' + i)), readCard('Test Crater', 'Land', '', 'Whenever a Mountain you control enters, if you control at least five other Mountains, this land deals 3 damage to any target.\n{T}: Add {R}.')], []],
+    });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Last'), face: 'front' });
+    t.settle(aimAt([1]));
+    return t.life(1);
+  };
+  expect([after(4), after(5)]).toStrictEqual([40, 37]);
+});
+
+it('"whenever a Zombie you control enters, put a +1/+1 counter on it for each other Zombie that entered under your control this turn": not for itself (CR 608.2h)', () => {
+  const dead = (name: string): CardSpec => readCard(name, 'Creature — Zombie', '{B}', '', '2/2');
+  const t = playedWhole({
+    libraries: libraries(), hands: [[dead('Test First'), dead('Test Second'), dead('Test Third')], []],
+    battlefield: [[readCard('Test Sewer', 'Creature — Human', '{B}', 'Whenever a Zombie you control enters, put a +1/+1 counter on it for each other Zombie that entered the battlefield under your control this turn.', '2/3')], []],
+  });
+  const all = ['Test First', 'Test Second', 'Test Third'];
+  for (const n of all) t.cast(0, n);
+  expect(all.map((n) => countersOf(t, n))).toStrictEqual([0, 1, 2]);
+});
