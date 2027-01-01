@@ -140,12 +140,25 @@ export function outsideCardData(ref: CardRef, index: CardSource): RulesCard[] {
 
 /**
  * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves
- * first, so that what goes over the room's limit is a token's data and never a picked card's.
+ * first, then their back faces, so that what goes over the room's limits (in entries, and in bytes of the
+ * whole message) is a token's data and never a picked card's. rest: the message without the cards.
  */
-export function outsideCards(picked: readonly (readonly RulesCard[])[]): RulesCard[] {
+export function outsideCards(picked: readonly (readonly RulesCard[])[], rest: object = {}): RulesCard[] {
+  const more = picked.flatMap((p) => p.slice(1));
   const out = new Map<string, RulesCard>();
-  for (const card of [...picked.flatMap((p) => p.slice(0, 1)), ...picked.flatMap((p) => p.slice(1))]) if (!out.has(card.name)) out.set(card.name, card);
-  return [...out.values()].slice(0, RULES_LIMITS.maxOutsideCards);
+  // As the server counts it: a character can take up to three bytes.
+  const bytes = (x: object): number => new TextEncoder().encode(JSON.stringify(x)).length;
+  let size = bytes({ ...rest, cards: [] });
+  const add = (card: RulesCard, always: boolean): void => {
+    if (out.has(card.name)) return;
+    const n = bytes(card) + 1;
+    if (!always && (out.size >= RULES_LIMITS.maxOutsideCards || size + n > RULES_LIMITS.maxOutsideBytes)) return;
+    out.set(card.name, card);
+    size += n;
+  };
+  for (const p of picked) if (p[0]) add(p[0], true);
+  for (const card of [...more.filter((c) => c.side === 'back'), ...more.filter((c) => c.side !== 'back')]) add(card, false);
+  return [...out.values()];
 }
 
 /** Splits card entries into groups whose JSON stays under `budget` bytes (one message each). */

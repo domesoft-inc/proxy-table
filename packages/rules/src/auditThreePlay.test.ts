@@ -525,9 +525,10 @@ it('"choose up to one target card in your graveyard. You may pay an amount of {E
     const words = "Choose up to one target artifact or creature card in your graveyard. You get {E}{E}. Then you may pay an amount of {E} equal to that card's mana value. If you do, return it to the battlefield.";
     const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Jolt', 'Sorcery', '{W}', words)], []], battlefield: [[], []], graveyards: [[bear('Test Cub')], []] });
     t.cast(0, 'Test Jolt', (p) => (p.body.k === 'targets' ? aimAt(aim)(p, t) : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
-    return [t.names(t.sc.state.zones.battlefield), t.asked.filter((p) => p.body.k === 'resolveByHand').map((p) => p.body.k)];
+    // 'pay' is the spell's own cost, 'yesNo' whether to pay the {E} (playedWhole throws at anything left to the players).
+    return [t.names(t.sc.state.zones.battlefield), t.asked.map((p) => p.body.k)];
   };
-  expect([after([]), after(['Test Cub'])]).toStrictEqual([[[], []], [['Test Cub'], []]]);
+  expect([after([]), after(['Test Cub'])]).toStrictEqual([[[], ['targets', 'pay']], [['Test Cub'], ['targets', 'pay', 'yesNo']]]);
 });
 
 it('"put a +1/+1 counter on target creature you control if you weren\'t the starting player. Then that creature deals damage equal to its power": that creature, either way (CR 608.2c)', () => {

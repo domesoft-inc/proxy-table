@@ -89,11 +89,12 @@ describe('play', () => {
     const dog = relic("{0}: Exile the top card of each player's library and put a fetch counter on each of them.", 'Test Dog');
     const text = 'You may play lands and cast noncreature spells from among cards you exiled that have fetch counters on them, and you may spend mana as though it were mana of any color to cast those spells.';
     const wisp = readCard('Test Wisp', 'Enchantment', '{R}', '');
-    const t = playedWhole({ players: 3, hands: [[], [], []], battlefield: [[relic(text), dog, field], [], []], libraries: [[elf], [wisp], [field]] });
+    // No red mana: what pays for the red card is colorless.
+    const t = playedWhole({ players: 3, pools: ['C', '', ''], hands: [[], [], []], battlefield: [[relic(text), dog, field], [], []], libraries: [[elf], [wisp], [field]] });
     t.activate(0, 'Test Dog', 0);
     expect(offered(t)).toEqual(['Test Field', 'Test Wisp']);
     t.cast(0, 'Test Wisp');
-    expect(t.sc.find('Test Wisp').controller).toBe(0);
+    expect([t.sc.find('Test Wisp').zone, t.sc.find('Test Wisp').controller]).toEqual(['battlefield', 0]);
   });
   it('cards milled this turn, one spell a turn; not one put there otherwise', () => {
     const text = '{0}: Mill a card.\nOnce during each of your turns, you may cast a spell from among cards in your graveyard that were milled this turn.';
