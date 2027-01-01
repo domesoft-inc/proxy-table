@@ -159,6 +159,11 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     began(run, 'damage');
     return 'next';
   }
+  // "Equipped creature deals 2 damage to ..." of an Equipment on nothing: there is no creature to deal it (CR 609.3).
+  if (!src && (step.from?.t === 'enchanted' || step.from?.t === 'equipped')) {
+    began(run, 'damage');
+    return 'next';
+  }
   if ((n === null && shares === undefined) || !src) return MANUAL('Deal the damage (the engine could not work out the amount or its source).');
   // "Target creature deals damage to itself": with nothing spoken of before, "it" is the creature dealing the damage.
   // Among several sources each one is that for itself: "each creature deals damage ... to itself" (CR 608.2h).

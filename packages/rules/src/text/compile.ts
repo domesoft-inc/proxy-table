@@ -866,22 +866,30 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
 /**
  * "Whenever equipped creature attacks, each other attacking creature gets +1/+1": other than the creature
  * that attacks, not than the Equipment, which is none of them anyway (CR 608.2c). Of groups; not in an ability handed on.
+ * "Enchanted creature deals 3 damage to any other target", "fights another target creature": other than
+ * the creature that does it, not than the Aura (CR 115.4, 701.14).
  */
 function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
-  if (body.kind !== 'triggered' || body.when.subject !== 'attached' || body.when.or) return body;
+  if (!('effect' in body)) return body;
+  const about = body.kind === 'triggered' && body.when.subject === 'attached' && !body.when.or;
   const holder: Ref = { t: /\bequipped\b/i.test(text) ? 'equipped' : 'enchanted' };
+  const held = (r: unknown): boolean => { const t = (r as Ref | undefined)?.t; return t === 'enchanted' || t === 'equipped' || (about && t === 'it'); };
+  const but = (f: ObjectFilter): ObjectFilter => { const { other: _other, ...rest } = f; return sortFilter({ ...rest, notRef: holder }); };
+  /** A target "another" or "other" than who does the deed. */
+  const aimed = (to: unknown): unknown => {
+    const ref = to as Ref | undefined;
+    return ref?.t === 'target' && ref.req.filter?.other === true && !ref.req.filter.notRef ? { ...ref, req: { ...ref.req, filter: but(ref.req.filter) } } : to;
+  };
   const visit = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(visit);
     if (typeof v !== 'object' || v === null) return v;
     const r = v as Record<string, unknown>;
     const f = r.filter as ObjectFilter | undefined;
-    if (r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) {
-      const { other: _other, ...rest } = f;
-      return { ...r, filter: sortFilter({ ...rest, notRef: holder }) };
-    }
-    return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
+    if (about && r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) return { ...r, filter: but(f) };
+    const did = r.op === 'damage' && held(r.from) ? { ...r, to: aimed(r.to) } : r.op === 'fight' && held(r.a) ? { ...r, b: aimed(r.b) } : r;
+    return Object.fromEntries(Object.entries(did).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
   };
-  return { ...body, effect: visit(body.effect) as EffectIR };
+  return { ...body, effect: visit(body.effect) as EffectIR } as AbilityBody;
 }
 
 const enlistAbilities = (span: Span): AbilityIR[] => [

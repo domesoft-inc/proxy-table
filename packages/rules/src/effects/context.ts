@@ -615,6 +615,11 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     const was = gone === undefined ? null : leftAs(run.state, gone) ?? lastSeen(run.state, gone);
     if (was) return was;
   }
+  // "Enchanted creature deals damage equal to its power": the creature has died since, and is spoken of as it last was (CR 608.2h).
+  if ((ref.t === 'enchanted' || ref.t === 'equipped') && id === undefined) {
+    const host = goneHost(run, { what: ref });
+    if (host !== null) return leftAs(run.state, host);
+  }
   return past;
 }
 
@@ -752,6 +757,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     }
     const d = derivedOf(run, q.of);
     // "You lose life equal to its mana value" when no card was revealed, exiled or sacrificed: there is no number, so it is 0 (CR 107.2).
+    // The Equipment is on nothing, the Aura never was on anything: there is no such creature, and no number either.
+    if (!d && (q.of.t === 'enchanted' || q.of.t === 'equipped')) return 0;
     if (!d) return q.of.t === 'it' && run.memo.none === true && run.memo.them.length === 0 ? 0 : null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
