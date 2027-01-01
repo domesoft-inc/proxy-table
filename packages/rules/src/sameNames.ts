@@ -18,17 +18,28 @@ export function namesIn(run: Run, names: NamesOf): Record<string, number> {
   return Object.fromEntries(out);
 }
 
-/** Whether a name is among these, and not only a word every object knows (a card may be called "Constructor"). */
-export const isNamed = (limits: Record<string, number>, name: string): boolean => Object.hasOwn(limits, name.toLowerCase());
+/** The names of a card or permanent, in lower case: one with two parts has both (CR 201.2a, 709.4a), a Room those of its unlocked doors (CR 709.5). */
+const namesOf = (name: string): string[] => name.toLowerCase().split(' // ').filter((x) => x !== '');
 
-/** The first of these for each time their name is allowed. */
+/** Whether two things have a name in common (CR 201.2a); what has no name shares none. */
+export const sharesName = (a: string, b: string): boolean => { const of = namesOf(b); return namesOf(a).some((x) => of.includes(x)); };
+
+/** Whether something with this name shares one with any of these. */
+export const isNamed = (limits: Record<string, number>, name: string): boolean => Object.keys(limits).some((x) => sharesName(x, name));
+
+/** The first of these for each time their name is allowed: each stands for one thing it shares a name with, and one that could stand for several makes room for the others. */
 export function withinNames(ids: readonly ObjId[], limits: Record<string, number>, nameOf: (id: ObjId) => string): ObjId[] {
-  const left = new Map(Object.entries(limits));
-  return ids.filter((id) => {
-    const name = nameOf(id).toLowerCase();
-    const n = left.get(name) ?? 0;
-    if (n <= 0) return false;
-    left.set(name, n - 1);
+  const keys = Object.keys(limits);
+  const held = new Map<string, ObjId[]>(keys.map((k) => [k, []]));
+  const fits = new Map(ids.map((id) => { const name = nameOf(id); return [id, keys.filter((k) => sharesName(k, name))]; }));
+  const place = (id: ObjId, tried: Set<string>): boolean => (fits.get(id) ?? []).some((k) => {
+    if (tried.has(k)) return false;
+    tried.add(k);
+    const there = held.get(k) ?? [];
+    const at = there.length < (limits[k] ?? 0) ? there.length : there.findIndex((x) => place(x, tried));
+    if (at < 0) return false;
+    there[at] = id;
     return true;
   });
+  return ids.filter((id) => place(id, new Set()));
 }
