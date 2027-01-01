@@ -7,7 +7,7 @@ import { asElement, FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { encodePlaymat, PlaymatError, type DecodedImage } from './encode.js';
 import { createPlaymatFeature } from './feature.js';
-import { onStill, useStillMaker } from './moving.js';
+import { movingUrl, onStill, useStillMaker } from './moving.js';
 import { paintMat } from './paint.js';
 import { createPlaymatStore } from './store.js';
 import { setMotionLevel } from '../ui/motion.js';
@@ -263,6 +263,25 @@ describe('a moving mat and the Motion setting', () => {
     expect(shown(full)).toContain('data:image/png;base64,c3RpbGw=');
     expect(made).toEqual([moving.kind === 'image' ? moving.data : '']);
     off();
+    setMotionLevel(null);
+  });
+});
+
+describe('still frames that finish late', () => {
+  it('are not kept once newer mats have taken their place', async () => {
+    const waiting: (() => void)[] = [];
+    let made = 0;
+    useStillMaker(() => new Promise((resolve) => {
+      made += 1;
+      waiting.push(() => resolve('data:image/png;base64,c3RpbGw='));
+    }));
+    setMotionLevel('off');
+    const mats = Array.from({ length: 9 }, (_, i) => gifUrl(20 + i, 20));
+    for (const data of mats) movingUrl(data);
+    for (const finish of waiting) finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(movingUrl(mats[0]!)).toBeNull();
+    expect(made).toBe(10);
     setMotionLevel(null);
   });
 });

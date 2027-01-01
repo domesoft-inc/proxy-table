@@ -61,7 +61,8 @@ export function movingUrl(data: string): string | null {
   void makeStill(data)
     .catch(() => null)
     .then((made) => {
-      if (made === null) return;
+      // Newer mats may have taken its place while it was being made.
+      if (made === null || !stills.has(data)) return;
       stills.set(data, made);
       for (const fn of [...listeners]) fn();
     });
