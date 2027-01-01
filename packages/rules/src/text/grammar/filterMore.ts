@@ -173,6 +173,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with total power and toughness'), number, word('or'), word('less', 'greater')), ([, n, , w]): Part => ({ powerIs: { cmp: w === 'less' ? '<=' : '>=', n, of: 'total' } })),
   // "with toughness X or less": the X announced, or the "where X is ..." after it (CR 107.3a, 107.3i).
   map(seq(word('with'), word('power', 'toughness'), word('x'), word('or'), word('less', 'greater')), ([, of, , , more]): Part => ({ powerIs: { cmp: more === 'less' ? '<=' : '>=', n: { x: true }, ...(of === 'toughness' ? { of } : {}) } })),
+  // "with an even mana value", "with even mana values" (zero is even).
+  map(seq(word('with'), opt(word('an')), word('odd', 'even'), word('mana'), word('value', 'values')), ([, , is]): Part => ({ manaValueIs: is as 'odd' | 'even' })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   // "With mana value X plus 1", "less than X" (CR 107.3a).
   map(seq(lit('with mana value x plus'), number), ([, n]): Part => ({ manaValueX: '=', manaValuePlus: n })),
@@ -198,7 +200,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('with the same name as ~'), (): Part => ({ sameNameAsSource: true })),
   map(lit("that (don't|doesn't) have the same name as ~"), (): Part => ({ not: { sameNameAsSource: true } })),
   map(alt(lit("that's attacking one of your opponents"), lit('that is attacking one of your opponents'), lit('that are attacking one of your opponents')), (): Part => ({ attackingFoe: true })),
-  map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
+  map(alt(lit('attacking one of your opponents'), lit('attacking your opponents')), (): Part => ({ attackingFoe: true })),
   map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),

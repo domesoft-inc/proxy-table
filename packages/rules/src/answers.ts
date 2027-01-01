@@ -68,7 +68,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     }
     case 'x': {
       const a = answer as AnswerOf<'x'>;
-      if (body.only && !body.only.includes(a.x)) return 'X can be ' + body.only.join(', ').replace(/, (\d+)$/, ' or $1') + ' here: the mana value of something you can give for it.';
+      if (body.only && !body.only.includes(a.x)) return 'X can be ' + body.only.join(', ').replace(/, (\d+)$/, ' or $1') + ' here.';
       if (body.min !== undefined && a.x < body.min) return 'X must be at least ' + body.min + '.';
       return body.max !== null && a.x > body.max ? 'X can be at most ' + body.max + '.' : null;
     }

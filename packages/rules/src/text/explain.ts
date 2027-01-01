@@ -125,7 +125,6 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   const out: string[] = [];
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
   if (f.onSource) out.push('attached to ~');
-  if (f.attackingYou) out.push('attacking you');
   if (f.targetsYou) out.push('that targets you');
   if (f.targets) out.push('that targets ' + article(filterText(f.targets)));
   if (f.pairedWithSource) out.push('paired by ~');

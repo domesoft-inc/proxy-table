@@ -149,8 +149,30 @@ function splitSecond(state: GameState, lib: CardLibrary): string | null {
   return null;
 }
 
+/** Whether what a rule forbids turns on the mana value, which the X chosen for a spell is part of (CR 202.3e). */
+const asksValue = (f: ObjectFilter | undefined): boolean => f !== undefined && (f.manaValueIs !== undefined || f.manaValue !== undefined || asksValue(f.not) || (f.anyOf ?? []).some(asksValue));
+
+/**
+ * The values of X up to max that a rule about mana values leaves for this spell, or null when no such rule speaks of it
+ * ("can't cast spells with even mana values", CR 601.3a). d is the spell with no X counted in.
+ */
+export function xAllowed(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName, max: number): number[] | null {
+  const xs = d.manaCost.filter((s) => s.kind === 'x').length;
+  if (xs === 0 || !cants(state, lib, seat, 'cast').some(({ rule }) => asksValue(rule.filter) || rule.overLands)) return null;
+  return Array.from({ length: max + 1 }, (_, x) => x).filter((x) => forbiddenAs(state, lib, seat, { ...d, manaValue: d.manaValue + x * xs }, from) === null);
+}
+
+/** The X looked at before a spell is begun: enough to meet any parity and any number of lands. */
+const X_LOOKED_AT = 20;
+
 /** Why a rule stops the seat from casting this spell (d: the card as the face it would be cast as) from that zone, or null (CR 601.3, 101.2). */
 export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName): string | null {
+  const why = forbiddenAs(state, lib, seat, d, from);
+  // CR 601.3a: an X that takes it out of what the rule forbids may still be chosen.
+  return why !== null && (xAllowed(state, lib, seat, d, from, X_LOOKED_AT)?.length ?? 0) > 0 ? null : why;
+}
+
+function forbiddenAs(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName): string | null {
   const split = splitSecond(state, lib);
   if (split !== null) return split;
   for (const { f, rule } of cants(state, lib, seat, 'cast')) {

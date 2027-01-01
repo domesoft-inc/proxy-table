@@ -34,7 +34,7 @@ import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { lifeBarred, activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -908,13 +908,16 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           // "Discard a card with mana value X": X is one of the mana values there are to give, and nothing in between.
-          const only = st.ability?.kind === 'activated' && costs.asksValueX(st.ability.cost) ? valuedXs(state, lib, seat, obj, steps, st.ability.cost) : undefined;
+          const valued = st.ability?.kind === 'activated' && costs.asksValueX(st.ability.cost) ? valuedXs(state, lib, seat, obj, steps, st.ability.cost) : undefined;
+          // "Can't cast spells with even mana values": only the X that make it another one (CR 601.3a, 202.3e).
+          const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', Math.min(could, ...mostXs(state, lib, seat, obj))) : null;
+          const only = valued ?? left ?? undefined;
           if (only?.length === 0) { endCast(state, 'cancelled'); return; }
           const max = only ? Math.max(...only) : Math.min(could, ...mostXs(state, lib, seat, obj));
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
           const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastKickedX(state, lib, obj);
           if ((least ?? 0) > max) { endCast(state, 'cancelled'); return; }
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(only ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(valued ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }

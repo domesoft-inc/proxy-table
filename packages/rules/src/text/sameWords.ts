@@ -716,6 +716,15 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
   // Three rules in one sentence, the one without a word of its creature in the middle.
   [/^([^\n,."]+?) attacks each combat if able, can't be sacrificed, and can't attack its owner\.$/gm, "$1 attacks each combat if able and can't attack its owner.\n$1 can't be sacrificed."],
+  // Who blocks, said of the player: a rule about their creatures all the same (CR 509.1b).
+  [/^Your opponents can't block with creatures with (even|odd) mana values\./gm, "Creatures your opponents control with an $1 mana value can't block."],
+  [/^Counters can't be put on ([a-z]+s(?:, [a-z]+s)*), or ([a-z]+s)\.$/gm, (_all: string, first: string, last: string) => cap(first) + ', and ' + last + " can't have counters put on them."],
+  // Two protections in one line, of any two kinds (CR 702.16g).
+  [/^Protection from ([^\n,."]+?) and from ([^\n,."]+)$/gm, 'Protection from $1\nProtection from $2'],
+  [/^(.*?)[Ee]nchanted creature gets ([+-]\d+\/[+-]\d+) or ([+-]\d+\/[+-]\d+) until end of turn\.$/gm, "$1You may have enchanted creature get $2 until end of turn. If you don't, enchanted creature gets $3 until end of turn."],
+  [/\b([Ee])xile all the cards from your hand\b/g, '$1xile all cards from your hand'],
+  [/\byou may play cards exiled this way\b/g, 'you may play the cards exiled this way'],
+  [/\b(If you control [^\n,."]+), each opponent also discards\b/g, '$1, each opponent discards'],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

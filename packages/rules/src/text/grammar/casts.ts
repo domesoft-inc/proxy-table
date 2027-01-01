@@ -356,7 +356,7 @@ const exiledThisWay: P<Ref> = map(seq(opt(lit('spells from among')), alt(lit('ca
  * at all, and the second asks and casts in one.
  */
 export const castPermission: P<Steps> = alt<P<Steps>[]>(
-  map(seq(lit('you may'), word('cast', 'play'), alt(thoseCards, lit('spells from among (those|the exiled) cards')), dur, opt(unpaid), opt(lazy(() => spendAny)), opt(insteadOfYard)), ([, verb, , d, free, any, after]) => (free !== undefined && any !== undefined ? null : mayCast(IT, d, { play: verb === 'play', free: free !== undefined, anyMana: any, after }))),
+  map(seq(lit('you may'), word('cast', 'play'), alt(thoseCards, lit('spells from among those cards'), lit('spells from among the exiled cards')), dur, opt(unpaid), opt(lazy(() => spendAny)), opt(insteadOfYard)), ([, verb, , d, free, any, after]) => (free !== undefined && any !== undefined ? null : mayCast(IT, d, { play: verb === 'play', free: free !== undefined, anyMana: any, after }))),
   map(seq(lit('you may'), word('cast', 'play'), thoseCards, unpaid, dur), ([, verb, , , d]) => mayCast(IT, d, { play: verb === 'play', free: true })),
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), thoseCards, opt(alt(map(unpaid, () => 'free' as const), lazy(() => spendAny)))), ([d, , , verb, , how]) => mayCast(IT, d, { play: verb === 'play', free: how === 'free', anyMana: how === 'free' ? undefined : how })),
   // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to
