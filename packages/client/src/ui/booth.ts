@@ -1,14 +1,10 @@
 // The commentary booth at the table (docs/BOOTH.md): what the server says J.A.R.V.I.S. and Veronica say
-// is shown as a caption and said aloud. Everyone is sent the same lines a few seconds before they are
-// due, so the whole table hears them together. The host opens the booth; whether you hear it is yours.
+// is shown as a caption. Everyone is sent the same lines at the same moment. The host opens the booth;
+// whether you see it is yours.
 import './booth.css';
 import type { AnyServerMsg, BoothLine, BoothOptions, ClientMsg } from '@proxytable/shared';
-import { audioContext } from '../audio/context.js';
-import { gainFor, VOLUMES_KEY } from '../audio/volumes.js';
-import { pieces, SAMPLE_RATE } from '../booth/model.js';
-import { createVoices, voicesWanted, wantVoices, type Say, type Voices } from '../booth/voice.js';
 import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
-import { getPref, onPref, setPref } from '../prefs.js';
+import { getPref, setPref } from '../prefs.js';
 import { h, setText } from './dom.js';
 import { registerSettingsSection } from './settingsDialog.js';
 import { registerTableFeature } from './tableFeatures.js';
@@ -17,74 +13,24 @@ const NAMES = { jarvis: 'J.A.R.V.I.S.', veronica: 'Veronica' } as const;
 export const CAPTIONS_PREF = 'booth.captions';
 /** Half a beat before her answer: most of the joke. */
 const BEAT_MS = { jarvis: 350, veronica: 750 } as const;
-/** How long words without a voice stay up. */
-const readMs = (text: string): number => 1_200 + text.length * 60;
-/** A voice this much later than it was due does not come any more: the words are shown by themselves. */
-const LATE_MS = 1_000;
-/** In the middle of a line there is more patience: cutting it short is worse than a pause. */
-const PAUSE_MS = 3_000;
-
-/** The sound of each line, in pieces, still being made. */
-export type Made = Promise<Float32Array | null>[][];
-/** Asks for all of it at once; each piece arrives when it is ready. Without a voice there is none. */
-export const voiced = (lines: readonly BoothLine[], say: Say | null): Made =>
-  lines.map((line) => (say ? pieces(line.who, line.text).map((text) => say(line.who, text).catch(() => null)) : []));
+/** How long a line stays up. */
+const readMs = (text: string): number => 1_400 + text.length * 60;
 
 export interface Stage {
-  /** Resolves when it has been heard. */
-  play(pcm: Float32Array): Promise<void>;
   /** null: nobody is speaking. */
   show(line: BoothLine | null): void;
   wait(ms: number): Promise<void>;
 }
 
-/** Says what has come, one after the other. `going` is asked before each line: false, and the rest is dropped. */
-export async function perform(lines: readonly BoothLine[], made: Made, leadMs: number, stage: Stage, going: () => boolean): Promise<void> {
-  await stage.wait(leadMs);
+/** Shows what has come, one after the other. `going` is asked before each line: false, and the rest is dropped. */
+export async function perform(lines: readonly BoothLine[], stage: Stage, going: () => boolean): Promise<void> {
   for (const [i, line] of lines.entries()) {
     if (i > 0) await stage.wait(BEAT_MS[line.who]);
     if (!going()) break;
-    const [first, ...rest] = made[i]!;
-    const start = first ? await Promise.race([first, stage.wait(LATE_MS).then(() => null)]) : null;
-    if (!going()) break;
     stage.show(line);
-    if (!start) {
-      await stage.wait(readMs(line.text));
-      continue;
-    }
-    await stage.play(start);
-    const words = pieces(line.who, line.text).slice(1);
-    for (const [j, next] of rest.entries()) {
-      const pcm = await Promise.race([next, stage.wait(PAUSE_MS).then(() => null)]);
-      if (!going()) break;
-      await (pcm ? stage.play(pcm) : stage.wait(readMs(words[j] ?? '')));
-    }
+    await stage.wait(readMs(line.text));
   }
   stage.show(null);
-}
-
-type Playing = Map<AudioBufferSourceNode, GainNode>;
-const loudness = (): number => gainFor('booth') * 1.6;
-
-function playPcm(pcm: Float32Array, playing: Playing): Promise<void> {
-  const context = audioContext();
-  const lasts = (pcm.length / SAMPLE_RATE) * 1000;
-  // Without sound it still takes its time, so that the captions keep up with what the others hear.
-  if (!context || context.state !== 'running' || pcm.length === 0) return new Promise((done) => setTimeout(done, lasts));
-  const buffer = context.createBuffer(1, pcm.length, SAMPLE_RATE);
-  buffer.getChannelData(0).set(pcm);
-  const source = context.createBufferSource(), gain = context.createGain();
-  gain.gain.value = loudness();
-  source.buffer = buffer;
-  source.connect(gain).connect(context.destination);
-  playing.set(source, gain);
-  return new Promise((done) => {
-    source.onended = () => {
-      playing.delete(source);
-      done();
-    };
-    source.start();
-  });
 }
 
 // ---- what the room says about its booth ----------------------------------------------------------
@@ -157,9 +103,8 @@ registerSettingsSection({
     const switches = boothSwitches();
     body.append(
       switches.element,
-      check('Hear their voices', voicesWanted(), wantVoices),
       check('Show what they say', getPref<boolean>(CAPTIONS_PREF, true), (on) => setPref(CAPTIONS_PREF, on)),
-      h('p.muted', null, 'The host of a rules game can put two commentators on it. How loud they are is under Sound. The app fetches their voices once, by itself (about 100 MB); until they are here you see the words.'),
+      h('p.muted', null, 'The host of a rules game can put two commentators on it. They say it in writing.'),
     );
     return switches.destroy;
   },
@@ -171,30 +116,12 @@ registerTableFeature(({ root }) => {
   const name = h('b'), words = h('span');
   const caption = h('div.booth', { role: 'status', hidden: true }, name, words);
   root.append(caption);
-  const playing: Playing = new Map();
-  const offVolumes = onPref(VOLUMES_KEY, () => {
-    for (const gain of playing.values()) gain.gain.value = loudness();
-  });
-  let voices: Voices | null = null;
   let gone = false;
   /** Goes up when the booth closes: what was waiting to be said then stays unsaid, even if it opens again. */
   let round = 0;
   let last: Promise<void> = Promise.resolve();
   const going = (): boolean => !gone && options?.on === true;
-  const stop = (): void => {
-    for (const source of playing.keys()) source.stop();
-    playing.clear();
-    voices?.close();
-    voices = null;
-  };
-  const closed = (): void => {
-    if (going()) return;
-    round++;
-    stop();
-  };
-  watching.add(closed);
   const stage: Stage = {
-    play: (pcm) => playPcm(pcm, playing),
     show(line) {
       caption.hidden = line === null || !getPref<boolean>(CAPTIONS_PREF, true);
       if (!line) return;
@@ -204,21 +131,22 @@ registerTableFeature(({ root }) => {
     },
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
+  const closed = (): void => {
+    if (going()) return;
+    round++;
+    stage.show(null);
+  };
+  watching.add(closed);
   const off = onServerMessage((m) => {
     if (m.t !== 'booth' || !going()) return;
-    if (voicesWanted()) voices ??= createVoices();
-    const { lines, leadMs } = m, came = performance.now(), mine = round;
-    const made = voiced(lines, voicesWanted() && voices ? voices.say : null);
-    // It begins when the one before is over, even if this computer took longer over that than the server thought.
-    last = last.then(() => perform(lines, made, Math.max(0, leadMs - (performance.now() - came)), stage, () => going() && round === mine)).catch(() => stage.show(null));
+    const { lines } = m, mine = round;
+    last = last.then(() => perform(lines, stage, () => going() && round === mine)).catch(() => stage.show(null));
   });
   return {
     destroy() {
       gone = true;
       off();
-      offVolumes();
       watching.delete(closed);
-      stop();
       caption.remove();
     },
   };

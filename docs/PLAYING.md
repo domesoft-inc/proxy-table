@@ -315,13 +315,11 @@ Any Rules table can have two commentators, with or without computer players. J.A
 Veronica says what everybody is thinking. The host ticks **J.A.R.V.I.S. and Veronica commentate this game** in the
 waiting room, or during the game under **Settings**, **Display and Sound**, **Commentary**.
 
-- Everyone hears the same lines at the same time, watchers too.
+- It is written, along the top of the table. Everyone sees the same lines at the same time, watchers too.
 - **They swear.** **Keep it clean** stops that.
 - They only know what the whole table can see. They never give away a hand.
 - Nobody has to wait for them: small plays go unmentioned, and if a lot happens at once they pick the best of it.
-- Each player can turn off **Hear their voices** or **Show what they say** in the same place, and **Commentary** under
-  **Sound** sets how loud they are.
-- The app fetches their voices once, by itself, shortly after it starts (about 100 MB). Until they are there you see the words.
+- Each player can turn off **Show what they say** in the same place.
 
 ## Your profile: level, Pizza Rolls and chests
 

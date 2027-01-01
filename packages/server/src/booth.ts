@@ -6,12 +6,10 @@ import type { GameEvent, SeatView } from '@proxytable/rules';
 import { Booth, Director, Talker } from '@proxytable/rules/booth';
 import type { TimerId, Timers } from './clock.js';
 
-/** How long before it is heard a line is sent. Making the voice takes an ordinary computer about this long. */
-export const BOOTH_LEAD_MS = 5_000;
 /** The breath between two things they have to say. */
 const BREATH_MS = 900;
-/** About as long as it takes to say, pauses and all. */
-export const sayingMs = (text: string): number => 1_000 + text.length * 68;
+/** About as long as it stays up, pauses and all. */
+export const sayingMs = (text: string): number => 1_900 + text.length * 60;
 
 export interface BoothRoom {
   timers: Timers;
@@ -90,9 +88,8 @@ export class RoomBooth {
     this.talker ??= new Talker({ dice: this.room.dice, names: this.room.names(), clean: this.options.clean });
     const lines = this.talker.lines(moment).map((l) => ({ who: l.voice, text: l.text }));
     if (lines.length > 0) {
-      // The next one may be sent while this one is being said, so that its voice is ready in time.
       this.freeAt = this.room.now() + lines.reduce((ms, l) => ms + sayingMs(l.text), BREATH_MS);
-      this.room.tell({ t: 'booth', id: ++this.said, lines, leadMs: BOOTH_LEAD_MS });
+      this.room.tell({ t: 'booth', id: ++this.said, lines });
     }
     this.next();
   }

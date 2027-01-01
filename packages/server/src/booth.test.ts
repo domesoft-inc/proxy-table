@@ -2,7 +2,7 @@
 // come one after another, and nothing is said once it is closed or the room is gone. Invented cards only.
 import { describe, expect, it } from 'vitest';
 import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
-import { BOOTH_LEAD_MS, RoomBooth, sayingMs } from './booth.js';
+import { RoomBooth, sayingMs } from './booth.js';
 import { ManualClock } from './clock.js';
 import { defaultMove, lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room } from './rooms.js';
@@ -84,7 +84,6 @@ describe('the booth', () => {
     for (const p of t.players) expect(p.said).toEqual(said);
     expect(said[0]!.lines[0]).toMatchObject({ who: 'jarvis' });
     expect(said.map((m) => m.id)).toEqual(said.map((_, i) => i + 1));
-    for (const m of said) expect(m.leadMs).toBe(BOOTH_LEAD_MS);
     for (let i = 1; i < said.length; i++) {
       const lasts = said[i - 1]!.lines.reduce((ms, l) => ms + sayingMs(l.text), 0);
       expect(heard[i]! - heard[i - 1]!).toBeGreaterThanOrEqual(lasts);

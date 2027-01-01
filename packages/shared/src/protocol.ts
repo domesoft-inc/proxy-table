@@ -454,10 +454,9 @@ export type ServerMsg =
   | { t: 'cue'; cue: 'shuffle'; seat: number }
   /**
    * The commentary booth (docs/BOOTH.md) says something, to everyone in the room at once. `lines` are
-   * said one after the other, beginning `leadMs` after this arrives, so that every app has time to make
-   * the voice and all of them start together.
+   * shown one after the other, as soon as they arrive.
    */
-  | { t: 'booth'; id: number; lines: BoothLine[]; leadMs: number }
+  | { t: 'booth'; id: number; lines: BoothLine[] }
   /** To the two it concerns only; it is never in the log. `mine`: the echo to whoever sent it. */
   | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
   /** A player rang another's bell. `why`: only a computer player gives a reason for ringing. */

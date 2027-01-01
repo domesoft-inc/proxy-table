@@ -1,7 +1,7 @@
 # The booth
 
 Two commentators for a rules game: J.A.R.V.I.S. calls the play, and Veronica has opinions. The host opens
-the booth, in the waiting room or later in Settings; everyone at the table and everyone watching hears the
+the booth, in the waiting room or later in Settings; everyone at the table and everyone watching reads the
 same lines at the same moment. `docs/PLAYING.md` has the page for players.
 
 ## Where it is
@@ -11,8 +11,7 @@ same lines at the same moment. `docs/PLAYING.md` has the page for players.
 | `packages/rules/src/booth/booth.ts` | `Booth`: events in, moments out, each with a heat from 0 to 10. `Director`: which one to talk about next. `Talker`: a moment into words. Pure; the same dice give the same words. |
 | `packages/rules/src/booth/lines.ts` | What they say. A line that starts with `!` holds a word not everyone wants to hear; "Keep it clean" leaves it out. |
 | `packages/server/src/booth.ts` | `RoomBooth`: runs it for a room and sends each `booth` message. |
-| `packages/client/src/ui/booth.ts` | Captions, playing the voices, the switches. |
-| `packages/client/src/booth/` | The voices: fetching them (`files.ts`), words to sounds (`phonemes.ts`), sounds to numbers for the model (`model.ts`), the worker that runs it (`voiceWorker.ts`). |
+| `packages/client/src/ui/booth.ts` | The captions and the switches. |
 
 ## Rules
 
@@ -24,19 +23,13 @@ same lines at the same moment. `docs/PLAYING.md` has the page for players.
 
 ## Time
 
-The server sends the lines `leadMs` before they are due and works out how long they take from their length.
-An app uses that head start to make the voice, so that all of them begin together. A voice that is more
-than a second late is left out, and the words are shown by themselves.
-
+The server works out how long the lines stay up from their length, and sends the next ones after that.
 A game is followed while the booth is closed too, so that one opened later knows what has happened.
 
-## The voices
+## Voices
 
-They are not in this repository or in the installer. The app fetches them once, by itself, 20 seconds after
-it has started (about 100 MB, `files.ts`), checks the sums and keeps them in IndexedDB. Until they are here, or
-where they cannot be had, there are captions. Both collections are under the Apache 2.0 licence and pinned to one version:
-the voice model Kokoro-82M (as converted by onnx-community) and misaki's British dictionary.
+There are none. The first version had them, and they cost every player about 100 MB whether the booth was
+open or not. If they ever come back they are a pull request of their own: off until a player asks for
+them, the model loaded once, and measured on an ordinary laptop first.
 
-They are made on the processor, one thread for each voice, and never on the graphics card. On an i7-10700F
-the model takes about 1.3 seconds for each second of speech, which is why a voice is a worker of its own
-and why J.A.R.V.I.S. is made a sentence at a time.
+J.A.R.V.I.S. has accepted this with his usual grace (`start` in `lines.ts`). Veronica has not.

@@ -13,7 +13,6 @@ import type { Rescan } from './data/rescan.js';
 import { defaultStore } from './data/kvStore.js';
 import { loadTokenArt } from './data/tokenArt.js';
 import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
-import { installVoicesLater } from './booth/voice.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
 import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
@@ -126,7 +125,6 @@ export async function startApp(root: HTMLElement): Promise<void> {
   }
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
   // First of all, so that a fix can reach a player whose copy fails at anything below.
-  installVoicesLater();
   if (isDesktopApp()) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});
   // Loaded before anything is drawn. Demo and fixtures never open it: they show the test profile.
   if (!demo && !fixtures) await openProfile(await profileBacking());

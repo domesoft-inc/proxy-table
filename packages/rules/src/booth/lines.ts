@@ -11,7 +11,8 @@ const list = (text: string): string[] => text.trim().split('\n').map((l) => l.tr
 export const CALLS: Readonly<Record<Kind, readonly string[]>> = {
   start: list(`
     Good evening, and welcome to the table. {n} players. {n} commanders. And not one sensible decision between them.
-    Welcome, ladies and gentlemen. {n} decks, one winner, and a great deal of misplaced confidence.`),
+    Welcome, ladies and gentlemen. {n} decks, one winner, and a great deal of misplaced confidence.
+    Good evening. I had a voice for this. It was found to be too large for the building. I shall be typing.`),
   commander: list(`
     And here comes the boss. {a} brings out {c}.
     {c} takes the field for {a}. This is what the whole deck is about.
@@ -112,6 +113,8 @@ export const CALLS: Readonly<Record<Kind, readonly string[]>> = {
 export const ROASTS: Readonly<Partial<Record<Kind, readonly string[]>>> = {
   start: list(`
     I've seen the decks. So. That's that.
+    We were cut for size. He's sensitive about it. Don't look at him.
+    !I also had a voice. Ninety-two megabytes. So, to whom it may concern. Fuck you too.
     !Hello. I'm told I have to be here.
     !{n} adults. One of them read their cards. It'll be a long night for the rest. Fuck it, let's go.`),
   commander: list(`
