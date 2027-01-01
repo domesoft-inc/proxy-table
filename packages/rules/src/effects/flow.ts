@@ -1,5 +1,6 @@
 // Instructions that decide what happens next: "if", a coin flip, reflexive and delayed triggers
 // (CR 603.7, 603.12, 705).
+import { laterDuration } from '../later.js';
 import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -207,6 +208,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     for (const name of handed) delete bindings[name];
     resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
   }
+  else if (/"t":"result","of":"exiled"/.test(JSON.stringify(step.body)) && memo.res?.ran.exiled !== undefined) {
+    // "When that token leaves the battlefield, put the exiled card into your hand": the card this effect exiled, by its id there.
+    for (const name of handed) delete bindings[name];
+    resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),
     // by the permanent as it last was on the battlefield (CR 608.2h); that player is "that player" in the body.
@@ -219,11 +225,13 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     when.seat = seat;
     bindings.player = { player: seat };
   }
+  // "~ deals that much damage" later: the spell is its source, as it is now (CR 603.7d, 608.2h).
+  const spell = run.obj.stack?.kind === 'spell' && JSON.stringify(step.body).includes('"op":"damage"') ? sourceDerived(run) : null;
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you,
     // ("When ~ dies, return it to your hand at the beginning of the next end step": the card it became, CR 400.7e.)
     source: run.self ?? paid ?? objectsOf(run, { t: 'self' })[0] ?? null,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
+    ...(spell ? { spell: clone(spell) } : {}), when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';
@@ -273,6 +281,11 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'playerChosen': return run.st.bindings.player !== undefined;
+    case 'activatedTimes': {
+      const at = run.st.abilityIndex;
+      const source = run.self === null ? undefined : findObject(run.state, run.self);
+      return source !== undefined && at !== null && source.usedAbilities.filter((i) => i === at).length >= cond.n;
+    }
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;

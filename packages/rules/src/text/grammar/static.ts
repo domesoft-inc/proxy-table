@@ -2,9 +2,10 @@
 // ("Other Soldiers you control get +1/+1", "Equipped creature gets +2/+0 and has flying"), rule
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
+import { tokenPhrase, type TokenRead } from './token.js';
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
-import { keywordAbility } from '../../ir.js';
+import { keywordAbility, NONBASIC_LAND_TYPES } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
@@ -14,7 +15,7 @@ import { castSpellRules, castStatics, thenOfCards, thenThisWay } from './casts.j
 import { castFromAmong } from './castFromAmong.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
-import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
@@ -91,6 +92,9 @@ const asThoughNoDefender = lit("can attack as though (it|they) (didn't|doesn't|d
 const pumpMod = (who: Affected, [p, t]: [Quantity, Quantity]): StaticIR => ({ layer: '7c', affected: who, modify: { k: 'addPT', power: p, toughness: t } });
 const grantMod = (who: Affected, abilities: AbilityIR[]): StaticIR => ({ layer: '6', affected: who, modify: { k: 'addAbilities', abilities } });
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
+/** "That many ... tokens", of each of these kinds: nothing else said of them. */
+const asManyOf = (all: readonly TokenRead[]): { mods: StaticIR[] } | null => (all.every((t) => typeof t.n === 'object' && 'bound' in t.n && t.n.bound === 'amount' && !t.tapped && !t.attacking && !t.attachTo && !t.spec.copyOf)
+  ? { mods: [rule({ k: 'copyEquippedTokens', tokens: all.map((t) => t.spec) })] } : null);
 
 /** "Creatures" alone leaves nobody out; Walls, artifact creatures and creatures with flying do. */
 const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.subtypes !== undefined || f.allTypes !== undefined;
@@ -107,6 +111,9 @@ const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
     (plural || cardTypes || sharesTypeWith?.t !== 'it' || (zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'kin', filter: f })),
   map(seq(lit('for each'), lazy(() => filterPhrase)), ([, { f: { attachedTo, ...f }, plural }]): Quantity | null =>
     (plural || attachedTo !== 'it' || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'attached', filter: f })),
+  // "For every seven Foods you control": one for each seven of them, the rest counts for nothing (CR 107.1a).
+  map(seq(lit('for every'), number, lazy(() => filterPhrase)), ([, parts, { f, plural }]): Quantity | null =>
+    (!plural || parts < 2 || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { half: { count: f }, parts })),
   map(seq(lit('for each of its creature types'), punct(','), lit('to a maximum of'), number), ([, , , max]): Quantity => ({ ofEach: 'creatureTypes', max })),
 );
 
@@ -117,7 +124,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(word('get', 'gets'), addPT, forEachOwn), ([, [p, t], q]): StaticIR[] | null => {
     const times = (k: Quantity): Quantity | null => (typeof k !== 'number' ? null : k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
     const [power, toughness] = [times(p), times(t)];
-    return ('t' in who && (who.t === 'self' || (typeof q === 'object' && 'ofEach' in q && q.ofEach === 'attached'))) || power === null || toughness === null ? null : [pumpMod(who, [power, toughness])];
+    return ('t' in who && ((who.t === 'self' && !(typeof q === 'object' && 'half' in q)) || (typeof q === 'object' && 'ofEach' in q && q.ofEach === 'attached'))) || power === null || toughness === null ? null : [pumpMod(who, [power, toughness])];
   }),
   // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
   // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.
@@ -139,6 +146,9 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
   map(seq(lit("can't attack you"), opt(alt(lit('or planeswalkers you control'), lit('or a planeswalker you control')))), ([, pw]) =>
     [rule({ k: 'cantAttack', affected: who, defender: 'you', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
+  // "Can't attack its owner or planeswalkers its owner controls" (CR 108.3, 508.1c).
+  map(seq(lit("can't attack (its|their) (owner|owners)"), opt(lit('or planeswalkers its owner controls'))), ([, pw]) =>
+    [rule({ k: 'cantAttack', affected: who, defender: 'owner', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
   map(lit("can attack players who attacked you during their last turn as though (it|they) (didn't|doesn't|don't) have defender"), () => [rule({ k: 'ignoresDefender', affected: who, defender: 'attackedYou' })]),
   map(asThoughNoDefender, () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack"), () => [rule({ k: 'cantAttack', affected: who })]),
@@ -160,6 +170,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(opt(word('all')), filterPhrase, opt(alt(map(lit('except mana abilities'), () => 'mana' as const), map(lit('except for loyalty abilities'), () => 'loyalty' as const)))), ([, f, except]) =>
       (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? { k: 'addActivatedOf' as const, of: f.f, ...(except ? { except } : {}) } : null)))),
   ([, modify]) => [{ layer: '6' as const, affected: who, modify }]),
+  map(lit('is every nonbasic land type'), () =>
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...NONBASIC_LAND_TYPES] } }]),
   // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
   map(lit('(is|are) the chosen color'), () => [{ layer: '5' as const, affected: who, modify: { k: 'setColors' as const, colors: [], chosenColor: true as const } }]),
   // "~ is also a Cleric, Rogue, Warrior, and Wizard" (CR 205.1b).
@@ -180,7 +192,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(word('is', 'are'), colorWord, lit('in addition to (its|their) other colors')), ([, color]) =>
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
-  map(lit("its activated abilities can't be activated"), () => [rule({ k: 'cantActivate', affected: who })]),
+  map(seq(lit("its activated abilities can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) => [rule({ k: 'cantActivate', affected: who, ...(mana ? { exceptMana: true as const } : {}) })]),
   map(seq(alt(lit('crews vehicles as though its power were'), lit('saddles mounts and crews vehicles as though its power were')), number, word('greater')), ([, n]) => [rule({ k: 'crewBonus', affected: who, n })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
   // "Attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d).
@@ -315,6 +327,8 @@ const whileAsIt: P<StaticRead> = (t, i, c) => {
   return r && !r.v.cond && !r.v.zone ? { v: { ...r.v, cond: cond.v }, i: r.i - (it.v === 'it' ? 0 : 1) } : null;
 };
 
+/** "Any number of lands" (CR 305.2): more than anybody holds. */
+export const ANY_NUMBER_OF_LANDS = 1000;
 const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = map(
   seq(filterPhrase, alt(map(lit('you cast'), () => 'you' as const), map(lit('your opponents cast'), () => 'eachOpponent' as const), map(lit('opponents cast'), () => 'eachOpponent' as const))),
   ([f, w]) => {
@@ -371,6 +385,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(seq(lit('if you would copy a spell one or more times'), punct(','), lit('instead copy it that many times plus an additional time'), punct('.'), lit('you may choose new targets for the additional copy')), () => ({ mods: [rule({ k: 'extraSpellCopy' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
+  map(lit('you may play any number of lands on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: ANY_NUMBER_OF_LANDS })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
   map(lit('you may choose not to untap ~ during your untap step'), () => ({ mods: [rule({ k: 'mayStayTapped', affected: { t: 'self' } })] })),
   map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
@@ -400,6 +415,10 @@ const protectsAndStays: P<StaticRead> = map(seq(affected, word('has', 'have'), g
 /** "~ is the chosen type in addition to its other types" (CR 614.12, 205.1b). */
 const isChosenType: P<StaticRead> = map(seq(lit('~ is the chosen'), opt(word('creature')), lit('type in addition to its other types')), () =>
   ({ mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [], chosen: true as const } }] }));
+
+/** "~ is a Plains" and nothing said of other types: it is that land type instead of any other, with its mana ability (CR 305.7). */
+const isLandType: P<StaticRead> = map(seq(lit('~ is'), word('a', 'an'), word('plains', 'island', 'swamp', 'mountain', 'forest'), ahead(alt(punct('.'), end))), ([, , w]) =>
+  ({ mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'setTypes' as const, supertypes: null, types: null, subtypes: [w.charAt(0).toUpperCase() + w.slice(1)], landTypes: true as const } }] }));
 
 /** "~ isn't a creature unless you control two or more Dragons" (CR 205.1b, 611.3a). */
 const notCreature: P<StaticRead> = map(seq(lit("~ isn't a creature"), unless), ([, cond]) =>
@@ -540,7 +559,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, baseX, whileOut, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castFromAmong), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(isLandType, ...wideStatics.map((_p, i) => lazy(() => wideStatics[i] as P<StaticRead>)), lazy(() => tapMadeStatic), everyLandIs, lazy(() => keywordsAmong), youProtected, definedBase, baseX, whileOut, combatWhile, whileAsIt, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, asleep, attachedAsleep, lifeAndLimb, allProtected, isChosenType, youAndYours, everyTypeEverywhere, definedSize, sizeAndMore, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, ruleWhile, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => castFromMore), lazy(() => castFromAmong), lazy(() => castSelfFrom), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>), lazy(() => dayStatic as P<StaticRead>)));
 
 /** One of three costs to choose among: a single thing to do. */
 const eachWay: P<CostIR> = map(costPart, (p) => ('part' in p && p.part && !('also' in p) && p.part.k !== 'unread' ? { parts: [p.part] } : null));
@@ -558,6 +577,12 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
     return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }) })] } : null;
   }),
   map(seq(lit('as long as ~ is attached to a creature'), punct(','), lit('the first time you would create one or more tokens each turn'), punct(','), lit('you may instead create that many tokens that are copies of equipped creature')), () => ({ mods: [rule({ k: 'copyEquippedTokens' })] })),
+  map(seq(lit('the first time you would create one or more tokens each turn'), punct(','), lit('you may instead create that many tokens that are copies of enchanted permanent')), () => ({ mods: [rule({ k: 'copyEquippedTokens', of: 'enchanted' })] })),
+  map(seq(lit('the first time you would create one or more tokens during each of your turns'), punct(','), lit('you may instead choose a creature other than ~ and create that many tokens that are copies of that creature')), () =>
+    ({ mods: [rule({ k: 'copyEquippedTokens', of: 'chosen', yourTurn: true })] })),
+  // "If you would create one or more tokens, you may instead create that many 2/2 ... or that many 3/1 ..." (CR 614.1a): each time.
+  map(seq(lit('if you would create one or more tokens'), punct(','), lit('you may instead create'), lazy(() => tokenPhrase), opt(seq(word('or'), lazy(() => tokenPhrase)))), ([, , , a, b]) => asManyOf([a, ...(b ? [b[1]] : [])])),
+  map(seq(lit('if you would create one or more tokens'), punct(','), lit('you may create'), lazy(() => tokenPhrase), word('instead')), ([, , , a]) => asManyOf([a])),
   map(lit('~ has a companion condition'), () => ({ mods: [rule({ k: 'companion', text: 'This card has a companion condition' })] })),
   // "~ has flash as long as you control a Merfolk" on an instant or sorcery card, which nothing in the layers looks at (CR 113.6).
   map(seq(lit('~ has flash'), lazy(() => asLongAs)), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
@@ -565,6 +590,8 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(alt(lit("~ can't be copied"), lit("this spell can't be copied")), () => ({ mods: [rule({ k: 'cantBeCopied' })] })),
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), alt(lit("you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"), lit('you may activate ~ loyalty abilities any time you could cast an instant'))),
     ([held]) => ({ mods: [rule({ k: 'loyaltyAnyTime' })], ...(held !== undefined ? { cond: held[1] } : {}) })),
+  map(lit("you may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"), () => ({ mods: [rule({ k: 'loyaltyAnyTime', yours: true })] })),
+  map(lit('you may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once'), () => ({ mods: [rule({ k: 'loyaltyTwice' })] })),
   // What an Equipment may be attached to (CR 704.5n).
   map(seq(lit('~ can be attached only to a'), lazy(() => filterPhrase)), ([, f]) => (f.plural || !f.f.types?.includes('creature') || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'attachOnly', to: f.f })] })),
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),
@@ -594,7 +621,9 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 const treasureSpent: P<Quantity> = map(lit('for each mana from a treasure spent to cast them'), () => ({ spent: 'any' as const, of: 'source' as const, from: { subtypes: ['Treasure'] } }));
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
+const enterAmount = (q: Quantity): boolean => staticAmount(q)
+  // (Of the type chosen as it enters: text/enterChoice.ts countsOnce.)
+  || (typeof q !== 'number' && 'count' in q && q.count.chosenType === true && (() => { const { chosenType: _chosen, ...rest } = q.count; return staticAmount({ ...q, count: rest }); })()) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 /** "~ enters with a +1/+1 counter on ~" says what "on it" says. */
@@ -644,11 +673,14 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     map(forEach, (q) => (typeof q !== 'number' && ('turned' in q || 'playersWho' in q) ? q : null))))), ([, f, , kind, , each]) =>
     (each !== undefined && !('artifactManaSpent' in (each as object)) && (!(enterAmount(each) || 'turned' in (each as object) || 'playersWho' in (each as object)) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
+  // "Each other creature you control enters with a flying counter on it."
+  map(seq(word('each'), filterPhrase, lit('enters with'), word('a', 'an'), counterKind, lit('counter on it')), ([, f, , , kind]) =>
+    (f.plural ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: 1 } }])),
   // "Each other creature you control enters with three additional +1/+1 counters on it."
   map(seq(word('each'), filterPhrase, lit('enters with'), number, word('additional'), counterKind, lit('counters on it')), ([, f, , n, , kind]) =>
     (f.plural ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
   // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
-  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
+  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), map(word('a', 'an'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
     (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && ('turned' in each || 'playersWho' in each)))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
   // "Each other creature you control enters with a number of additional +1/+1 counters on it equal to ~'s power", "... with
   // an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on ~": the amount is of the one that says so (replace.ts).

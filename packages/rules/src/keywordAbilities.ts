@@ -6,7 +6,7 @@
 // Riot's choice and vanishing's counters happen as the permanent enters (keywordEnters.ts);
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
-import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter, Quantity } from './ir.js';
+import type { CostIR, AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter, Quantity } from './ir.js';
 import { UNBLOCKED_BACK } from './dash.js';
 import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
@@ -223,11 +223,13 @@ const EXPLOIT: AbilityIR[] = [made('Exploit (when it enters, you may sacrifice a
 })];
 
 /** CR 702.49a-c: activated from the hand while an attacker of yours is unblocked; the card enters attacking what that one attacked. */
-const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : a.arg === 'commander' ? [ninjutsuFrom(a, a.cost, 'hand'), ninjutsuFrom(a, a.cost, 'command')] : [ninjutsuFrom(a, a.cost, 'hand')]);
+/** CR 702.49d: commander ninjutsu works from the command zone too, where the card lies open already. */
+const ninjutsuFrom = (a: AbilityOf<'keyword'>, cost: CostIR, zone: 'hand' | 'command'): AbilityIR => ({
   kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
-  cost: { ...a.cost, parts: [...a.cost.parts, UNBLOCKED_BACK] },
-  mana: false, timing: 'instant', zone: 'hand', shown: true, effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
-} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
+  cost: { ...cost, parts: [...cost.parts, UNBLOCKED_BACK] },
+  mana: false, timing: 'instant', zone, ...(zone === 'hand' ? { shown: true as const } : {}), effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: zone, under: 'you', tapped: true, attacking: true, asReturned: true }] },
+} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>);
 
 /** CR 702.92a. */
 const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it)', {

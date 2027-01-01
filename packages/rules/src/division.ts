@@ -90,13 +90,19 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
       // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
       const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
-      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share !== 'creatureType' ? [...c.types]
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share === 'controller' ? ['P' + c.controller] : req.share !== 'creatureType' ? [...c.types]
         : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
       return { ...req, kinds };
     }
-    const board = req.apartPlayers || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
+    const board = req.apartPlayers || req.apartBy || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
     const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));
     // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
+    if (req.apartBy) {
+      const by = req.apartBy;
+      const kinds = new Map<string, string[]>();
+      for (const c of board) { const k = by === 'name' ? c.name.toLowerCase() : String(c[by] ?? 0); kinds.set(k, [...(kinds.get(k) ?? []), c.id]); }
+      req = { ...req, groups: [...kinds.values()] };
+    }
     if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
     if (req.atMost) {
       const { by, ...limit } = req.atMost;
@@ -105,7 +111,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const { atMost: _a, ...open } = req;
       req = n === null ? open : { ...req, text: by === undefined ? req.text : req.text.replace(/\bX or less\b/, () => 'X (' + n + ') or less'), atMost: { ...limit, n, values: valuesOf(limit.stat) } };
     }
-    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
+    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'controller' ? Object.fromEntries(board.map((c) => [c.id, c.controller])) : req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
     const n = amountNow(req.upTo);
     const { upTo: _u, exactly, ...rest } = req;

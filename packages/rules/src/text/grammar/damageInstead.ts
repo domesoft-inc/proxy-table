@@ -6,6 +6,7 @@ import type { EventFilter, ObjectFilter, Quantity, ReplacementIR } from '../../i
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { asLongAs } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { equalTo, whereX } from './quantity.js';
@@ -23,7 +24,7 @@ export const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(seq(eachKind, many(map(seq(word('or'), eachKind), ([, k]) => k)))), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, kinds, , controller]): ObjectFilter => ({ ...(kinds ? (kinds[1].length === 0 ? kinds[0] : { anyOf: [kinds[0], ...kinds[1]] }) : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
 
-export type Recipient = Pick<EventFilter, 'chosenSide' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
+export type Recipient = Pick<EventFilter, 'chosenSide' | 'sideOf' | 'recipient' | 'player' | 'what' | 'theirSide' | 'orYou' | 'toAttached'>;
 /** "Equipped creature", "enchanted creature": what the source is attached to (CR 301.5, 303.4). */
 const wearer: P<Recipient> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|planeswalker)')), (): Recipient => ({ toAttached: true }));
 /** One permanent by description, on the battlefield. */
@@ -35,6 +36,7 @@ const there = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === '
 export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
+  map(lit('that player or a permanent that player controls'), (): Recipient => ({ sideOf: 'thatPlayer' })),
   map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled'), lit('an opponent or permanent they control')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
   // "you or a permanent you control", "you or a Hero you control".
@@ -99,6 +101,10 @@ const bySome: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(alt(lit("by sources you don't control"), lit('by sources your opponents control')), () => ({ controller: 'opponent' as const })),
   map(alt(lit("by creatures it's blocking"), lit('by creatures ~ is blocking'), lit('by creatures blocked by ~')), () => facing({ attacking: true })),
   map(alt(lit('by creatures blocking it'), lit('by creatures blocking ~')), () => facing({ blocking: true })),
+  // "By artifact sources", "by sources of the chosen color", "by sources with the chosen name" (CR 609.7, 607.2d).
+  map(seq(word('by'), lazy(() => eachKind), word('sources')), ([, f]) => f),
+  map(lit('by sources of the chosen color'), () => ({ chosenColor: true as const })),
+  map(lit('by sources with the chosen name'), () => ({ chosenName: true as const })),
   map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (there(f.f) && f.f.types?.length === 1)) ? f.f : null)),
 );
 const prevented = (match: EventFilter, combat: boolean | undefined): Rep => ({ event: 'damage', match: { ...inCombat(combat), ...match }, apply: { k: 'prevent', n: 'all' } });
@@ -112,6 +118,9 @@ export const preventsAll: P<Rep[]> = alt<P<Rep[]>[]>(
   ([, c, , to, by]) => [prevented({ ...to, ...(by ? { source: by } : {}) }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt to and dealt by enchanted creature')), ([, c]) => [prevented({ toAttached: true }, c), prevented({ byAttached: true }, c)]),
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt by'), alt(lit('enchanted (creature|permanent)'), lit('equipped creature'))), ([, c]) => [prevented({ byAttached: true }, c)]),
+  map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt by ~')), ([, c]) => [prevented({ source: 'self' }, c)]),
+  // "As long as ~ has an ice counter on it, prevent all combat damage that would be dealt by ~."
+  map(seq(lazy(() => asLongAs), comma, lazy(() => preventsAll)), ([cond, , reps]) => (reps.some((r) => r.unless) ? null : reps.map((r) => ({ ...r, unless: { c: 'not' as const, cond } })))),
   // "Prevent all damage that would be dealt by instant and sorcery spells".
   map(seq(lit('prevent all'), combatOnly, lit('damage that would be dealt'), bySome), ([, c, , by]) => [prevented({ source: by }, c)]),
 );

@@ -41,6 +41,7 @@ export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit("the discovered card's mana value is less than"), number), ([, n]) => ({ c: 'compare' as const, a: { bound: 'discovered' }, cmp: '<' as const, b: n })),
   map(seq(result, equals, chosen), ([a, , b]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),
   map(seq(chosen, equals, result), ([b, , a]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),
+  map(seq(result, word('is'), number, word('or'), number), ([a, , n, , m]): ConditionIR => ({ c: 'any', conds: [n, m].map((b): ConditionIR => ({ c: 'compare', a, cmp: '=', b })) })),
   map(seq(result, word('is'), number, opt(cmpAfter)), ([a, , n, cmp]) => ({ c: 'compare' as const, a, cmp: cmp ?? ('=' as const), b: n })),
   map(seq(result, word('is'), word('greater', 'less'), word('than'), number), ([a, , how, , n]) => ({ c: 'compare' as const, a, cmp: how === 'greater' ? '>' as const : '<' as const, b: n })),
   // "You rolled 6 exactly seven times": of several dice.

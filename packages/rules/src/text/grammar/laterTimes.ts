@@ -67,6 +67,8 @@ export function exiledOne(last: StepIR | undefined): boolean {
 
 /** "Until your next turn, whenever a creature attacks you, ...": every time until then (CR 603.7b). */
 export const untilNextWhenever: P<TriggerIR> = map(seq(lit('until your next turn'), punct(','), trigger), ([, , when]) => when);
+/** The same, with the whole of that turn. */
+export const untilNextTurnWhenever: P<TriggerIR> = map(seq(lit('until the end of your next turn'), punct(','), trigger), ([, , when]) => when);
 
 /** "Until end of turn, whenever a player casts a spell, ...": a delayed trigger that lasts the turn (CR 603.7b). */
 export const untilEotWhenever: P<TriggerIR> = map(seq(alt(lit('until end of turn'), lit('this turn')), punct(','), trigger), ([, , when]) => when);
@@ -123,6 +125,8 @@ export function inferZone<T extends { kind: string }>(body: T): T {
   // "Exile ~ from your graveyard:" is paid from there, so the ability works from there (CR 113.6m).
   const paidFrom = b.cost?.parts.find((p) => p.k === 'exile' && p.from !== undefined);
   if (b.kind === 'activated' && b.zone === undefined && paidFrom?.k === 'exile') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: paidFrom.from };
+  // "Put this card from exile onto the battlefield tapped": as said, it works from there (CR 113.6m).
+  if (b.kind === 'activated' && b.zone === undefined && !b.cost?.tap && !b.cost?.untap && b.effect?.steps.some((s) => s.op === 'move' && s.from === 'exile' && s.what.t === 'self')) return { ...body, zone: 'exile' };
   if (b.zone !== undefined || !returnsItself(b.effect)) return body;
   if (b.kind === 'activated') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: 'graveyard' };
   if (b.kind !== 'triggered' || !b.when) return body;

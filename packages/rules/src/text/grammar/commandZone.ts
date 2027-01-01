@@ -12,6 +12,13 @@ export const commanderIn: P<Steps> = map(lit('put a commander you own from the c
   { op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true },
   { op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' },
 ]);
+/** "Put all commanders from the command zone onto the battlefield under your control": everyone's (CR 903.3). */
+export const commandersIn: P<Steps> = map(lit('put all commanders from the command zone onto the battlefield under your control'), () => [
+  { op: 'move', what: { t: 'each', filter: { commander: true, zone: 'command' } }, to: 'battlefield', under: 'you' },
+]);
+
+/** "{1}{G}: Put ~ onto the battlefield from the command zone": an ability that works there (CR 113.6m; text/compile.ts sets its zone). */
+export const selfFromCommand: P<Steps> = map(lit('put ~ onto the battlefield from the command zone'), () => [{ op: 'move', what: { t: 'self' }, to: 'battlefield', from: 'command', under: 'you' }]);
 
 export const commanderBack: P<Steps> = map(seq(word('return', 'put'), objectRef, word('to', 'into'), lit('the command zone')), ([, what]) =>
   (what.t === 'it' ? [{ op: 'move', what, to: 'command' }] : null));

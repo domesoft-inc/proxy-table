@@ -27,13 +27,13 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, sacrificeBarred, spellCostChanges } from './playerRules.js';
-import { millForCost, putCounters } from './replaceTasks.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
+import { gainLife, millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { Answer, PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -375,7 +375,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
     const held = findObject(state, m.src.id)?.attachedTo;
     const holder = held && 'obj' in held ? held.obj : null;
     if (r.sources === 'holder' ? source === null || holder !== source
-      : r.sources ? at === null || at.zone !== (r.sources.zone ?? 'battlefield') || !matchesObjectFilter(state, r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
+      : r.sources ? at === null || (!r.sources.chosenName && at.zone !== (r.sources.zone ?? 'battlefield')) || !matchesObjectFilter(state, r.sources.chosenName ? { ...r.sources, zone: at.zone } : r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
     if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
     if (r.first && (readTurnLog(state)?.sorts?.ofArtifact?.[seat] ?? 0) > 0) continue;
     const { aimed } = r;
@@ -583,13 +583,13 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.what.t === 'choose' && part.what.only !== undefined && part.what.only !== id) return false;
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (part.opponents) return obj.owner !== seat && !obj.status.faceDown;
-  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
+  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
   // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).
   if (part.k === 'returnToHand' && part.what.t === 'choose' && part.what.filter.blocked === false
     && (state.turn.combat?.blockersDeclared !== true || state.turn.combat.attackers.find((a) => a.id === id)?.blocked !== false)) return false;
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
-  if (part.k === 'untapOther' && !obj.status.tapped) return false;
+  if (part.k === 'untapOther' && (!obj.status.tapped || objectCant(state, lib, id, 'becomeUntapped'))) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (part.k === 'sacrifice' && !part.free && sacrificeBarred(state, lib, id)) return false;
   if (filter === null) return true;
@@ -601,13 +601,14 @@ function fitsPart(state: GameState, lib: CardLibrary, seat: Seat, filter: Object
   return matchesFilter(filter, d, { controller: seat, source, attached: attachedIn(state, lib) }) && matchesObjectFilter(state, { ...filter, zone: d.zone }, d, seat, source, { lib });
 }
 
+const hostOf = (state: GameState, source: ObjId | null): ObjId | null => { const to = source === null ? null : findObject(state, source)?.attachedTo; return to && 'obj' in to ? to.obj : null; };
 /** The very permanent a part speaks of: its own source, or the one that gives the ability (CR 201.5a); undefined when it is chosen. */
-const theOne = (part: ObjectPart, source: ObjId | null): ObjId | null | undefined => (part.what.t === 'self' ? source : part.what.t === 'giver' ? part.what.id ?? null : undefined);
+const theOne = (state: GameState, part: ObjectPart, source: ObjId | null): ObjId | null | undefined => (part.what.t === 'host' ? hostOf(state, source) : part.what.t === 'self' ? source : part.what.t === 'giver' ? part.what.id ?? null : undefined);
 const comesOff = (part: Extract<CostPart, { k: 'unattach' }>, source: ObjId | null): ObjId | null => (part.giver === undefined ? source : part.giver === true ? null : part.giver);
 
 /** Every object seat could pay this part with. */
 export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null): ObjId[] {
-  const one = theOne(part, source);
+  const one = theOne(state, part, source);
   if (one !== undefined) return one !== null && usable(state, lib, seat, part, source, one, null) ? [one] : [];
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
@@ -616,7 +617,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
   // "Two that share a card type": what has nothing to go with is no choice at all.
   if (part.alike && typeof part.n === 'number') return alikeOnes(state, lib, fit, part.n, part.alike).able;
-  return part.top ? fit.slice(-1) : fit;
+  return part.top ? fit.slice(-(typeof part.n === 'number' ? Math.max(1, part.n) : 1)) : fit;
 }
 
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
@@ -742,6 +743,7 @@ function checkParts(
     const n = quantity(part.n, x, { state, lib, seat });
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
+    if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return refuse('A player who would gain life for this cost cannot.'); continue; }
     if (part.k === 'energy') {
       energy += n;
       if (energy > energyOf(state, seat)) return refuse(NO_ENERGY);
@@ -790,7 +792,7 @@ function checkParts(
       continue;
     }
     let objs: ObjId[];
-    const one = theOne(part, source);
+    const one = theOne(state, part, source);
     if (one !== undefined) {
       if (one === null || !usable(state, lib, seat, part, source, one, null)) return refuse('This cannot be used to ' + WORD[part.k] + ' itself now.');
       objs = [one];
@@ -895,6 +897,12 @@ function sourceOf(state: GameState, id: ObjId | null): ObjId | null {
   return obj?.stack?.kind !== undefined && obj.stack.kind !== 'spell' ? obj.stack.source : null;
 }
 
+/** The players whose gain of life is the cost (CR 119.7: where one of them can't gain life it can't be paid), or null. */
+function givenLife(state: GameState, lib: CardLibrary, seat: Seat, part: Extract<CostPart, { k: 'givesLife' }>): Seat[] | null {
+  const who = typeof part.who === 'object' ? [part.who.seat] : opponentsOf(state, seat).slice(0, part.who === 'others' ? undefined : 1);
+  return who.length === 0 || who.some((s) => state.players[s]?.status !== 'playing' || lifeLocked(state, lib, s, 'gain')) ? null : who;
+}
+
 function lifeOfParts(cost: CostIR, x: number | null, who: { state: GameState; lib: CardLibrary; seat: Seat }): number {
   return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x, who) ?? 0 : 0), 0);
 }
@@ -952,6 +960,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  for (const p of cost.parts) if (p.k === 'givesLife') for (const s of givenLife(state, lib, seat, p) ?? []) gainLife(state, lib, s, quantity(p.n, x, { state, lib, seat }) ?? 0);
   payEnergy(state, seat, parts.energy);
   if (checked.life > 0) { const n = checked.life / PHYREXIAN_LIFE - lifeSymbols(state, lib, seat, symbols); if (n > 0) paid.phyrexian = n; }
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
@@ -1066,6 +1075,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
+    else if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return false; }
     else if (part.k === 'energy') {
       energy += n;
       if (energy > energyOf(state, seat)) return false;

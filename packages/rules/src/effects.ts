@@ -50,7 +50,7 @@ import { control, exchangeControl } from './effects/control.js';
 import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
-import { anotherCounter, counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -92,6 +92,7 @@ import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { PILE_ORDER } from './pileOrder.js';
 import { vote } from './effects/vote.js';
+import { secretly } from './effects/secretly.js';
 import { auraInYard } from './auraYard.js';
 import { cloak, peek, turnFace } from './cloak.js';
 import { enterWith } from './spellEffects.js';
@@ -311,6 +312,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
+  doubleMana,
+  loseMana,
   anotherCounter,
   moveCounters,
   takeCounters,
@@ -365,7 +368,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat, _auraTokens: auraTokens,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
-  choosePlayer, vote, enterWith,
+  choosePlayer, vote, secretly, enterWith,
   chooses: playerChooses,
   may,
   _reflexive: reflexive,

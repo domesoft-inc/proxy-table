@@ -5,15 +5,16 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
+import { addMana } from '../mana.js';
 import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
-import { countersForbidden, rulesInForce } from '../playerRules.js';
+import { countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
-import { began, resultLog } from './results.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
+import { began, noteHere, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { seatWord } from '../turnOrder.js';
 import { putCounters, putPlayerCounters } from '../replaceTasks.js';
@@ -26,12 +27,36 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   const ids = objectsOf(run, step.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = rulesInForce(state, run.lib);
+  // "Each kind of counter you have" (CR 122.1, 701.10e).
+  if (step.on.t === 'player') for (const seat of playersMeant(run, step.on)) {
+    const p = state.players[seat];
+    for (const [kind, n] of Object.entries(p ? { ...(p.poison > 0 ? { poison: p.poison } : {}), ...p.counters } : {})) {
+      if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { player: seat }, kind, force)) putPlayerCounters(state, run.lib, seat, kind, n, run.you);
+    }
+  }
   for (const id of ids) {
     for (const [kind, n] of Object.entries(getObject(state, id).counters)) {
       if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
     }
   }
   memo.them = ids;
+  return 'next';
+}
+
+/** As much mana again of each type in your pool (CR 701.10f); nothing that the first was kept for or given clings to it. */
+export function doubleMana(run: Run): Out {
+  const pool = run.state.players[run.you]?.pool ?? [];
+  addMana(run.state, run.you, pool.map((u) => ({ type: u.type, snow: false, source: run.self, restriction: null })));
+  return 'next';
+}
+
+/** Those players' unspent mana is gone (CR 106.4), or becomes colorless where a rule says so (CR 614.1a). */
+export function loseMana(run: Run, step: StepOf<'loseMana'>): Out {
+  const force = rulesInForce(run.state, run.lib);
+  for (const seat of players(run, step.who, step.whoRef)) {
+    const p = run.state.players[seat];
+    if (p) p.pool = manaTurnsColorless(force, seat) ? p.pool.map((u) => ({ ...u, type: 'C' as const })) : [];
+  }
   return 'next';
 }
 
@@ -149,7 +174,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       : Object.fromEntries(Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith('put:') && 'n' in b ? [[k.slice(4), b.n]] : [])));
     const on = objectsOf(run, asked.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
     const force = rulesInForce(state, run.lib);
-    for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
+    for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && (asked.kind === '*' || asked.samePut || asked.kind === undefined || asked.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
     memo.them = on;
     return 'next';
   }
@@ -229,7 +254,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
   if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
-  else began(run, 'countersPut');
+  else began(run, 'countersPut', 'gotCounter');
   const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = step.remove ? [] : rulesInForce(state, run.lib);
@@ -244,6 +269,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     else {
       const had = on(id);
       putCounters(state, run.lib, id, step.kind, n, run.you);
+      if (n > 0) noteHere(run, 'gotCounter', id);
       // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
       if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }

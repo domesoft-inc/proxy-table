@@ -6,7 +6,7 @@
 import { chars, controllerOf } from './characteristics.js';
 import type { CardLibrary } from './library.js';
 import type { OrderAsk } from './replace.js';
-import { useRegeneration, useShieldCounter } from './replace.js';
+import { regenerateNow, useRegeneration, useShieldCounter } from './replace.js';
 import type { GameState, ObjId } from './state.js';
 import { apnapOrder, findObject, hasKeyword } from './state.js';
 
@@ -24,8 +24,11 @@ const armorOf = (state: GameState, lib: CardLibrary, id: ObjId): ObjId[] => stat
 function standIns(state: GameState, lib: CardLibrary, id: ObjId, byDamage: boolean, noRegenerate: boolean): string[] {
   const obj = findObject(state, id);
   const shield = obj?.regeneration;
+  // "If ~ would be destroyed, regenerate it" (CR 701.19b): as often as it happens, unless it can't be regenerated this turn.
+  const itself = !noRegenerate && !(shield && shield.turn === state.turn.number && shield.cant) && chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'regeneratesItself'));
   return [
-    ...(!noRegenerate && shield && shield.turn === state.turn.number && shield.n > 0 && !shield.cant ? [REGENERATE] : []),
+    ...(itself ? [REGENERATE] : []),
+    ...(!itself && !noRegenerate && shield && shield.turn === state.turn.number && shield.n > 0 && !shield.cant ? [REGENERATE] : []),
     ...(!byDamage && (obj?.counters.shield ?? 0) > 0 ? [SHIELD] : []),
     ...armorOf(state, lib, id),
   ];
@@ -62,7 +65,7 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
   for (const { id, by } of plan) {
     if (by === null) { goes.push(id); continue; }
     saved.push(id);
-    if (by === REGENERATE) useRegeneration(state, id);
+    if (by === REGENERATE) { if (!useRegeneration(state, id)) regenerateNow(state, id); }
     else if (by === SHIELD) useShieldCounter(state, id);
     else {
       const obj = findObject(state, id);

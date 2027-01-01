@@ -25,6 +25,8 @@ import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
 import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
+import { asWhenItEnters, deedOf } from './enterDeed.js';
+import { isAutomatic } from '../effects/automatic.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
@@ -273,7 +275,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'outlast', 'poisonous', 'reconfigure', 'scavenge',
   'undaunted', 'bargain', 'boast', 'craft',
   'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
-  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'aftermath',
+  'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 
 ];
 
@@ -453,7 +455,8 @@ function numberEffect(effect: EffectIR): EffectIR {
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];
   const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: sharing(apart(r.req)), i: next++ }; given.push(g); before.push(g.req); return g; };
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
+  const ref = (r: Ref): Ref => (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -502,7 +505,7 @@ function numberEffect(effect: EffectIR): EffectIR {
     // "Target player gets a poison counter": the player is a target here too.
     if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
-      case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
+      case 'draw': case 'discard': case 'mill': case 'loseMana': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
       case 'if': {
         if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
@@ -694,7 +697,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
-      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -940,7 +943,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "You may pay X life" with no word of what X is: "any amount of life" is how a card leaves it to the payer.
   if (aimed.kind === 'triggered' && /\bpay x life\b/i.test(span.text) && !/\bwhere x is\b/i.test(span.text) && !ownX(aimed)) return byHand(aimed, span, ['which X is meant'], loose);
   // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
-  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  // As it enters it is the last spell of its card, and a cost or "cast only if" is asked about before it is cast (triggers.ts turnedCount).
+  if (aimed.kind !== 'spell' && aimed.kind !== 'static' && !(aimed.kind === 'triggered' && aimed.when.ev === 'enters' && aimed.when.filter?.nameIsSelf === true) && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
   if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
@@ -1216,10 +1220,11 @@ function whichSacrificed(a: AbilityIR, paid: boolean): boolean {
 /** What a spell says of the one thing given up to cast it ("if the discarded card was ...") stands only on a card with that additional cost, of one thing (CR 601.2b, 608.2h). */
 function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
-  const said: unknown[] = [];
-  JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
-  return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
+  // (How many there were, and what they add up to, is said of any number of them.)
+  const said: { of: unknown; many: boolean }[] = [];
+  JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push('result' in v ? { of: v.result, many: true } : { of: (v as { of?: unknown }).of, many: false }); return v; });
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal', tapped: 'tapOther' };
+  return said.some(({ of, many }) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && (many || p.n === 1))));
 }
 
 const strayLki = (steps: readonly StepIR[]): boolean => {
@@ -1353,6 +1358,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
+  // "Put ~ onto the battlefield from the command zone": there, and nowhere else (CR 113.6m).
+  if (/\bput ~ onto the battlefield from the command zone\b/i.test(outsideQuotes(text))) { if (mana || body.zone !== undefined) return null; body.zone = 'command'; }
   if (eff.inYard) {
     if (body.zone !== undefined && body.zone !== 'graveyard') return null;
     body.zone = 'graveyard';
@@ -1680,6 +1687,15 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
       const step = modalStep('choose three', each, c);
       return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: times, max: times, repeat: times } : step] } }] };
+    }
+    // "Choose up to five {P} worth of modes" (CR 700.2i): each mode as many times over as its worth fits into the number.
+    const pawed = /^choose up to (three|four|five|six|seven) \{P\} worth of modes\. you may choose the same mode more than once\.?$/i.exec(text);
+    const costly = pawed ? modes.map((m) => /^((?:\{P\})+) — (.+)$/s.exec(m)) : [];
+    if (pawed && costly.length > 0 && costly.every((m) => m !== null)) {
+      const budget = ['three', 'four', 'five', 'six', 'seven'].indexOf((pawed[1] as string).toLowerCase()) + 3;
+      const offers = costly.flatMap((m) => { const n = (m[1] as string).length / 3; return Array.from({ length: Math.floor(budget / n) }, () => ({ n, text: m[2] as string })); });
+      const step = modalStep('choose three', offers.map((o) => o.text), c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: 0, max: budget, worth: offers.map((o) => o.n) } : step] } }] };
     }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
@@ -2198,9 +2214,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const read = readAbility(piece.text, piece.modes, f, c);
   const shown = piece.modes.length > 0 ? [piece.text, ...piece.modes.map((m) => '• ' + m), ...(piece.rider !== undefined ? [piece.rider] : [])].join('\n') : piece.text;
-  if (!read) return [unread(shown, span)];
+  const asItEnters = piece.modes.length === 0 ? asWhenItEnters(piece.text) : null;
+  const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp, asItEnters.named);
+  if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
-  return read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const deed = asItEnters && !found.every((a) => isAutomatic(a)) ? done() : null;
+  return deed ? [deed] : found;
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */
@@ -2403,6 +2423,13 @@ function landsHaveNoMadness<F extends CompiledFace>(face: F, typeLine: string): 
   return { ...face, abilities: face.abilities.map((a) => (mad(a) ? unread(a.span.text, a.span, 'madness on a land') : a)), summary: 'none' as Confidence };
 }
 
+/** Mayhem with no cost is the playing of a land (CR 702.187c): on anything else it says nothing the rules know. */
+function mayhemOfLands<F extends CompiledFace>(face: F, typeLine: string): F {
+  const bare = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'mayhem' && a.cost === undefined;
+  if (/\bland\b/i.test(typeLine) || !face.abilities.some(bare)) return face;
+  return { ...face, abilities: face.abilities.map((a) => (bare(a) ? unread(a.span.text, a.span, 'mayhem with no cost on a card that is no land') : a)), summary: 'none' as Confidence };
+}
+
 const OVERLOAD_LINE = /^overload\b/i;
 
 /**
@@ -2421,7 +2448,8 @@ function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file
     const abilities = face.abilities.map((a, i) => (i === at ? unread(line.span.text, line.span, 'the text with "each" for "target" was not read') : a));
     return { ...face, abilities, summary: abilities.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood') };
   }
-  const effects = each.flatMap((a) => (a.kind === 'spell' ? [a.effect] : []));
+  // "Exile each ... card. Copy it. You may cast the copy": any number of the copies, each once (CR 707.12).
+  const effects = each.flatMap((a) => (a.kind === 'spell' ? [{ ...a.effect, steps: a.effect.steps.map((s) => (s.op === 'castNow' && s.copy && !s.random ? { ...s, any: true as const } : s)) }] : []));
   return { ...face, abilities: face.abilities.map((a) => (a.kind === 'spell' ? { ...a, overload: effects[own.indexOf(a)] as EffectIR } : a)) };
 }
 
@@ -2458,7 +2486,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const card = applyCharOverrides(printed, file);
   const twice = opts.asWay ? null : castTwoWays(card, file, opts);
   if (twice) return twice;
-  const face = landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine);
+  const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 

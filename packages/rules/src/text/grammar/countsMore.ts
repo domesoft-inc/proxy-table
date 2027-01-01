@@ -153,6 +153,7 @@ export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
     return f.plural && zone === 'exile' && controller === 'you' ? { minus: [{ count: f.f }, { times: -1, of: { count: sortFilter({ ...what, controller: 'you' as const, zone: 'graveyard' as const }) } }] as [Quantity, Quantity] } : null;
   }),
   map(seq(lit('the number of cards'), alt(lit('that player has'), lit("they've"), lit('they have')), lit('drawn this turn')), () => ({ happened: 'cardDrawn' as const, who: 'thatPlayer' as const })),
+  map(seq(lit('the number of cards'), alt(lit('that player has'), lit("they've"), lit('they have'), lit('that player')), lit('discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'thatPlayer' as const })),
   lostByThem,
   map(alt(lit('the damage dealt to you this turn'), lit("the amount of damage you've been dealt this turn"), lit('the amount of damage dealt to you this turn')), () => ({ happened: 'damageTaken' as const, who: 'you' as const })),
   map(seq(lit('the number of counters on'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { total: 'counters' as const, of: f.f } : null)),
@@ -174,6 +175,7 @@ export const countEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), lastKind, lit('counter (on|among)'), filterPhrase), ([, kind, , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { countersAmong: f.f, kind } : null)),
   // Cycling a card discards it (CR 702.29a), so each is counted once.
   map(seq(alt(lit("for each card you've cycled or discarded"), lit("for each card you've discarded or cycled")), thisTurn), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
   map(seq(lit('for each opponent who was dealt damage'), thisTurn), () => ({ playersWho: { c: 'happened' as const, what: 'damageTaken' as const, who: 'thatPlayer' as const }, among: 'opponents' as const })),
   // (Off the battlefield a card's controller is its owner here, filter.ts.)
   map(seq(lit('for each'), filterPhrase, lit('and in your graveyard')), ([, f]) => {

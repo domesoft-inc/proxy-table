@@ -16,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { filterEnv, spokenOf } from './context.js';
+import { THOSE, filterEnv, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -166,7 +166,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null, tucked: null, buried: 'graveyard', entered: 'battlefield',
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null, gotCounter: null, becameCreature: null, tucked: null, buried: 'graveyard', entered: 'battlefield',
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */
@@ -186,13 +186,13 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
   let items: ResultItem[];
   if (paid && of === 'revealed') items = (run.st.paid.revealed ?? []).map((lki) => ({ of, was: lki.id, lki, now: lki.id, to: 'hand' as const, at: 0 }));
   else if (paid) {
-    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : of === 'beheld' ? run.st.paid.beheld ?? [] : null;
+    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : of === 'beheld' ? run.st.paid.beheld ?? [] : of === 'tapped' ? run.st.paid.tapped : null;
     if (ids === null) return null;
     items = [];
     for (const id of ids) {
       // What was beheld has not moved for it: as it is, or as it last was (CR 608.2h).
-      const still = of === 'beheld' ? findObject(run.state, id) : undefined;
-      if (still) { items.push({ of: 'beheld', was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: still.zone, at: 0 }); continue; }
+      const still = of === 'beheld' || of === 'tapped' ? findObject(run.state, id) : undefined;
+      if (still) { items.push({ of: of as Recorded, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: still.zone, at: 0 }); continue; }
       // The zone change of the payment, with what the object was (CR 603.10): the events remember it.
       const ev = run.state.events.find((e) => e.e.k === 'zone' && e.e.old === id);
       if (!ev || ev.e.k !== 'zone') return null;
@@ -262,6 +262,11 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
 export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true | 'not', card?: true): ObjId[] {
   const out: ObjId[] = [];
+  // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed), and exiled none itself: those still there.
+  if (of === 'exiled' && run.memo.res?.ran.exiled === undefined) {
+    const handed = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile' ? [b.obj] : []));
+    if (handed.length > 0) return handed.filter((id) => (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) && (yours === undefined || (findObject(run.state, id)?.owner === run.you) === (yours === true)));
+  }
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
   const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
   for (const x of items) {

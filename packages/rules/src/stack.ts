@@ -197,7 +197,7 @@ function withTheGone(state: GameState, req: TargetReq, chosen: readonly Target[]
   for (const t of chosen) {
     const was = 'obj' in t && kinds[t.obj] === undefined && findObject(state, t.obj) === undefined ? lastSeen(state, t.obj) : null;
     if (!was) continue;
-    const its = req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
+    const its = req.share === 'controller' ? ['P' + was.controller] : req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
     // What has every creature type has these too ('*': division.ts).
     const every = req.share === 'creatureType' && everyCreatureType(was);
     if (req.share === 'creatureType') for (const [id, list] of Object.entries(kinds)) if (list.includes('*')) kinds[id] = [...new Set([...list, ...its])];
@@ -240,7 +240,14 @@ function playersLost(state: GameState, lib: CardLibrary, obj: GameObject): Seat[
   if (!st || !st.targets.some((list) => list.some((t) => 'player' in t))) return [];
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
-  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.player] : [])));
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, later(reqs[i]), t) ? [t.player] : [])));
+}
+
+/** What a target still has to be as the spell or ability resolves: not what was asked only "as you activate this ability". */
+function later(req: TargetReq | undefined): TargetReq | null {
+  if (!req?.asAnnounced) return req ?? null;
+  const { who: _w, asAnnounced: _a, ...rest } = req;
+  return rest;
 }
 
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
@@ -253,7 +260,7 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
       any = true;
-      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, reqs[i] ?? null, target)) return false;
+      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, later(reqs[i]), target)) return false;
     }
   }
   return any;
@@ -361,6 +368,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const said = JSON.stringify(d.abilities);
+    const convoked = obj.stack?.convoked;
     const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said), ...paidMarks(obj.stack?.way?.tag, said), ...controlledMarks(obj.stack?.asCast)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
@@ -380,6 +388,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
+    if (now && convoked !== undefined && said.includes('"t":"convoked"')) now.convokedBy = convoked;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
@@ -434,10 +443,13 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     }
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
     const bought = obj.stack?.buybackAt !== undefined;
-    const to = again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const lasting = paradigmOf(state, lib, obj);
+    const to = again || lasting !== null || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    const kept = lasting !== null && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (kept && lasting !== null) castEachTurn(state, kept, caster, lasting);
     // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
     const buried = moved.k === 'moved' && moved.obj !== null && to === 'graveyard' ? findObject(state, moved.obj) : undefined;
     if (buried?.zone === 'graveyard' && chars(state, lib, buried.id).keywords.includes('haunt')) emit(state, 'public', { k: 'spellBuried', obj: buried.id });
@@ -492,6 +504,25 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
     when: { ev: 'step', step: 'upkeep', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] },
     bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood',
     text: 'you may cast it from exile without paying its mana cost (rebound)',
+  });
+}
+
+/** The name of a card with paradigm that is resolving, or null. A copy of one leaves it to the card: the same name has one trigger for each player. */
+const paradigmOf = (state: GameState, lib: CardLibrary, obj: GameObject): string | null => {
+  if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return null;
+  const d = chars(state, lib, obj.id);
+  return d.keywords.includes('paradigm') ? d.name : null;
+};
+
+/** CR 702.192a, 603.7: from the first time it resolves, a copy of it may be cast at the beginning of each of its caster's precombat main phases. */
+function castEachTurn(state: GameState, card: GameObject, caster: Seat, name: string): void {
+  if (card.zone === 'exile') card.revealedTo = 'all';
+  if (state.delayed.some((d) => d.controller === caster && d.paradigm === name)) return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: caster, source: card.id,
+    when: { ev: 'step', step: 'main1', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true, copy: true }] },
+    bindings: { it: { obj: card.id } }, once: false, duration: 'permanent', confidence: 'understood', paradigm: name,
+    text: 'you may cast a copy of ' + name + ' without paying its mana cost (paradigm)',
   });
 }
 

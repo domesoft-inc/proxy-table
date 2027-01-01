@@ -15,7 +15,7 @@
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
-import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, tapForMana } from './ir.js';
+import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, subtypeStays, tapForMana } from './ir.js';
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
@@ -187,6 +187,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== controller) return false;
+  if (f.owner === 'thatPlayer' && (state.objects[d.id]?.owner ?? d.owner) !== env?.that?.()) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
@@ -194,7 +195,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.name !== undefined && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
   // Of what has left the battlefield: whether it was attacking as it left (CR 608.2h).
   if (f.attacking !== undefined && (d.leftAttacking === true || (state.turn.combat?.attackers.some((a) => a.id === d.id) ?? false)) !== f.attacking) return false;
-  if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
+  if (f.blocking !== undefined && (d.leftBlocking === true || (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false)) !== f.blocking) return false;
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
   if (f.plain && d.abilities.length > 0) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;
@@ -247,7 +248,8 @@ function writesOf(m: Modification): number {
   switch (m.k) {
     case 'copy': return TYPES | SUBTYPES | SUPERTYPES | COLORS | ABILITIES | POWER | TOUGHNESS | NAME | VALUE;
     case 'control': return CONTROLLER;
-    case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
+    case 'setName': return NAME;
+    case 'setTypes': return (m.types ? TYPES | SUBTYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
     case 'asLastExiled': return m.what === 'size' ? POWER | TOUGHNESS : SUBTYPES;
     case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
@@ -430,9 +432,12 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     }
     case 'control': d.controller = m.to; break;
+    case 'setName': d.name = m.name; break;
     case 'setTypes':
       if (m.supertypes) d.supertypes = unique(m.supertypes);
       if (m.types) d.types = unique(m.types);
+      // CR 205.1a: of a card type it no longer has the subtypes go too, where the effect names none of its own.
+      if (m.types && !m.subtypes) d.subtypes = d.subtypes.filter((s) => subtypeStays(s.toLowerCase(), d.types));
       if (m.subtypes) {
         // CR 205.1a: "becomes a Frog" replaces the creature types; the subtypes of its other card types stay.
         d.subtypes = unique(m.landTypes ? [...d.subtypes.filter((s) => !LAND_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.creatureTypes ? [...d.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : m.subtypes);
@@ -466,7 +471,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       d.keywords = keywordsOf(d.abilities);
       break;
     case 'removeAbilities':
-      d.abilities = m.which === 'all' ? [] : d.abilities.filter((a) => !(a.ir.kind === 'keyword' && m.which.includes(a.ir.kw)));
+      d.abilities = m.which === 'all' ? (m.exceptMana ? d.abilities.filter((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true) : []) : d.abilities.filter((a) => !(a.ir.kind === 'keyword' && m.which.includes(a.ir.kw)));
       d.keywords = keywordsOf(d.abilities);
       break;
     case 'setPT':
@@ -487,6 +492,8 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       d.toughness = p;
       break;
     }
+    // statics.ts writes these as the changes they come to; none reaches this place.
+    case 'addLinkedActivated': case 'asLastExiled': case 'addActivatedOf': case 'addKeywordsOf': break;
   }
 }
 
@@ -543,14 +550,14 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
       bf = [...bf, ...more];
     }
   }
-  const env: FilterEnv = { lib };
+  const env: FilterEnv = { lib, board: bf };
   // CR 613.8a: "creatures with power 4 or greater have trample" depends on everything that changes
   // power. Such an effect is rare: only then are the layers run once more, on a copy, to learn the
   // power and toughness its filter should see.
   let settled: Map<ObjId, [number | null, number | null]> | null = null;
   if (plan && plan.lists.slice(0, FIRST_PT_LAYER).some((list) => list.some((p) => (p.reads & (POWER | TOUGHNESS)) !== 0))) {
     const copy = bf.map((d) => clone(d));
-    runLayers(state, lib, copy, Object.fromEntries(copy.map((d) => [d.id, d])), plan, env, null);
+    runLayers(state, lib, copy, Object.fromEntries(copy.map((d) => [d.id, d])), plan, { lib, board: copy }, null);
     settled = new Map(copy.map((d) => [d.id, [d.power, d.toughness]]));
   }
   runLayers(state, lib, bf, among, plan, env, settled);

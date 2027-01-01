@@ -61,12 +61,16 @@ const search: P<StepIR[]> = map(seq(lit('search'), whose, zonesSaid, word('for')
 const NAME_KINDS: readonly (readonly [string, ObjectFilter | undefined])[] = [
   ['a card name other than a basic land card name', { not: { allTypes: ['land'], supertypes: ['basic'] } }],
   ['a card name', undefined],
+  ['a noncreature, nonland card name', { not: { types: ['creature', 'land'] } }],
+  ['a nonbasic land card name', { types: ['land'], not: { supertypes: ['basic'] } }],
   ['a nonland card name', { not: { types: ['land'] } }],
   ['a creature card name', { types: ['creature'] }],
   ['an artifact card name', { types: ['artifact'] }],
   ['a nonartifact, nonland card name', { not: { types: ['artifact', 'land'] } }],
 ];
 export const nameKindText = (kind: ObjectFilter | undefined): string => NAME_KINDS.find(([, f]) => JSON.stringify(f) === JSON.stringify(kind))?.[0] ?? 'a card name';
+/** "A nonland card name", in the words of the cards: what it must be a name of; null for other words. */
+export const nameKindOf = (words: string): { kind?: ObjectFilter } | null => { const k = NAME_KINDS.find(([w]) => w === words); return k ? (k[1] ? { kind: k[1] } : {}) : null; };
 /** Given apart from "no kind", which is undefined: a parser's value is what it read. */
 export const nameSaid: P<{ kind?: ObjectFilter }> = alt<P<{ kind?: ObjectFilter }>[]>(...NAME_KINDS.map(([words, kind]) => map(lit(words.replace(',', ' ,')), () => (kind ? { kind } : {}))));
 /** "Choose a nonland card name." (CR 201.4), read only before the search that asks for it. */

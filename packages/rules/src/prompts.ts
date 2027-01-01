@@ -47,7 +47,7 @@ export type PromptBody =
   /** now: new targets are being chosen (CR 115.7d), and these are the present ones: each may stay, legal or not. */
   | { k: 'targets'; reqs: TargetReq[]; legal: Target[][]; now?: Target[][] }
   /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
-  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
+  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true; /** What each mode is worth: those chosen are worth no more than max together (CR 700.2i). */ worth?: number[] }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   /** min: "X can't be 0". */
   /** only: X is one of these, as the mana value of something given for it ("discard a card with mana value X"). */
@@ -98,7 +98,7 @@ export type PromptBody =
       /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
       allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true;
+      differentNames?: true | 'power' | 'toughness' | 'manaValue';
       /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
       atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** Collect evidence (CR 701.59a): what those chosen must have between them, or more; values as for atMost. */

@@ -6,15 +6,20 @@ import type { Answer } from '../prompts.js';
 import type { ObjId } from '../state.js';
 import { findObject, getObject, playerOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, objectsOf } from './context.js';
+import { MANUAL, askFor, objectsOf, quantity, whole } from './context.js';
 import { changeCounters } from './counters.js';
 import { began, resultLog } from './results.js';
 
 /** Counters nobody wants on what is theirs. */
 const HARM = new Set(['-1/-1', 'stun', '-0/-1', '-1/-0', '-2/-1', '-2/-2', '-0/-2', 'finality']);
 
-export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: Answer[] | null): Out {
+export function takeCounters(run: Run, said: StepOf<'takeCounters'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  // "Up to X counters": how many that is, worked out as it is done.
+  const most0 = said.n === undefined ? undefined : whole(quantity(run, said.n));
+  if (most0 === null) return MANUAL('Remove the counters (the engine could not work out how many).');
+  const { n: _n, ...rest0 } = said;
+  const step: Omit<typeof said, 'n'> & { n?: number } = { ...rest0, ...(most0 === undefined ? {} : { n: most0 }) };
   const on = objectsOf(run, step.from).filter((id) => findObject(state, id)?.zone === 'battlefield');
   const done = step.asked ?? [];
   if (step.asked === undefined && !answers) began(run, 'countersRemoved');

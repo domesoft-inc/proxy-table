@@ -16,7 +16,7 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
+import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
@@ -29,7 +29,7 @@ import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Lo
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize } from './kinds.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -54,6 +54,14 @@ export function quickController(state: GameState, obj: GameObject): Seat {
 
 interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
 
+/** The traits copiable values can tell (text/grammar/staticMore.ts SEEN_TRAITS); with any other nothing fits. */
+function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
+  const { transformed, nameless, colorsAll, symbol, notYours, ...others } = t;
+  if (Object.keys(others).length > 0) return false;
+  return (!transformed || p.obj.face === 'back') && (!nameless || p.v.name === '') && (colorsAll ?? []).every((c) => p.v.colors.includes(c)) && (!notYours || p.obj.owner !== you)
+    && (symbol === undefined || p.v.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"')));
+}
+
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
   const v = p.v;
@@ -72,7 +80,9 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
+  if (f.namedAsSelf) { const me = all?.find((x) => x.obj.id === source)?.v.name; if (me ? v.name !== me : p.obj.id !== source) return false; }   // CR 201.2
   if (f.onSource && (p.obj.attachedTo === null || !('obj' in p.obj.attachedTo) || p.obj.attachedTo.obj !== source)) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && p.obj.owner !== you) return false;
   if (f.commander !== undefined && (p.commander === true) !== f.commander) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
@@ -107,7 +117,8 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
-  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat || f.ofEnchanted) return false;
+  if (f.trait && !traitPrinted(f.trait, p, you)) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
@@ -188,9 +199,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if (typeof q === 'number') return q;
   if ('count' in q && q.of !== undefined) {
     // "The number of nonbasic lands the chosen player controls": nobody chosen, nothing of theirs (CR 607.2d).
-    if (q.of.t !== 'player' || q.of.p !== 'chosenPlayer') return null;
+    // "Creature cards in its controller's graveyard", of an Aura: whoever controls what it is on.
+    const held = q.of.t === 'enchanted' ? state.objects[source]?.attachedTo : undefined;
+    if (q.of.t !== 'enchanted' && (q.of.t !== 'player' || q.of.p !== 'chosenPlayer')) return null;
     const { of: _of, ...rest } = q;
-    const seat = chosenFor(state, source).player;
+    const seat = held && 'obj' in held ? all.find((p) => p.obj.id === held.obj)?.controller : q.of.t === 'enchanted' ? undefined : chosenFor(state, source).player;
     return seat === undefined ? 0 : quantityPrinted(state, { ...rest, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
   // "The number of lands defending player controls" (CR 508.5): while the source attacks nobody there is none.
@@ -241,13 +254,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('half' in q) {
     const v = quantityPrinted(state, q.half, all, you, source, that, lib);
     return v === null ? null : partOf(q, v);
   }
-  if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
+  if ('mostOfOpponent' in q) return Math.max(0, ...(q.all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q && q.also) {
     const { also, ...one } = q;
@@ -294,7 +307,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const types = new Set<string>();
     for (const o of objectsIn(state, 'graveyard')) {
       if (q.cardTypesIn !== 'all' && (o.owner === you) !== (q.cardTypesIn === 'you')) continue;
-      for (const t of printedValues(state, lib, o)?.types ?? []) types.add(t);
+      for (const t of printedValues(state, lib, o)?.types ?? []) if (!q.permanent || PERMANENT_TYPES.includes(t)) types.add(t);
     }
     return types.size;
   }
@@ -363,6 +376,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'endStep': return state.turn.step === 'end' && state.turn.active === you;
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
@@ -427,7 +441,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
@@ -595,7 +609,7 @@ function abilityEffects(
       modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
     }
     // "Creatures you control are the chosen type": the type chosen for this object, put in here for whatever it is said of (CR 614.12).
-    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && 'filter' in affected) {
+    if ((modify.k === 'addTypes' || modify.k === 'setTypes') && modify.chosen && ('filter' in affected || ('t' in mod.affected && mod.affected.t === 'enchanted'))) {
       const types = chosenFor(state, obj.id).types ?? [];
       if (types.length === 0) continue;
       const { chosen: _chosen, ...rest } = modify;

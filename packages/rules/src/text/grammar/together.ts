@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
 
-export type Together = Pick<TargetReq, 'atMost' | 'equal' | 'apartPlayers'>;
+export type Together = Pick<TargetReq, 'atMost' | 'equal' | 'apartPlayers' | 'apartBy'>;
 
 const stat: P<TotalStat> = alt<P<TotalStat>[]>(
   map(lit('mana value'), () => 'manaValue' as const), map(word('power', 'toughness'), (w) => w as TotalStat),
@@ -15,7 +15,9 @@ export const together: P<Together> = alt<P<Together>[]>(
   map(seq(lit('with total'), stat, number, lit('or less')), ([, s, n]) => ({ atMost: { stat: s, n } })),
   map(seq(lit('with total'), stat, word('x'), lit('or less')), ([, s]) => ({ atMost: { stat: s, n: 0, by: { x: true as const } } })),
   map(seq(lit('with equal'), stat), ([, s]) => ({ equal: { stat: s } })),
+  map(alt(lit('controlled by the same player'), lit('with the same controller')), () => ({ equal: { stat: 'controller' as const } })),
   map(lit('from a single graveyard'), () => ({ equal: { stat: 'graveyard' as const } })),
+  map(seq(lit('with different'), alt<P<TotalStat | 'name'>[]>(map(word('names'), () => 'name' as const), map(lit('mana values'), () => 'manaValue' as const), map(word('powers'), () => 'power' as const))), ([, apartBy]) => ({ apartBy })),
   map(alt(lit('controlled by different players'), lit('with different controllers')), () => ({ apartPlayers: true as const })),
 );
 

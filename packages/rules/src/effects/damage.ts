@@ -114,7 +114,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
-  const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  const group = step.from?.t === 'each' || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
   if (group !== null && group.length === 0 && run.blind == null) {
     began(run, 'damage');
@@ -357,26 +357,32 @@ function sourceChosen(run: Run, filter: ObjectFilter, answers: Answer[] | null, 
 /** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead" (CR 614.9). */
 function redirectNext(run: Run, step: StepOf<'redirect'>, next: NonNullable<StepOf<'redirect'>['next']>, answers: Answer[] | null): Out {
   const { state, memo } = run;
+  const by = next.by ? objectsOf(run, next.by)[0] : undefined;
+  if (next.by && by === undefined) return 'next';
+  if (by !== undefined) memo.them = [by];   // "Its controller", "that spell's controller".
   const to = objectsOf(run, step.to).find((x) => findObject(state, x)?.zone === 'battlefield');
-  const toSeat = to === undefined ? playersMeant(run, step.to)[0] : undefined;
+  // "That source's controller": known once the source is chosen.
+  const ofSource = next.chosenSource !== undefined && step.to.t === 'player' && step.to.p === 'controllerOfIt';
+  let toSeat = to === undefined && !ofSource ? playersMeant(run, step.to)[0] : undefined;
   const objs = next.what ? objectsOf(run, next.what) : [];
   const seats = [...(next.player ? players(run, next.player) : []), ...(next.what ? playersMeant(run, next.what) : [])];
   const anyone = !next.what && !next.player;
-  if ((to === undefined && toSeat === undefined) || (!anyone && objs.length === 0 && seats.length === 0)) return 'next';
+  if ((to === undefined && toSeat === undefined && !ofSource) || (!anyone && objs.length === 0 && seats.length === 0)) return 'next';
   const n = next.n === undefined ? ALL_OF_IT : whole(quantity(run, next.n));
   if (n === null) return MANUAL('Have that damage dealt elsewhere (the engine could not work out how much).');
-  let source: ObjId | null = null;
+  let source: ObjId | null = by ?? null;
   if (next.chosenSource) {
-    const chosen = sourceChosen(run, next.chosenSource, answers, 'Choose the source whose next damage is dealt elsewhere.');
+    const chosen = sourceChosen(run, next.chosenSource, answers, 'Choose the source whose ' + (next.allTurn ? '' : 'next ') + 'damage is dealt elsewhere.');
     if (chosen === null) return 'next';
     if (typeof chosen !== 'string') return chosen.ask;
     source = chosen;
   }
+  if (ofSource && source !== null) toSeat = chars(state, run.lib, source).controller;
   const id = newId(state, 'rd', (x) => (state.redirects ?? []).some((r) => r.next?.id === x));
   state.redirects = [...(state.redirects ?? []).filter((r) => r.turn === state.turn.number), {
     turn: state.turn.number, seat: run.you, to: to ?? '', ...(toSeat !== undefined ? { toSeat } : {}),
-    next: { id, left: n, turn: state.turn.number, combat: next.combat === true, objs: anyone ? null : objs, side: 'to', ...(seats.length > 0 ? { seats } : {}), ...(next.andPermanents ? { withPermanents: true as const } : {}),
-      ...(next.n === undefined ? { nextTime: true as const } : {}), ...(source !== null && next.chosenSource ? { from: { id: source, filter: clone(next.chosenSource), you: run.you } } : {}) },
+    next: { id, left: n, turn: state.turn.number, combat: next.combat === true, objs: anyone ? null : objs, side: 'to', ...(seats.length > 0 ? { seats } : {}), ...(next.andPermanents ? { withPermanents: next.andPermanents } : {}),
+      ...(next.n === undefined && !next.allTurn ? { nextTime: true as const } : {}), ...(source !== null ? { from: { id: source, filter: clone(next.chosenSource ?? {}), you: run.you } } : {}) },
   }];
   if (to !== undefined) memo.them = [to];
   return 'next';
@@ -403,7 +409,7 @@ function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, a
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: chosen, filter: clone(filter), you: run.you },
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : next !== undefined ? { left: next, id } : {}), ...riders(run, step),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : next !== undefined ? { left: next, id } : {}), ...riders(run, step),
   }];
   memo.shield = step.nextTime || next !== undefined ? id : null;
   if (objs !== null && objs.length > 0) memo.them = objs;
@@ -442,7 +448,7 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     ...(id ? { id } : {}),
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
-    ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
+    ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(step.dur ? { until: run.you } : {}), ...(open ? { ...open, you: run.you } : {}),
     ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}), ...riders(run, step),
   }];
@@ -479,7 +485,7 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...riders(run, step),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...riders(run, step),
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;

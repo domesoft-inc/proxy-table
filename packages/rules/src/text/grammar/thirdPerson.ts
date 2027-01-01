@@ -119,15 +119,16 @@ export const playerSacrifices: P<Steps> = map(
     if (p === undefined && verb !== 'sacrifice') return null;
     const out: Steps = [];
     for (const g of [first, ...(more ? [more[1]] : [])]) {
-      // "all" is read only of another player: of yourself it is "sacrifice each ...", another clause.
-      if (g.all && who === 'you') return null;
+      // "all" of yourself only where it says whose: "sacrifice all creatures you control".
+      if (g.all && who === 'you' && g.filter.controller !== 'you') return null;
       if (g.all || g.share || more) {
         // Their own permanents only (CR 701.21a): a filter that names anybody else's is not read.
         const c = g.filter.controller;
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
+      const { controller: _mine, ...bare } = g.filter;
+      out.push({ op: 'playerSacrifices', who, filter: g.all && who === 'you' ? bare : g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
     }
     return out;
   },

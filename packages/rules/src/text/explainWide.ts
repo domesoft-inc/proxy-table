@@ -20,7 +20,13 @@ export function wideText(w: TriggerIR, h: Words): string | null {
   const spell = (): string => { const { other: another, ...rest } = f ?? {}; const words = h.filterText({ ...rest, zone: 'stack' }); return another ? 'another ' + words : h.article(words); };
   switch (w.ev) {
     case 'attachedTo': return 'Whenever ' + one + ' becomes attached to ' + other(w.opposing ?? {});
-    case 'crews': return 'Whenever ' + one + ' crews a Vehicle';
+    case 'crews': return 'Whenever ' + one + (w.opposing?.subtypes?.[0] === 'Mount' ? ' saddles a Mount' + (w.opposing.subtypes.length > 1 ? ' or crews a Vehicle' : '') : ' crews a Vehicle');
+    case 'discovers': return 'Whenever ' + who + ' discover' + s;
+    case 'manifestsDread': return 'Whenever ' + who + ' manifest' + s + ' dread';
+    case 'dealtExcess': return 'Whenever ' + thing + (w.oneOrMore ? ' are' : ' is') + ' dealt excess ' + (w.combat ? 'combat ' : w.noncombat ? 'noncombat ' : '') + 'damage';
+    case 'putIntoLibrary': return 'Whenever one or more cards are put into ' + (w.whose === 'your' ? 'your' : 'a') + ' library from anywhere';
+    case 'becomesBlocked': return m.blockers ? 'Whenever ' + one + ' becomes blocked by ' + m.blockers[1] + ' or more creatures' : null;
+    case 'draws': return m.drawStepFirst ? 'Whenever ' + who + ' draw' + s + ' ' + (s ? 'their' : 'your') + ' first card during each of ' + (s ? 'their' : 'your') + ' draw steps' : null;
     case 'phasesIn': case 'phasesOut': return 'Whenever ' + one + ' phases ' + (w.ev === 'phasesIn' ? 'in' : 'out');
     case 'losesGame': return 'Whenever ' + who + ' lose' + s + ' the game';
     case 'clashes': return 'Whenever ' + who + ' clash' + (s && 'es') + (m.won ? ' and win' + s : '');
@@ -35,7 +41,7 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       const plain = f !== undefined && !f.nameIsSelf && Object.keys(f).every((k) => ['controller', 'colors', 'colorless', 'types', 'not', 'other'].includes(k));
       return 'Whenever ' + (f === undefined && !w.subject ? 'a source' : plain && !f.types ? thing.replace(/\bpermanents?\b/, 'source') : thing) + ' ' + verb('deal') + ' ' + how + (w.whose === undefined ? '' : ' to ' + who);
     }
-    case 'tapped': return m.byYou ? 'Whenever you tap an untapped ' + h.filterText(f ?? {}) : null;
+    case 'tapped': return m.notDeclared ? 'Whenever ' + one + " becomes tapped, if it isn't being declared as an attacker" : m.byYou ? 'Whenever you tap an untapped ' + h.filterText(f ?? {}) : null;
     case 'explores': return m.explored ? 'Whenever ' + one + ' explores a ' + m.explored + ' card' : null;
     case 'attacks':
       if (m.totalPower) return 'Whenever ' + who + ' attack' + s + ' with creatures with total power ' + orMore(m.totalPower).replace(/more$/, 'greater');
@@ -50,6 +56,7 @@ export function wideText(w: TriggerIR, h: Words): string | null {
     case 'cast': {
       const base = 'Whenever ' + who + ' cast' + s + ' ' + spell();
       if (m.targetsOnly) return base + ' that targets only ' + (m.targetsOnly.nameIsSelf ? '~' : 'a single ' + h.filterText(m.targetsOnly));
+      if (m.singleTarget) return base + ' with a single target';
       if (m.manaFromSource) return base + ' using mana produced by ~';
       if (f?.commander && f.owner === 'you') return 'Whenever ' + who + ' cast' + s + ' your commander';
       if (m.time && w.turn === 'your') return base + ' during your turn other than your first spell that turn';

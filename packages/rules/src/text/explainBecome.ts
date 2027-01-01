@@ -24,7 +24,7 @@ const typeWords = (m: Types): string => [...(m.supertypes ?? []), ...(m.subtypes
 export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boolean, say?: (q: Quantity) => string): string | null {
   const be = verb === 'is' ? (many ? 'are' : 'is') : many ? 'become' : 'becomes';
   switch (m.k) {
-    case 'removeAbilities': return (many ? 'lose ' : 'loses ') + (m.which === 'all' ? 'all abilities' : and(m.which.map((k) => KEYWORDS[k].name.toLowerCase()))) + (m.barred && m.which !== 'all' ? " and can't have " + m.which.map((k) => KEYWORDS[k].name.toLowerCase()).join(' or ') : '');
+    case 'removeAbilities': return (many ? 'lose ' : 'loses ') + (m.which === 'all' ? 'all abilities' + (m.exceptMana ? ' except mana abilities' : '') : and(m.which.map((k) => KEYWORDS[k].name.toLowerCase()))) + (m.barred && m.which !== 'all' ? " and can't have " + m.which.map((k) => KEYWORDS[k].name.toLowerCase()).join(' or ') : '');
     case 'setPT':
       // A size that is counted ("X/X", "equal to its mana value"): said as the amount it is.
       // The permanent's own number ("its mana value"): each affected permanent's, which is how the layers read "self" here (CR 613.4b).
@@ -34,6 +34,7 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       if (say && m.power !== null && typeof m.power !== 'number') return (many ? 'have' : 'has') + (m.toughness === null ? ' base power equal to ' : ' base power and toughness each equal to ') + say(m.power);
       if (m.power !== null && m.toughness !== null) return (many ? 'have' : 'has') + ' base power and toughness ' + num(m.power) + '/' + num(m.toughness);
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
+    case 'setName': return be + ' named ' + m.name;
     case 'setColors': return be + ' ' + (m.chosenColor ? 'the chosen color' : m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
     case 'setTypes': if (m.creatureTypes && m.subtypes?.length === 0) return (many ? 'lose' : 'loses') + ' all creature types';
       return be + ' ' + article(typeWords(m));

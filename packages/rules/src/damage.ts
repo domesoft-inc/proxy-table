@@ -5,6 +5,7 @@ import { conditionHolds, isProtected, protectedByStatic } from './playerRules.js
 import { putCounters, putPlayerCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
+import { emblemChars } from './emblems.js';
 import { emit, eventsSince } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { ShieldPlan } from './shields.js';
@@ -13,7 +14,7 @@ import type { EffectIR } from './ir.js';
 import { effectText } from './text/explain.js';
 import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
-import { amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
+import { ALL_OF_IT, amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
 import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
@@ -58,7 +59,7 @@ function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[]
 interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany' }; gain?: true; then?: EffectIR; ofPrevented?: true; each?: true; name: string }
 function staticPreventions(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Prevents[] {
   const out: Prevents[] = [];
-  for (const src of board) {
+  for (const src of [...board, ...emblemChars(state, lib)]) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || ir.conf !== 'understood') continue;
@@ -67,6 +68,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !sourceFits(state, m.source, hit.src, src.controller, src.id))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
       if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
+      if (m.sideOf !== undefined && ('player' in hit.to ? hit.to.player : target?.controller) !== m.sideOf) continue;
       if (m.chosenSide) {
         const seat = chosenFor(state, src.id, src).player;
         if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;
@@ -126,7 +128,7 @@ function shieldCovers(state: GameState, board: readonly Derived[], s: Prevention
       if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return true;
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return true;
       // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
-      return s.withPermanents === true && target !== null && s.seats.includes(target.controller);
+      return s.withPermanents !== undefined && target !== null && (s.withPermanents === true || hasType(target, 'planeswalker')) && s.seats.includes(target.controller);
     }
     const of = (d: Derived): boolean => s.objs === null || s.objs.includes(d.id) || (s.match !== undefined && s.you !== undefined && !s.except?.includes(d.id)
       && (s.matchSeat === undefined || s.matchSeat === d.controller) && matchBody(state, s.match, d, s.you, null, { all: board }));
@@ -216,7 +218,7 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
       if (!covers(state, x.next, { ...hit, unpreventable: undefined }, target, combat)) continue;
       const dest: Target = x.toSeat !== undefined ? { player: x.toSeat } : { obj: x.to };
       const { id: _id, left: _left, ...rest } = x.next;
-      list.push({ key: x.next.id, to: dest, next: x.next, like: JSON.stringify([dest, rest]), words: (x.next.nextTime ? 'all of it' : 'the next ' + left + ' damage') + ' is dealt to ' + nameOf(dest) + ' instead' });
+      list.push({ key: x.next.id, to: dest, next: x.next, like: JSON.stringify([dest, rest]), words: (x.next.nextTime || left > ALL_OF_IT / 2 ? 'all of it' : 'the next ' + left + ' damage') + ' is dealt to ' + nameOf(dest) + ' instead' });
     }
     (state.redirects ?? []).forEach((r, i) => {
       const key = 'all' + i;
@@ -381,6 +383,7 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
   if (forBattle !== null) before.set(obj.id + '/defense', forBattle);
   const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker) || (forBattle !== null && total > forBattle);
   if (!over) return;
+  before.set(obj.id + '/over', Math.max(...[forCreature, forWalker, forBattle].map((x) => (x === null ? 0 : total - x))));
   const list = (turnLog(state).excess ??= []);
   // One entry for a permanent and who controlled it. Dealt excess damage again as something more (a
   // creature that has become an artifact too), it is remembered as each of the types it was then.
@@ -562,6 +565,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       }
     }
   }
+  // CR 120.10: once for each permanent, however many sources dealt it damage at this time.
+  for (const [key, x] of sofar) if (key.endsWith('/over')) { const id = key.slice(0, -5); if (findObject(state, id)) emit(state, 'public', { k: 'acted', obj: id, act: 'dealtExcess', x, combat }); }
   if (shielded) useShields(state, lib, board, hits, shielded, gained, back);
   for (const id of guarded) useShieldCounter(state, id);
   for (const t of taken.values()) {

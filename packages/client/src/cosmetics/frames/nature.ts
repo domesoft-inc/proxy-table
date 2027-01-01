@@ -1,5 +1,5 @@
 // Borders grown, hatched and washed ashore.
-import { border, around, rail, sweep, poly, dot, sparkle, text, edge, frac, TAU } from './kit.js';
+import { border, around, rail, sweep, poly, dot, edge, frac, TAU } from './kit.js';
 
 export const sakura = border('sakura', 'Sakura Branch', 'epic', 'A blossoming branch that sheds petals down your card.', (p) => {
   const { c, r, u, s, rand } = p;

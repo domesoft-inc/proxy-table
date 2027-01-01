@@ -27,7 +27,6 @@ describe('reading', () => {
     'If at least three curious mana was spent to cast ~, ~ enters with a +1/+1 counter on it.',
     // Whose mana it was is asked of the entering spell alone.
     'Each other creature you control enters with an additional +1/+1 counter on it if at least three blue mana was spent to cast it.',
-    '~ enters with a +1/+1 counter on it if mana from a Treasure was spent to cast it.',
     "Creatures your opponents control lose flying and can't have or gain trample.",
     '~ costs {1} less to cast if an opponent controls no luck.',
   ])('is not read: %s', (text) => expect(auto(text)).toBe(false));

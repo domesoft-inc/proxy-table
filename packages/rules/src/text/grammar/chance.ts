@@ -87,6 +87,14 @@ const roll: P<Steps> = alt<P<Steps>[]>(
   map(rollHead, (sides): Steps => [rollStep(sides)]),
 );
 
+const listSep = alt(seq(punct(','), word('or')), punct(','), word('or'));
+/**
+ * "Choose land or nonland: | 1 | ... | 2 | ...": what is done for each of the words a player may choose as the effect is
+ * carried out (CR 608.2d), as sameWordsPlayed.ts writes out "the chosen type"; row 1 is for the first word.
+ */
+const wordsHead: P<StepIR> = map(seq(opt(word('you')), word('choose'), many(map(many(tok((tk) => (tk.k === 'word' && !['a', 'an', 'target', 'or', 'up', 'any'].includes(tk.w) ? tk.w : null)), undefined, 1), (ws) => (ws.length > 2 ? null : ws.join(' '))), listSep, 2)), ([, , options]) =>
+  (new Set(options).size !== options.length ? null : { op: 'chooseValue', of: 'word', options }));
+
 /** One row mark of a results table as split.ts writes it: "| 1-13 |", "| 20 |", "| 15+ |". */
 function rowMark(toks: readonly Token[], i: number): { from: number; to: number | null; next: number } | null {
   const bar = (k: number): boolean => { const tk = toks[k]; return tk !== undefined && tk.k === 'punct' && tk.p === '|'; };
@@ -119,15 +127,17 @@ export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to:
   // rows may speak of what it was about ("Exile target creature, then roll a d20.").
   const upTo = toks.slice(0, first.at);
   const said = (k: number, ...w: string[]): boolean => { const tk = toks[k]; return (tk?.k === 'word' && w.includes(tk.w)) || (tk?.k === 'punct' && w.includes(tk.p)); };
-  const headAt = (k: number) => whole(seq(alt(rollTwo, rollWith, map(rollHead, rollStep)), opt(punct(':', '.', '—'))))(upTo, k, c);
+  const headAt = (k: number) => whole(seq(alt(rollTwo, rollWith, map(rollHead, rollStep), wordsHead), opt(punct(':', '.', '—'))))(upTo, k, c);
   let at = from;
   let head = headAt(from);
   for (let k = from + 1; head === null && k < first.at; k++) if (said(k - 1, '.', 'then')) { at = k; head = headAt(k); }
   if (!head) return null;
   const roll = head.v[0];
-  if (roll.op !== 'roll') return null;
-  const sides = roll.sides;
-  const open = roll.add !== undefined || roll.subtract !== undefined;
+  const words = roll.op === 'chooseValue' ? roll.options : undefined;
+  if (words && (marks.length !== words.length || marks.some((m, k) => m.from !== k + 1 || m.to !== k + 1))) return null;
+  if (roll.op !== 'roll' && !words) return null;
+  const sides = roll.op === 'roll' ? roll.sides : marks.length;
+  const open = roll.op === 'roll' && (roll.add !== undefined || roll.subtract !== undefined);
   let before = at;
   while (before > from && said(before - 1, 'then', ',', '.')) before--;
   const steps: StepIR[] = [...(before > from ? read(from, before) : []), roll];
@@ -145,7 +155,7 @@ export function rollTable(toks: readonly Token[], c: ParseCtx, from: number, to:
     const then = m.next < end ? read(m.next, end, rows) : [];
     if (then.length === 0) return null;
     const r: Quantity = { bound: ROLLED };
-    const cond: ConditionIR = m.from === hi && !(open && m.to === null) ? { c: 'compare', a: r, cmp: '=', b: hi }
+    const cond: ConditionIR = words ? choseWord(k) : m.from === hi && !(open && m.to === null) ? { c: 'compare', a: r, cmp: '=', b: hi }
       : m.from === 1 ? { c: 'compare', a: r, cmp: '<=', b: hi }
         : m.to === null || (hi === sides && !open) ? { c: 'compare', a: r, cmp: '>=', b: m.from }
           : { c: 'all', conds: [{ c: 'compare', a: r, cmp: '>=', b: m.from }, { c: 'compare', a: r, cmp: '<=', b: hi }] };
@@ -170,7 +180,6 @@ const flips: P<Steps> = alt<P<Steps>[]>(
 const randomDiscard: P<Steps> = map(seq(opt(player), word('discard', 'discards'), count, word('card', 'cards'), lit('at random')), ([p, , n]): Steps =>
   [{ op: 'discard', who: p ?? 'you', n, random: true }]);
 
-const listSep = alt(seq(punct(','), word('or')), punct(','), word('or'));
 /** "choose a number from 1 to 10", "choose a number between 1 and 6", "choose 8 or 24" (CR 608.2d). */
 const chooseNumber: P<Steps> = alt<P<Steps>[]>(
   // "choose a creature type": of a spell (text/enterChoice.ts settleChoices); a permanent's "as ~ enters" is another thing.

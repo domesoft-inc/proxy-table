@@ -7,6 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import type { Derived } from '../state.js';
 import { allChars, chars } from '../characteristics.js';
+import { chosenOf as keptChoice, writeChosen } from '../chosen.js';
 import { emit } from '../events.js';
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -438,6 +439,9 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   delete run.memo.nobody;
   if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
+    // "The last chosen player" in another ability of the same permanent (CR 607.2d).
+    const from = run.self === null ? undefined : state.objects[run.self];
+    if (from?.zone === 'battlefield' && JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"')) writeChosen(from, { ...keptChoice(from), player: chosen });
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }
   return 'next';
@@ -560,7 +564,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     memo.them = drawn;
     return 'next';
   }
-  const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
+  const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => { const d = chars(state, lib, id); const by = step.differentNames; return by === undefined || by === true ? d.name : String(d[by] ?? 0); });
   const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
   // "With total mana value 4 or less": the sum is the limit (CR 608.2d); one the engine cannot work out is nobody's to guess.
@@ -583,7 +587,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }

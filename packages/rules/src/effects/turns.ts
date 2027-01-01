@@ -16,7 +16,7 @@ import { describe, MANUAL, objectsOf, players, quantity, sourceDerived, whole } 
 /** The most phases one instruction adds: each is played out. */
 const MOST_PHASES = 50;
 const sourceName = (run: Run): string => sourceDerived(run)?.name ?? 'An effect';
-const times = (n: number | undefined): number => Math.max(1, Math.min(20, Math.floor(n ?? 1)));
+const times = (n: number | null): number => Math.max(0, Math.min(20, Math.floor(n ?? 1)));
 
 /** "Take an extra turn after this one" (CR 500.7). */
 export function extraTurn(run: Run, step: StepOf<'extraTurn'>): Out {
@@ -25,7 +25,8 @@ export function extraTurn(run: Run, step: StepOf<'extraTurn'>): Out {
   // CR 500.7, 101.4: several players get theirs one at a time in APNAP order, and the turn made
   // last is taken first.
   const seats = apnapOrder(state).filter((s) => named.includes(s));
-  const n = times(step.n);
+  const n = times(step.n === undefined ? 1 : whole(quantity(run, step.n)));
+  if (n === 0) return 'next';
   for (const seat of seats) {
     for (let i = 0; i < n; i++) {
       const bindings = clone(run.st.bindings);
@@ -111,12 +112,13 @@ export function endTurn(run: Run, step: StepOf<'endTurn' | 'endCombat' | '_endTu
 /** "Target player skips their next turn" (CR 500.11, 614.10). */
 export function skip(run: Run, step: StepOf<'skip'>): Out {
   const { state } = run;
-  const n = times(step.n);
+  const n = times(step.n === undefined ? 1 : whole(quantity(run, step.n)));
+  if (n === 0) return 'next';
   for (const seat of players(run, step.who, step.whoRef)) {
     if (!isPlaying(state, seat)) continue;
-    for (let i = 0; i < n; i++) addSkip(state, { seat, what: step.unit, by: sourceName(run), ...(step.thisTurn ? { turn: state.turn.number } : {}) });
+    for (let i = 0; i < n; i++) addSkip(state, { seat, what: step.unit, by: sourceName(run), ...(step.thisTurn ? { turn: state.turn.number } : {}), ...(step.allOfTurn ? { all: true as const } : {}) });
     const words = SKIP_WORDS[step.unit];
-    emit(state, 'public', { k: 'note', text: seatWord(seat) + ' will skip their next ' + (n === 1 ? words : n + ' ' + words + 's') + (step.thisTurn ? ' this turn' : '') + ' (' + sourceName(run) + ').' });
+    emit(state, 'public', { k: 'note', text: seatWord(seat) + ' will skip ' + (step.allOfTurn ? 'all combat phases of ' : '') + 'their next ' + (step.allOfTurn ? 'turn' : n === 1 ? words : n + ' ' + words + 's') + (step.thisTurn ? ' this turn' : '') + ' (' + sourceName(run) + ').' });
   }
   return 'next';
 }

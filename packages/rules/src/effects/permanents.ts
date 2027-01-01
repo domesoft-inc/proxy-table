@@ -16,7 +16,7 @@ import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
 import { holdPhased, phaseOut } from '../phasing.js';
-import { controlForbidden, heldOn } from '../playerRules.js';
+import { controlForbidden, heldOn, objectCant } from '../playerRules.js';
 import { canUnattach, unattach } from '../unattach.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -47,7 +47,7 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   for (const id of ids) {
     const o = getObject(state, id);
     const tapped = !untap;
-    if (o.zone !== 'battlefield' || o.status.tapped === tapped) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped === tapped || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     // CR 122.1d: a stun counter is removed instead of untapping.
     if (!tapped && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = tapped;
@@ -68,7 +68,7 @@ export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   for (const id of new Set(step.each.flatMap((ref) => objectsOf(run, ref)))) {
     const o = getObject(state, id);
     const untap = controllerOf(state, run.lib, o) === run.you;
-    if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+    if (o.zone !== 'battlefield' || o.status.tapped !== untap || (untap && objectCant(state, run.lib, id, 'becomeUntapped'))) continue;
     if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
     o.status.tapped = !untap;
     emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id, by: run.you });
@@ -339,7 +339,8 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   const open = step.pick === undefined ? null : step[step.pick];
   if (open) {
     const other = open === step.what ? to : what;
-    const from = objectsOf(run, open).filter((id) => id !== other && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
+    const now = step.elsewhere && what !== undefined ? state.objects[what]?.attachedTo : null;
+    const from = objectsOf(run, open).filter((id) => id !== other && !(now && 'obj' in now && now.obj === id) && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
     if (other !== undefined && !answers && from.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
@@ -369,7 +370,7 @@ function attachToPlayer(state: GameState, lib: CardLibrary, id: ObjId, seat: Sea
 
 /** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */
 export function turnOver(run: Run, id: ObjId): void {
-  if (!boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
+  if (!objectCant(run.state, run.lib, id, 'transform') && !boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
 }
 
 /** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */

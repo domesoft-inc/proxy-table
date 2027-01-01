@@ -29,6 +29,7 @@ function togetherProblem(req: TargetReq, chosen: readonly Target[]): string | nu
   if (total !== null) return total;
   const values = req.equal?.values;
   if (!req.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+  if (req.equal.stat === 'controller') return 'Choose ones of one player for ' + req.text + '.';
   return req.equal.stat === 'graveyard' ? 'Choose cards of one graveyard for ' + req.text + '.' : 'Choose ones with equal ' + STAT_WORDS[req.equal.stat] + ' for ' + req.text + '.';
 }
 
@@ -37,14 +38,14 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
   for (const [i, req] of reqs.entries()) {
     const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
     const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
-    if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
+    if (new Set(seen).size < seen.length) return req.apartBy ? 'Choose targets that each have a different ' + (req.apartBy === 'manaValue' ? 'mana value' : req.apartBy) + ' for ' + req.text + '.' : 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (req.share) {
       // "... a card type with it": with nothing chosen before, nothing shares with it.
       if (req.shareWithPrevious && (chosen[i]?.length ?? 0) > 0 && (chosen[i - 1]?.length ?? 0) === 0) return 'Choose the target before ' + req.text + ' first.';
       const among = [...(req.shareWithPrevious ? chosen[i - 1] ?? [] : []), ...(chosen[i] ?? [])];
       const lists = among.flatMap((t) => ('obj' in t ? [req.kinds?.[t.obj] ?? []] : req.share === 'owner' ? [['P' + t.player]] : []));
       if (req.share === 'owner' && lists.some((l) => l[0] !== lists[0]?.[0])) return 'Choose cards from the graveyard of the player chosen before for ' + req.text + '.';
-      if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.');
+      if (lists.length > 1 && !(lists[0] as string[]).some((k) => lists.every((l) => l.includes(k)))) return 'The targets for ' + req.text + ' have to ' + (req.share === 'controller' ? 'have the same controller.' : 'share a ' + (req.share === 'creatureType' ? 'creature type.' : 'card type.'));
     }
     const together = togetherProblem(req, chosen[i] ?? []);
     if (together !== null) return together;

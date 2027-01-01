@@ -40,7 +40,7 @@ import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
-import { howManyDevoured } from './creatureTypes.js';
+import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
 import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
@@ -57,7 +57,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize } from './kinds.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
@@ -144,13 +144,14 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.nameIsSelf && d.id !== ctx.source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== ctx.controller) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.name !== undefined && d.name !== f.name) return false;
   const combat = state.turn.combat;
   if (f.attacking !== undefined && ((combat?.attackers.some((a) => a.id === d.id) ?? false) || d.leftAttacking === true) !== f.attacking) return false;
   if (f.blocked !== undefined && combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;   // CR 509.1h
-  if (f.blocking !== undefined && (combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
+  if (f.blocking !== undefined && ((combat?.blockers.some((b) => b.id === d.id) ?? false) || d.leftBlocking === true) !== f.blocking) return false;
   if (f.power && (d.power === null || !compare(d.power, f.power[0], f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(d.toughness, f.toughness[0], f.toughness[1]))) return false;
   if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
@@ -286,7 +287,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
-    return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null || a === undefined || b === undefined ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('damageOn' in q) return q.damageOn.t === 'self' && ctx.source !== null ? readTurnLog(state)?.taken?.[ctx.source] ?? 0 : q.damageOn.t === 'it' && ctx.it ? readTurnLog(state)?.taken?.[ctx.it.id] ?? 0 : null;
   if ('total' in q && q.also) {
@@ -302,7 +303,9 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
+  if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all);
+  if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
     // "Who were dealt combat damage this turn", "who lost life this turn" is over and done: a player who has left the game
@@ -321,7 +324,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
   if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.countedChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
   if ('party' in q) return partySize(characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === ctx.controller && d.types.includes('creature')));
-  if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
+  if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types).filter((k) => !q.permanent || PERMANENT_TYPES.includes(k))).size;
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
   if ('commanderCasts' in q) return q.commanderCasts === 'targetPlayer' ? null : q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
@@ -348,7 +351,12 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
   const all = turnedObjects(state, q.turned).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
   // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
   const total = (of: readonly { manaValue: number }[]): number => (q.sum ? of.reduce((n, d) => n + d.manaValue, 0) : of.length);
-  if (q.butIt === 'self') return total(all.filter((d) => d.id !== ctx.source));
+  if (q.butIt === 'self') {
+    // Of a permanent as it enters: the spell it was is the last one of that card (CR 400.7d).
+    const card = ctx.source === null ? null : findObject(state, ctx.source)?.card ?? null;
+    const was = q.turned === 'cast' && card !== null && !all.some((d) => d.id === ctx.source) ? all.map((d) => d.card).lastIndexOf(card) : -1;
+    return total(all.filter((d, i) => d.id !== ctx.source && i !== was));
+  }
   if (q.butIt) {
     const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
     return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
@@ -425,6 +433,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       // An object without a name shares it with nothing (CR 201.2a).
       return !it ? null : it.name !== '' && c.among.some((f) => characteristics.countedChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
     }
+    case 'endStep': return state.turn.step === 'end' && state.turn.active === ctx.controller;
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'somePlayerHand': return state.players.some((p, s) => p.status === 'playing' && (state.zones.hand[s]?.length ?? 0) <= c.atMost);
@@ -449,7 +458,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         return matchesFilter(state, rest, characteristics.chars(state, lib, to), ctx, lib);
       }
       // What the event was about.
-      if (c.what.t === 'it' && ctx.it) {
+      // ("If it was attacking": of what left, as it last was there, CR 603.10a.)
+      if ((c.what.t === 'it' || (c.what.t === 'bound' && c.what.name === 'itLki' && ctx.it?.zone === 'battlefield')) && ctx.it) {
         const { zone: _zone, ...rest } = c.filter;
         return matchesFilter(state, rest, ctx.it, ctx, lib);
       }
@@ -495,7 +505,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': return null;
     case 'spentFrom': { const units = c.of === 'this' ? null : paidFor(state, c.of, ctx); return units && spentFrom(state, lib, units, c.filter, ctx.controller); }
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
@@ -765,6 +775,9 @@ export function syncTurnLog(state: GameState, lib: CardLibrary): void {
   turnLog(state).noted = state.eventSeq;
 }
 
+/** Whether a creature was tapped as it was declared as an attacker (CR 508.1f): that it attacks is said right after, before anything triggers. */
+const declaredNow = (state: GameState, obj: ObjId, seq: number): boolean => state.events.some((x) => x.seq > seq && x.e.k === 'attack' && x.e.obj === obj);
+
 /** The facts of one event (one event can be several: a zone change to the graveyard is both "dies" and "leaves"). */
 
 function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Around): Fact[] {
@@ -823,6 +836,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const zoned = { ...base, subject: b.lki, from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
         if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }), ...(b.by === undefined ? {} : { by: b.by }) });
         if (b.to === 'exile' && from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
+        if (b.to === 'library' && b.from !== 'library') out.push({ ...zoned, ev: 'putIntoLibrary', player: b.seat, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
       }
@@ -906,7 +920,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (now && on) out.push({ ...now, opposing: on });
       return out;
     }
-    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
+    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.n === undefined ? {} : { amount: { n: b.n } }), ...(b.obj === undefined ? {} : { it: { obj: b.obj } }) } }];
     case 'shuffle': return [{ ...base, ev: 'shuffles', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
     case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
@@ -915,12 +929,13 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
+      if (f && b.act === 'dealtExcess') return [{ ...f, combat: b.combat === true, bindings: { ...f.bindings, amount: { n: b.x ?? 0 } } }];
       return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
-      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' && b.by !== undefined ? { ...f, by: b.by } : f] : [];
+      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' ? { ...f, ...(b.by !== undefined ? { by: b.by } : {}), ...(declaredNow(around.state, b.obj, e.seq) ? { declared: true as const } : {}) } : f] : [];
     }
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
@@ -1818,9 +1833,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             once.add(key);
             hurt.amount = { n: events.reduce((n, x) => n + (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && x.e.to.player === fact.player ? x.e.n : 0), 0) };
           }
+          if (when.more?.drawStepFirst && !drewFirst(events, e, state)) return;
           const most = fact.times - (when.pastDrawStep && drewFirst(events, e, state) ? 1 : 0);
           if (most <= 0) return;
-          const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(most, left);
+          const times = limited || when.oneOrMore || when.last || when.more?.drawStepFirst || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(most, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
             add({
@@ -1875,7 +1891,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
         };
-        const src = dt.source === null ? null : find(dt.source);
+        const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
           delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? clone(fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },

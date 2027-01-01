@@ -7,7 +7,7 @@ import { itemById } from '../store/catalog.js';
 import { foil } from './foil.js';
 import { picture, pictureName, preloadPictures } from './pictures.js';
 import { n, openRoom, type Room } from './room.js';
-import { blip, deal, jingle, rasp, uncover, womp } from './sound.js';
+import { blip, deal, jingle, uncover, womp } from './sound.js';
 
 const nameOf = (card: ScratchCard): string => `${SCRATCH_TIERS[card.tier]!.name}${card.theme ? ` · ${SCRATCH_THEMES[card.theme].label}` : ''}`;
 const inHundred = (chance: number): string => `${+(chance * 100).toFixed(1)} in 100`;

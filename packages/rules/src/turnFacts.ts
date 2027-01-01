@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target, ZoneName } from './state.js';
 import { clone } from './clone.js';
-import { isCommander, findObject, readTurnLog, turnLog } from './state.js';
+import { attackedLastTurn, isCommander, findObject, readTurnLog, turnLog } from './state.js';
 import { castHow } from './spellKeywords.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -99,9 +99,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       }
       return;
     }
+    case 'roll': if (inRange(b.seat)) (turnLog(state).rolls ??= []).push({ seat: b.seat, result: b.result }); return;
     case 'counters': {
       const grown = b.delta > 0 && b.kind === '+1/+1' && 'obj' in b.on ? find(b.on.obj) : null;
-      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta });
+      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta, at: grown.id });
       if (b.delta > 0 && 'obj' in b.on) {
         const got = (turnLog(state).gotCounters ??= []);
         if (!got.includes(b.on.obj)) got.push(b.on.obj);
@@ -538,6 +539,7 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
     }
     case 'gotCounter': {
       const id = env.idOf(fact.what);
+      if (fact.plusByYou) return id === undefined ? null : (readTurnLog(state)?.plusPut ?? []).some((x) => x.at === id && x.by === env.controller);
       return id === undefined ? null : id !== null && (readTurnLog(state)?.gotCounters ?? []).includes(id);
     }
     case 'inCombat': {
@@ -570,6 +572,10 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       if (id === undefined) return null;
       const log = readTurnLog(state);
       return id !== null && ((log?.attacked.includes(id) ?? false) || Object.values(log?.blocks ?? {}).some((by) => by.includes(id)));
+    }
+    case 'attackedLastTurn': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && attackedLastTurn(state, id);
     }
     case 'wasHurt': {
       const id = env.idOf(fact.what);

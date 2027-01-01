@@ -36,6 +36,7 @@ const whom: P<Whom> = alt<P<Whom>[]>(
   // ("and/or" is three tokens.)
   map(seq(word('you'), alt(seq(word('and'), punct('/'), word('or')), word('and'), word('or')), alt(lit('permanents you control'), lit('a permanent you control'))),
     (): Whom => ({ player: 'you', andPermanents: true })),
+  map(lit('you and planeswalkers you control'), (): Whom => ({ player: 'you', andPermanents: 'planeswalkers' })),
   map(target, (r): Whom => ({ what: r })),
   map(lit('target player'), () => one('targetPlayer')),
   map(lit('target opponent'), () => one('targetOpponent')),
@@ -57,14 +58,18 @@ export const preventChosen: P<Steps> = alt<P<Steps>[]>(
   // "Prevent all combat damage target creature would deal this turn": all it deals, to anything.
   map(seq(lit('prevent all'), kindOfDamage, target, lit('would deal'), THIS_TURN), ([, kind, what]): Steps => [{ op: 'prevent', side: 'by', ...kind, what }]),
 );
-const DEALT_INSTEAD: P<Ref> = map(seq(lit('is dealt to'), damageRecipient, word('instead')), ([, to]) =>
-  (to.t === 'self' || (to.t === 'target' && to.req.max === 1 && to.req.min === 1) || (to.t === 'player' && to.p === 'you') ? to : null));
+const DEALT_INSTEAD: P<Ref> = alt<P<Ref>[]>(map(seq(lit('is dealt to'), alt(lit('its controller'), lit("that spell's controller"), lit("that source's controller")), word('instead')), (): Ref => ({ t: 'player', p: 'controllerOfIt' })), map(seq(lit('is dealt to'), damageRecipient, word('instead')), ([, to]) =>
+  (to.t === 'self' || (to.t === 'target' && to.req.max === 1 && to.req.min === 1) || (to.t === 'player' && to.p === 'you') ? to : null)));
 /** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead", "The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead" (CR 614.9). */
 export const redirectNext: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('the next'), amount, opt(word('combat')), lit('damage that would be dealt'), alt(map(seq(word('to'), whom, THIS_TURN), ([, w]) => w), map(seq(THIS_TURN, word('to'), whom), ([, , w]) => w)), DEALT_INSTEAD),
     ([, n, combat, , w, to]): Steps => [{ op: 'redirect', to, next: { n, ...(combat ? { combat: true as const } : {}), ...w } }]),
   map(seq(lit('the next time'), chosenSource, lit('would deal'), kindOfDamage, opt(seq(word('to'), whom)), THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),
     ([, source, , kind, w, , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...(w ? w[1] : {}), chosenSource: source } }]),
+  // "All damage that would be dealt to target creature this turn is dealt to you instead", "All combat damage that would be dealt to you this turn by target unblocked creature is dealt to its controller instead": until the turn ends.
+  map(seq(word('all'), kindOfDamage, lit('that would be dealt'), opt(alt(map(seq(word('to'), whom, THIS_TURN), ([, w]) => w), map(seq(THIS_TURN, word('to'), whom), ([, , w]) => w), map(THIS_TURN, (): Whom => ({})))),
+    opt(seq(word('by'), alt<P<{ by: Ref } | { chosenSource: ObjectFilter }>[]>(map(chosenSource, (source) => ({ chosenSource: source })), map(target, (by) => ({ by }))))), DEALT_INSTEAD),
+  ([, kind, , w, by, to]): Steps | null => (w === undefined || (by === undefined && Object.keys(w).length === 0) || (to.t === 'player' && to.p === 'controllerOfIt' && by === undefined) ? null : [{ op: 'redirect', to, next: { ...kind, ...w, ...(by ? by[1] : {}), allTurn: true } }])),
   map(seq(lit('the next time'), kindOfDamage, lit('would be dealt to'), whom, THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),
     ([, kind, , w, , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...w } }]),
 );

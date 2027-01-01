@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
@@ -310,9 +310,10 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       if (seen === null) return [];
       const zone = seen.filter.zone ?? 'battlefield';
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
+      const hosts = ref.on ? objectsOf(run, ref.on) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
       if (seen.filter.wasDealtDamage || seen.filter.hasDealtDamage) syncTurnLog(state, lib);
-      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      return allChars(state, lib, zone).filter((d) => (hosts === null || (d.attachedTo !== null && 'obj' in d.attachedTo && hosts.includes(d.attachedTo.obj))) && (owners === null || owners.includes(zone === 'battlefield' && !ref.owned ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'several': return [...new Set(ref.of.flatMap((r) => objectsOf(run, r)))];
@@ -328,14 +329,24 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
     }
-    case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
-    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
+    case 'convoked': {
+      // "When ~ enters, put a flying counter on each creature that convoked it": of the permanent, which keeps them (stack.ts).
+      const of = run.obj.stack?.convoked ?? (run.self === null ? undefined : findObject(state, run.self)?.convokedBy ?? []);
+      if (of === undefined) run.blind = 'which creatures convoked it';
+      return (of ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    }
+    case 'voted': return (ref.any ? votedFor(run) : run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'dealt': return damagedObjects(run, ref.creature);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
     case 'encoded': return findObject(run.state, ref.id)?.zone === 'exile' ? [ref.id] : [];
-    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
+    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => {
+      if (ref.end === undefined && ref.zone === undefined) return topOf(state, seat, n);
+      // The last of the list is on top, in a graveyard too (CR 401.1, 404.2).
+      const list = zoneList(state, ref.zone ?? 'library', seat);
+      return ref.end === 'bottom' ? list.slice(0, Math.max(n, 0)) : n <= 0 ? [] : list.slice(-n).reverse();
+    }); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }
@@ -446,6 +457,8 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const sides = run.st.sides;
       return sides?.now === undefined ? apnapOrder(state) : apnapOrder(state).filter((s) => sides.friends.includes(s) === (sides.now === 'friend'));
     }
+    case 'playerToLeft': { const s = nextSeat(state, run.you); return s === run.you ? [] : [s]; }
+    case 'playerToRight': { let s = run.you; for (let n = nextSeat(state, s); n !== run.you; n = nextSeat(state, n)) s = n; return s === run.you ? [] : [s]; }
     case 'eachButControllerOfIt': case 'eachButOwnerOfIt': case 'eachButThatPlayer': {
       const its = players(run, who === 'eachButControllerOfIt' ? 'controllerOfIt' : who === 'eachButOwnerOfIt' ? 'ownerOfIt' : 'thatPlayer');
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
@@ -710,6 +723,19 @@ export function filterEnv(run: Run): FilterEnv {
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
+/** The names of the bindings that say what each player chose in secret, or how many votes a player or a thing got (secretly.ts, vote.ts). */
+export const SAID = 'said:';
+const saidNumbers = (run: Run): number[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' ? [b.n] : []));
+/** The things that got one vote or more. */
+const votedFor = (run: Run): ObjId[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' && b.n > 0 && findObject(run.state, k.slice(SAID.length)) ? [k.slice(SAID.length)] : []));
+function saidNumber(run: Run, q: Extract<Quantity, { said: unknown }>): number | null {
+  if (q.said === 'most' || q.said === 'least') { const all = saidNumbers(run); return all.length === 0 ? null : q.said === 'most' ? Math.max(...all) : Math.min(...all); }
+  const one = q.said === 'it' ? objectsOf(run, { t: 'it' })[0] : players(run, q.said)[0];
+  if (one === undefined) return null;
+  const b = run.st.bindings[SAID + one + (q.option === undefined ? '' : ':' + q.option)];
+  return b && 'n' in b && typeof b.n === 'number' ? b.n : null;
+}
+
 export function quantity(run: Run, q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return run.st.x ?? 0;
@@ -734,6 +760,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const v = quantity(run, q.half);
     return v === null ? null : partOf(q, v);
   }
+  if ('twoToX' in q) { const x = quantity(run, { x: true }); return x === null ? null : 2 ** x; }
   if ('times' in q) {
     const n = quantity(run, q.of);
     return n === null ? null : n * q.times;
@@ -802,6 +829,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const d = derivedOf(run, q.colorsOf);
     return d ? d.colors.length : null;
   }
+  if ('said' in q) return saidNumber(run, q);
   if ('poison' in q) {
     const seat = players(run, q.poison)[0];
     return seat === undefined ? null : run.state.players[seat]?.poison ?? null;
@@ -823,7 +851,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('minus' in q) {
     const a = quantity(run, q.minus[0]);
     const b = quantity(run, q.minus[1]);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
   // Of the creatures that died together: worked out as the ability triggered (triggers.ts totalTogether).
@@ -836,7 +864,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
-  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
+  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))), q.all);
+  if ('mostHappened' in q) { syncTurnLog(run.state, run.lib); return Math.max(0, ...opponentsOf(run.state, run.you).map((seat) => happened(run.state, q.mostHappened, 'you', seat))); }
   if ('devotion' in q || 'kindsAmong' in q || 'party' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : q.commanderCasts === 'targetPlayer' ? players(run, 'targetPlayer').map((seat) => commanderCasts(run.state, seat))[0] ?? null : commanderCasts(run.state, run.you);
@@ -899,6 +928,8 @@ export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
   if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
+  // CR 511.2; said outside of combat, it can last no longer than the turn.
+  if (dur === 'untilEndOfCombat') return phaseOf(run.state.turn.step) === 'combat' ? { untilStep: 'endCombat', turn: run.state.turn.number } : 'untilEOT';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }

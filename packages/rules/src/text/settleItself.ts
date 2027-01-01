@@ -8,7 +8,7 @@ import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts name no object (triggers.ts factsOf: subject null, no "it" bound). */
 const NO_OBJECT: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'getsCounters', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'prevented', 'scries', 'spendsMana', 'clashes',
-  'shuffles', 'searches', 'facesDilemma', 'paysLife', 'losesGame', 'dayNight', 'proliferates', 'ringTempts', 'crime', 'completesDungeon', 'collectsEvidence', 'bends', 'state']);
+  'shuffles', 'searches', 'facesDilemma', 'paysLife', 'losesGame', 'dayNight', 'proliferates', 'ringTempts', 'crime', 'completesDungeon', 'collectsEvidence', 'bends', 'state', 'discovers']);
 
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
 const NESTED: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'effect', 'spec', 'whenSpent']);

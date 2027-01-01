@@ -11,6 +11,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
 import { effectIf } from './condition.js';
 import { keywordName } from './vocab.js';
+import { whereX } from './quantity.js';
+import { staticAmount } from './staticMore.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 type By = { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison };
@@ -96,15 +98,25 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     // CR 508.1c: checked against the declaration itself.
     map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, alt(lit('is also attacking'), lit('also attacks'))), ([, , f]) =>
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
+    // "... unless a creature with greater power also attacks", "... unless at least two other creatures block": judged on the whole declaration.
+    map(seq(lit("can't"), word('attack', 'block'), word('unless'), alt<P<[ObjectFilter, number] | null>[]>(
+      map(lit('a creature with greater power also'), () => ('t' in who && who.t === 'self' ? [{ types: ['creature'], powerVs: { cmp: '>', of: { t: 'self' } } }, 1] as [ObjectFilter, number] : null)),
+      map(seq(lit('at least'), number, lit('other creatures')), ([, n]) => [{ types: ['creature'] }, n] as [ObjectFilter, number])), word('attack', 'attacks', 'block', 'blocks')), ([, deed, , others, same]) =>
+      (others === null || !same.startsWith(deed) ? null : [rule({ k: deed === 'attack' ? 'cantAttackUnless' : 'cantBlockUnless', affected: who,
+        cond: { c: 'controls', filter: sortFilter({ ...others[0], ...(deed === 'attack' ? { attacking: true } : { blocking: true }) }), ...(others[1] > 1 ? { n: ['>=', others[1]] as [Comparison, number] } : {}) } })])),
     // CR 508.1c, 509.1b, 506.5: only with another creature declared beside it.
     map(lit("can't attack or block alone"), () => [rule(notAlone(who)), rule({ k: 'cantBlockAlone', affected: who })]),
+    map(lit('can only attack alone'), () => [rule({ k: 'attacksAlone', affected: who })]),
     map(lit("can't attack alone"), () => [rule(notAlone(who))]),
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
     map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
-      (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+      (many && mana.length > 0 && !mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+    // "... unless their controller pays {X} for each of those creatures, where X is the number of enchantments you control" (CR 107.3, 508.1g).
+    map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you")), whereX), ([defender, , , mana, , x]) =>
+      (many && mana.some((s) => s.kind === 'x') && staticAmount(x) && !(typeof x === 'object' && 'ofEach' in x) ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, x })] : null)),
     // "Each creature with a counter on it can't attack you unless its controller pays {X}, where X is the number of counters on that creature."
     map(seq(cantAttackYours, lit('unless its controller pays'), manaRun, punct(','), lit('where x is the number of counters on that creature')), ([defender, , mana]) =>
       (many && mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, perCounters: true })] : null)),
@@ -128,7 +140,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
 export const otherThan: P<{ filter: ObjectFilter }> = map(seq(filterPhrase, lit('other than'), filterPhrase), ([a, , b]) =>
   (a.plural && b.plural && !a.f.not && !b.f.not && b.f.controller === undefined && b.f.zone === undefined ? { filter: sortFilter({ ...a.f, not: b.f }) } : null));
 
-const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk'];
+const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk'];
 
 /** Static abilities that do not start with what they affect: "All creatures able to block ~ do so" (CR 509.1c). */
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
@@ -138,6 +150,7 @@ export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
     // CR 702.14a, 609.4.
     map(lit("creatures with landwalk abilities can be blocked as though they didn't have those abilities"), () => ({ mods: [rule({ k: 'blockedAsWithout', affected: { filter: { types: ['creature'] } }, kws: [...LANDWALKS] })] })),
     // CR 510.1c.
+    map(lit("enchanted creature's controller may have it assign its combat damage as though it weren't blocked"), () => ({ mods: [rule({ k: 'asUnblocked', affected: { t: 'enchanted' } })] })),
     map(seq(lit('you may have'), affected, lit("assign (its|their) combat damage as though (it|they) weren't blocked")), ([, who]) => ({ mods: [rule({ k: 'asUnblocked', affected: who })] })),
     // A commander's own exception to CR 903.9a.
     map(lit("~ can't be put into the command zone from exile"), () => ({ mods: [rule({ k: 'staysExiled', affected: { t: 'self' } })] })),
@@ -175,6 +188,7 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
   return alt<P<Steps>[]>(
     // "... can't be blocked by creatures with greater power this combat" ends with the combat (CR 511.3).
     map(seq(lit("can't be blocked"), anyBlockedBy, lit('this combat')), ([, b]) => (lead === undefined ? [step(what, { k: 'cantBeBlockedBy', ...b }, 'untilEOT', true)] : null)),
+    map(lit("can't be blocked this combat"), () => (lead === undefined ? [step(what, { k: 'cantBeBlockedBy', by: { types: ['creature'] } }, 'untilEOT', true)] : null)),
     map(seq(lit("can't be blocked"), opt(duration), anyBlockedBy, opt(duration)), ([, d1, b, d2]) => {
       const dur = one(d1, d2);
       return dur === null ? null : [step(what, { k: 'cantBeBlockedBy', ...b }, dur)];

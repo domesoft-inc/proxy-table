@@ -79,12 +79,12 @@ describe('the wallet', () => {
   it('wears one theme at a time and at most six emotes', () => {
     unlockAll();
     const [a, b] = ITEMS.filter((i) => i.category === 'theme');
-    toggle(a!.id);
-    toggle(b!.id);
+    void toggle(a!.id);
+    void toggle(b!.id);
     expect(equipped('theme')).toEqual([b!.id]);
-    toggle(b!.id);
+    void toggle(b!.id);
     expect(equipped('theme')).toEqual([]);
-    for (const e of EMOTES.slice(0, 12)) toggle(e.id);
+    for (const e of EMOTES.slice(0, 12)) void toggle(e.id);
     expect(equipped('emote').length).toBe(6);
   });
 });

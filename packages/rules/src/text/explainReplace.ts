@@ -42,7 +42,7 @@ const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
 /** " to an opponent or a permanent an opponent controls": whom the damage would be dealt to. */
 export function damageTo(r: ReplacementIR, w: ReplaceWords): string {
   const m = r.match;
-  return m.toAttached ? ' to the permanent ~ is attached to' : m.chosenSide ? ' to the chosen player or a permanent they control' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+  return m.toAttached ? ' to the permanent ~ is attached to' : m.chosenSide ? ' to the chosen player or a permanent they control' : m.sideOf !== undefined ? ' to that player or a permanent that player controls' : m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
     : m.what !== undefined ? ' to ' + (m.orYou ? 'you or ' : '') + thing(m.what, w) : ' to a permanent or player';
 }
 
@@ -106,6 +106,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
   if (r.event === 'draw' && a.k === 'drawInstead') return 'If an opponent would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', instead that player skips that draw and you draw a card';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
+  if (r.event === 'drawing') return a.k === 'eachDrawsOne' ? 'If an opponent would draw two or more cards, instead you and that player each draw a card' : 'If you would draw one or more cards, you draw that many cards plus ' + num(a.k === 'change' ? a.by as number : 0) + ' instead';
   if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'proliferate' && a.k === 'change') return 'If you would proliferate, proliferate twice instead';
   if (r.event === 'scry' && a.k === 'change') return 'If you would scry a number of cards, scry that many cards plus ' + num(a.by as number) + ' instead';
@@ -134,8 +135,9 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + (s.dur === 'untilEOT' ? ' would die this turn, exile it instead' : ' would leave the battlefield, exile it instead of putting it anywhere else');
   if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
+  if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return w.many(r.match.what) + ' enter tapped ' + w.dur(s.dur).trim();
   if (r.event === 'damage') {
-    if (s.from) return damageWords(r, w.ref(s.from), ' this turn', w) ?? 'a replacement effect';
+    if (s.from) { const said = damageWords(r, w.ref(s.from), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect'; return s.dur === 'untilEOT' ? said : w.dur(s.dur).trim() + ', ' + said; }
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';
     return s.dur === 'untilEOT' ? body : w.dur(s.dur).trim() + ', ' + body;
   }

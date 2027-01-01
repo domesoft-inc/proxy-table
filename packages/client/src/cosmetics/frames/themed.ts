@@ -52,7 +52,6 @@ const IRON = ['#e8eef6', '#7a8494', '#3a404c', '#aab4c4', '#545c6a', '#cfd8e4', 
 const GOLD = ['#fff2b8', '#d9a32b', '#8a5c10', '#ffe58a', '#b07c18', '#fff6cc', '#6a4408'];
 const BRASS = ['#f8dc9a', '#b08838', '#5a4210', '#e0c070', '#8a6a24', '#f4d488', '#3a2a08'];
 const EBONY = ['#4a3a48', '#1c1420', '#08060c', '#34242e', '#140c16', '#503844', '#060408'];
-const BONE = ['#fff8e4', '#d8c8a0', '#8a7650', '#eee0bc', '#b09c70', '#fff4d8', '#665434'];
 const ICE = ['#ffffff', '#9fdcff', '#2a6ab0', '#d8f4ff', '#5aa8e0', '#ffffff', '#124a80'];
 const STONE = ['#a8a8a4', '#6a6a68', '#3a3a3c', '#8a8a84', '#50504e', '#989890', '#2a2a2c'];
 const WOOD = ['#e8b468', '#c07c34', '#7a4a14', '#d89c50', '#9a621f', '#e0a85c', '#5a3408'];

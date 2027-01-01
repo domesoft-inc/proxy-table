@@ -16,8 +16,10 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
   switch (s.op) {
     case 'extraTurn': {
       const n = s.n ?? 1;
-      const turns = n === 1 ? 'an extra turn' : num(n) + ' extra turns';
-      const first = (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one';
+      const heads = typeof n === 'object' && 'bound' in n && n.bound === 'flipsWon';
+      const vote = typeof n === 'object' && 'bound' in n && n.bound.startsWith('votes:') ? n.bound.slice(6) : null;
+      const turns = heads || vote !== null ? 'an extra turn' : typeof n !== 'number' ? w.amount(n) + ' extra turns' : n === 1 ? 'an extra turn' : num(n) + ' extra turns';
+      const first = (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one' + (heads ? ' for each coin that came up heads' : vote !== null ? ' for each ' + vote + ' vote' : '');
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
     }
     case 'extraPhase':
@@ -28,9 +30,11 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
     case 'endTurn': return 'end the turn';
     case 'endCombat': return 'end the combat phase';
     case 'skip': {
+      if (s.allOfTurn) return w.player(s.who) + ' skips all combat phases of their next turn';
       const n = s.n ?? 1;
       const unit = UNIT[s.unit][n === 1 ? 0 : 1];
-      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : num(n) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
+      if (typeof n === 'object' && 'bound' in n && n.bound === 'flipsWon') return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + UNIT[s.unit][0] + ' for each coin that came up heads';
+      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : (typeof n === 'number' ? num(n) : w.amount(n)) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
     }
     case 'removeFromCombat': return 'remove ' + w.ref(s.what) + ' from combat';
   }

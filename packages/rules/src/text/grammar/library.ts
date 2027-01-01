@@ -245,6 +245,9 @@ const orNamed: P<ObjectFilter> = (t, i, c) => {
   // ("or a Desert card": a card of either description.)
   const known = map(seq(lit('or'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || !['name', 'subtypes'].includes(Object.keys(f.f).filter((k) => k !== 'zone' || f.f.zone !== 'library').join()) ? null : sortFilter({ ...(f.f.name === undefined ? {} : { name: f.f.name }), ...(f.f.subtypes ? { subtypes: f.f.subtypes } : {}) })))(t, i, c);
   if (known) return known;
+  // "... with a mana ability or a basic land card": each a whole description.
+  const basic = lit('or a basic land card')(t, i, c);
+  if (basic) return { v: { types: ['land'], supertypes: ['basic'] }, i: basic.i };
   const head = lit('or a card named')(t, i, c);
   if (!head) return null;
   const words: string[] = [];
@@ -494,11 +497,11 @@ const shownHand: P<Steps> = map(
 const showsSome: P<Steps> = map(seq(player, word('reveals'), alt(
   map(seq(amount, lit('cards from their hand'), opt(whereX)), ([n, , x]): Quantity | null => (x === undefined ? n : typeof n === 'object' && 'x' in n ? x : null)),
   map(seq(alt(lit('a number of cards from their hand'), lit('that many cards from their hand')), opt(equalTo)), ([said, q]): Quantity | null => (q === undefined ? null : said === null ? null : q)),
-), alt(stop, word('and')), lit('you choose one of'), alt(word('them'), lit('those cards')), alt(stop, word('and')), alt(
-  map(discardsIt, () => 'discard' as const), map(alt(seq(word('exile'), word('it')), lit('that player exiles it'), lit('that player exiles that card')), () => 'exile' as const))),
-([who, , n, , , , , done]): Steps | null => (n === null || !ONE.includes(who) ? null : [
-  { op: 'chooses', who, filter: { zone: 'hand' }, n }, { op: 'revealCards', what: { t: 'it' } }, { op: 'chooses', who: 'you', filter: {}, n: 1, among: true },
-  done === 'discard' ? { op: 'discard', who, n: 1, what: { t: 'it' } } : { op: 'exile', what: { t: 'it' } }]));
+), alt(stop, word('and')), lit('you choose'), alt(map(word('one'), () => 1), map(word('two'), () => 2)), word('of'), alt(word('them'), lit('those cards')), alt(stop, word('and')), alt(
+  map(discardsIt, () => 'discard' as const), map(seq(alt(lit('that player discards'), lit('they discard')), alt(word('them'), lit('those cards'))), () => 'discardAll' as const), map(alt(seq(word('exile'), word('it')), lit('that player exiles it'), lit('that player exiles that card')), () => 'exile' as const))),
+([who, , n, , , many, , , , done]): Steps | null => (n === null || !ONE.includes(who) || (many === 2) !== (done === 'discardAll') ? null : [
+  { op: 'chooses', who, filter: { zone: 'hand' }, n }, { op: 'revealCards', what: { t: 'it' } }, { op: 'chooses', who: 'you', filter: {}, n: many, among: true },
+  done !== 'exile' ? { op: 'discard', who, n: 1, what: { t: 'it' } } : { op: 'exile', what: { t: 'it' } }]));
 
 /** "... and choose two cards from it. That player discards those cards", "... put them on top of that player's library in any order" (CR 401.4, 608.2d): so many of a hand that is seen; as many as there are when it holds fewer (CR 609.3). */
 const severalShown: P<Steps> = map(

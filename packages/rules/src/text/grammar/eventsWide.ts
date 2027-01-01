@@ -60,7 +60,7 @@ const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
   // "~ is dealt 3 or more damage".
   map(seq(subject, lit('is dealt'), amount, word('damage')), ([f, , n]) => ({ ev: 'dealtDamage' as const, filter: f, more: n })),
-  map(seq(alt(map(lit("(you're|you are)"), () => 'your' as const), map(seq(lit('an opponent'), word('is')), () => 'opponent' as const), map(seq(lit('a player'), word('is')), () => 'each' as const)), word('dealt'), amount, lit('damage by a single source')),
+  map(seq(alt(map(alt(lit("you're"), lit('you are')), () => 'your' as const), map(seq(lit('an opponent'), word('is')), () => 'opponent' as const), map(seq(lit('a player'), word('is')), () => 'each' as const)), word('dealt'), amount, lit('damage by a single source')),
     ([w, , n]) => ({ ev: 'dealtDamage' as const, whose: w, toPlayer: true as const, more: n })),
 );
 /** "Equipped creature deals combat damage to a creature", "a source deals damage to ~". */
@@ -145,6 +145,7 @@ const castEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('cast', 'casts'), spellSaid, lit('that targets only'), alt(map(alt(lit('~'), lit('this creature')), () => SELF), map(seq(lit('a single'), filterPhrase), ([, f]) => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : kindOf(f.f))))),
     ([w, , f, , at]) => ({ ev: 'cast' as const, whose: w, ...some(f), more: { targetsOnly: at } })),
   map(seq(whoseWord, word('cast', 'casts'), spellSaid, lit('that targets one or more'), permanents), ([w, , f, , at]) => ({ ev: 'cast' as const, whose: w, ...some(f), targets: Object.keys(at).length > 0 ? at : { controller: 'any' as const } })),
+  map(seq(whoseWord, word('cast', 'casts'), spellSaid, lit('with a single target')), ([w, , f]) => ({ ev: 'cast' as const, whose: w, ...some(f), more: { singleTarget: true as const } })),
   map(seq(whoseWord, word('cast', 'casts'), spellSaid, lit('using mana produced by ~')), ([w, , f]) => ({ ev: 'cast' as const, whose: w, ...some(f), more: { manaFromSource: true as const } })),
   map(seq(whoseWord, word('cast', 'casts'), lit("a spell that's one or more colors")), ([w]) => ({ ev: 'cast' as const, whose: w, filter: { not: { colorless: true as const } } })),
   map(seq(whoseWord, word('cast', 'casts'), lit('a spell other than'), word('your', 'their'), lit('first spell each turn')), ([w]) => ({ ev: 'cast' as const, whose: w, more: { time: ['>', 1] as [Comparison, number] } })),
@@ -181,7 +182,7 @@ const zoneEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // A permanent is put into a graveyard only from the battlefield (CR 110.1).
   map(seq(onePermanent, lit('is put into a graveyard')), ([f]) => (f.nameIsSelf || f.controller === undefined ? null : { ev: 'dies' as const, filter: f })),
   map(seq(subject, lit('dies or is put into the command zone')), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['graveyard' as ZoneName, 'command' as ZoneName] })),
-  map(seq(subject, lit("is returned to (its owner's|a player's) hand"), opt(lit('from the battlefield'))), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['hand' as ZoneName] })),
+  map(seq(subject, alt(lit("is returned to its owner's hand"), lit("is returned to a player's hand")), opt(lit('from the battlefield'))), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['hand' as ZoneName] })),
   map(seq(subject, lit('is returned to your hand'), opt(lit('from the battlefield'))), ([f]) => (f.owner !== undefined ? null : { ev: 'leaves' as const, filter: f.nameIsSelf ? f : sortFilter({ ...f, owner: 'you' }), to: ['hand' as ZoneName] })),
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere other than the battlefield')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g, from: ELSEWHERE })),
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g })),
