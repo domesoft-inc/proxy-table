@@ -223,6 +223,14 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     const wanted = new Set(hit.map((id) => getObject(state, id).card));
     const all = step.exiles ? moveNoted(run, 'exiled', revealed, 'exile', 'effect') : revealed;
     const found = step.exiles ? all.filter((id) => wanted.has(getObject(state, id).card)) : hit;
+    // "... then shuffles the rest into their library": all but what was looked for goes back (CR 701.24).
+    if (step.exiles && step.rest === 'shuffle') {
+      moveAll(run, all.filter((id) => !found.includes(id)), 'library', 'effect');
+      zones.shuffleLibrary(state, lib, seat);
+      setAside(run, found, found);
+      memo.them = found;
+      return 'next';
+    }
     setAside(run, all, found);
     memo.them = found;
     return 'next';

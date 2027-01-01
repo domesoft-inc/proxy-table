@@ -31,6 +31,26 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  [/\b(the total mana value of) those exiled cards\b/g, '$1 those cards'],
+  [/\b(This ability can't be copied) and (X can't be 0\.)/g, '$1. $2'],
+
+  [/\b([Ww]henever you cast an? [a-z ]*?spell) or activate an ability, if that spell's mana cost or that ability's activation cost contains \{X\}, copy that spell or ability\b/g, '$1 with {X} in its mana cost and whenever you activate an ability with {X} in its activation cost, copy it'],
+  // Who sacrifices chooses anyway (CR 701.21a).
+  [/\b(sacrifices an? [a-z]+) of their choice (that dealt (?:combat )?damage to you this turn)\b/g, '$1 $2'],
+  // An amount said of what was spoken of.
+  [/\b([Ff]or each [^,.\n]*) with power greater than that (creature)'s base power, (put a number of [^ ]+ counters on that \2) equal to the difference\b/g, '$1 with power greater than its base power, $3 equal to its power minus its base power'],
+  [/\b(enchanted player mills X cards, where X is the number of cards put into) their (graveyard from anywhere this turn)\b/g, "$1 enchanted player's $2"],
+  // The player an Aura enchants, an opponent or not (CR 303.4b).
+  [/\b([Ee])nchanted opponent\b/g, '$1nchanted player'],
+  [/\b(attack enchanted player or a planeswalker they control or when) they attack\b/g, '$1 enchanted player attacks'],
+  // A word the card's own reminder text says the meaning of.
+  [/^Equip (worthy) ((?:\{[^}\n]+\})+) \(A creature is \1 if it's a (legendary)( non-[A-Z][a-z]+)? that's ([a-z]+) and\/or ([a-z]+)\.\)/gm, 'Equip $3$4 $5 or $6 creature $2'],
+  // So many times one symbol.
+  [/\b([Pp]ay) (two|three|four|five|six|seven|eight|nine|ten) (\{[WUBRGC]\})(?!\{)/g, (_all: string, pay: string, n: string, one: string) => pay + ' ' + one.repeat(['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'].indexOf(n) + 2)],
+  [/^(Madness)—Pay ((?:\{[^}\n]+\})+)\.?(?= *(?:\(|$))/gm, '$1 $2'],
+  // Asked of those that enter, and so of them only (CR 603.2c).
+  [/\b(Whenever one or more [^,.\n]*?) enter, if they entered or were cast from a graveyard,/g, '$1 that entered or were cast from a graveyard enter,'],
+  [/\bIf the token isn't a creature\b/g, "If that token isn't a creature"],
   // (Who draws is who puts.)
   [new RegExp('(' + ME + ")('s owner draws a card), then that player may put", 'g'), '$1$2. $1\'s owner may put'],
   // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).
@@ -197,5 +217,15 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\bWhen you search your library this way, /g, 'When you do, '],
   [/\b(If you do, return it) from your graveyard (to the battlefield)\b/g, '$1 $2'],
   [/\b(target opponent exiles [^,."]* they control, then) they exile\b/g, '$1 exiles'],
+  [/\b(return )(?:~|him|her|them)( to the battlefield transformed under )(?:~'s|~|his|her|their)( owner's control)/g, '$1it$2its$3'],
+  [/\b(\d),(\d{3})\b/g, '$1$2'],
+  [/\b(creature)(?: that's| that is)( attacking that player)\b/g, '$1$2'],
+  [/\bchoose (up to one target [^.\n]+?)\. Its owner puts it on their choice\b/gi, 'the owner of $1 puts it on their choice'],
+  [/('s equip) abilities cost( \{\d+\} less to activate)/g, '$1 ability costs$2'],
+  [/\b(targets only a single artifact or creature [^.\n]*?\ba copy of that )artifact or creature\b/g, '$1permanent'],
+  [/\bwhenever an opponent is dealt combat damage by one or more ([^.,\n]*?),/gi, 'whenever one or more $1 deal combat damage to an opponent,'],
+  [/\beach opponent chooses (an? [^.,\n]*? they control) and exiles it\b/g, 'each opponent exiles $1'],
+  [/\bthe other chosen player also loses\b/g, 'the other chosen player loses'],
+  [/\b(At the beginning of )each of (enchanted player's postcombat main phase)s\b/g, '$1$2'],
   [/\b(you may cast )cards (exiled with (?:~|this \w+))(?=\.)/g, '$1spells from among cards $2'],
 ];

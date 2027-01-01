@@ -81,6 +81,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.activates) out.push('with an activated ability' + (trait.activates === 'notMana' ? " that isn't a mana ability" : ''));
   if (trait?.loyalty) out.push('that is a loyalty ability');
   if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");
+  if (trait?.wasCast) out.push('that was cast');
+  if (trait?.unpaid) out.push("that wasn't cast or was cast for no mana");
+  if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");
   if (trait?.attackingHost) out.push('attacking enchanted player');
   if (trait?.controllerDid) out.push('whose controller ' + (trait.controllerDid === 'spell' ? 'cast a spell' : 'attacked') + ' this turn');
@@ -122,7 +125,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
-  if (f.diedThisTurn) out.push(f.diedThisTurn === 'discarded' ? 'that you cycled or discarded this turn' : f.diedThisTurn === 'milled' ? 'that was milled this turn' : 'that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
+  if (f.diedThisTurn) out.push(f.diedThisTurn === 'drawn' ? 'drawn this turn' : f.diedThisTurn === 'discarded' ? 'that you cycled or discarded this turn' : f.diedThisTurn === 'milled' ? 'that was milled this turn' : 'that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
   if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';

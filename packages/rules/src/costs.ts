@@ -27,7 +27,7 @@ import {
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, counterStays, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { gainLife, millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
@@ -654,7 +654,7 @@ const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice
 /** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
 function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; kind: string; has: number }[] {
   const kinds = (id: ObjId): { id: ObjId; kind: string; has: number }[] => Object.entries(getObject(state, id).counters)
-    .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind)).map(([kind, has]) => ({ id, kind, has }));
+    .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind) && !counterStays(state, lib, id, kind)).map(([kind, has]) => ({ id, kind, has }));
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
   return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
@@ -776,6 +776,8 @@ function checkParts(
       for (const id of new Set(from)) counters.push({ on: id, kind: part.kind, n: from.filter((x) => x === id).length });
       const wanted = (id: ObjId): number => counters.filter((c) => c.on === id && c.kind === part.kind).reduce((s, c) => s + c.n, 0);
       if (from.some((id) => (getObject(state, id).counters[part.kind] ?? 0) < wanted(id))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
+      // CR 118.3, 101.2: counters that can't be removed can't pay for anything.
+      if (from.some((id) => counterStays(state, lib, id, part.kind))) return refuse('Its ' + part.kind + " counters can't be removed.");
       continue;
     }
     if (part.k === 'putCounters') {
@@ -1091,7 +1093,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
     } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
-      if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
+      if (!obj || (obj.counters[part.kind] ?? 0) < n || (n > 0 && counterStays(state, lib, obj.id, part.kind))) return false;
       removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
     } else if (part.k === 'putCounters') {
       if (!canPutOn(state, lib, source, part.kind)) return false;

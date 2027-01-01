@@ -221,6 +221,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
+  map(seq(lit('that (was|were) cast this turn'), not(word('from'))), (): Part => ({ enteredThisTurn: true, trait: { wasCast: true } })),
+  map(lit('that entered or (was|were) cast from a graveyard'), (): Part => ({ trait: { fromYard: true } })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
   // "each creature that attacked this turn", "creatures that player controls that didn't attack this turn" (CR 508.1).
   map(lit('that attacked this turn'), (): Part => ({ attackedThisTurn: true })),
@@ -235,6 +237,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
+  map(lit('with a mana cost that contains {X}'), (): Part => ({ xCost: true })),
   // "creatures you control named ~"; "a card named ~" is a search's own (library.ts), but not "a card named ~ from your graveyard".
   (t, i, c) => { const b = t[i - 1]; const a = t[i + 2]; return b?.k === 'word' && /^cards?$/.test(b.w) && !(a?.k === 'word' && a.w === 'from') ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
   map(lit('with the same name as ~'), (): Part => ({ sameNameAsSource: true })),
@@ -251,6 +254,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
   // ("A card not named ~" is a search's own, library.ts.)
   (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } }))(t, i, c); },
+  map(lit('in your hand that (was|were) drawn this turn'), (): Part => ({ diedThisTurn: 'drawn', zone: 'hand', controller: 'you' })),
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),

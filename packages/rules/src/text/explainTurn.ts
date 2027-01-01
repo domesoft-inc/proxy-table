@@ -3,7 +3,7 @@
 // that leaves out what was chosen. explain.ts and explainTrigger.ts ask here; the words are the
 // ones grammar/turnFacts.ts and grammar/triggerLimits.ts read back.
 import type { AbilityOf, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR, TurnFactIR } from '../ir.js';
-import { ORDINAL_WORDS } from './grammar/vocab.js';
+import { COLOR_NAMES, ORDINAL_WORDS } from './grammar/vocab.js';
 
 const more = (n: [string, number] | undefined, one: string, many: string): string =>
   (n ? n[1] + (n[0] === '<=' ? ' or fewer ' : ' or more ') + many : one);
@@ -91,6 +91,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
   if (q.happened === 'noncreatureSpell' && q.who === 'you') return "the number of noncreature spells you've cast this turn";
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
     : q.happened === 'creatureCardBuried' ? 'the number of creature cards put into ' + (q.who === 'you' ? 'your graveyard' : 'graveyards') + ' from anywhere this turn'
+    : q.happened === 'cardBuried' ? 'the number of cards put into ' + (q.who === 'you' ? 'your' : q.who === 'enchantedPlayer' ? "enchanted player's" : "that player's") + ' graveyard from anywhere this turn'
     : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
@@ -131,6 +132,8 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
     case 'attackedLastTurn': return name(fact.what) + " attacked during its controller's last turn";
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';
+    case 'colorDealt': return COLOR_NAMES[fact.color] + ' sources you controlled dealt ' + fact.n + ' or more noncombat damage this turn';
+    case 'addedMana': return 'you added mana with this ability this turn';
     case 'exerted': return name(fact.what) + ' has been exerted this turn';
     case 'activated': return 'this ability has been activated ' + fact.n + ' or more times this turn';
     case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + (fact.also === undefined ? '' : ' or ' + ordinalWord(fact.also)) + ' time this ability has resolved this turn';

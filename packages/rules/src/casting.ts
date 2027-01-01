@@ -1717,6 +1717,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
       const [theirs, own] = [of(target.player), of(by)];
       if (theirs === null || own === null || (req.beside.cmp === '>' ? theirs <= own : theirs >= own)) return false;
     }
+    if (req.notOfEvent) { const about = obj.stack?.bindings.player; if (about && 'player' in about && about.player === target.player) return false; }
     if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
     if (req.who && condition(state, lib, req.who, { controller: you, source: obj.stack?.source ?? obj.id, that: target.player }) !== true) return false;
     const who = req.players ?? 'any';

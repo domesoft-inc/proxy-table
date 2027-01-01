@@ -36,7 +36,7 @@ export function enterChoices(d: Pick<Derived, 'abilities'>): Choice[] {
     const ir = a.ir;
     if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'chooseAsEnters') continue;
     if (ir.rep.match.what !== undefined && ir.rep.match.what !== 'self') continue;
-    const times = ir.rep.apply.of === 'creatureType' ? Math.max(1, Math.min(5, Math.floor(ir.rep.apply.n ?? 1))) : 1;
+    const times = ir.rep.apply.of === 'creatureType' ? Math.max(1, Math.min(5, Math.floor(ir.rep.apply.n ?? 1))) : ir.rep.apply.of === 'player' && ir.rep.apply.n === 2 ? 2 : 1;
     for (let i = 0; i < times; i++) out.push(ir.rep.apply);
   }
   return out;
@@ -142,11 +142,12 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose ' + nameKindText(c.kind) + ' (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback ?? options[0] ?? d.name } }) };
     }
     case 'player': case 'opponent': {
-      const options = c.of === 'opponent' ? opponentsOf(state, seat) : apnapOrder(state);
+      const first = c.n === 2 ? have.player : undefined;
+      const options = (c.of === 'opponent' ? opponentsOf(state, seat) : apnapOrder(state)).filter((s) => s !== first);
       // CR 800.4a: nobody left to choose.
       if (options.length === 0) return null;
-      if (options.length === 1) return { set: { player: options[0] as Seat } };
-      return { prompt: makePrompt(state, { ...base, body: { k: 'choosePlayer', options, text: lead + 'choose ' + (c.of === 'opponent' ? 'an opponent.' : 'a player.') }, default: { k: 'choosePlayer', seat: options[0] as Seat } }) };
+      if (options.length === 1) return { set: first === undefined ? { player: options[0] as Seat } : { second: options[0] as Seat } };
+      return { prompt: makePrompt(state, { ...base, body: { k: 'choosePlayer', options, text: lead + 'choose ' + (c.of === 'opponent' ? 'an opponent.' : c.n === 2 ? (first === undefined ? 'the first of two players.' : 'the second player.') : 'a player.') }, default: { k: 'choosePlayer', seat: options[0] as Seat } }) };
     }
     case 'cardType': case 'word': {
       const options = [...(c.options ?? [])];
@@ -165,7 +166,8 @@ function remember(state: GameState, d: Derived, more: Chosen): void {
   const types = more.types ? [...(have.types ?? []), ...more.types] : have.types;
   writeChosen(obj, { ...have, ...more, ...(types ? { types } : {}) });
   // A player is said by name (the log's own event for a chosen player); anything else in words.
-  if (more.player !== undefined) emit(state, 'public', { k: 'chosen', seat: d.controller, player: more.player });
+  const who = more.player ?? more.second;
+  if (who !== undefined) emit(state, 'public', { k: 'chosen', seat: d.controller, player: who });
   else emit(state, 'public', { k: 'choice', seat: d.controller, text: chosenWords(more) + ' for ' + d.name });
 }
 
@@ -182,7 +184,7 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
       const put = (more: Chosen): void => settle(state, lib, d, more, besideOf(t));
       if (c) {
         if (answer.k === 'chooseColor' && c.of === 'color') put({ color: answer.color });
-        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) put({ player: answer.seat });
+        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) put(c.n === 2 && chosenOf(obj).player !== undefined ? { second: answer.seat } : { player: answer.seat });
         else if (answer.k === 'chooseType' && answer.type.trim() !== '') {
           if (c.of === 'cardType') put({ types: [(c.options ?? []).find((o) => o === answer.type) ?? (c.options ?? [])[0] ?? answer.type] });
           else if (c.of === 'creatureType') put({ types: [typeWord(answer.type)] });

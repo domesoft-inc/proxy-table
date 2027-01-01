@@ -20,6 +20,7 @@ export function enchantedPlayer(state: GameState, source: ObjId | null, lki?: De
 /** Whether the player an event is about is the one a trigger names (TriggerIR.player). */
 export function eventPlayerIs(state: GameState, who: NonNullable<TriggerIR['player']>, player: Seat | null, source: ObjId | null, lki?: Derived | null, lib?: CardLibrary): boolean {
   if (player === null) return false;
+  if (who === 'eitherChosen') { const c = chosenFor(state, source, lki); return c.player === player || c.second === player; }
   if (who === 'chosen') return chosenFor(state, source, lki).player === player;
   // "Enchanted creature's controller": whoever controls what the source is attached to now, or last did.
   if (who === 'attachedController') {

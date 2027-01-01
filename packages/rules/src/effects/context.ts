@@ -497,6 +497,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const theirs = (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && that.includes(a.target.player)).flatMap((a) => { const o = findObject(state, a.id); return o ? [controllerOf(state, run.lib, o)] : []; });
       return opponentsOf(state, run.you).filter((s) => theirs.includes(s));
     }
+    case 'attackedBySource': { syncTurnLog(state, run.lib); const src = run.self ?? run.st.source; return src === null ? [] : alive(apnapOrder(state).filter((s) => readTurnLog(state)?.attackedWhom?.[src]?.includes(s))); }
     case 'votedWithYou': case 'votedApart': {
       // (Who voted more than once is in both when they voted for different things.)
       const choices = (s: Seat): string[] => Object.keys(run.st.bindings).flatMap((k) => (k.startsWith(BALLOT + s + ':') ? [k.slice((BALLOT + s + ':').length)] : []));
@@ -519,6 +520,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
       const seat = chosenFor(state, run.self, run.st.sourceLki).player;
       return seat === undefined ? [] : alive([seat]);
+    }
+    case 'otherChosen': {
+      const { player, second } = chosenFor(state, run.self, run.st.sourceLki);
+      const that = players(run, 'thatPlayer')[0];
+      const other = that === undefined ? undefined : that === player ? second : that === second ? player : undefined;
+      return other === undefined ? [] : alive([other]);
     }
     case 'targetPlayer': case 'targetOpponent': {
       // Without a whoRef (IR written by hand): the first player among the targets.
@@ -647,6 +654,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (!was) run.blind = 'what was tapped';
     return was;
   }
+  // What was spoken of before other things were done (effects/mostPlayed.ts hold).
+  if (ref.t === 'bound' && ref.name === 'held') { const held = run.st.bindings.held; return held && 'lki' in held ? held.lki : null; }
   if (ref.t === 'bound' && ref.name === ENLISTED) {
     const was = run.st.bindings[ENLISTED];
     const id = was && 'obj' in was ? was.obj : null;
@@ -763,7 +772,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : []), amount: (q) => quantity(run, q), that: () => players(run, 'thatPlayer')[0], ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), named: (ref) => (ref.t === 'it' ? run.memo.them ?? [] : ref.t === 'result' ? objectsOf(run, ref) : []), amount: (q) => quantity(run, q), that: () => players(run, 'thatPlayer')[0], ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -812,9 +821,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
   if ('turnEvents' in q) { syncTurnLog(run.state, run.lib); return eventsThisTurn(run.state, run.lib, q.turnEvents, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
-  if ('happened' in q && q.who === 'thatPlayer') {
+  if ('happened' in q && (q.who === 'thatPlayer' || q.who === 'enchantedPlayer')) {
     syncTurnLog(run.state, run.lib);
-    const seat = players(run, 'thatPlayer')[0];
+    const seat = players(run, q.who)[0];
     return seat === undefined ? null : happened(run.state, q.happened, 'you', seat);
   }
   if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who as 'you' | 'anyone', run.you); }
@@ -836,6 +845,11 @@ export function quantity(run: Run, q: Quantity): number | null {
     return seat === undefined ? null : zoneList(run.state, q.cards, seat).length;
   }
   if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
+  if ('rolledRow' in q) {
+    const b = run.st.bindings.rolled;
+    return b && 'n' in b ? q.rolledRow.filter(([least]) => b.n >= least).at(-1)?.[1] ?? 0 : null;
+  }
+  if ('basePowerOf' in q) return derivedOf(run, q.basePowerOf)?.basePower ?? 0;
   if ('stat' in q) {
     // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
     if (q.of.t === 'linked' && q.of.key !== 'chosen') {
@@ -1053,7 +1067,7 @@ export function describe(e: EffectIR): string {
     setLife: 'set the life total', draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life', keepOnly: 'choose what each player keeps and sacrifice the rest', lifeToCreatures: "make each life total the number of that player's creatures",
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    edgeCard: 'return the card', eachNames: 'each player chooses', friendOrFoe: 'choose friend or foe', side: 'say who is meant', redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', exchangeZones: 'exchange two zones', windUp: 'put counters', losesMana: 'lose unspent mana', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', searchTheirs: "search another player's cards", uncounterable: 'keep that spell from being countered', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    exileUpToTotal: 'exile cards one after another', doubleX: 'double the value of X', adaptsFresh: 'let it adapt once more', noteMana: 'note the mana spent', edgeCard: 'return the card', eachNames: 'each player chooses', friendOrFoe: 'choose friend or foe', side: 'say who is meant', redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', exchangeZones: 'exchange two zones', windUp: 'put counters', losesMana: 'lose unspent mana', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', ownerMayCast: 'let its owner cast it', wheel: 'discard and draw', unattach: 'unattach', exiledToGrave: 'put an exiled card into a graveyard', collectTops: 'exile the top cards', colorShield: 'choose a color to guard with', grantRebound: 'give that spell rebound', searchTheirs: "search another player's cards", uncounterable: 'keep that spell from being countered', splitCopy: 'leave a smaller copy behind', blightToll: 'take a toll for each blight counter', transformIfAllBent: 'transform after all four bendings', returnPaidWith: 'return the cards exiled to make it when it leaves', warpExile: 'exile it until it is cast again', pair: 'pair creatures', animate: 'return the enchanted card', vault: 'look through the top of your library', hold: 'remember it', exileUntilAlike: 'exile cards from the top of a library', keptForLife: 'pay life or put cards back', tradeWithYard: 'trade a permanent for a card in a graveyard', takeFromExile: 'put cards from exile onto the battlefield', xOfExiled: 'fix X', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     outside: 'bring in a card from outside the game', modal: 'choose a mode', choosePlayer: 'choose a player', changeTarget: 'change a target', newTargets: 'choose new targets', revealCards: 'reveal cards', keepOnePerColor: 'keep a card of each color', opponentSplits: 'search for lands', temptingLands: 'search for lands', threeOffers: 'each opponent makes a choice', threeGifts: 'choose three players', spreadCounters: 'share out counters', tapByControl: 'tap or untap permanents', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

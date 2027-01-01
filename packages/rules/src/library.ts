@@ -479,11 +479,12 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean } {
+interface LibraryFacts { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean }
+const facts = new WeakMap<CardLibrary, LibraryFacts>();
+export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
@@ -493,6 +494,10 @@ export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activat
       if (words.includes('"k":"tapBonus"')) found.tapBonus = true;
       if (words.includes('"k":"tapMade"')) found.tapMade = true;
       if (words.includes('"elsewhere":')) found.elsewhere = true;
+      if (words.includes('"diedThisTurn":"drawn"')) found.drawnCards = true;
+      if (words.includes('"unpaid":true')) found.unpaid = true;
+      if (words.includes('"ev":"prevented","whose"')) found.heedsPrevented = true;
+      if (words.includes('"k":"colorDealt"')) found.colorDealt = true;
     }
     facts.set(lib, found);
   }

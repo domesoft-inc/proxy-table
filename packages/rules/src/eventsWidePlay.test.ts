@@ -37,7 +37,6 @@ describe('read whole', () => {
     'Whenever equipped creature deals damage to a creature, it gets +1/+0 until end of turn.',
     'Whenever equipped creature deals damage to a creature, ~ deals 1 damage to each other creature.',
     'Whenever you cast a spell that targets a creature you control, copy that spell and tap that creature.',
-    'Whenever you roll one or more dice, put a number of charge counters on ~ equal to the result.',
     'Whenever a creature is put into a graveyard, draw a card.',
   ])('left by hand: %s', (text) => {
     expect(readings(written('Test Card', 'Artifact — Equipment', '{1}', text))).not.toContain('understood');

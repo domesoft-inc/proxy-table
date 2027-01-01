@@ -58,6 +58,11 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
     emit(state, 'public', { k: 'note', text: 'After this step there is an extra end step (' + sourceName(run) + ').' });
     return 'next';
   }
+  if (step.soon && what === 'upkeep' && state.turn.step === 'upkeep') {
+    state.turn.extraUpkeeps = (state.turn.extraUpkeeps ?? 0) + 1;
+    emit(state, 'public', { k: 'note', text: 'After this step there is an extra upkeep step (' + sourceName(run) + ').' });
+    return 'next';
+  }
   // CR 500.10a: "you get" one in your own turn only.
   if (step.yours && state.turn.active !== run.you) return 'next';
   // After the ending phase a turn has nothing the game could go on with by itself: the players do it.
@@ -73,7 +78,7 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   if (many === null) return MANUAL('The game could not work out how many: ' + describe({ steps: [step] }) + '.');
   if (many <= 0) return 'next';
   const list = Array.from({ length: Math.min(many, MOST_PHASES) }, () => step.phases).flat().filter((p) => p !== 'end');
-  const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
+  const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(step.onlyAttack && phase === 'combat' ? { onlyAttack: { filter: clone(step.onlyAttack), controller: run.you } } : {}), ...(i === 0 && untap.length > 0 ? { untap } : {}),
     ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;

@@ -145,7 +145,10 @@ function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
 
 /** Those of them that speak of this card as what it is about to be played as ("red spells from among them"). */
 const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): RuleEffect[] =>
-  grants(state, seat, obj.id).filter((e) => !e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id));
+  grants(state, seat, obj.id).filter((e) => (!e.cast?.eachType || typesLeft(e, d).length > 0) && (!e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id)));
+
+/** "A spell of each nonland card type": those of this card no spell was cast as yet (CR 205.2a). */
+const typesLeft = (e: RuleEffect, d: Derived): string[] => (d.types.includes('land') ? [] : d.types.filter((t) => !e.cast?.eachType?.includes(t)));
 
 /** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile or in any graveyard, for all to see (CR 601.2a, 611.2). */
 export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && (grants(state, seat, obj.id).length > 0 || anyYards(state, lib, seat))) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
@@ -190,6 +193,8 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
   return [...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest];
 }
 
+/** The key of one use a turn that is the same from either of two zones ("from your hand or the top of your library"). */
+const SHARED = '#either';
 /** "Once during each of your turns, you may cast ...": whether the permission can be used now. */
 function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: string): boolean {
   if (rule.yourTurn && state.turn.active !== controller) return false;
@@ -203,6 +208,7 @@ function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: str
  * turns" for Dragon spells, and again for Elf spells) are each used up by themselves.
  */
 function permissionKey(src: Derived, rule: CastFrom): string {
+  if (rule.shared) return src.id + SHARED;
   const mine = src.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'castFrom' ? [m.rule] : [])) : []));
   const same = JSON.stringify(rule);
   const at = mine.includes(rule) ? mine.indexOf(rule) : mine.findIndex((r) => JSON.stringify(r) === same);
@@ -217,6 +223,9 @@ export function usePermission(state: GameState, way: CastWay | undefined): void 
   const key = way?.perm ?? way?.via;
   if (!way?.once || key === undefined) return;
   if (key.startsWith(usesOf(''))) {
+    // One of each type: this type is used up.
+    const typed = state.ruleEffects.find((e) => e.cast?.eachType && key.startsWith(usesOf(e.id) + ':'));
+    if (typed?.cast?.eachType) { typed.cast.eachType.push(key.slice(usesOf(typed.id).length + 1)); return; }
     const left = state.ruleEffects.find((e) => usesOf(e.id) === key);
     if (left?.cast?.uses !== undefined && left.cast.uses > 1) left.cast.uses -= 1;
     else state.ruleEffects = state.ruleEffects.filter((e) => e !== left);
@@ -477,6 +486,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
       const p: Permission = e.cast?.uses === undefined ? {} : { once: true, key: usesOf(e.id) };
       if (e.cast?.source !== undefined) p.via = e.cast.source;
+      if (e.cast?.payLife) p.payLife = true;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
       if (e.cast?.more) p.more = e.cast.more;
@@ -484,7 +494,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.anyMana) p.anyMana = true;
       if (e.cast?.anyColor) p.anyColor = true;
       if (e.cast?.after) p.after = e.cast.after;
-      perms.push(p);
+      if (e.cast?.eachType) for (const type of typesLeft(e, d)) perms.push({ ...p, once: true, key: usesOf(e.id) + ':' + type, as: type });
+      else perms.push(p);
     }
   }
   for (const p of perms) {
@@ -541,7 +552,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       const r = m.rule;
       if (r.k !== 'altCostOf' || !playerMatches(r.who, m.src.controller, seat) || !fits(state, r.spells, d, seat, m.src.id, lib)) continue;
       if ((r.from && !r.from.includes(zone)) || (r.ownTurn && state.turn.active !== seat) || (r.firstOfTurn && castThisTurn(state, seat, undefined) !== 0)) continue;
-      const key = m.src.id + '#' + JSON.stringify(r.spells);
+      const key = r.shared ? m.src.id + SHARED : m.src.id + '#' + JSON.stringify(r.spells);
       // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
       if (r.once && (p.once || (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key))) continue;
       out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));

@@ -255,6 +255,8 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   if (!st) return false;
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
+  // "This ability still resolves if its target becomes illegal."
+  if (JSON.stringify(steps).includes('"still":true')) return false;
   const apart = unshared(state, lib, obj, reqs);
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {

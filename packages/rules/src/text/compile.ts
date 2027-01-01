@@ -563,6 +563,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
       case 'exchangeLife': { const w = who(s); return { ...w, with: 'both' in w.with ? w.with : 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
+      case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
@@ -951,7 +952,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const asRead = known ?? asFound;
   const nothing = thoseOfNothing(asRead, span.text);
   if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
-  const unsettled = notTheGivenUp(hostOfChosen(otherThanAttached(asRead, span.text)));
+  const unsettled = notTheGivenUp(hostOfChosen(manaOfCountered(otherThanAttached(asRead, span.text))));
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
@@ -1006,7 +1007,9 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
-  if (ownCastMana(unsettled) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
+  // "That permanent or player": only of one damage event (CR 120.1).
+  if (JSON.stringify(unsettled).includes('"name":"dealtTo"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'dealsDamage' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which permanent or player is meant');
+  if (ownCastMana(unsettled) && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
@@ -1285,6 +1288,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const text = printed.slice(0, zero.index) + printed.slice(zero.index + zero[0].length);
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
+  }
+  const single = /\s*This ability can't be copied\./.exec(outsideQuotes(printed));
+  if (single) {
+    const text = printed.slice(0, single.index) + printed.slice(single.index + single[0].length);
+    const body = readActivated(text, lex(text), colon, c, modes);
+    return body && body.kind === 'activated' ? { ...body, noCopy: true } : null;
   }
   // "Spend only black mana on X.", "Spend only mana of the chosen color to activate this ability.": said of the cost (CR 601.2f).
   const spend = ONLY_MANA.exec(outsideQuotes(printed));
@@ -1922,6 +1931,7 @@ function tapBonus(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus'
     return f && !f.plural && f.f.zone === undefined && Object.keys(f.f).every((k) => TAPPED_FIELDS.includes(k)) ? { k: 'tapBonus', on: 'enchanted', ...of, add: symbolsOf(symbols as string), each: f.f } : null;
   }
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
+  if (/^Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color\.?$/i.test(text)) return { k: 'tapBonus', on: 'yours', add: 'produced', filter: { types: ['land'] }, chosenColor: true, anyWay: true };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   const each = /^Whenever a player taps an? (land|Plains|Island|Swamp|Mountain|Forest) for mana, that player adds (?:(an additional )?((?:\{[WUBRGC]\})+)|(?:an additional )?one mana of any type that land produced)\.?$/i.exec(text);
@@ -2913,3 +2923,10 @@ export function compileText(text: string, opts: { isSpell?: boolean; subtypes?: 
   return compileFace(card, null, { ...(opts.keywords ? { keywords: opts.keywords } : {}), ...(opts.names ? { names: opts.names } : {}) }).abilities;
 }
 
+/** "The amount of mana spent to cast that spell", after "counter target spell": remembered as it is countered (CR 608.2h). */
+function manaOfCountered(body: AbilityBody): AbilityBody {
+  if (!('effect' in body) || !JSON.stringify(body.effect).includes('"bound":"castMana"') || (body.kind === 'triggered' && body.when.ev === 'cast')) return body;
+  const [first, ...rest] = body.effect.steps;
+  if (first?.op !== 'counter' || first.what.t !== 'target' || first.what.req.max !== 1 || rest.some((x) => x.op === 'counter')) return body;
+  return { ...body, effect: { ...body.effect, steps: [{ ...first, tellMana: true }, ...rest] } };
+}

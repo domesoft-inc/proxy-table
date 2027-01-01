@@ -403,6 +403,7 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
+  if (state.ruleEffects.some((e) => e.rule === 'cantBeSacrificed' && e.objs.includes(id))) return true;
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
 }
 
@@ -597,7 +598,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
     return src ? src.counters[q.kind] ?? 0 : null;
   }
   if ('turnEvents' in q) return null;
-  if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, controller);
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, controller);
   if ('times' in q) {
     const n = counted(state, lib, q.of, controller, source, targets);
     return n === null ? null : n * q.times;
@@ -632,6 +633,9 @@ export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
   }
   return out;
 }
+
+/** With how many creatures a player may block in one combat ("can't block with more than one creature"). */
+export const blockersAllowed = (state: GameState, lib: CardLibrary, seat: Seat): number => Math.min(Infinity, ...cants(state, lib, seat, 'blockMany').map(({ rule }) => rule.limitPerTurn ?? 0));
 
 /** What the reductions in force, and the spell's own, ask it to target on the battlefield: asked before the targets are chosen, to say how large X may be. */
 export function reductionTargets(state: GameState, lib: CardLibrary, spell: Derived, caster: Seat): ((x: Derived) => boolean)[] {
@@ -719,10 +723,10 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (!rule.targets) return true;
     // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).
     const zone = rule.targets.zone === 'stack' ? 'stack' : 'battlefield';
-    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
+    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, zone).some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib));
     return o.stack.targets.some((list) => list.some((t) => {
       const x = 'obj' in t && findObject(state, t.obj) ? chars(state, lib, t.obj) : null;
-      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
+      return x !== null && x.zone === zone && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }, lib);
     }));
   };
   for (const f of rulesInForce(state, lib)) {

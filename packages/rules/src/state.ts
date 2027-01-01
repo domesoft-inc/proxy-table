@@ -354,6 +354,8 @@ export interface GameObject {
   shownBefore?: Seat[];
   /** Turned face down by an effect that says what else it is then ("it's a 2/2 Cyberman artifact creature", CR 708.2a). */
   downAs?: DownAs;
+  /** The turn in which it adapts once as though it had no +1/+1 counters on it. */
+  adaptsFresh?: number;
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -881,6 +883,8 @@ export interface TurnState {
   laterEnd?: true;
   /** End steps still to come after this one (CR 500.9). */
   extraEnds?: number;
+  /** Upkeep steps still to come after this one (CR 500.9). */
+  extraUpkeeps?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -903,7 +907,7 @@ export interface TurnState {
   /** An extra phase has begun this turn. */
   hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
-  extraPhase?: { resume: Step; /** Of this beginning phase only the upkeep step is played. */ only?: true };
+  extraPhase?: { resume: Step; /** Nothing else can attack in it, as the controller of what made it says it. */ onlyAttack?: { filter: ObjectFilter; controller: Seat }; /** Of this beginning phase only the upkeep step is played. */ only?: true };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
   skips?: SkipEffect[];
   /** The player who took the first turn (CR 103.1). */
@@ -918,7 +922,7 @@ export interface TurnState {
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
 /** upkeep: a beginning phase of which only that step is played (CR 500.10). */
-export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
+export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number; onlyAttack?: { filter: ObjectFilter; controller: Seat } }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins; with no instructions, none. skips: what does not happen in that turn (CR 614.10). */
@@ -1063,7 +1067,9 @@ export interface TurnLog {
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
   /** How each card put into a graveyard or into exile this turn came there, by the ids they have there (CR 400.7): milled, surveilled, otherwise from a library, or from elsewhere. */
-  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other'>;
+  cameBy?: Record<ObjId, 'mill' | 'surveil' | 'library' | 'battlefield' | 'other' | /** Of a card in a hand, kept only when a card of the game asks. */ 'draw'>;
+  /** Noncombat damage dealt by sources each seat controlled, with the source's colors as it dealt it (null: not known); kept only when a card of the game asks. */
+  noncombatBy?: { seat: Seat; colors: Color[] | null; n: number }[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
@@ -1275,7 +1281,7 @@ export type Modification =
   | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true;
       /** "All cards that aren't on the battlefield, spells, and permanents are colorless": every player's, of any kind (CR 105.3). */ elsewhere?: 'all' }                                              // 5
   | { k: 'addColors'; colors: Color[]; /** As of setColors. */ chosenColor?: true; elsewhere?: 'all' }                                              // 5
-  | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
+  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
   | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6
@@ -1368,7 +1374,7 @@ export interface ReplacementEffect {
  */
 export interface RuleEffect {
   id: string;
-  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender' | 'assignsNone';
+  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender' | 'assignsNone' | 'cantBeSacrificed';
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;
@@ -1388,6 +1394,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** With mustAttack: it attacks a player other than the controller if able (CR 508.1d). */
+  elsewhere?: true;
   /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */
   untapOf?: Seat;
   /**
@@ -1395,13 +1403,15 @@ export interface RuleEffect {
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
-  cast?: { free?: true; /** "A spell cast this way costs {2} more to cast" (CR 601.2f). */ more?: CostSymbol[]; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
+  cast?: { /** For life equal to its mana value, and no other way (CR 118.9a). */ payLife?: true; free?: true; /** "A spell cast this way costs {2} more to cast" (CR 601.2f). */ more?: CostSymbol[]; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). anyColor: of any color only. */
     anyMana?: true; anyColor?: true;
     /** Where the spell goes instead of a graveyard (CR 614.1a). */
     after?: 'exile' | 'bottom';
     /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
     only?: ObjectFilter; uses?: number;
+    /** One spell of each nonland card type: those a spell was cast as already. */
+    eachType?: string[];
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
