@@ -220,7 +220,7 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
     return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
-  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && (first.plural === (ns[1] as Noun).plural || /* its plural is the same word */ (ns[1] as Noun).subtypes[0] === 'Spacecraft')) {
     return { ...(first.zone ? { zone: first.zone } : {}), types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
@@ -411,6 +411,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // CR 701.60b, 702.171b, 702.112b.
   map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
+  map(seq(word('attacking'), punct(','), lit('blocking'), opt(punct(',')), lit('or tapped')), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }, { tapped: true as const }] } })),
+  map(lit('blocking or blocked'), () => ({ more: { anyOf: [{ blocking: true as const }, { attacking: true as const, blocked: true as const }] } })),
   map(lit('attacking or tapped'), () => ({ more: { anyOf: [{ attacking: true as const }, { tapped: true as const }] } })),
   map(lit('tapped or blocking'), () => ({ more: { anyOf: [{ tapped: true as const }, { blocking: true as const }] } })),
   map(seq(word('nonattacking'), opt(seq(punct(','), word('nonblocking')))), ([, also]) => ({ more: { not: also === undefined ? { attacking: true as const } : { anyOf: [{ attacking: true as const }, { blocking: true as const }] } } })),

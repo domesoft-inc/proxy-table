@@ -50,9 +50,14 @@ export const SAME_RARE: readonly Pair[] = [
   [/\b(target creature an opponent controls deals damage equal to its power to another target creature) that player controls\b/gi, '$1 with the same controller'],
   [/(~ deals \d+ damage to any target) and doesn't untap during your next untap step\./g, "$1. ~ doesn't untap during your next untap step."],
   [/^Return an? (\w+) card from your graveyard to your hand, then do the same for (\w+), (\w+), and (\w+)\./gm, 'Return a $1 card from your graveyard to your hand. Return a $2 card from your graveyard to your hand. Return a $3 card from your graveyard to your hand. Return a $4 card from your graveyard to your hand.'],
+  // One player, chosen as a target, whose cards are spoken of (CR 115.1).
+  [/(^|: )[Ee]xile (the bottom card of|all but the bottom card of) (target (?:player|opponent))'s (library|graveyard)(?=[.,])/gm, "$1Choose $3. Exile $2 that player's $4"],
+  [/(^|: )[Tt]arget player puts the bottom card of their library into their graveyard\./gm, "$1Choose target player. Put the bottom card of that player's library into their graveyard."],
+  [/(^|: |, )([Tt])arget creature attacks target opponent this turn if able\./gm, (_all: string, lead: string, t: string) => lead + (t === 'T' ? 'C' : 'c') + 'hoose target opponent. Target creature attacks that player this turn if able.'],
+  [/^(Ward—Sacrifice a legendary artifact or) legendary creature\./gm, '$1 creature.'],
+  [/(^|: )This turn, creatures can't (attack|block) unless their controller pays \{X\} for each (?:attacking|blocking) creature they control\./gm, "$1Creatures can't $2 this turn unless their controller pays {X} for each of those creatures."],
   // Chroma counts what devotion counts: the symbols among the mana costs of your permanents (CR 700.5).
   [/\b([Cc]reate) an? (\d+\/\d+ [^.\n]*?) token for each (white|blue|black|red|green) mana symbol in the mana costs of permanents you control\./g, '$1 X $2 tokens, where X is your devotion to $3.'],
-  [/^(~ deals damage to target creature equal to the number of creatures you control) in excess of the number of creatures target opponent controls\./gm, 'Choose target opponent. $1 minus the number of creatures that player controls.'],
   [/^Each player other than target player (\w+s [^.\n]+)\./gm, 'Choose target player. Each player other than that player $1.'],
   [/^Draw cards equal to the number of cards target opponent discarded this turn\./gm, 'Choose target opponent. Draw cards equal to the number of cards that player discarded this turn.'],
   // Targets of one type that you name share it, and those that share one are of a type you can name (CR 205.3m).

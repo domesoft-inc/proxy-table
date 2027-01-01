@@ -88,3 +88,54 @@ describe('play', () => {
     expect(charsOnBoard(t.sc.state, t.sc.lib, t.sc.find('Ox').id).keywords).toContain('flying');
   });
 });
+
+describe('ends of a library and a graveyard, what regenerates itself, and other words (CR 401.1, 404.2, 701.19b)', () => {
+  it.each([
+    ['{2}: Put the top card of your graveyard on the bottom of your library.', 'the top card of your graveyard'], ["{T}: Exile the bottom card of target player's graveyard.", 'bottom card of that player\'s graveyard'], ["{3}: Exile all but the bottom card of each opponent's library.", 'all but the bottom card'],
+    ['{3}: Target player puts the bottom card of their library into their graveyard. If it\'s a creature card, you create a 2/2 black Zombie creature token.', 'the bottom card of that player\'s library'], ['If ~ would be destroyed, regenerate it.', 'regenerate it'],
+    ['{T}: Target creature attacks target opponent this turn if able.', 'attacks that player this turn'], ['{T}: ~ deals 4 damage to target attacking, blocking, or tapped creature.', 'attacking, blocking, or tapped'], ['{T}: Target blocking or blocked creature you control gets +2/+2 until end of turn.', 'blocking or blocked'],
+    ['{T}: ~ deals X damage to any target, where X is 2 plus the number of creatures and/or Spacecraft you control.', 'Spacecraft'], ['Ward\u2014Sacrifice a legendary artifact or legendary creature.', 'legendary'],
+  ])('%s', (text, said) => { expect(thing(text).extra.map((a) => explainAbility(a)).join(' ')).toContain(said); });
+  it.each([['{1}: Put the top card of your library on the bottom of your library.'], ['{1}: Put all but the bottom card of your library into your graveyard.'], ['If another creature would be destroyed, regenerate it.']])('stays with the players: %s', (text) => { expect(() => thing(text)).toThrow('read as'); });
+  it('the last card into the graveyard is the top one', () => {
+    const t = table([thing('{0}: Put the top card of your graveyard on the bottom of your library.')], [], [spell('You gain 1 life.', 'Test First'), spell('You gain 1 life.', 'Test Last')]);
+    t.cast(0, 'Test First'); t.cast(0, 'Test Last'); t.activate(0, 'Test Word', 0);
+    expect([t.names(t.sc.state.zones.graveyard[0] ?? []), t.names(t.sc.state.zones.library[0]?.slice(0, 1) ?? [])]).toEqual([['Test First'], ['Test Last']]);
+  });
+  it('all but one card of a library', () => {
+    const t = table([thing("{0}: Exile all but the bottom card of target player's library.")]);
+    const bottom = t.sc.state.zones.library[1]?.[0];
+    t.activate(0, 'Test Word', 0, aimAt([1]));
+    expect(t.sc.state.zones.library.map((l) => l.length)).toEqual([8, 1]);
+    expect(t.sc.state.zones.library[1]).toEqual([bottom]);
+  });
+  it('regenerates itself each time, unless it can\'t be regenerated this turn or the spell says so', () => {
+    const t = table([thing("If ~ would be destroyed, regenerate it.\n{0}: ~ can't be regenerated this turn. Only your opponents may activate this ability.")], [], ['Test One', 'Test Two', 'Test Three'].map((n) => spell('Destroy target creature.', n)));
+    t.cast(0, 'Test One', aimAt(['Test Word'])); t.cast(0, 'Test Two', aimAt(['Test Word']));
+    expect([t.sc.find('Test Word').zone, t.sc.find('Test Word').status.tapped]).toEqual(['battlefield', true]);
+    const u = table([thing('If ~ would be destroyed, regenerate it.')], [], [spell("Destroy target creature. It can't be regenerated.", 'Test One')]);
+    u.cast(0, 'Test One', aimAt(['Test Word']));
+    expect(u.names(u.sc.state.zones.graveyard[0] ?? []).sort()).toEqual(['Test One', 'Test Word']);
+    t.sc.find('Test Word').regeneration = { turn: t.sc.state.turn.number, n: 0, cant: true };
+    t.cast(0, 'Test Three', aimAt(['Test Word']));
+    expect(t.names(t.sc.state.zones.graveyard[0] ?? [])).toContain('Test Word');
+  });
+  it('damage is regenerated too', () => {
+    const t = table([thing('If ~ would be destroyed, regenerate it.')], [], [spell('Test One deals 5 damage to target creature.', 'Test One')]);
+    t.cast(0, 'Test One', aimAt(['Test Word']));
+    expect([t.sc.find('Test Word').zone, t.sc.find('Test Word').damage]).toEqual(['battlefield', 0]);
+  });
+});
+
+describe('a cost of X to attack or block this turn (CR 107.3a, 509.1d, 611.2c)', () => {
+  it('reads', () => {
+    for (const w of ['block', 'attack']) expect(thing(`{X}: This turn, creatures can't ${w} unless their controller pays {X} for each ${w}ing creature they control.`).extra.map((a) => explainAbility(a)).join(' ')).toContain("can't " + w);
+    expect(() => thing("Whenever ~ attacks, creatures can't block this turn unless their controller pays {X} for each of those creatures.")).toThrow('read as');
+  });
+  it('is the X paid, also for a creature that comes later', () => {
+    const t = table([land('Plains'), land('Plains'), land('Plains'), thing("{X}: This turn, creatures can't block unless their controller pays {X} for each blocking creature they control.")], [creature('Cow', '{1}', 3, 3)], []);
+    t.activate(0, 'Test Word', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined));
+    const rules = t.sc.state.combatRules ?? [];
+    expect(rules.map((r) => [r.rule.k, 'cost' in r.rule ? r.rule.cost.mana : null, r.objs.length, r.match !== undefined])).toEqual([['blockCost', [{ kind: 'generic', n: 2 }], 0, true]]);
+  });
+});

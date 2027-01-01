@@ -1,9 +1,9 @@
 // Zone changes an effect makes (CR 400.7, 110.2): back to a hand, onto the battlefield from a
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
-import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
@@ -33,6 +33,17 @@ const howPart: P<How> = alt<P<How>[]>(
 );
 
 /** Everything said about the arrival; saying one thing twice is not read. */
+/** "The bottom card of your library", "all but the bottom card of that player's library", "the top card of your graveyard" (CR 401.1, 404.2). */
+const endOf: P<Extract<Ref, { t: 'top' }>> = map(seq(opt(lit('all but')), word('the'), word('top', 'bottom'), alt<P<number>[]>(map(word('card'), () => 1), map(seq(number, word('cards')), ([n]) => n)), word('of'),
+  alt<P<PlayerRef>[]>(map(word('your'), () => 'you' as const), map(lit("that player's"), () => 'thatPlayer' as const), map(lit("each opponent's"), () => 'eachOpponent' as const)), word('library', 'graveyard')),
+([but, , end, n, , who, zone]) => ((end === 'top' && (but !== undefined || zone === 'library')) ? null : { t: 'top', n, who, ...(end === 'top' ? {} : { end: but ? 'butBottom' as const : 'bottom' as const }), ...(zone === 'graveyard' ? { zone: 'graveyard' as const } : {}) }));
+/** What is done with them. */
+const endMoves: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('exile'), endOf), ([, what]): Steps => [{ op: 'exile', what }]),
+  map(seq(word('put'), endOf, lit('into (your|their) graveyard')), ([, what]): Steps | null => (what.zone || what.end !== 'bottom' ? null : [{ op: 'move', what, to: 'graveyard' }])),
+  map(seq(word('put'), endOf, lit('on the bottom of your library')), ([, what]): Steps | null => (what.zone !== 'graveyard' || what.who !== 'you' || what.n !== 1 ? null : [{ op: 'move', what, to: 'library', pos: 'bottom' }])),
+);
+
 export const how: P<How> = map(many(howPart), (parts) => {
   const out: How = {};
   for (const p of parts) {
@@ -137,6 +148,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('put ~ from your graveyard'), alt<P<'top' | 'bottom' | number>[]>(map(lit('on top of your library'), () => 'top'), map(lit('on the bottom of your library'), () => 'bottom'), map(lit('into your library second from the top'), () => 1), map(lit('into your library third from the top'), () => 2))),
     ([, pos]): Steps => [{ op: 'move', what: { t: 'self' }, from: 'graveyard', to: 'library', pos }]),
   // "Shuffle a card from your hand into your library" (CR 701.24, 608.2d).
+  lazy(() => endMoves),
   map(seq(opt(word('you')), word('shuffle'), opt(lit('up to')), count, lit('cards from your graveyard into your library')), ([, , upTo, n]): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'graveyard', controller: 'you' }, n, any: true, ...(upTo ? { upTo: true as const } : {}) }, { op: 'move', what: { t: 'it' }, to: 'library' }, { op: 'shuffle', who: 'you' }]),
   // "Shuffle any number of cards from your hand into your library, then draw that many cards".
   map(lit('shuffle any number of cards from your hand into your library , then draw that many cards'), (): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: { cards: 'hand', of: 'you' }, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'library', tally: true }, { op: 'shuffle', who: 'you' }, { op: 'draw', who: 'you', n: { result: 'tucked' } }]),

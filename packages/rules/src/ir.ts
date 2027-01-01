@@ -1482,7 +1482,9 @@ export type Ref =
    */
   | { t: 'linked'; key: 'exiled' | 'chosen' | 'crafted'; only?: ObjectFilter; mvX?: Comparison; /** "Cards exiled with ~": all it has exiled, also after an exile of this very effect (text/links.ts). */ all?: true }
   /** The cards on top of a library: "exile the top two cards of your library" (CR 401.1). */
-  | { t: 'top'; n: Quantity; who: PlayerRef }
+  | { t: 'top'; n: Quantity; who: PlayerRef;
+      /** "The bottom card", and with but "all but the bottom card" (CR 401.1). */ end?: 'bottom' | 'butBottom';
+      /** "The top card of your graveyard" (CR 404.2): the one put there last. */ zone?: 'graveyard' }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
   | { t: 'aside' };
 
@@ -2658,6 +2660,8 @@ export type RuleModIR =
   | { k: 'extraVote'; may?: true }
   /** "If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy" (CR 614.1a, 707.10c). */
   | { k: 'extraSpellCopy' }
+  /** "If ~ would be destroyed, regenerate it" (CR 614.8, 701.19b): said of the permanent itself; asked where it would be destroyed (destruction.ts). */
+  | { k: 'regeneratesItself' }
   | { k: 'extraLandDrops'; who: PlayerRef; n: number; /** "X additional lands": worked out as the effect is made (effects/gameEnd.ts). */ of?: Quantity }                                  // CR 305.2
   | { k: 'costChange'; spells: ObjectFilter; who: PlayerRef; delta: CostSymbol[]; reduce: boolean   // CR 601.2f
       /** The change is made once for each of these ("for each creature you control", "costs X less, where X is ..."). */

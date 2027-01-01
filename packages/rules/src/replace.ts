@@ -1063,6 +1063,13 @@ export function useRegeneration(state: GameState, id: ObjId): boolean {
   if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
+  return regenerateNow(state, id);
+}
+
+/** Tapped, out of combat and healed instead of destroyed (CR 701.19a-b). */
+export function regenerateNow(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  if (!obj) return false;
   if (!obj.status.tapped) {
     obj.status.tapped = true;
     emit(state, 'public', { k: 'tap', obj: id });

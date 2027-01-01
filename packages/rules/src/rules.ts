@@ -479,6 +479,6 @@ function ofCounters(state: GameState, rule: { cost: CostIR; perCounters?: true |
 export function blockCost(state: GameState, rb: RuleBoard, d: Derived): CostIR | null {
   const costs: CostIR[] = [];
   for (const m of staticRulesOn(state, rb, 'blockCost', d)) { const cost = ofCounters(state, m.rule, d); if (payableByEngine(cost)) costs.push(cost); }
-  for (const e of combatRulesOn(state, 'blockCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
+  for (const e of combatRulesFor(state, rb, 'blockCost', d)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }

@@ -333,7 +333,12 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
     case 'encoded': return findObject(run.state, ref.id)?.zone === 'exile' ? [ref.id] : [];
-    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
+    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => {
+      if (ref.end === undefined && ref.zone === undefined) return topOf(state, seat, n);
+      // The last of the list is on top, in a graveyard too (CR 401.1, 404.2).
+      const list = zoneList(state, ref.zone ?? 'library', seat);
+      return ref.end === 'bottom' ? list.slice(0, Math.max(n, 0)) : ref.end === 'butBottom' ? list.slice(Math.max(n, 0)) : n <= 0 ? [] : list.slice(-n).reverse();
+    }); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }
