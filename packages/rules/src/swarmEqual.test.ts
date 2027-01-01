@@ -10,7 +10,8 @@ import { goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, MAX_POOL, stamp, tally, turnLog } from './state.js';
-import { spellCostChanges } from './playerRules.js';
+import { applyChanges } from './costs.js';
+import { spellCostChanges, type CostChanges } from './playerRules.js';
 import { extraLandDrops } from './rules.js';
 import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
 import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany, topUp } from './swarm.js';
@@ -719,7 +720,7 @@ describe('a cost in coloured mana for each of very many', () => {
     const t = table([kiln, tax]);
     t.crowd(MAX_POOL + 1, true);
     const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
-    expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0).add).toHaveLength(MAX_POOL + 1);
+    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(MAX_POOL + 1);
   });
 });
 
@@ -752,7 +753,7 @@ describe('an ability each of a stack was given', () => {
       const t = table([kiln, given('Spells you cast cost {G} more to cast.'), device('Creatures you control have "You may play an additional land on each of your turns."', 'Path')]);
       t.crowd(5, swarm);
       const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
-      expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0).add).toHaveLength(5);
+      expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(5);
       expect(extraLandDrops(t.sc.state, t.sc.lib, 0)).toBe(5);
     }
   });
@@ -864,7 +865,23 @@ describe('what a stack was divided for', () => {
     separate(t.sc.state, t.frogs()[0]!.id, 2000);
     t.frogs()[0]!.counters = { '+1/+1': 1 };
     const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
-    expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0)).toMatchObject({ add: { length: MAX_POOL + 1 }, reduce: [] });
+    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(MAX_POOL + 1);
+  });
+
+  it('reductions apply in their order, those of colored mana only last, however many there are', () => {
+    const [G, W] = (['G', 'W'] as const).map((c) => ({ kind: 'color' as const, c }));
+    const either = { kind: 'hybrid' as const, options: ['G' as const, 'W' as const] };
+    const left = (base: NonNullable<Parameters<typeof applyChanges>[0]>, more: Partial<CostChanges>): string => applyChanges(base, 0, { add: [], reduce: [], notes: [], ...more })[0]!.map((s) => (s.kind === 'color' ? s.c : s.kind === 'generic' ? s.n : s.kind)).join(' ');
+    for (const times of [1, 3000]) {
+      const both = [{ s: G!, times }, { s: W!, times }];
+      // {G} less, then {G/W} less: the {G} is gone, so the other takes the {W}. The other way round it takes the {G}, and {G} less takes generic mana.
+      expect(left([{ kind: 'generic', n: times }], { add: both, reduce: [{ s: G!, times }, { s: either, times }] })).toBe(String(times));
+      expect(left([{ kind: 'generic', n: times }], { add: both, reduce: [{ s: either, times }, { s: G!, times }] })).toBe(Array<string>(Math.min(times, MAX_POOL + 1)).fill('W').join(' '));
+      // {G} less of colored mana only waits for {G/W} less, which takes the {G}.
+      expect(left([], { add: [{ s: G!, times }, { s: W!, times: 2 }], reduce: [{ s: either, times }], colored: [{ s: G!, times }] })).toBe('W W');
+    }
+    expect(left([], { add: [{ s: G!, times: 5000 }], reduce: [{ s: either, times: 2500 }, { s: G!, times: 2498 }] })).toBe('G G');
+    expect(left([], { add: [{ s: either, times: 5000 }], colored: [{ s: G!, times: 4997 }] })).toBe('hybrid hybrid hybrid');
   });
 
   it('has the uses of "only once each turn" it had, divided or made one again', () => {

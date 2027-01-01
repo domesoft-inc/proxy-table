@@ -23,14 +23,14 @@ import {
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import { ruleBoard } from './rules.js';
-import type { CostChanges } from './playerRules.js';
+import type { CostChanges, Repeated } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
+import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, MAX_POOL, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
 import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
@@ -59,28 +59,39 @@ function split(symbols: readonly CostSymbol[], x: number): { generic: number; re
   return { generic, rest };
 }
 
-/** Takes one colored or colorless mana off the cost; when the cost has none of that type, generic mana instead (CR 118.7a-d). */
-function reduceBy(cost: { generic: number; rest: CostSymbol[] }, delta: CostSymbol): void {
+/** So many of a symbol, or as many as the cost has, off it: how many went. */
+function takeOff(cost: Repeated[], match: (s: CostSymbol) => boolean, n: number): number {
+  let left = n;
+  for (const r of cost) {
+    if (left <= 0) break;
+    if (!match(r.s)) continue;
+    const off = Math.min(left, r.times);
+    r.times -= off;
+    left -= off;
+  }
+  return n - left;
+}
+
+const isMana = (c: string) => (s: CostSymbol): boolean => (c === 'C' ? s.kind === 'colorless' : s.kind === 'color' && s.c === c);
+
+/** Takes so much colored or colorless mana off the cost; where the cost has none of that type left, generic mana instead (CR 118.7a-d). */
+function reduceBy(cost: { generic: number; rest: Repeated[] }, { s: delta, times }: Repeated): void {
   const less = (n: number): void => { cost.generic = Math.max(0, cost.generic - n); };
-  const dropOne = (match: (s: CostSymbol) => boolean): void => {
-    const at = cost.rest.findIndex(match);
-    if (at >= 0) cost.rest.splice(at, 1); else less(1);
-  };
+  const drop = (c: string, n: number): void => less(n - takeOff(cost.rest, isMana(c), n));
   switch (delta.kind) {
-    case 'generic': less(delta.n); break;
-    case 'color': dropOne((s) => s.kind === 'color' && s.c === delta.c); break;
-    case 'colorless': dropOne((s) => s.kind === 'colorless'); break;
-    case 'snow': less(1); break;
+    case 'generic': less(delta.n * times); break;
+    case 'color': drop(delta.c, times); break;
+    case 'colorless': drop('C', times); break;
+    case 'snow': less(times); break;
     case 'x': break;
     case 'hybrid': {
-      // The payer chooses a half (CR 118.7e): the first one the cost can use, else the first.
-      const pick = delta.options.find((o) => (typeof o === 'string' ? cost.rest.some((s) => (s.kind === 'color' && s.c === o) || (o === 'C' && s.kind === 'colorless')) : false)) ?? delta.options[0];
-      if (typeof pick === 'number') less(pick);
-      else if (pick === 'C') reduceBy(cost, { kind: 'colorless' });
-      else if (pick) reduceBy(cost, { kind: 'color', c: pick });
+      // The payer chooses a half (CR 118.7e): the first one the cost can use, as long as it can, else the first.
+      let left = times;
+      for (const o of delta.options) if (typeof o === 'string') left -= takeOff(cost.rest, isMana(o), left);
+      less(left * (typeof delta.options[0] === 'number' ? delta.options[0] : 1));
       break;
     }
-    case 'phyrexian': if (delta.c) reduceBy(cost, { kind: 'color', c: delta.c }); else less(1); break;
+    case 'phyrexian': if (delta.c) drop(delta.c, times); else less(times); break;
   }
 }
 
@@ -98,13 +109,7 @@ const MAX_REDUCED_WAYS = 16;
  * that takes the most off is returned, as the symbols left besides generic mana, with no outcome
  * twice; there is always at least one. The cost itself is left as the first of them.
  */
-function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: readonly CostSymbol[]): CostSymbol[][] {
-  const left: Color[] = [];
-  for (const d of deltas) {
-    if (d.kind !== 'color') continue;
-    const at = cost.rest.findIndex((s) => s.kind === 'color' && s.c === d.c);
-    if (at >= 0) cost.rest.splice(at, 1); else left.push(d.c);
-  }
+function reduceColored(cost: { rest: CostSymbol[] }, left: Color[]): CostSymbol[][] {
   // Each color left takes a symbol the payer could pay with it, no symbol twice. The colors are
   // matched to the symbols in every way that takes the most off: {W}{U} less takes both of
   // {W/U}{W/B}, in either order. (Taking fewer off is never better: a matching that can grow
@@ -176,20 +181,48 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
   // CR 601.2f: {1} less, or as much as the card says, for each permanent the caster said they will sacrifice.
   const times = sacrificesForLess(d) * givenForLess(obj.stack);
-  return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
+  return times > 0 ? { ...changes, reduce: [...changes.reduce, { s: { kind: 'generic', n: times }, times: 1 }] } : changes;
 }
 
 /** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
 const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).reduce((n, m) => ('rule' in m && m.rule.k === 'sacrificeForLess' ? m.rule.n ?? 1 : n), 0);
 
-/** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
-function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
-  const sum = split(symbols, x);
-  for (const s of changes.add) {
-    if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
+/**
+ * Applies cost changes to a cost: increases, then reductions in their order, then those of colored mana only (CR 601.2f).
+ * All of it is counted, and only what is left is written out, no more of a symbol than one more than a pool holds: that
+ * cannot be paid either. Returns one list of symbols for each way a colored-only reduction may come off (reduceColored).
+ */
+function change(sum: { generic: number; rest: CostSymbol[] }, x: number, changes: CostChanges, less: readonly CostSymbol[] = []): CostSymbol[][] {
+  const cost = { generic: sum.generic, rest: sum.rest.map((s): Repeated => ({ s, times: 1 })) };
+  for (const { s, times } of changes.add) {
+    if (s.kind === 'generic') cost.generic += s.n * times; else if (s.kind === 'x') cost.generic += x * times; else cost.rest.push({ s, times });
   }
-  for (const s of changes.reduce) reduceBy(sum, s);
-  return reduceColored(sum, changes.colored ?? []).map((rest) => [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...rest]);
+  for (const r of changes.reduce) reduceBy(cost, r);
+  for (const s of less) reduceBy(cost, { s, times: 1 });
+  const left: Color[] = [];
+  for (const { s, times } of changes.colored ?? []) {
+    if (s.kind !== 'color') continue;
+    let takers = 0;
+    let over = times - takeOff(cost.rest, isMana(s.c), times);
+    // More of a hybrid or Phyrexian symbol than is written out meets the reduction here.
+    for (const r of cost.rest) {
+      if (!((r.s.kind === 'hybrid' && r.s.options.includes(s.c)) || (r.s.kind === 'phyrexian' && r.s.c === s.c))) continue;
+      const off = Math.min(over, Math.max(0, r.times - MAX_POOL - 1));
+      r.times -= off;
+      over -= off;
+      takers += Math.min(r.times, MAX_POOL + 1);
+    }
+    for (let i = 0; i < Math.min(over, takers); i++) left.push(s.c);
+  }
+  sum.generic = cost.generic;
+  sum.rest = cost.rest.flatMap(({ s, times }) => Array.from({ length: Math.min(times, MAX_POOL + 1) }, () => clone(s)));
+  return reduceColored(sum, left);
+}
+
+/** The same for mana symbols, as the whole costs they may become. */
+export function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
+  const sum = split(symbols, x);
+  return change(sum, x, changes).map((rest) => [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...rest]);
 }
 
 /**
@@ -204,12 +237,12 @@ function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostCh
 export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null, mana: CostSymbol[], less: readonly CostSymbol[] = []): CostSymbol[][] {
   if (mana.some((s) => s.kind === 'x')) return [mana];
   // less: what the way it is cast takes off ("spells you cast this way cost {2} less", castWays.ts).
-  const changes = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
-  const reduce = [...changes.reduce, ...less];
+  const changes: CostChanges = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
+  const reduce = [...changes.reduce, ...less.map((s): Repeated => ({ s, times: 1 }))];
   // What could be sacrificed to make it cheaper counts toward whether it can be paid.
   if (d && sacrificesForLess(d)) {
     const spare = tally(state.zones.battlefield.map((id) => chars(state, lib, id)).filter((o) => o.controller === seat && !o.types.includes('land')));
-    if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
+    if (spare > 0) reduce.push({ s: { kind: 'generic', n: spare * sacrificesForLess(d) }, times: 1 });
   }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
@@ -228,7 +261,7 @@ export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat
   const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) + equipLess(state, lib, seat, ir, null) : 0;
   if (off === 0 || !ir.cost.mana) return ir.cost;
   const sum = split(ir.cost.mana, 0);
-  reduceBy(sum, { kind: 'generic', n: off });
+  sum.generic = Math.max(0, sum.generic - off);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
 
@@ -338,17 +371,12 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
-    for (const s of changes.add) {
-      if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
-    }
-    for (const s of changes.reduce) reduceBy(sum, s);
-    // "Spells you cast this way cost {2} less to cast": said by the permission it is cast with.
-    for (const s of sd.way?.less ?? []) reduceBy(sum, s);
     // A colored-only reduction that may come off one hybrid symbol or another (CR 601.2b, 118.7c):
     // the caster's choice. They are not asked: the first outcome they could pay for is taken, with
     // everything else the spell costs counted (life paid for a Phyrexian symbol and life a rule
     // adds come from the same total, CR 119.4).
-    const ways = reduceColored(sum, changes.colored ?? []);
+    // (way.less: "spells you cast this way cost {2} less to cast", said by the permission it is cast with.)
+    const ways = change(sum, x, changes, sd.way?.less);
     if (ways.length > 1) {
       const generic: CostSymbol[] = sum.generic > 0 ? [{ kind: 'generic', n: sum.generic }] : [];
       const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic, ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
@@ -360,7 +388,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
-  if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
+  if (off > 0) sum.generic = Math.max(0, sum.generic - off);
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
