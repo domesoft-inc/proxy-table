@@ -41,6 +41,8 @@ const PILE_GOES: Readonly<Record<PileFate, string>> = {
 };
 /** Piles you make, and cards another player chooses among (StepIR piles); null for the piles an opponent makes. */
 export function pilesText(s: Extract<StepIR, { op: 'piles' }>, words: { ref: (r: Ref) => string; player: string; filter: (f: ObjectFilter) => string }): string | null {
+  // Piles an opponent makes of permanents or cards that are then played, or go elsewhere than a hand and a graveyard.
+  if (!s.pick && s.maker !== 'you' && (s.one === 'stays' || s.one === 'battlefield')) return 'that player separates those cards into two piles, and you choose one' + (s.one === 'stays' ? '' : ': that pile is ' + PILE_GOES[s.one] + ' and the other is ' + PILE_GOES[s.other]);
   if (!s.pick && s.maker !== 'you') return null;
   const what = s.of ? words.ref(s.of) : 'those cards';
   const rest = s.other === 'stays' ? '' : (s.pick ? ' and the rest are ' : ' and the other is ') + PILE_GOES[s.other];

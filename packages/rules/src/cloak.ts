@@ -22,7 +22,7 @@ import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
-import { getObject, stamp, zoneList } from './state.js';
+import { findObject, getObject, stamp, zoneList } from './state.js';
 import { chars } from './characteristics.js';
 import { staticEffects } from './statics.js';
 import { costText } from './text/explain.js';
@@ -52,11 +52,12 @@ export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null 
       default: { k: 'chooseObjects', objs: held(seat).slice(0, n) },
     })), 'parallel');
   }
+  const given = step.what === undefined ? undefined : objectsOf(run, step.what).filter((id) => findObject(state, id) !== undefined);
   const all: ObjId[] = [];
   began(run, 'entered');
   for (const seat of seats) {
     const controller = step.manifest && !step.mine ? seat : run.you;
-    let cards = topOf(state, seat, n);
+    let cards = given ?? topOf(state, seat, n);
     if (step.hand) {
       const hand = held(seat);
       const chosen = [...new Set(chosenOf(answers ?? [], asking.indexOf(seat)))].filter((id) => hand.includes(id));
@@ -72,7 +73,7 @@ export function cloak(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null 
     });
     all.push(...moved);
     if (moved.length === 0) continue;
-    const what = step.hand ? (moved.length === 1 ? 'a card' : moved.length + ' cards') + ' from ' + (controller === seat ? 'their' : 'a') + ' hand' : 'the top ' + (moved.length === 1 ? 'card' : moved.length + ' cards') + ' of ' + (step.manifest && controller === seat ? 'their' : 'a') + ' library';
+    const what = given ? (moved.length === 1 ? 'a card' : moved.length + ' cards') : step.hand ? (moved.length === 1 ? 'a card' : moved.length + ' cards') + ' from ' + (controller === seat ? 'their' : 'a') + ' hand' : 'the top ' + (moved.length === 1 ? 'card' : moved.length + ' cards') + ' of ' + (step.manifest && controller === seat ? 'their' : 'a') + ' library';
     emit(state, 'public', { k: 'note', text: 'Seat ' + (controller + 1) + (step.manifest ? ' manifests ' : ' cloaks ') + what + ': ' + (moved.length === 1 ? 'a face-down 2/2 creature' : 'face-down 2/2 creatures') + (step.manifest ? '.' : ' with ward {2}.') });
   }
   memo.them = all;

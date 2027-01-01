@@ -220,8 +220,10 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
 }
 
 /** Why a rule stops the seat from playing a land from that zone, or null. */
-export function playLandForbidden(state: GameState, lib: CardLibrary, seat: Seat, from: ZoneName): string | null {
+export function playLandForbidden(state: GameState, lib: CardLibrary, seat: Seat, from: ZoneName, land?: Derived): string | null {
   for (const { f, rule } of cants(state, lib, seat, 'playLand')) {
+    // "Lands with the chosen name" (CR 201.4).
+    if (rule.filter && (land === undefined || !fits(state, rule.filter, land, f, lib))) continue;
     if (!rule.from || rule.from.includes(from)) return says(f) + (rule.from ? ' says you can\'t play a land from there.' : ' says you can\'t play lands.');
   }
   return null;

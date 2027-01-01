@@ -216,19 +216,20 @@ export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat):
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'winOnEmptyDraw' && playerMatches(m.rule.who, m.src.controller, seat));
 }
 
-/** A seat's maximum hand size (CR 402.2) after static abilities; null is no maximum. */
+/** A seat's maximum hand size (CR 402.2); null is no maximum. What static abilities and resolved effects say of it is applied in the order of their timestamps (CR 613.11, 613.7). */
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
-  // One a resolving spell made for a while ("until your next turn").
-  if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
-  let size = state.players[seat]?.maxHandSize ?? null;
-  for (const m of ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'maxHandSize' || !(m.rule.who === 'chosenPlayer' ? chosenOne(state, m.src.id, seat) : playerMatches(m.rule.who, m.src.controller, seat))) continue;
-    if (m.rule.n === null) return null;
-    if (m.rule.by !== undefined) size = size === null ? null : Math.max(0, size + m.rule.by);
-    else size = Math.max(0, quantity(state, lib, m.rule.n, { controller: m.src.controller, source: m.src.id }) ?? 0);
+  const said: { at: number; rule: Extract<RuleModIR, { k: 'maxHandSize' }>; src: Derived | null; you: Seat }[] = [];
+  for (const { rule, src } of ruleBoard(state, lib).mods) {
+    if (rule.k !== 'maxHandSize' || !(rule.who === 'chosenPlayer' ? chosenOne(state, src.id, seat) : playerMatches(rule.who, src.controller, seat))) continue;
+    said.push({ at: findObject(state, src.id)?.timestamp ?? 0, rule, src, you: src.controller });
   }
-  // "Is reduced by three for the rest of the game", by each spell that said so.
-  for (const e of state.playerRules ?? []) if (e.rule.k === 'maxHandSize' && e.rule.by !== undefined && e.seats.includes(seat) && size !== null) size = Math.max(0, size + e.rule.by);
+  // "Until your next turn", "for the rest of the game": what a resolved spell or ability said.
+  for (const e of state.playerRules ?? []) if (e.rule.k === 'maxHandSize' && e.seats.includes(seat)) said.push({ at: e.at ?? 0, rule: e.rule, src: null, you: e.controller });
+  let size = state.players[seat]?.maxHandSize ?? null;
+  for (const { rule, src, you } of said.sort((a, b) => a.at - b.at)) {
+    if (rule.by !== undefined) size = size === null ? null : Math.max(0, size + rule.by);
+    else size = rule.n === null ? null : Math.max(0, quantity(state, lib, rule.n, { controller: you, source: src?.id ?? null }) ?? 0);
+  }
   return size;
 }
 

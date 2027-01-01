@@ -14,6 +14,8 @@ import { apnapOrder, findObject, hasKeyword } from './state.js';
 export type Saves = Record<ObjId, string>;
 const REGENERATE = 'regenerate';
 const SHIELD = 'shield';
+/** Before the id of a shield that a trigger waits on ("When it regenerates this way", CR 603.7c). */
+const NAMED = 'regenerate:';
 
 /** The Auras with umbra armor on a permanent, the one there longest first. */
 const armorOf = (state: GameState, lib: CardLibrary, id: ObjId): ObjId[] => state.zones.battlefield
@@ -26,9 +28,12 @@ function standIns(state: GameState, lib: CardLibrary, id: ObjId, byDamage: boole
   const shield = obj?.regeneration;
   // "If ~ would be destroyed, regenerate it" (CR 701.19b): as often as it happens, unless it can't be regenerated this turn.
   const itself = !noRegenerate && !(shield && shield.turn === state.turn.number && shield.cant) && chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'regeneratesItself'));
+  const able = !noRegenerate && shield && shield.turn === state.turn.number && shield.n > 0 && !shield.cant ? shield : null;
+  const named = able?.told ?? [];
   return [
-    ...(itself ? [REGENERATE] : []),
-    ...(!itself && !noRegenerate && shield && shield.turn === state.turn.number && shield.n > 0 && !shield.cant ? [REGENERATE] : []),
+    // Shields that come to the same are one answer; one that something waits on is not always wanted, so it is asked about.
+    ...named.filter((x, i) => named.findIndex((y) => y.how === x.how) === i).map((x) => NAMED + x.id),
+    ...(itself || (able && able.n > named.length) ? [REGENERATE] : []),
     ...(!byDamage && (obj?.counters.shield ?? 0) > 0 ? [SHIELD] : []),
     ...armorOf(state, lib, id),
   ];
@@ -53,12 +58,12 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
     const could = standIns(state, lib, id, how.byDamage === true && ids.includes(id), how.noRegenerate === true);
     const chosen = could.includes(saves[id] ?? '') ? saves[id] as string : could.length < 2 ? could[0] ?? null : undefined;
     if (chosen === undefined) {
-      const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x === SHIELD ? 'Remove a shield counter from it' : 'Destroy ' + chars(state, lib, x).name + ' instead');
+      const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x.startsWith(NAMED) ? 'Regenerate it as ' + (findObject(state, id)?.regeneration?.told?.find((y) => NAMED + y.id === x)?.by || 'the effect') + ' says, with what follows from that' : x === SHIELD ? 'Remove a shield counter from it' : 'Destroy ' + chars(state, lib, x).name + ' instead');
       return { ask: { seat: chars(state, lib, id).controller, options: could.map(words) }, about: id, options: could };
     }
     plan.push({ id, by: chosen });
     // The Aura is destroyed by the replaced event, unless it goes with the rest anyway (CR 614.6).
-    if (chosen !== null && chosen !== REGENERATE && chosen !== SHIELD && !list.includes(chosen) && !hasKeyword(chars(state, lib, chosen), 'indestructible')) list.push(chosen);
+    if (chosen !== null && chosen !== REGENERATE && !chosen.startsWith(NAMED) && chosen !== SHIELD && !list.includes(chosen) && !hasKeyword(chars(state, lib, chosen), 'indestructible')) list.push(chosen);
   }
   const goes: ObjId[] = [];
   const saved: ObjId[] = [];
@@ -66,6 +71,7 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
     if (by === null) { goes.push(id); continue; }
     saved.push(id);
     if (by === REGENERATE) { if (!useRegeneration(state, id)) regenerateNow(state, id); }
+    else if (by.startsWith(NAMED)) useRegeneration(state, id, by.slice(NAMED.length));
     else if (by === SHIELD) useShieldCounter(state, id);
     else {
       const obj = findObject(state, id);
