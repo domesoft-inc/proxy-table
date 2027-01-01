@@ -5,7 +5,7 @@
 // game". Carried out at once by atOnce.ts, so only plain instructions are read: nothing with a target.
 import type { EventFilter, ObjectFilter, ReplacementIR, StepIR } from '../../ir.js';
 import type { ParseCtx, P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 import type { Recipient } from './damageInstead.js';
 import { aSource, recipient } from './damageInstead.js';
@@ -161,9 +161,10 @@ const draws: P<Rep> = (t, i, c) => {
   return done(steps, t.length);
 };
 
+const nextDrawHead = lazy(() => seq(lit('the next time you would draw a card this turn'), comma));
 /** "The next time you would draw a card this turn, each opponent discards a card instead" (CR 614.1a, 614.11): for one draw, the effect that makes it. */
 export const nextDraw: P<StepIR[]> = (t, i, c) => {
-  const head = seq(lit('the next time you would draw a card this turn'), comma)(t, i, c);
+  const head = nextDrawHead(t, i, c);
   if (!head) return null;
   const first = word('instead')(t, head.i, c);
   const steps = plain(rest(t, first ? first.i : head.i, c, first === null) ?? [], { player: false, amount: false, self: false, it: false });
@@ -186,9 +187,10 @@ const wouldLose: P<Rep> = (t, i, c) => {
   const steps = head ? keepsOn(t, head.i, c) : null;
   return steps?.some((s) => s.op === 'exile') ? { v: { event: 'lose', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, i: t.length } : null;
 };
+const nextLossHead = lazy(() => seq(lit('the next time you would lose the game this turn'), comma, word('instead')));
 /** "The next time you would lose the game this turn, instead draw seven cards and your life total becomes 1": once, by the effect that makes it. */
 export const nextLoss: P<StepIR[]> = (t, i, c) => {
-  const head = seq(lit('the next time you would lose the game this turn'), comma, word('instead'))(t, i, c);
+  const head = nextLossHead(t, i, c);
   const steps = head ? keepsOn(t, head.i, c) : null;
   return steps ? { v: [{ op: 'replace', rep: { event: 'lose', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, dur: 'untilEOT', once: true }], i: t.length } : null;
 };

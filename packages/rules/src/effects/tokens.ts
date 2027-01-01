@@ -295,6 +295,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // An Aura among them that is told what it goes on, by this or by the next instruction, is not asked about.
   const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
+  // With those a loop made before them (CR 608.2f).
+  const others = [...before, ...(memo.madeHere ?? [])];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
     const room = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
@@ -316,9 +318,10 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       // CR 303.4g: a token that is an Aura with nothing to enchant isn't created.
       if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
-      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
+      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...others, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
     }
   }
+  memo.madeHere?.push(...made);
   // "All tokens created with ~": noted only where the one that makes them asks.
   const maker = made.length > 0 ? sourceDerived(run) : null;
   if (maker && JSON.stringify(maker.abilities).includes('"madeBySource":true')) for (const id of made) { const o = findObject(state, id); if (o) o.madeBy = maker.id; }

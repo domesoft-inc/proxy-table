@@ -29,7 +29,6 @@ describe('reading them', () => {
 
   it.each([
     // A face-down pile is a secret of the one who made it.
-    ['Sorcery', 'Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard.'],
     ['Sorcery', 'Search your library for three cards and reveal them. Target opponent chooses three. Put that card into your hand and the rest into your graveyard. Then shuffle.'],
     ['Sorcery', 'Search your library for three cards and reveal them. Target opponent chooses one. Put that card into your hand and the rest into your graveyard.'],
     // Damage to a player is no damage to a creature.

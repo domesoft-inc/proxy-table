@@ -58,7 +58,7 @@ import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCou
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
+import { gather, life, lifeToCreatures, setLife, damage, fight, prevent, redirect } from './effects/damage.js';
 import { keepOnly } from './effects/keepOnly.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { searchTheirs } from './effects/searchTheirs.js';
@@ -73,6 +73,7 @@ import { outside } from './effects/outside.js';
 import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
+import { atOnce, carry, holds, loop, speakAgain } from './effects/loop.js';
 import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
@@ -162,7 +163,11 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   };
   for (;;) {
     const step = memo.q[0];
+    // Damage gathered for an instruction that did not come (a part left to the players) is dealt all the same.
+    if (!step && memo.gathered && memo.gathered.length > 0) { memo.q.push({ op: '_gather', on: false }); continue; }
     if (!step) break;
+    // An instruction of a loop that is done to all of them at once waits for the others (effects/loop.ts).
+    if (holds(run, step)) { memo.q.shift(); continue; }
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
     const split = answers === null ? splitOneOf(step) ?? splitToken(run, step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
@@ -381,7 +386,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   _pick: pick,
   _whichToken: whichToken,
   _player: bindPlayer,
-  eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
+  eachDoes, _inTurn: inTurn, eachOne, _it: setIt, _loop: loop, _atOnce: atOnce, _as: speakAgain, _carry: carry, _gather: gather,
   delayed,
   grantRebound, uncounterable, searchTheirs,
   attach: attachStep,

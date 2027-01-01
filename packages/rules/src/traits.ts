@@ -16,6 +16,11 @@ import { matchesFilter } from './triggers.js';
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null): boolean {
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
+  if (t.activeHeld && !(d.zone === 'battlefield' && d.controller === state.turn.active && (state.objects[d.id]?.controlSinceTurn ?? state.turn.number) < state.turn.number)) return false;
+  if (t.hostHas) {
+    const has = t.hostHas;
+    if (!again || !(all ?? (lib ? allChars(state, lib, 'battlefield') : [])).some((x) => x.controller === d.controller && again(has, x))) return false;
+  }
   if (t.monarchs && monarchOf(state) !== d.controller) return false;
   if (t.blocksYours && !(state.turn.combat?.blockers.find((b) => b.id === d.id)?.blocking ?? []).some((id) => state.objects[id]?.zone === 'battlefield' && you !== undefined && (all?.find((x) => x.id === id)?.controller ?? state.objects[id]?.controller) === you)) return false;
   if (t.attackedYou && !(d.zone === 'battlefield' && you !== undefined && (readTurnLog(state)?.attackedWhom?.[d.id] ?? []).includes(you))) return false;
