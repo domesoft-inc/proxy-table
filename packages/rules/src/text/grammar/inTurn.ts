@@ -157,7 +157,8 @@ export function xOfTheirOwn(steps: readonly StepIR[]): StepIR[] | null {
     else if (whose === ('you' as PlayerRef) && ONE_OF_THEM.includes(who)) body.push(s);
     else return null;
   }
-  return [{ op: 'eachDoes', who, body: { steps: body } }];
+  // One X for all that is done with it, also where the first instruction changes what it counts (CR 608.2h).
+  return [{ op: 'eachDoes', who, ...(body.length > 1 ? { fixed: true as const } : {}), body: { steps: body } }];
 }
 
 /**
