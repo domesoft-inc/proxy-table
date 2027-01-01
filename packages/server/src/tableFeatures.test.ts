@@ -153,6 +153,24 @@ describe('splitting a pile', () => {
     expect(last(spectate(t.room), 'piles').seats).toEqual([{ seat: 0, fanned: [], stacked: [] }]);
   });
 
+  it('gives whoever comes back the new cards before how they are fanned', () => {
+    const t = started();
+    const { seatKey } = t.bob;
+    drop(t.room, t.bob);
+    const iids = [play(t), play(t)];
+    say(t.room, t.ann, { t: 'piles', fanned: iids, stacked: [] });
+    const joined = t.room.game.join('Bob', seatKey);
+    if ('error' in joined) throw new Error(joined.error);
+    const back = peer();
+    t.room.attach(joined.seat, back);
+    t.room.sendState(joined.seat, back);
+    t.room.broadcast(back);
+    const order = (back.got as any[]).map((m) => m.t);
+    expect(order.indexOf('piles')).toBeGreaterThan(order.indexOf('state'));
+    expect(last(back, 'state').view.players[0].zones.battlefield.map((c: { iid: string }) => c.iid)).toEqual(iids);
+    expect(last(back, 'piles').seats).toEqual([{ seat: 0, fanned: iids, stacked: [] }]);
+  });
+
   it('takes only a list of card ids', () => {
     const t = started();
     say(t.room, t.ann, { t: 'piles', fanned: 'a', stacked: [] });

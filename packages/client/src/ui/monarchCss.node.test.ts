@@ -3,12 +3,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('the monarch animations', () => {
+  /** How many time values each animation of a stylesheet has. */
+  const times = (css: string): number[] => [...css.matchAll(/animation:([^;]+);/g)].flatMap(([, value]) =>
+    value!.replace(/calc\([^()]*(\([^()]*\))?[^()]*\)/g, '1s').replace(/cubic-bezier\([^)]*\)/g, '').split(',')
+      .map((one) => one.trim().split(/\s+/).filter((w) => /^([+-]?\d*\.?\d+m?s|var\()/.test(w)).length));
+
   it('give every animation at most a duration and a delay', () => {
-    const css = readFileSync(new URL('./monarch.css', import.meta.url), 'utf8');
-    for (const [, value] of css.matchAll(/animation:([^;]+);/g)) {
-      for (const one of value!.replace(/calc\([^()]*(\([^()]*\))?[^()]*\)/g, '1s').replace(/cubic-bezier\([^)]*\)/g, '').split(',')) {
-        expect(one.trim().split(/\s+/).filter((w) => /^([+-]?\d*\.?\d+m?s|var\()/.test(w)).length, one).toBeLessThanOrEqual(2);
-      }
-    }
+    const counts = times(readFileSync(new URL('./monarch.css', import.meta.url), 'utf8'));
+    expect(counts.length).toBeGreaterThan(0);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(2);
+  });
+
+  it('are counted with a negative time too', () => {
+    expect(times('.x { animation: mon-burst 1s 0.55s -0.2s ease-out both; }')).toEqual([3]);
   });
 });
