@@ -92,7 +92,9 @@ const tapsRest: P<Steps> = map(seq(player, word('chooses'), count, filterPhrase,
 /** "Each player puts a +1/+1 counter on each creature they control." */
 const countersOnAll: P<Steps> = map(seq(player, word('puts'), count, counterKind, word('counter', 'counters'), lit('on each'), filterPhrase, lit('they control')), ([who, , n, kind, , , f]): Steps | null => {
   const filter = theirOwn(f.f);
-  return !filter || f.plural ? null : inTurn(who, [{ op: 'counters', kind, n, on: { t: 'each', filter: ofTheirs(filter) } }]);
+  const steps = !filter || f.plural ? null : inTurn(who, [{ op: 'counters', kind, n, on: { t: 'each', filter: ofTheirs(filter) } }]);
+  // X is not counted again for the next player once the creatures of one have grown (CR 608.2h).
+  return steps && typeof n !== 'number' ? steps.map((s) => (s.op === 'eachDoes' ? { ...s, fixed: true as const } : s)) : steps;
 });
 /** "Each player creates a token that's a copy of a creature they control": which one, each says as they do it (CR 608.2d). */
 const copiesOwn: P<Steps> = map(seq(player, lit("creates a token that's a copy of"), word('a', 'an'), filterPhrase, lit('they control')), ([who, , , f]): Steps | null => {

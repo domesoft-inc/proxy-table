@@ -57,8 +57,8 @@ const exchangeLives: P<Steps> = alt<P<Steps>[]>(
 
 /** "Target player's life total becomes 10", "your life total becomes 10" (CR 119.5). */
 const lifeBecomes: P<Steps> = map(seq(alt<P<PlayerRef>[]>(lifeOf, map(lit("each player's life total"), () => 'eachPlayer' as const)), word('becomes'), number), ([who, , n]) => [{ op: 'setLife', who, n }]);
-/** "Double your life total", "double target player's life total" (CR 701.10d): that much is gained. */
-const lifeDoubled: P<Steps> = map(seq(word('double'), lifeOf), ([, who]): Steps => (who === 'you' ? [{ op: 'gainLife', who, n: { lifeOf: 'you' } }] : [{ op: 'gainLife', who, n: { lifeOf: who } }]));
+/** "Double your life total", "double target player's life total" (CR 701.10d): that much is gained, or lost where it is below zero. */
+const lifeDoubled: P<Steps> = map(seq(word('double'), lifeOf), ([, who]): Steps => [{ op: 'gainLife', who, n: { lifeOf: who }, doubles: true }]);
 
 /** "Each player gains control of all creatures they own", "... all nontoken permanents they own" (CR 108.3). */
 const backToOwners: P<Steps> = map(seq(lit('each player gains control of all'), alt<P<ObjectFilter>[]>(map(word('creatures'), () => ({ types: ['creature'] })), map(seq(opt(word('nontoken')), word('permanents')), ([nontoken]) => (nontoken ? { token: false, zone: 'battlefield' } : { zone: 'battlefield' }))), lit('they own')),

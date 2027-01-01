@@ -45,7 +45,7 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       const how = orMore(m.amount) + (w.combat ? ' combat' : w.noncombat ? ' noncombat' : '') + ' damage';
       if (w.ev === 'dealtDamage') return w.toPlayer ? 'Whenever ' + (s ? who + ' is' : "you're") + ' dealt ' + how + ' by a single source' : 'Whenever ' + thing + ' is dealt ' + how;
       const plain = f !== undefined && !f.nameIsSelf && Object.keys(f).every((k) => ['controller', 'colors', 'colorless', 'types', 'not', 'other'].includes(k));
-      return 'Whenever ' + (f === undefined && !w.subject ? 'a source' : plain && !f.types ? thing.replace(/\bpermanents?\b/, 'source') : thing) + ' ' + verb('deal') + ' ' + how + (w.whose === undefined ? '' : ' to ' + who);
+      return 'Whenever ' + (f === undefined && !w.subject ? 'a source' : plain && !f.types ? thing.replace(/\bpermanents?\b/, 'source') : thing) + ' ' + verb('deal') + ' ' + how + (w.whose === undefined ? '' : ' to ' + who) + (w.hurtHas ? ' who controls more lands than you' : '');
     }
     case 'tapped': return m.notDeclared ? 'Whenever ' + one + " becomes tapped, if it isn't being declared as an attacker" : m.byYou ? 'Whenever you tap an untapped ' + h.filterText(f ?? {}) : null;
     case 'explores': return m.explored ? 'Whenever ' + one + ' explores a ' + m.explored + ' card' : null;

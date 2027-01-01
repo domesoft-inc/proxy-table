@@ -68,7 +68,10 @@ export function countFrom(state: GameState, lib: CardLibrary, units: readonly Ma
 export function spentFrom(state: GameState, lib: CardLibrary, units: readonly ManaUnit[], filter: ObjectFilter, controller: number): boolean | null {
   let unknown = false;
   const { zone: _z, controller: _c, ...f } = filter;
+  const ofTreasure = JSON.stringify(f) === '{"subtypes":["Treasure"]}';
   for (const u of units) {
+    // That a Treasure made it is remembered with the mana, also where its source is known no more.
+    if (ofTreasure && u.treasure) return true;
     const d = producerOf(state, lib, u);
     if (d === null) { if (u.source !== null) unknown = true; continue; }
     if (matchBody(state, f, d, controller, null)) return true;

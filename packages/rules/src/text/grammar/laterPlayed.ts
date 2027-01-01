@@ -82,9 +82,9 @@ const flipEach: P<Steps> = map(seq(lit('flip a coin for each'), lazy(() => filte
 const listedKind: P<string> = alt(map(lit('first strike'), () => 'first strike'), map(lit('double strike'), () => 'double strike'), counterKind);
 const randomCounter: P<Steps> = map(seq(lit("choose a kind of counter at random that ~ doesn't have on it from among"), listedKind, many(map(seq(punct(','), opt(word('and')), listedKind), ([, , k]) => k)), punct('.'), lit('put a counter of that kind on ~')),
   ([, a, more]): Steps | null => (more.length === 0 ? null : [{ op: 'randomCounter', kinds: [a, ...more] }]));
-/** "Remove all but one +1/+1 counter from it": of itself. */
-export const allButOne: P<Steps> = map(seq(lit('remove all but one'), counterKind, lit('counter from'), alt(lit('~'), lit('it'))), ([, kind]): Steps =>
-  [{ op: 'if', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind }, cmp: '>=', b: 2 }, then: { steps: [{ op: 'counters', kind, n: { minus: [{ countersOn: { t: 'self' }, kind }, 1] }, on: { t: 'self' }, remove: true }] } }]);
+/** "Remove all but one +1/+1 counter from it": of ~, or of what was spoken of before. */
+export const allButOne: P<Steps> = map(seq(lit('remove all but one'), counterKind, lit('counter from'), alt(map(lit('~'), (): Ref => ({ t: 'self' })), map(lit('it'), (): Ref => ({ t: 'it' })))), ([, kind, , on]): Steps =>
+  [{ op: 'if', cond: { c: 'compare', a: { countersOn: on, kind }, cmp: '>=', b: 2 }, then: { steps: [{ op: 'counters', kind, n: { minus: [{ countersOn: on, kind }, 1] }, on, remove: true }] } }]);
 /** "{R}: ~ gets +1/+0 until end of turn. When its power becomes 20 this way, it deals 20 damage to any target" (CR 603.12). */
 const powerBecomes: P<Steps> = map(seq(lit('~ gets +1/+0 until end of turn'), punct('.'), lit('when its power becomes'), number, lit('this way'), punct(','), lit('it deals'), number, lit('damage to'), target),
   ([, , , n, , , , dealt, , to]): Steps => [{ op: 'pump', what: { t: 'self' }, p: 1, t: 0, dur: 'untilEOT' }, { op: 'if', cond: { c: 'compare', a: { stat: 'power', of: { t: 'self' } }, cmp: '=', b: n },

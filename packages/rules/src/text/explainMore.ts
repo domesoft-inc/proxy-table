@@ -58,6 +58,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.owner === 'thatPlayer') out.push('that player owns');
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
+  if (trait?.alone) out.push('attacking alone');
+  if (trait?.blocksYours) out.push((many ? 'that are' : "that's") + ' blocking a creature you control');
+  if (trait?.attackedYou) out.push('that attacked you this turn');
   if (trait?.on) out.push('attached to a ' + trait.on);
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
@@ -83,12 +86,13 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.taps) out.push((many ? 'that have' : 'that has') + ' an activated ability with {T} in its cost');
   if (trait?.manaCosts) out.push('with mana cost ' + trait.manaCosts.map((c) => costText({ mana: c, parts: [] })).join(' or '));
   if (trait?.makesMana) out.push('with a mana ability');
+  if (f.not?.trait?.makesMana) out.push('without mana abilities');
   if (trait?.foretold) out.push((many ? 'that are' : "that's") + ' foretold');
   if (trait?.companion) out.push("with doctor's companion");
   if (trait?.activates) out.push('with an activated ability' + (trait.activates === 'notMana' ? " that isn't a mana ability" : ''));
   if (trait?.loyalty) out.push('that is a loyalty ability');
   if (trait?.plusByYou) out.push("that you've put one or more +1/+1 counters on this turn");
-  if (trait?.wasCast) out.push('that was cast');
+  if (trait?.castThisTurn) out.push('that was cast this turn');
   if (trait?.unpaid) out.push("that wasn't cast or was cast for no mana");
   if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");

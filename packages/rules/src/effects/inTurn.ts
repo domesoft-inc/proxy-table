@@ -7,7 +7,7 @@
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import type { EffectIR, StepIR } from '../ir.js';
+import type { EffectIR, Quantity, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { findObject } from '../state.js';
@@ -18,7 +18,7 @@ import { discardedTogether, searchedTogether } from './cards.js';
 import { sacrificedTogether } from './zones.js';
 import { actOf } from '../text/settleInTurn.js';
 import { doesNothing } from './idle.js';
-import { askFor, leftAs, objectsOf, players, speakingOf } from './context.js';
+import { askFor, leftAs, objectsOf, players, quantity, speakingOf } from './context.js';
 import { doneAs, resultLog } from './results.js';
 import { holdsNow } from './flow.js';
 import { heldBack } from './loop.js';
@@ -47,6 +47,16 @@ const inOrder = (run: Run, step: StepOf<'eachDoes'>, seats: Seat[]): Seat[] => {
   const place = (s: Seat): number => (s - run.you - (step.order === 'youLast' ? 1 : 0) + 2 * all) % all;
   return [...seats].sort((a, b) => place(a) - place(b));
 };
+/** The instructions with their amounts as they are for this player now (StepIR eachDoes fixed). One the engine cannot tell is left to the instruction, which says so. */
+function withAmounts(run: Run, seat: Seat, steps: readonly QStep[]): QStep[] {
+  return steps.map((s) => {
+    if (!('n' in s) || typeof s.n !== 'object' || s.n === null) return s;
+    const blind = run.blind;
+    const n = speakingOf(run, seat, () => quantity(run, s.n as Quantity));
+    run.blind = blind;
+    return n === null ? s : { ...s, n } as QStep;
+  });
+}
 export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { cond, did } = step;
@@ -78,6 +88,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     }
     memo.scr = null;
   }
+  const amounts = (seat: Seat, steps: readonly QStep[]): QStep[] => (step.fixed ? withAmounts(run, seat, steps) : [...steps]);
   // "Each player who doesn't ... Each player who does ...": both speak of the same offer, so the first leaves word of it as it was.
   const start: QStep = { op: '_inTurn', at: 'start', ...(did !== undefined && !first ? { retold: true as const } : {}) };
   const act = actOf(step);
@@ -95,7 +106,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     const those = first ? seats.filter((_s, i) => said[i]) : seats;
     return [
       start, lead.op === 'playerSacrifices' ? { op: '_sacrificeTogether', seats: those, step: lead } : { op: '_discardTogether', seats: those, step: lead },
-      ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...rest, { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
+      ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...amounts(seat, rest), { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
       end,
     ];
   }
@@ -108,7 +119,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const body = held ?? step.body.steps;
   const lead0 = body[0];
   const out: QStep[] = [start, ...(together ? [{ op: '_loop' as const, at: 'start' as const }] : [])];
-  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first && lead0?.op === 'may' ? [{ ...lead0, said: said[i] === true }, ...body.slice(1)] : body), { op: '_inTurn', at: 'done' }));
+  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first && lead0?.op === 'may' ? [{ ...lead0, said: said[i] === true }, ...body.slice(1)] : step.fixed ? amounts(seat, body) as StepIR[] : body), { op: '_inTurn', at: 'done' }));
   if (held) out.push({ op: '_atOnce', bindings: clone(run.st.bindings) });
   if (together) out.push({ op: '_loop', at: 'end' });
   out.push({ op: '_player', binding: before }, end);

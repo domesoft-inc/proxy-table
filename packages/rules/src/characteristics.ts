@@ -20,6 +20,7 @@ import { givenAbilities, giftsIn } from './spellKeywords.js';
 import { applyChosen, chosenFor } from './chosen.js';
 import { saysChosenColor } from './commander.js';
 import { creatureTypesOf } from './creatureTypes.js';
+import { timesPaid } from './kicker.js';
 import { applyLayers, applyLayersAmong, matchesObjectFilter, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
@@ -61,6 +62,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     attachedTo: obj.attachedTo ? { ...obj.attachedTo } : null,
     partial: false,
     ...(obj.mutated === undefined ? {} : { mutated: obj.mutated }),
+    ...(obj.zone === 'battlefield' && timesPaid(obj) > 0 ? { kicks: timesPaid(obj) } : {}),
     ...(obj.madeBy === undefined ? {} : { madeBy: obj.madeBy }),
     ...(obj.devoured === undefined ? {} : { devoured: obj.devoured.map((x) => ({ types: [...x.types], subtypes: [...x.subtypes], everyCreatureType: x.everyCreatureType })) }),
   };

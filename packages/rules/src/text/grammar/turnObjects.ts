@@ -3,7 +3,7 @@
 // had enter the battlefield under your control this turn", "if another Human died under your control
 // this turn", "if two or more creatures entered under your control this turn" (CR 608.2h, 700.4).
 // The plain "a creature died this turn" stays with condition.ts and quantity.ts.
-import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
+import type { Comparison, ConditionIR, ObjectFilter, Quantity, StepIR } from '../../ir.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { PLAIN_CTX, alt, lit, map, number, opt, seq, whole, word } from './kit.js';
@@ -95,11 +95,35 @@ export const xCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If X is greater than or equal to the number of cards in your library".
   map(lit('x is greater than or equal to the number of cards in your library'), () => ({ c: 'compare' as const, a: { x: true as const }, cmp: '>=' as const, b: { cards: 'library' as const, of: 'you' as const } })),
 );
-/** Amounts that stay what they are while the instructions between are carried out: of the turn so far, of devotion, of permanents of a kind. */
-const steady = (q: Quantity): boolean => typeof q === 'object' && ('happened' in q || 'turned' in q || 'devotion' in q || ('count' in q && (q.count.zone === undefined || q.count.zone === 'battlefield')) || 'spent' in q);
+/** What a description of permanents may ask without a pump or a counter changing which of them fit it. */
+const LASTING: ReadonlySet<string> = new Set(['zone', 'controller', 'owner', 'types', 'subtypes', 'supertypes', 'token', 'basic', 'not']);
+/** Instructions that leave every permanent where it is, and none the more of them. */
+const STAY_PUT = ['pump', 'grant', 'counters', 'dig', 'draw', 'gainLife', 'loseLife', 'scry'] as const;
+/**
+ * Amounts the engine may work out again for the later sentence, the instructions between being these: one that puts something onto
+ * the battlefield, moves it or takes it away changes the number of permanents, devotion and what happened this turn (CR 608.2h).
+ */
+const steady = (q: Quantity, between: readonly StepIR[]): boolean => {
+  if (typeof q !== 'object') return false;
+  if ('spent' in q) return true;
+  const only = (...ops: StepIR['op'][]): boolean => between.every((s) => ops.includes(s.op));
+  const libraryOnly = between.every((s) => s.op !== 'dig' || s.to === 'library');
+  if ('happened' in q || 'turned' in q) return only('pump', 'grant', 'counters') && (!JSON.stringify(q).toLowerCase().includes('counter') || only('pump', 'grant'));
+  if ('devotion' in q) return only(...STAY_PUT) && libraryOnly;
+  return 'count' in q && (q.count.zone === undefined || q.count.zone === 'battlefield') && Object.keys(q.count).every((k) => LASTING.has(k)) && only(...STAY_PUT) && libraryOnly;
+};
+const ASKS_X = '"a":{"x":true}';
+/** The instructions before the last one that asks "if X is ..."; null where one is asked inside another instruction, or inside what the answer leads to. */
+function beforeAsked(body: unknown): readonly StepIR[] | null {
+  const steps = (body as { effect?: { steps: readonly StepIR[] } }).effect?.steps ?? [];
+  const asks = steps.map((s) => JSON.stringify(s).includes(ASKS_X));
+  const last = asks.lastIndexOf(true);
+  const at = steps[last];
+  return at?.op !== 'if' || JSON.stringify([at.then, at.otherwise]).includes(ASKS_X) ? null : steps.slice(0, last);
+}
 /**
  * "Put X +1/+1 counters on ..., where X is the number of permanents you've sacrificed this turn. If X is three or more, ...":
- * the X of the later sentence is the one said before it. null when another amount could be meant.
+ * the X of the later sentence is the one said before it. null when another amount could be meant, or when it could have changed since.
  */
 export function laterX<T>(body: T, text: string): T | null {
   const said = [...text.matchAll(/\bwhere X is ([^.]+)\./gi)];
@@ -107,7 +131,8 @@ export function laterX<T>(body: T, text: string): T | null {
   const [only] = said;
   if (said.length !== 1 || !only || !asked || asked.index < only.index) return null;
   const q = whole(whereX)(lex('where X is ' + String(only[1])), 0, PLAIN_CTX)?.v;
-  if (q === undefined || !steady(q)) return null;
+  const between = beforeAsked(body);
+  if (q === undefined || between === null || !steady(q, between)) return null;
   const put = (v: unknown): unknown => (typeof v !== 'object' || v === null ? v : Array.isArray(v) ? v.map(put)
     : (v as { c?: string }).c === 'compare' && JSON.stringify((v as { a: unknown }).a) === '{"x":true}' ? { ...v, a: q } : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, put(x)])));
   return put(body) as T;

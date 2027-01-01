@@ -70,6 +70,8 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     memo.them = [];
     return MANUAL('Look at the cards (the engine could not work out how many).');
   }
+  // (Asked again with an answer, "it" is the cards looked at by now.)
+  if (step.keepsX && !answers) run.st.bindings.takenX = { n };
   const some = step.random === undefined ? undefined : whole(quantity(run, step.random));
   if (some === null) {
     memo.them = [];

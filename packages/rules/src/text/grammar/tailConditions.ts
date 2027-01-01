@@ -4,6 +4,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { targetReq } from './target.js';
+import { THAT_ONE } from './thisWay.js';
 import { colorWord } from './vocab.js';
 
 const atLeast = (a: Quantity, b: Quantity): ConditionIR => ({ c: 'compare', a, cmp: '>=', b });
@@ -63,6 +64,8 @@ export const tailConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** What is asked of the target itself; it is that reference, chosen once (CR 115.1, 608.2c). */
 const ofTarget: P<(it: Ref) => ConditionIR> = alt<P<(it: Ref) => ConditionIR>[]>(
   map(lit('no mana was spent to cast it'), () => (what) => ({ c: 'is', what, filter: { noManaSpent: true } })),
+  // (Asked as the instruction is carried out: as the target is chosen nothing has been discarded yet, CR 601.2c, 601.2h.)
+  map(lit("it has the same mana value as the discarded card"), () => (what) => ({ c: 'is', what, filter: { manaValueVs: { cmp: '=', n: { result: 'discarded', by: 'manaValue', filter: { name: THAT_ONE } } } } })),
   map(seq(lit('it shares a color with a'), filterPhrase), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : (what) => ({ c: 'is', what, filter: { trait: { colorWith: f.f } } }))),
   map(seq(lit('it has the'), word('greatest', 'least'), word('power'), lit('or is tied for'), word('greatest', 'least'), word('power'), lit('among creatures on the battlefield')), ([, a, , , b]) => (a !== b ? null : (what) =>
     ({ c: 'is', what, filter: { trait: { most: { stat: 'power', ...(a === 'least' ? { least: true } : {}) } } } }))),
