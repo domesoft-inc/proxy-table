@@ -4,6 +4,7 @@ import { noteLinks } from '../linked.js';
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
+import { laterDuration } from '../later.js';
 import { chosenFor } from '../chosen.js';
 import { copiableValuesOf } from '../copyValues.js';
 import { clone } from '../clone.js';
@@ -254,6 +255,14 @@ export function openGroup(run: Run, what: Extract<Ref, { t: 'each' }>, except = 
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  if (step.nextTurn) {
+    for (const id of ids) {
+      const seat = controllerOf(state, run.lib, getObject(state, id));
+      addRule(state, step.rule, [id], run.you, laterDuration(state, seat, 'untilEndOfYourNextTurn'), undefined, { inTurnOf: seat });
+    }
+    memo.them = ids;
+    return 'next';
+  }
   const combat: EffectDuration | null = step.thisCombat ? { untilStep: 'endCombat', turn: state.turn.number } : null;
   const open = step.what.t === 'each' && (step.dur === 'untilEOT' || (step.dur === 'untilYourNextTurn' && step.rule === 'mustAttack')) && step.rule !== 'cantActivate' ? openGroup(run, step.what) : null;
   if (open) {

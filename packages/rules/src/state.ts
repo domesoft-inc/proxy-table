@@ -1409,6 +1409,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** "During its controller's next turn": it holds only in the turn of that player after the one it was made in (CR 611.2b). */
+  inTurnOf?: Seat;
   /** With mustAttack: it attacks a player other than the controller if able (CR 508.1d). */
   elsewhere?: true;
   /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */

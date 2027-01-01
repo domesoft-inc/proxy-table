@@ -2291,6 +2291,13 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to one or more of your opponents,') };
   // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
   piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
+  // "..., if this card is in your graveyard or on the battlefield, ...": it works from either (CR 113.6b), which is an ability in each.
+  const inBoth = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card|this creature) is in your graveyard or on the battlefield, /i.exec(piece.text);
+  if (inBoth) {
+    const here = compilePiece({ ...piece, text: inBoth[1] + ', ' + piece.text.slice(inBoth[0].length) }, f);
+    const there = elsewhere(piece, f, span, inBoth[0], inBoth[1] as string, 'in your graveyard');
+    return [...here, ...there].every((a) => a.conf === 'understood') ? [...here, ...there] : [unread(span.text, span, 'where the card must be')];
+  }
   // "..., if this card is in your graveyard with a creature card directly above it, ...": where it works from, and a question of its own (CR 404.2, 603.4).
   const below = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card) is in your graveyard with (?:(a creature card directly)|(three) or more creature cards) above it, /i.exec(piece.text);
   if (below) {

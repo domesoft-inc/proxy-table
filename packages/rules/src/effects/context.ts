@@ -1027,7 +1027,7 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped'> & { source: ObjId }): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: Pick<RuleEffect, 'youControl' | 'sourceTapped' | 'source' | 'inTurnOf'>): void {
   if (objs.length === 0) return;
   state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied ?? {}) });
 }

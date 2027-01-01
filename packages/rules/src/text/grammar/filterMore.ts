@@ -134,6 +134,8 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that attacked you this turn'), (): Part => ({ trait: { attackedYou: true } })),
   map(lit("that you've put one or more +1/+1 counters on this turn"), (): Part => ({ trait: { plusByYou: true } })),
   map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
+  // ("... with enchant creature and \"...\"" says what a token has: token.ts.)
+  map(seq(lit('with enchant creature'), not(word('and'))), (): Part => ({ trait: { enchants: 'creature' } })),
   map(lit('attacking a battle'), (): Part => ({ trait: { attackingA: 'battle' } })),
   map(lit('attacking a planeswalker'), (): Part => ({ trait: { attackingA: 'planeswalker' } })),
   map(alt(lit('an opponent protects'), lit('your opponents protect')), (): Part => ({ trait: { foeProtects: true } })),

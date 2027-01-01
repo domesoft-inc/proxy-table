@@ -856,6 +856,8 @@ const oneShotRule: P<Steps> = alt(
   // "Creatures dealt damage this way can't block this turn", "each creature dealt damage this way attacks this turn if able" (CR 608.2c, 611.2c).
   map(seq(dealtThisWay, ruleWords, duration), ([what, rules, dur]) => rules.map((rule): StepIR => ({ op: 'rule', what, rule, dur }))),
   map(seq(dealtThisWay, lit('(attacks|attack) this'), word('turn', 'combat'), lit('if able')), ([what, , span]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT', ...(span === 'combat' ? { thisCombat: true as const } : {}) })),
+  // "That creature can't attack during its controller's next turn" (CR 508.1c): in that turn and no other.
+  map(seq(objectRef, lit("can't attack during its controller's next turn")), ([what]) => (what.t === 'each' ? null : one({ op: 'rule', what, rule: 'cantAttack', dur: 'untilEOT', nextTurn: true }))),
   map(seq(word('tap'), dealtThisWay), ([, what]) => one({ op: 'tap', what })),
   map(seq(mayUseNone, duration), ([, dur]) => one(stops(dur))),
   map(seq(lit("that (permanent|creature|artifact)'s activated abilities can't be activated"), duration), ([, dur]) => one(stops(dur))),

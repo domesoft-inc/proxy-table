@@ -879,6 +879,7 @@ export type StepIR =
       | 'assignsNone'
       /** "It can't be sacrificed this turn" (CR 701.21, 614.17b: nor as a cost). */
       | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true;
+      /** "During its controller's next turn": in that turn alone, which is also when it ends; dur is then untilEOT. */ nextTurn?: true;
       /** With mustAttack: "and attacks a player other than you if able" (CR 508.1d). */ elsewhere?: true }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
@@ -1190,6 +1191,8 @@ export type StepIR =
       /** "... or choose a face-up artifact card you own in exile". */
       orExile?: true }
   | { op: 'search'; who: PlayerRef; /** What is exiled is "exiled with ~" for another ability of the source (CR 607.2a; text/links.ts). */ linked?: true; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+      /** "Onto the battlefield under target player's control": the player it enters under, and not the one who searches. */
+      underRef?: Ref;
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
       /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
@@ -1361,7 +1364,7 @@ export type StepIR =
   | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
-  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** Nobody is asked: the player this ability targets is the chosen player of the permanent from then on (CR 607.2d). */ same?: true; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
       /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;

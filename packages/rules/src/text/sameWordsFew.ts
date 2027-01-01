@@ -135,6 +135,9 @@ export const SAME_FEW: readonly Pair[] = [
   [/\bIf cards with at least (\w+) different mana values are revealed this way, (that player loses the game)\./g, 'If a card is revealed this way and there are $1 or more mana values among cards in your hand, $2.'],
   [/\b(If you don't, sacrifice ~) and it deals damage equal to (the number of \+1\/\+1 counters on it) to (each creature without flying and each player)\./g, '$1, then it deals X damage to $3, where X is $2.'],
   [/\b(If you don't, tap ~) and it deals X damage to you\./g, '$1, then ~ deals X damage to you.'],
+  // A sneak cost is paid as the creature is put onto the battlefield (CR 702.190a), so "this turn" says when it entered.
+  [/\bIf (?:her|his|its|their) sneak cost was paid this turn, instead /g, 'If its sneak cost was paid and ~ entered this turn, instead '],
+  [/\b(you may reveal an? [^.\n]+ card from your hand\.) If you do or if (?=you control )/g, '$1 If a card was revealed this way or '],
   // Two coins, and what they show (CR 705.2).
   [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If you win two or more flips, $2 If you win no flips, '],
   [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],

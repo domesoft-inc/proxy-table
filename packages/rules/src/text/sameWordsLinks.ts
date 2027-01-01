@@ -13,4 +13,6 @@ export const SAME_LINKS: readonly Pair[] = [
   [/(?<=^|\. )When ~ leaves the battlefield, (exile|destroy) (?:that token|the token|those tokens|the tokens)(?=\.)/gm, (...found) =>
     (madeOnce(textOf(found)) ? 'When ~ leaves the battlefield, ' + found[1] + ' all tokens created with ~' : 'When ~ leaves the battlefield, ' + found[1] + ' the token')],
   [/^When the token leaves the battlefield, (?=sacrifice ~\.$)/gm, (...found) => (madeOnce(textOf(found)) ? 'When a token created with ~ leaves the battlefield, ' : found[0] as string)],
+  // "When ~ enters, target player loses 3 life. / When ~ leaves the battlefield, that player gains 3 life": the player the first ability aimed at (CR 607.2).
+  [/^(When ~ enters, target (?:player|opponent) loses \w+ life)\.\nWhen ~ leaves the battlefield, that player (?=gains \w+ life\.$)/gm, '$1. They become the chosen player.\nWhen ~ leaves the battlefield, the chosen player '],
 ];
