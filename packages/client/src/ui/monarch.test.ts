@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { monarchWords } from './monarch.js';
+import { describe, expect, it, vi } from 'vitest';
+import { mountTable, useFakeDom } from '../testing/tableKit.js';
+import { monarchWords, SURE_MS } from './monarch.js';
 import { clockText } from './playerClock.js';
 
 const name = (seat: number) => ['Ann', 'Bob', 'Cat'][seat]!;
@@ -17,5 +18,32 @@ describe('what a change of monarch is called', () => {
 describe('a player\'s time', () => {
   it('is written as minutes, and hours once there are any', () => {
     expect([clockText(0), clockText(65_400), clockText(3_605_000)]).toEqual(['0:00', '1:05', '1:00:05']);
+  });
+});
+
+describe('the crown on a name plate', () => {
+  useFakeDom(true);
+  const crownOf = (t: ReturnType<typeof mountTable>) => t.root.find('the crown', (el) => el.classList.contains('mon-take'));
+
+  it('asks first, and only the second click moves the crown', () => {
+    const t = mountTable();
+    const crown = crownOf(t);
+    crown.click();
+    expect(t.sent.filter((m) => m.t === 'monarch')).toEqual([]);
+    expect(crown.classList.contains('armed')).toBe(true);
+    expect(crown.title).toMatch(/^Click again to /);
+    crown.click();
+    expect(t.sent.filter((m) => m.t === 'monarch')).toHaveLength(1);
+    expect(crown.classList.contains('armed')).toBe(false);
+  });
+
+  it('forgets a stray click after a moment', () => {
+    const t = mountTable();
+    const crown = crownOf(t);
+    crown.click();
+    vi.advanceTimersByTime(SURE_MS);
+    expect(crown.classList.contains('armed')).toBe(false);
+    crown.click();
+    expect(t.sent.filter((m) => m.t === 'monarch')).toEqual([]);
   });
 });

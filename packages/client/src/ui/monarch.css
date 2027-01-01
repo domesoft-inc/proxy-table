@@ -1,4 +1,9 @@
 .mon-take { flex: none; padding: 2px 5px; line-height: 0; opacity: 0.5; filter: grayscale(1); }
+/* One click asks, the second does it. */
+.mon-sure { display: none; }
+.mon-take.armed { opacity: 1; filter: none; outline: 2px solid #ffc933; }
+.mon-take.armed svg { display: none; }
+.mon-take.armed .mon-sure { display: inline; font-size: 11px; line-height: 14px; color: #ffd23f; }
 .mon-take svg { width: 18px; height: 14px; }
 .mon-take[aria-pressed='true'] { filter: none; }
 .mon-take:hover, .mon-take:focus-visible { opacity: 1; }
@@ -6,7 +11,8 @@
 .seat-plate.is-monarch { border-color: #ffc933; box-shadow: 0 0 0 2px #ffc933, 0 0 18px 4px rgb(255 190 40 / 55%); }
 
 .mon-show { position: fixed; inset: 0; z-index: 2000; pointer-events: none; overflow: hidden; animation: mon-fade 4.2s ease forwards; }
-.mon-show.mine { background: radial-gradient(circle at 50% 45%, rgb(90 55 0 / 75%), rgb(10 4 24 / 88%) 70%); }
+/* Gold at the edges only: the table stays readable, as clicks still reach it. */
+.mon-show.mine { background: radial-gradient(circle at 50% 50%, transparent 55%, rgb(255 180 30 / 40%)); }
 .mon-show.robbed { background: radial-gradient(circle at 50% 50%, transparent 35%, rgb(150 0 20 / 55%)); }
 .mon-stage { position: absolute; left: 50%; top: 45%; width: 0; height: 0; }
 .mon-stage > * { position: absolute; left: 0; top: 0; translate: -50% -50%; }

@@ -846,7 +846,7 @@ The gear button (**Settings**) has three tabs:
     starts at Off. The app remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
   - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
-    animated WebP of up to 4 MB, no more than 4096 pixels wide or tall. A still picture can be any
+    animated WebP of up to 4 MB, no more than 1080 pixels wide or tall. A still picture can be any
     size up to 20 MB, because it is shrunk for you; a moving one is sent to the others as it is, so it
     may take a few seconds to show up for them. With **Motion** set to **Minimal** or **Off** you see
     one still frame.
@@ -863,7 +863,8 @@ The gear button (**Settings**) has three tabs:
   free table during their turn, in a rules game whenever they have something to decide. It stops while
   nobody is connected.
 - **The monarch (free table):** the small crown beside a name makes that player the monarch, and takes
-  the crown from whoever had it. Click the lit crown to take it off. Everyone sees the crowning, and a
+  the crown from whoever had it. Click the lit crown to take it off. Each takes two
+  clicks, so that a stray one does nothing: the first asks **Sure?**. Everyone sees the crowning, and a
   stolen crown flies to its new owner. The free table does not draw the monarch's card for you.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off

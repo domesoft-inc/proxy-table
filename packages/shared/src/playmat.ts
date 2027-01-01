@@ -19,6 +19,8 @@ export const PLAYMAT_LIMITS = {
   maxMovingBytes: 4 * 1024 * 1024,
   /** Largest width or height. Uploads are scaled to 1600; this only stops decompression bombs. */
   maxPixels: 4096,
+  /** Largest width or height of a moving picture: it cannot be scaled down, and every frame of it takes memory. */
+  maxMovingPixels: 1080,
   /** Largest `playmat` message: the base64 of the largest picture plus its envelope. */
   maxMessageBytes: Math.ceil((4 * 1024 * 1024) / 3) * 4 + 1024,
 } as const;
@@ -93,12 +95,13 @@ export function isPlaymatImage(data: unknown): data is string {
   const [, type, base64] = match as unknown as [string, 'png' | 'jpeg' | 'webp' | 'gif', string];
   if (base64.length % 4 !== 0) return false;
   const length = (base64.length / 4) * 3 - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
-  if (length > (isMovingImage(data) ? PLAYMAT_LIMITS.maxMovingBytes : PLAYMAT_LIMITS.maxImageBytes)) return false;
+  const moving = isMovingImage(data);
+  if (length > (moving ? PLAYMAT_LIMITS.maxMovingBytes : PLAYMAT_LIMITS.maxImageBytes)) return false;
   // Every size is near the start, but a JPEG's can follow long notes; only a still one may be read whole.
   const binary = atob(type === 'jpeg' ? base64 : base64.slice(0, 64));
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   const size = { png: pngSize, jpeg: jpegSize, webp: webpSize, gif: gifSize }[type](bytes);
-  const fits = (n: number): boolean => n >= 1 && n <= PLAYMAT_LIMITS.maxPixels;
+  const fits = (n: number): boolean => n >= 1 && n <= (moving ? PLAYMAT_LIMITS.maxMovingPixels : PLAYMAT_LIMITS.maxPixels);
   return size !== null && fits(size.width) && fits(size.height);
 }
 

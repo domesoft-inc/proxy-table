@@ -217,6 +217,11 @@ describe('playmat upload', () => {
     expect(widths).toEqual([]);
   });
 
+  it('says how big a moving picture is when it is too big', async () => {
+    const { decode } = fake(1920, 1080, () => 1000);
+    await expect(encodePlaymat(real(gifUrl(1920, 1080), 'image/gif'), decode)).rejects.toThrow(/1920 by 1080 pixels. The most is 1080 by 1080/);
+  });
+
   it('redraws a still WebP', async () => {
     const { widths, decode } = fake(100, 100, () => 1000);
     await encodePlaymat(real(webpUrl(100, 100), 'image/webp'), decode);

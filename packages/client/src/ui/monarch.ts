@@ -8,6 +8,8 @@ import { seatPlateOf } from './seatPlate.js';
 import { registerTableFeature } from './tableFeatures.js';
 
 export const SHOW_MS = 4200;
+/** How long a clicked crown waits for the second click. */
+export const SURE_MS = 3000;
 const SPARKS = 36;
 
 const CROWN = `<svg viewBox="0 0 120 90" aria-hidden="true">
@@ -49,6 +51,9 @@ registerTableFeature((parts, ui) => {
   let last: number | null | undefined;
   let showing: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The crown clicked once: its show plays for the whole table, so a stray click must not start it. */
+  let armed: number | null = null;
+  let armedTimer: ReturnType<typeof setTimeout> | undefined;
   const watching = (): boolean => ui.rules?.spectator === true || ui.pov !== undefined || (ui.view.seat as number | null) === null || ui.view.seat < 0;
 
   const clear = (): void => {
@@ -56,6 +61,27 @@ registerTableFeature((parts, ui) => {
     showing?.remove();
     showing = null;
   };
+
+  function label(seat: number, button: HTMLButtonElement): void {
+    const name = ui.view.players.find((p) => p.seat === seat)?.name ?? 'this player';
+    const what = ui.view.monarch === seat ? `take the crown off ${name}` : seat === ui.view.seat ? 'become the monarch' : `make ${name} the monarch`;
+    button.title = armed === seat ? `Click again to ${what}` : what[0]!.toUpperCase() + what.slice(1);
+    button.setAttribute('aria-label', button.title);
+    button.classList.toggle('armed', armed === seat);
+  }
+
+  function arm(seat: number | null): void {
+    clearTimeout(armedTimer);
+    armed = seat;
+    if (seat !== null) armedTimer = setTimeout(() => arm(null), SURE_MS);
+    for (const [at, button] of buttons) label(at, button);
+  }
+
+  function press(seat: number): void {
+    if (armed !== seat) return arm(seat);
+    arm(null);
+    ui.send({ t: 'monarch', seat: ui.view.monarch === seat ? null : seat });
+  }
 
   function celebrate(view: PlayerView, was: number | null, now: number): void {
     clear();
@@ -97,6 +123,8 @@ registerTableFeature((parts, ui) => {
     update(view) {
       if (!view.started) return;
       const monarch = view.monarch ?? null;
+      // The crown moved meanwhile: a second click would now mean something else.
+      if (armed !== null && last !== undefined && monarch !== last) arm(null);
       for (const p of view.players) {
         const plate = seatPlateOf(parts, p.seat, view.seat);
         const worn = monarch === p.seat;
@@ -109,12 +137,11 @@ registerTableFeature((parts, ui) => {
         }
         if (!button) {
           const seat = p.seat;
-          button = h('button.btn.ghost.small.mon-take', { type: 'button', onclick: () => void ui.send({ t: 'monarch', seat: ui.view.monarch === seat ? null : seat }) });
-          button.innerHTML = CROWN;
+          button = h('button.btn.ghost.small.mon-take', { type: 'button', onclick: () => press(seat) });
+          button.innerHTML = `${CROWN}<span class="mon-sure">Sure?</span>`;
           buttons.set(seat, button);
         }
-        button.title = worn ? `Take the crown off ${p.name}` : p.seat === view.seat ? 'Become the monarch' : `Make ${p.name} the monarch`;
-        button.setAttribute('aria-label', button.title);
+        label(p.seat, button);
         button.setAttribute('aria-pressed', String(worn));
         const beside = plate.querySelector<HTMLElement>('.plate-id, .me-name') ?? plate;
         if (button.parentNode !== beside) beside.append(button);
@@ -127,6 +154,7 @@ registerTableFeature((parts, ui) => {
     },
     destroy() {
       clear();
+      clearTimeout(armedTimer);
       for (const button of buttons.values()) button.remove();
     },
   };

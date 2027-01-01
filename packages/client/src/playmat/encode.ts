@@ -59,11 +59,16 @@ async function keepMoving(file: Blob, decode: Decoder): Promise<string> {
   const image = await decode(file).catch(() => {
     throw new PlaymatError(DAMAGED);
   });
+  const { width, height } = image;
   image.close();
+  const most = PLAYMAT_LIMITS.maxMovingPixels;
+  if (width > most || height > most) {
+    throw new PlaymatError(`That moving picture is ${width} by ${height} pixels. The most is ${most} by ${most}: make it smaller first.`);
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const url = dataUrl(bytes, bytes[0] === 0x47 ? 'image/gif' : 'image/webp');
   if (isPlaymatImage(url)) return url;
-  throw new PlaymatError(`That moving picture could not be used: it may be damaged, or wider or taller than ${PLAYMAT_LIMITS.maxPixels} pixels.`);
+  throw new PlaymatError(DAMAGED);
 }
 
 export async function encodePlaymat(file: Blob, decode: Decoder = browserDecoder): Promise<string> {

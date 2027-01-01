@@ -61,7 +61,7 @@ export function playmatSection(store: PlaymatStore, decode?: Decoder): SettingsS
       hide.addEventListener('change', () => store.setHideOthers(hide.checked));
 
       body.append(
-        h('p.muted', null, 'Your mat lies behind your battlefield, and the others at the table see it too. A moving GIF or WebP may be up to 4 MB.'),
+        h('p.muted', null, 'Your mat lies behind your battlefield, and the others at the table see it too. A moving GIF or WebP may be up to 4 MB and 1080 by 1080 pixels.'),
         h('div.playmat-swatches', null, ...presets.map((p) => p.button)),
         h('label.playmat-row', null, h('span', null, 'Or your own picture'), file),
         status,
