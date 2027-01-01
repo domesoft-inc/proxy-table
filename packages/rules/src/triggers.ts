@@ -192,7 +192,8 @@ function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aim
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
   // "At the beginning of your upkeep, ... target opponent ... that player ...": no card calls you "that player", so it is the one targeted or chosen.
-  if (fact.ev === 'step' && ir.when.whose === 'your') delete out.player;
+  // "Whenever you cast a spell, ~ deals 2 damage to target player. That player discards a card": neither is it you there (CR 608.2c).
+  if (ir.when.whose === 'your' && (fact.ev === 'step' || (!ir.when.causedBy && ir.when.turn !== 'notYours' && JSON.stringify(ir.effect).includes('"what":"player"')))) delete out.player;
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
   if ((fact.ev === 'discards' || fact.ev === 'becomesMonstrous' || fact.ev === 'turnedFaceUp') && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x ?? 0 };
   // "Deals 1 damage to the player or planeswalker it's attacking": as it was declared, also when it has left combat since (CR 608.2h). A battle is neither.

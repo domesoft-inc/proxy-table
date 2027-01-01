@@ -295,3 +295,9 @@ describe('explanations of what another player reveals and of what is not so', ()
     expect(told('At the beginning of your upkeep, if an opponent is the monarch, you gain 1 life.')).toContain('if an opponent is the monarch');
   });
 });
+
+it('"whenever you cast a spell, ~ deals 2 damage to target player. That player discards a card": the target discards, not you (CR 608.2c)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Spark', 'Sorcery', '{R}', 'You gain 1 life.'), bear('Test Cub')], [bear('Test Foe')]], battlefield: [[readCard('Test Leech', 'Creature — Worm', '{B}', 'Whenever you cast a spell, this creature deals 2 damage to target player. That player discards a card.', '1/1')], []] });
+  t.cast(0, 'Test Spark', aimAt([1]));
+  expect([t.life(1), t.names(t.sc.state.zones.hand[0] ?? []), t.names(t.sc.state.zones.graveyard[1] ?? [])]).toStrictEqual([38, ['Test Cub'], ['Test Foe']]);
+});
