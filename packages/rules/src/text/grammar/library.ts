@@ -504,6 +504,21 @@ const shownHand: P<Steps> = map(
   },
 );
 
+/** What else is done with a card of a hand that is seen (CR 608.2d): put onto the battlefield under your control; exiled, where any card of the graveyard will do as well; or the next sentence speaks of it. */
+const shownThenMore: P<Steps> = alt<P<Steps>[]>(
+  map(seq(looks, stop, opt(lit('you may')), word('put'), word('a', 'an'), filterPhrase, lit('from it onto the battlefield under your control')), ([shown, , may, , , f]) =>
+    ofTheHand(shown, f, may !== undefined, [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' }])),
+  map(seq(looks, stop, opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('from it or a card from their graveyard'), stop, lit('exile that card')), ([shown, , , , , f]) =>
+    ofTheHand(shown, f, false, [{ op: 'exile', what: { t: 'it' } }], 'any')),
+  map(seq(looks, stop, opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, lit("search that player's graveyard"), punct(',')))), ([shown, , , , , f]) => ofTheHand(shown, f, false, [])),
+);
+const ofTheHand = (shown: Steps, f: { f: ObjectFilter; plural: boolean }, may: boolean, then: Steps, yard?: 'any'): Steps | null => {
+  const hand = shown[0];
+  const filter = cardOnly(f.f);
+  return shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null ? null
+    : [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true, ...(yard ? { orYard: yard } : {}) }, ...then];
+};
+
 /** "Target player reveals three cards from their hand. You choose one of them. That player discards that card" (CR 701.20a): which are shown is theirs to choose, which of those is yours (CR 608.2d). */
 const showsSome: P<Steps> = map(seq(player, word('reveals'), alt(
   map(seq(amount, lit('cards from their hand'), opt(whereX)), ([n, , x]): Quantity | null => (x === undefined ? n : typeof n === 'object' && 'x' in n ? x : null)),
@@ -638,4 +653,4 @@ const oneBackOnTop: P<Steps> = map(
     lit('put that card on top of your library and the rest on the bottom'), opt(lit('of your library')), alt(map(lit('in a random order'), () => ({ random: true as const })), map(lit('in any order'), () => ({ order: true as const })))),
   ([, n, , , , , , f, , , , , , how]): Steps | null => ((f.f.zone !== undefined && f.f.zone !== 'library') || f.f.controller !== undefined ? null
     : [{ op: 'may', who: 'you', body: { steps: [{ op: 'dig', who: 'you', n, take: 1, filter: f.f, to: 'library', rest: 'bottom', revealTaken: true, ...how }] } }]));
-export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, showsSome, severalShown, choiceFirst, foundThenPlaced, foundThenOr);
+export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, shownThenMore, showsSome, severalShown, choiceFirst, foundThenPlaced, foundThenOr);

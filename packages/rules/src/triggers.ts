@@ -665,6 +665,9 @@ interface Fact {
   struck?: { player: Seat } | { obj: ObjId };
 }
 
+/** What the event tells a delayed trigger: not who "it" is when that was said before (TriggerIR keepsIt). */
+const heardOf = (when: TriggerIR, b: Fact['bindings']): Fact['bindings'] => { const all = clone(b); if (when.keepsIt) delete all.it; return all; };
+
 /** What factsOf needs beyond the event itself. */
 interface Around {
   state: GameState;
@@ -990,6 +993,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
       return [{ ...base, ev: 'prevented', subject: null, player: 'player' in b.to ? b.to.player : null, was: b.shield, bindings: { amount: { n: b.n } } }];
+    case 'control': {
+      const f = objFact('losesControl', b.obj);
+      return f ? [{ ...f, player: b.from }] : [];
+    }
     case 'regenerated':
       // Of the shield that was used up (CR 701.19a): only the delayed trigger made for it listens (when.objs).
       return [{ ...base, ev: 'regenerates', subject: find(b.obj), player: null, was: b.shield, bindings: { it: { obj: b.obj } } }];
@@ -1898,7 +1905,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? clone(fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

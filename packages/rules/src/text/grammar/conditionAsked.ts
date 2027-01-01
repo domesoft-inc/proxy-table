@@ -40,6 +40,7 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => (kw === 'suspend' ? null : not(isIt({ keyword: kw })))),
   map(seq(alt<P<unknown>[]>(word("it's", "he's", "she's"), lit('it is'), lit('that creature is')), word('modified')), () =>
     isIt({ anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] })),
+  map(seq(alt(lit('that creature'), word('it')), lit("didn't attack this turn")), () => not(isIt({ attackedThisTurn: true }))),
   // "If that creature was dealt excess damage this turn" (CR 120.10).
   map(seq(alt(lit('that (creature|permanent)'), word('it')), lit('was dealt excess damage this turn')), () => ({ c: 'turnFact', fact: { k: 'excessDamage', of: IT } })),
   map(seq(word('it', 'he', 'she'), lit('was blocked this turn')), () => ({ c: 'turnFact', fact: { k: 'inCombat', what: IT, as: 'blocked' } })),

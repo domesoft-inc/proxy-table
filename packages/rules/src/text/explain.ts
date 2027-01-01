@@ -1421,7 +1421,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
           if (next.op === 'discard') return { text: picks + cap(PLAYER_WORDS[next.who]) + ' discards those cards', used: 2 };
           if (next.op === 'move' && next.to === 'library' && next.pos === 'top') return { text: picks + "Put them on top of their owner's library in any order", used: 2 };
         }
-        const what = aFilter({ ...s.filter, zone: 'hand' }) + (s.orYard ? " from that player's graveyard or hand" : ' from it');
+        const what = aFilter({ ...s.filter, zone: 'hand' }) + (s.orYard === 'any' ? " from it or a card from that player's graveyard" : s.orYard ? " from that player's graveyard or hand" : ' from it');
         const exiled = next?.op === 'exile' && next.what.t === 'it' && !next.thenDraw;
         return { text: (s.upTo ? 'you may ' : '') + (exiled ? 'exile ' : 'choose ') + what + (exiled && next.until === 'sourceLeaves' ? ' until ~ leaves the battlefield' : ''), used: exiled ? 2 : 1 };
       }

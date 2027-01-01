@@ -89,7 +89,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : (s.who === 'eachOpponent' ? 'each opponent ' : 'each player ') + (s.aloud ? '' : 'secretly ') + 'chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.players ? (s.players === 'another' ? 'another player' : 'a player') : s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
-      if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);
+      if (s.of === 'cardName') return (s.who === undefined ? 'choose ' : 'that player chooses ') + nameKindText(s.kind);
       if (s.of === 'color') return 'choose a color';
       if (s.of === 'creatureType') return 'choose a creature type';
       if (s.commanders) return 'choose a commander you own on the battlefield or in the command zone';

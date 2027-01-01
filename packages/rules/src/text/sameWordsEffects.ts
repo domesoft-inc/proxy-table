@@ -12,6 +12,20 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\b(Target opponent) may choose to put those cards into your hand\./g, '$1 may have you put those cards into your hand.'],
   [/\b(?:If any player pays ([^,.\n]+)|[Tt]hen if any player pays ([^,.\n]+)), ([^.\n]*)\./g, (_all: string, a: string | undefined, b: string | undefined, does: string) => 'Any player may pay ' + (a ?? b) + '. If anyone does, ' + does + '.'],
   [/(^|: )Unless an opponent pays ([^,.\n]+), ([^.\n]*)\./gm, (_all: string, at: string, cost: string, does: string) => at + 'Any opponent may pay ' + cost + '. If no one does, ' + does + '.'],
+  // --- of hands, graveyards and libraries ---
+  [/\b(You (?:may )?choose an? [^.\n]*? from it\. )You gain life equal to that (?:creature )?card's toughness, then that player discards that card\./g, "$1That player discards that card. You gain life equal to that card's toughness."],
+  [/\bYou may choose (an? [^.\n]*? from it)\. If you do, that player exiles that card\./g, 'You may exile $1.'],
+  [/\breveals their hand, then you choose a card other than a basic land card from it\. /g, 'reveals their hand. You choose a nonbasic card from it. '],
+  [/\b(You choose an? [^.\n]*? from it\. Search that player's graveyard, hand, and library for [^.\n]*? with the same name as )the chosen card\b/g, '$1that card'],
+  [/\bYou may choose (an? [^.\n]*? card) in your graveyard\. If you do, return it to the battlefield with an additional \+1\/\+1 counter on it\./g, 'You may return $1 from your graveyard to the battlefield with a +1/+1 counter on it.'],
+  [/\b([Cc]hoose an? (?:card|creature|permanent)) at random that (attacked this turn|was exiled with ~)\./g, (_all: string, what: string, that: string) => what + (that.startsWith('was') ? ' exiled with ~' : ' that ' + that) + ' at random.'],
+  [/\b[Pp]ut all cards exiled this way into their owners' hands\./g, "Return the exiled cards to their owners' hands."],
+  [/\b((?:Put|put|Return|return) target [^.\n]*? card from an opponent's graveyard [^.\n]*?), then exile that player's graveyard\./g, "$1, then exile its owner's graveyard."],
+  // --- instead, and if ---
+  [/(^|: )If (an opponent has more cards in hand than you), ([^.\n]*)\. If (an opponent has at least \w+ more cards in hand than you), ([^.\n]*?) instead\./gm, '$1If $4, $5. Otherwise, if $2, $3.'],
+  [/\b([A-Z][^.\n]*?) instead if you control artifacts named ([A-Z][^.,\n]*?) and ([A-Z][^.,\n]*?)\./g, (_all: string, does: string, a: string, b: string) => 'If you control an artifact named ' + a + ' and you control an artifact named ' + b + ', ' + does.charAt(0).toLowerCase() + does.slice(1) + ' instead.'],
+  [/\b[Dd]estroy (it|that creature) at the beginning of the next end step if it didn't attack this turn\./g, "At the beginning of the next end step, if $1 didn't attack this turn, destroy it."],
+  [/\bThat permanent's controller or that player (creates|draws|loses|gains)\b/g, "That player or that permanent's controller $1"],
   // --- as many as were ---
   [/\breturn an? (\w+ card|card) from your graveyard to your hand for each card (revealed|discarded) this way\./gi, (all: string, card: string, did: string) => all.charAt(0) + 'eturn a number of ' + card + 's from your graveyard to your hand equal to the number of cards ' + did + ' this way.'],
   [/\b[Ff]or each counter removed, ([^.\n]*? until end of turn)\./g, (_all: string, does: string) => big(does) + ' for each counter removed this way.'],

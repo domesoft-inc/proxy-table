@@ -125,7 +125,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
  */
 export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answer[] | null): Out {
   const { state } = run;
-  const say = (text: string): void => { emit(state, 'public', { k: 'choice', seat: run.you, text }); };
+  const say = (text: string, seat = run.you): void => { emit(state, 'public', { k: 'choice', seat, text }); };
   if (step.commanders) {
     // The greatest first: it is the one taken when nobody answers. With none there it is 0.
     const values = [...new Set(commanderValues(state, run.lib, run.you, true))].sort((a, b) => b - a);
@@ -175,10 +175,13 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     return 'next';
   }
   if (step.of === 'cardName') {
-    const { options, fallback } = namesToOffer(state, run.lib, run.you, step.kind);
+    // "Target player chooses a card name": that player is asked.
+    const chooser = step.who === undefined ? run.you : players(run, step.who)[0];
+    if (chooser === undefined) return 'next';
+    const { options, fallback } = namesToOffer(state, run.lib, chooser, step.kind);
     if (!answers) {
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        seat: chooser, for: run.obj.id, title: 'choosing for an effect',
         body: { k: 'chooseType', options, free: true, text: 'Choose ' + nameKindText(step.kind) + ' (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback },
       }));
     }
@@ -187,7 +190,7 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     rememberName(state, run.obj.id, name);
     if (step.kept && run.self !== null) rememberName(state, run.self, name);
     if (step.kind) run.memo.nameKind = step.kind;
-    say(name);
+    say(name, chooser);
     return 'next';
   }
   const options = step.of === 'number' ? (step.values ?? []).map(String) : step.options ?? [];
