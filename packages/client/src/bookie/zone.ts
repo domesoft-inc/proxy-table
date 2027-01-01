@@ -537,15 +537,16 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     if (!at || busy || !canBet()) return;
     busy = true;
     const mine = called;
+    const amount = stake;
     try {
       if (parlay()) {
-        const came = await act({ k: 'parlayPlace', room: at.room, amount: stake, picks, table: table() });
-        note = came.ok ? `Parlay placed: ${n(stake)} Pizza Rolls riding.` : (came.reason ?? 'That did not go through.');
+        const came = await act({ k: 'parlayPlace', room: at.room, amount, picks, table: table() });
+        note = came.ok ? `Parlay placed: ${n(amount)} Pizza Rolls riding.` : (came.reason ?? 'That did not go through.');
         if (came.ok) picks = [];
       } else {
         note = '';
         for (const pick of [...picks]) {
-          const came = await act({ k: 'wagerPlace', room: at.room, amount: stake, ...pick, ...table() });
+          const came = await act({ k: 'wagerPlace', room: at.room, amount, ...pick, ...table() });
           if (mine !== called) return;
           if (!came.ok) {
             note = came.reason ?? 'That did not go through.';

@@ -92,6 +92,15 @@ describe('the Bookie Zone screen', () => {
     }
   });
 
+  it('stakes the same on each, whatever is typed meanwhile', async () => {
+    const { at, saved } = placing();
+    at.press('+100');
+    saved();
+    await settle();
+    expect(held.profile.wagers!.map((w) => w.amount)).toEqual([25, 25]);
+    at.zone.destroy();
+  });
+
   it('warns once of picks that were not placed, then locks in', () => {
     const at = open();
     at.press('Bo33%');
