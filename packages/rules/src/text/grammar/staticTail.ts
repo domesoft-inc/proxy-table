@@ -15,7 +15,7 @@ const cant = alt(word("can't"), lit('can not'), word('cannot'));
 
 const objectRules: P<StaticRead> = map(seq(opt(whileFirst), lazy(() => affected), cant, alt(
   map(word('transform'), () => 'transform' as const), map(lit('be turned face up'), () => 'beTurnedUp' as const), map(lit('be equipped'), () => 'beEquipped' as const),
-  map(lit('become untapped'), () => 'becomeUntapped' as const), map(lit('be enchanted by other auras'), () => 'beEnchanted' as const), map(lit('crew vehicles'), () => 'crewVehicles' as const)),
+  map(lit('become untapped'), () => 'becomeUntapped' as const), map(lit('be enchanted by other auras'), () => 'beEnchanted' as const), map(lit('become suspected'), () => 'becomeSuspected' as const), map(lit('crew vehicles'), () => 'crewVehicles' as const)),
 opt(map(lit('during your turn'), () => ({ c: 'yourTurn' as const })))), ([first, who, , what, last]) =>
   (first && last ? null : { mods: [rule({ k: 'objectCant', affected: who, what })], ...((first ?? last) ? { cond: first ?? last } : {}) } as StaticRead));
 
@@ -60,9 +60,9 @@ const landsOfChosen: P<StaticRead> = alt<P<StaticRead>[]>(
 const attachedSupertype: P<StaticRead> = map(seq(lazy(() => affected), word('is'), word('legendary', 'snow')), ([who, , s]) =>
   ('t' in who ? { mods: [{ layer: '4', affected: who, modify: { k: 'addTypes', supertypes: [s as 'legendary'], types: [], subtypes: [] } }] } : null));
 /** "Enchanted creature can block only creatures with flying", "can't block creatures you control" (CR 509.1b). */
-const attachedBlocks: P<StaticRead> = map(seq(lit('enchanted creature'), alt<P<ObjectFilter>[]>(
+const attachedBlocks: P<StaticRead> = map(seq(opt(whileFirst), lit('enchanted creature'), alt<P<ObjectFilter>[]>(
   map(seq(lit('can block only creatures with'), keywordName), ([, kw]) => ({ types: ['creature' as const], not: { keyword: kw } })),
-  map(seq(lit("can't block"), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? f.f : null)))), ([, attackers]) => ({ mods: [rule({ k: 'cantBlockThose', affected: { t: 'enchanted' }, attackers })] }));
+  map(seq(lit("can't block"), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? f.f : null)))), ([cond, , attackers]) => ({ mods: [rule({ k: 'cantBlockThose', affected: { t: 'enchanted' }, attackers })], ...(cond ? { cond } : {}) }));
 
 /** "Enchanted creature's activated abilities can't be activated" (CR 602.5). */
 const attachedOff: P<StaticRead> = map(seq(lit("enchanted (creature's|permanent's|artifact's|land's) activated abilities can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) =>

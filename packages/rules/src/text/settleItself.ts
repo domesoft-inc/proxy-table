@@ -257,7 +257,7 @@ export function settleItself(said: AbilityBody, words: string): AbilityBody {
     if (!about && ofSelfAlone(body.ifCond) && !JSON.stringify(body.effect).includes('"controllerOfIt"')) return { ...body, effect: byItself(own(body.effect, false).e) };
     if (!about) body = { ...body, effect: ofOwnIf(body.effect) };
     const [first, ...rest] = body.effect.steps as [StepIR, ...StepIR[]];
-    const later = about ? { ...body.effect, steps: [first, ...byItself({ steps: rest }).steps] } : byItself(body.effect);
+    const later = about ? { ...body.effect, steps: [...(first.op === 'may' ? byItself({ steps: [first] }).steps : [first]), ...byItself({ steps: rest }).steps] } : byItself(body.effect);
     const them = /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
     const out = them ? toThem(later) : later;
     return { ...body, effect: notTheToken(out) };

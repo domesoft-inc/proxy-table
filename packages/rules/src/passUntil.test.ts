@@ -5,7 +5,7 @@ import { apply, defaultAnswer, waitingOn } from './engine.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
 import { defaultStops } from './state.js';
 import { begin as beginPassing, glimpse, type Glimpse } from './passing.js';
-import { playTable, written, type PlayTable } from './testing/play.js';
+import { playTable, read, written, type PlayTable } from './testing/play.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 import { basic, placed as place } from './testing/scenario.js';
 import { viewFor } from './view.js';
@@ -249,6 +249,54 @@ describe('"Pass until your turn"', () => {
     t.d.answerDefault(0);
     others(t, 0);
     expect(at(t)).toMatchObject({ turn: turn + 1, step: 'main1', seat: 0 });
+  });
+});
+
+describe('costs to attack or block that are a choice of objects (CR 508.1g-i, 509.1d-f)', () => {
+  const brute = (text: string) => read(written('Test Brute', 'Creature — Beast', '{1}', text, { pt: '2/2' }));
+  const costly = brute("Test Brute can't attack unless you sacrifice a land.");
+  const fields = () => [placed(basic('Swamp')), placed(basic('Island'))];
+  it('whoever passes until their turn and blocks is asked what to tap, and the passing goes on after it', () => {
+    const t = mainOf(2, 1, { battlefield: [[placed(brute("Test Brute can't attack or block unless you tap an untapped creature you control not declared as an attacking or blocking creature this combat.")), placed(bear('Test Ox')), placed(bear('Test Cow'))], [placed(bear())]] });
+    const { turn } = at(t);
+    press(t, 0, 'myTurn');
+    t.d.pass(1);
+    t.d.act(1, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Test Bear'), target: { player: 0 } }] } });
+    others(t, 0);
+    t.d.pass(0);
+    others(t, 0);
+    expect(at(t)).toMatchObject({ seat: 0, asks: 'blockers' });
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'blockers', blocks: [{ id: t.sc.id('Test Brute'), attackers: [t.sc.id('Test Bear')] }] } });
+    expect(at(t)).toMatchObject({ turn, seat: 0, asks: 'chooseObjects' });
+    expect(until(t, 0)).toEqual({ k: 'myTurn', turn });
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'chooseObjects', objs: [t.sc.id('Test Cow')] } });
+    expect([t.sc.find('Test Cow').status.tapped, t.sc.find('Test Ox').status.tapped]).toEqual([true, false]);
+    others(t, 0);
+    expect(at(t)).toMatchObject({ turn: turn + 1, step: 'main1', seat: 0 });
+  });
+  it('whoever passes their own turn attacks with nothing and is not asked', () => {
+    const t = game(2, { battlefield: [[placed(costly), ...fields()]] });
+    const { turn } = at(t);
+    press(t, 0, 'endOfTurn');
+    others(t, 0, (s) => s.turn.number > turn);
+    expect(at(t).turn).toBe(turn + 1);
+    expect(t.names(t.sc.state.zones.battlefield).sort()).toEqual(['Island', 'Swamp', 'Test Brute']);
+  });
+  it('the choice for an attack just declared waits for a player who passes to the end of the turn', () => {
+    const t = game(2, { battlefield: [[placed(costly), ...fields()]] });
+    others(t, 0);
+    t.d.pass(0);
+    others(t, 0);
+    while (at(t).asks !== 'attackers') { t.d.pass(0); others(t, 0); }
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Test Brute'), target: { player: 1 } }] } });
+    expect(at(t)).toMatchObject({ seat: 0, asks: 'chooseObjects' });
+    const { turn } = at(t);
+    press(t, 0, 'endOfTurn');
+    others(t, 0);
+    expect(at(t)).toMatchObject({ turn, seat: 0, asks: 'chooseObjects' });
+    t.d.act(0, { t: 'answer', prompt: t.sc.state.pending!.prompts[0]!.id, answer: { k: 'chooseObjects', objs: [t.sc.id('Swamp')] } });
+    others(t, 0, (s) => s.turn.number > turn);
+    expect([at(t).turn, t.life(1)]).toEqual([turn + 1, 38]);
   });
 });
 

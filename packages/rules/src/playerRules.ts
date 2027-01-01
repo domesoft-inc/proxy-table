@@ -11,7 +11,7 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
-import { enchantedPlayer } from './enchantPlayer.js';
+import { enchantedPlayer, eventPlayerIs } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
@@ -72,6 +72,7 @@ function names(f: InForce, who: string, seat: Seat, state?: GameState): boolean 
   if (who === 'you') return f.controller === seat;
   if (who === 'eachOpponent') return f.controller !== seat;
   if (who === 'defendingPlayer') return state?.turn.combat?.attackers.find((a) => a.id === f.source)?.defender === seat;   // CR 508.5
+  if (who === 'hostController') return state !== undefined && eventPlayerIs(state, 'attachedController', seat, f.source);   // CR 303.4m
   if (who === 'enchantedPlayer') return state !== undefined && enchantedPlayer(state, f.source) === seat;
   return who === 'eachPlayer';
 }
@@ -378,7 +379,7 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 // ---------------------------------------------------------------------------------------------
 
 /** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
-export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles', but?: ObjId): boolean {
+export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles' | 'becomeSuspected', but?: ObjId): boolean {
   // A stun counter that can't be removed keeps it tapped (CR 122.1d, 101.2).
   if (what === 'becomeUntapped' && (findObject(state, id)?.counters.stun ?? 0) > 0 && counterStays(state, lib, id, 'stun')) return true;
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));

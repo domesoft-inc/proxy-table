@@ -44,7 +44,8 @@ function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
 }
 
 /** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
-const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
+/** As it is now, without its abilities. */
+export const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
 /** CR 110.4. */
 const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
@@ -481,6 +482,7 @@ export function turnedObjects(state: GameState, turned: Extract<Quantity, { turn
   if (turned === 'died') return log?.asDied ?? [];
   if (turned === 'cast') return log?.asCast ?? [];
   if (turned === 'entered') return log?.asEntered ?? [];
+  if (turned === 'attacked') return log?.asAttacked ?? [];
   const gone = (log?.asGone ?? []).filter((x) => turned === 'left' || x.to === (turned === 'exiled' ? 'exile' : 'hand')).map((x) => x.d);
   return turned === 'left' ? [...(log?.asDied ?? []), ...gone] : gone;
 }

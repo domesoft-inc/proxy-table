@@ -123,6 +123,9 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
     map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
+    map(seq(lit('must be blocked by two or more creatures if able')), () => [rule({ k: 'mustBeBlockedBy', affected: who, n: 2 })]),
+    map(seq(lit('must be blocked by'), word('a', 'an'), filterPhrase, lit('if able')), ([, , f]) =>
+      (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [rule({ k: 'mustBeBlockedBy', affected: who, by: f.f })])),
     // Costs other than mana (CR 508.1g, 509.1d).
     map(seq(lit("can't attack unless you"), deedCost), ([, cost]) => (itself ? [rule({ k: 'attackCost', affected: who, cost })] : null)),
     map(seq(lit("can't attack unless their controller sacrifices a"), filterPhrase, lit('of their choice'), thoseSame(who, lit("that's attacking"))), ([, f]) =>

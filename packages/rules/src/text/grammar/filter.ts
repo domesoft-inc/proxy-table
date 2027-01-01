@@ -280,6 +280,8 @@ const twoSorts: P<Suffix> = map(seq(oneSort, alt(word('or'), lazy(() => andOr)),
  */
 const thatIs: P<Suffix> = alt<P<Suffix>[]>(
   twoSorts,
+  // "A card that's an Assassin or has freerunning": either.
+  map(seq(word('a', 'an'), subtype, lit('or has'), keywordName), ([, s, , kw]): Suffix => ({ anyOf: [{ subtypes: [s.subtype] }, { keyword: kw as KeywordId }] })),
   map(seq(many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), eitherJoin, 1), not(word('and'))), ([subs]): Suffix => ({ subtypes: subs })),
   // "Each other creature you control that's a token or a Rabbit".
   map(seq(lit('a token or'), word('a', 'an'), subtype), ([, , s]): Suffix => ({ anyOf: [{ token: true }, { subtypes: [s.subtype] }] })),
@@ -432,7 +434,10 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),
   map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
+  // "a legendary or Rat card": either.
+  map(seq(word('legendary'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ supertypes: ['legendary' as const] }, { subtypes: [sub] }] } })),
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
+  map(seq(lit('artifact , enchantment , or legendary'), ahead(cardNoun)), () => ({ more: { anyOf: [{ types: ['artifact' as const, 'enchantment' as const] }, { supertypes: ['legendary' as const] }] } })),
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   // "Snow and Zombie creatures": either (several of them, so none has to be both).
   beginsWith((t, i, c) => { const r = snowAnd(t, i, c); return r && manyNoun(t, r.i, c) ? { v: { more: { anyOf: [{ supertypes: [r.v[0] as Supertype] }, { subtypes: [r.v[2]] }] } }, i: r.i } : null; }, 'snow', 'legendary'),
