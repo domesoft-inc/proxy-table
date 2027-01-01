@@ -307,7 +307,7 @@ const wordsOf = (t: readonly Token[], from: number, to: number): string =>
 /** The targets of a divided amount: "any number of targets" (CR 115.4), "... target creatures and/or players", "... target creatures". */
 /** "... to any number of targets", with no "among". */
 const dividedTo: P<Ref> = (t, i, c) => { const r = lit('any number of targets')(t, i, c); return r ? { v: { t: 'target', i: 0, req: { what: 'any', min: 0, max: 99, text: 'any number of targets' } }, i: r.i } : null; };
-const dividedAmong: P<Ref> = (t, i, c) => {
+export const dividedAmong: P<Ref> = (t, i, c) => {
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
     map(seq(among, word('targets')), ([n]) => req('any', n)),
     map(seq(among, word('target'), lit('creatures , players , and / or planeswalkers')), ([n]) => req('any', n, { filter: { types: ['creature', 'planeswalker'] } })),

@@ -31,6 +31,16 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).
+  [/^(Enchanted creature) is an? ([A-Z][a-z]+) with base power and toughness (\d+\/\d+)\. It has ([a-z ]+) and loses all other abilities\.(?= *(?:\(|$))/gm, '$1 is a $2 and has base power and toughness $3.\n$1 loses all abilities and has $4.'],
+  [/\bwith mana value less than or equal to the amount of (\{E\}|life) paid this way\b/g, 'with mana value X or less, where X is the amount of $1 paid this way'],
+  [/\b(If it's (?:an enchanted creature|a creature that's enchanted) or) enchantment creature\b/g, '$1 an enchantment creature'],
+  // The same for a while: until when, said first.
+  [/\b(Until your next turn), (target player [^.\n]*?)can't cast ([a-z ]*spells)\./g, (_all: string, until: string, who: string, what: string) => who.charAt(0).toUpperCase() + who.slice(1) + "can't cast " + what + ' ' + until.charAt(0).toLowerCase() + until.slice(1) + '.'],
+  // One chooses, and it is done by them: two sentences.
+  [/\b([Tt]arget opponent chooses an? [a-z ]*permanent they control) and returns it to its owner's hand\./g, "$1. Return it to its owner's hand."],
+  [/\bIf the token is an? (Aura|creature|artifact|land)\b/g, (_all: string, what: string) => "If it's " + (/^[Aa]/.test(what) ? 'an ' : 'a ') + what],
+  [/\bSpells?,? or ability with one or more targets\b/g, 'spell or ability with one or more targets'],
   [/\b(Each (?:opponent|player)) with no cards in hand (?=loses|gains|draws)/g, '$1 who has no cards in hand '],
   [new RegExp('\\bPut (' + COUNTER + '(?: and ' + COUNTER + ')?) on (that creature|it) and (' + COUNTER + '(?: and ' + COUNTER + ')?) on (~|this [A-Za-z]+)\\.', 'g'), 'Put $1 on $2. Put $3 on $4.'],
   [/^As long as enchanted creature is attacking alone, it can't be blocked\./gm, "Enchanted creature can't be blocked as long as it's attacking alone."],
@@ -65,7 +75,6 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
       + both.map((b, n) => ' | ' + (n + 1) + ' | ' + (b.how === 'tap' ? 'Tap all untapped ' : 'Untap all tapped ') + b.k + 's that player controls.').join('');
   }],
   [/\bthe number of coins that came up heads\b/g, 'the number of flips you won'],
-  [/\b(Take an extra turn after this one\.) Skip the untap step of that turn\./g, '$1 You skip your next untap step.'],
   // Targets that differ, with the limit on each said first (together.ts).
   [/\bReturn from your graveyard to the battlefield any number of target ([a-z ]+ cards) that each have a different mana value X or less\./g, 'Return any number of target $1 with mana value X or less with different mana values from your graveyard to the battlefield.'],
   // Chosen in secret and shown in the next breath.
@@ -75,8 +84,6 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/(\bChoose target spell\. [^\n]*)\bcounter the chosen spell\b/g, '$1counter that spell'],
   [/\bthat player gains control of ~, untaps it, and puts (an? [a-z+\-/0-9]+ counter) on it\. It gains\b/g, 'that player gains control of ~. Untap ~. Put $1 on ~. ~ gains'],
   [/\b(attacks a player and isn't blocked, )that player's life total becomes\b/g, "$1defending player's life total becomes"],
-  // It enters with two counters of different kinds: put on it as soon as it is there.
-  [/\b(onto|to) the battlefield under (its owner's|your) control with an? ([a-z+\/0-9-]+) counter and an? ([a-z+\/0-9-]+) counter on it\./g, '$1 the battlefield under $2 control. Put a $3 counter and a $4 counter on it.'],
   [/\bFor each ([a-z ]*card) revealed this way, add (\{[WUBRGC]\}) and you gain (\d+) life\./g, 'Add $2 for each $1 revealed this way. You gain $3 life for each $1 revealed this way.'],
   // A counter put on or taken off: one of the two, chosen as it is done.
   [/\bPut (an? [a-z+\-/0-9]+ counter) on (target [^.,\n]+) or remove one from it\./g, (_all: string, counter: string, what: string) => 'Choose ' + what + '. Choose put or remove: | 1 | Put ' + counter + ' on that permanent. | 2 | Remove ' + counter + ' from that permanent.'],
@@ -111,4 +118,34 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
     const then = rest.replace(/\btarget (?:opponent|player)\b/, 'that player').replace(/\bTarget (?:opponent|player)\b/, 'That player');
     return (shown[0] ? 'Choose target ' + (shown[0][1] as string) + '. C' + head.slice(1) : head) + rowsFor('', kinds, then.charAt(0).toUpperCase() + then.slice(1));
   }],
+  [/\bUntil end of turn, double (target [a-z ]*creature(?: you control)?)'s (power and toughness|power|toughness)( (?:X|two|three|four) times)?\./g, (_all: string, who: string, what: string, often: string | undefined) => 'Double the ' + what + ' of ' + who + (often ?? '') + ' until end of turn.'],
+  [/^(~|[A-Z][^.\n]*?) has ([a-z ]+) unless it's ((?:un)?tapped|attacking|blocking|attacking or blocking)\.$/gm, "$1 has $2 as long as it isn't $3."],
+  // Two things it is given, one of them quoted: as if it were said in one go.
+  [/\b(becomes an? \d+\/\d+ [A-Z][A-Za-z ]* (?:artifact )?creature) and gains ([a-z ]+(?:, [a-z ]+)*),? and (?=")/g, '$1 with $2 and '],
+  [/\b(spell, it enters with [^.\n]*counters? on it) and gains /g, '$1 and it gains '],
+  [/\b([Ss])acrifice each other (creature|artifact|enchantment|land|permanent) you control\b/g, '$1acrifice all other $2s you control'],
+  [/\b(Destroy target creature\b[^.\n]*\. If )another creature died this turn\b/g, '$1a creature besides it died this turn'],
+  [/\b(under that player's control at the beginning of )their (next (?:upkeep|end step|turn))\b/g, "$1that player's $2"],
+  [/\b(prevent that damage and )that creature's owner shuffles it\b/g, '$1its owner shuffles it'],
+  [/\bReturn to your hand all cards in your graveyard that you (cycled or discarded|discarded) this turn\b/g, 'Return all cards in your graveyard that you $1 this turn to your hand'],
+  // CR 702.135a.
+  [/\b(has|have|gains?) afterlife 1\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying"'],
+  // CR 702.186b: what the infinity sign stands for.
+  [/^\u221e \u2014 ([^\n"]+)$/gm, 'As long as ~ is harnessed, it has "$1"'],
+  [/\bExile all opponents' graveyards\./g, "Exile each opponent's graveyard."],
+  [/\b([Tt]arget [^.\n]*\. Its controller reveals cards from the top of their library until they reveal a [a-z ]*card that shares a card type with) that permanent\./g, '$1 it.'],
+  [/\bdeals X damage to any other target and X damage to itself, where X is its power\./g, 'deals damage equal to its power to any other target and as much to itself.'],
+  [/\b([Ss]urveil 1\.) If you put an? ([a-z, ]*?)card into your graveyard this way, put (?:that card|it) into your hand\./g, '$1 Put all $2cards milled this way into your hand.'],
+  // Surveilled into the graveyard: put there from the top of the library, as by milling.
+  [/\b([Ss]urveil (?:\d+|X)\.) If you put (an? [a-z, ]*?card) into your graveyard this way, (?![^.\n]*\b(?:that card|it)\b)/g, '$1 If $2 was milled this way, '],
+  [/\bLands you control gain all basic land types until end of turn\./g, 'Lands you control become every basic land type in addition to their other types until end of turn.'],
+  [/\b([Dd]ouble|[Tt]riple) (target [a-z ]*creature(?: you control)?)'s (power and toughness|power|toughness) until end of turn\./g, '$1 the $3 of $2 until end of turn.'],
+  // "Exile all artifacts and all enchantments": one instruction about either kind (CR 608.2e: they go together).
+  [/\b([Ee]xile|[Dd]estroy) all ([a-z]+)((?:, all [a-z]+)*),? and all ([a-z]+)\./g, (all: string, verb: string, a: string, mid: string, z: string) => {
+    const kinds = [a, ...[...mid.matchAll(/all ([a-z]+)/g)].map((m) => m[1] as string), z];
+    if (!kinds.every((k) => /^(?:artifact|creature|enchantment|land|planeswalker|battle)s$/.test(k))) return all;
+    return verb + ' all ' + (kinds.length === 2 ? kinds.join(' and ') : kinds.slice(0, -1).join(', ') + ', and ' + z) + '.';
+  }],
+  // X stands for the same power in the sentence after (CR 107.3m would have it once for the whole ability).
+  [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If $3 was sacrificed this way, draw cards equal to the sacrificed creature's power."],
 ];

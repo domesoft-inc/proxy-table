@@ -354,7 +354,7 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
       const chosen = [...new Set(chosenOf(answers, 0))].filter((id) => top.includes(id));
       answers = null;
       if (step.op === 'scry') moveAll(run, chosen, 'library', 'effect', { pos: 'bottom' });
-      else for (const id of moveAll(run, chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
+      else for (const id of moveNoted(run, 'milled', chosen, 'graveyard', 'effect')) if (findObject(state, id)?.zone === 'graveyard') (turnLog(state).cameBy ??= {})[id] = 'surveil';
     }
     // CR 701.22c: a scry or surveil of nothing is no event.
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(step.op === 'surveil' ? { surveil: true as const } : {}), n: top.length });

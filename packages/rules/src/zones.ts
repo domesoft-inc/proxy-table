@@ -876,7 +876,8 @@ function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, p
 export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   let count = Math.max(0, Math.floor(n));
   const without = drawsWithout(state);
-  // "Instead you and that player each draw a card" before "plus one", where both would apply: the order that leaves this player more (CR 616.1).
+  // "Instead you and that player each draw a card" before "plus one", where both would apply. The order is the choice of the player who draws, the one affected (CR 616.1), never of whoever controls
+  // either effect; the two orders differ in nothing but how many cards that player gets, so the order that gives more is taken without asking.
   const whole = count > 0 ? drawingEffects(state, lib, seat, without) : [];
   const shared = whole.find((c) => c.rep.apply.k === 'eachDrawsOne');
   let other: Applicable | null = null;

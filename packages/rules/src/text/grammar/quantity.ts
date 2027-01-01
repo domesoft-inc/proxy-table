@@ -254,6 +254,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), alt(lit('life you gained this turn'), lit("life you've gained this turn"))), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
+  map(alt(lit('the total life lost by all players this turn'), lit('the total life all players lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'anyone' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), alt(lit('life you lost this turn'), lit("life you've lost this turn"))), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
   map(seq(lit('the number of cards looked at while'), word('scrying', 'surveilling'), lit('this way')), () => ({ bound: LOOKED_AT })),
   map(lit("the number of spells you've cast this turn"), () => ({ happened: 'spell' as const, who: 'you' as const })),

@@ -37,7 +37,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana', 'leastCost'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -207,6 +207,7 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
+    if (loyalty && rule.exceptLoyalty) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
     if (rule.cycling && !(ir && countedSort(ir) === 'cycling')) continue;   // CR 702.29a
     if (rule.from && !rule.from.includes(source.zone)) continue;
@@ -631,7 +632,9 @@ export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: s
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
   colored?: CostSymbol[];
   /** What its caster may still take for life, before saying so (lifeForLess.ts). */
-  offers?: { source: ObjId; name: string; life: number; less: string }[] }
+  offers?: { source: ObjId; name: string; life: number; less: string }[];
+  /** The least mana the spell costs, once everything else is counted. */
+  least?: number }
 
 const symbolWords = (s: CostSymbol): string =>
   s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : s.kind === 'colorless' ? '{C}' : s.kind === 'snow' ? '{S}' : s.kind === 'x' ? '{X}' : 'mana';
@@ -696,6 +699,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   };
   for (const f of rulesInForce(state, lib)) {
     const rule = f.rule;
+    if (rule.k === 'leastCost' && rule.n > (found.least ?? 0)) { found.least = rule.n; found.notes.push('no less than {' + rule.n + '} (' + f.name + ')'); }
     if (rule.k !== 'costChange' || rule.self) continue;
     const who = f.seats !== null ? f.seats.includes(caster) : rule.who === 'you' ? caster === f.controller : rule.who === 'eachOpponent' ? caster !== f.controller : rule.who === 'eachPlayer';
     if (!who || !fits(state, rule.spells, { ...d, controller: caster }, f, lib)) continue;

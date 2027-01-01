@@ -1,10 +1,12 @@
 // "The owner of target permanent shuffles it into their library" (CR 701.24, 400.3).
 import type { StepIR } from '../ir.js';
-import type { Seat } from '../state.js';
+import type { ObjId, Seat } from '../state.js';
+import { apnapOrder, getObject } from '../state.js';
+import { tuck } from './tuck.js';
 import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { IT_OWNER, askFor, moveAll, objectsAfterCost, objectsOf, onBattlefield, playersOfRef, withoutObject } from './context.js';
+import { IT_OWNER, askFor, chosenOf, moveAll, objectsAfterCost, objectsOf, onBattlefield, playersOfRef, withoutObject } from './context.js';
 import { moveNoted } from './results.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
@@ -47,8 +49,41 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
 }
 
 /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4, 608.2d): asked in front of everyone, then moved. */
+/** "For each attacking creature, its owner puts it on their choice of the top or bottom": each owner in turn order says which of theirs go on top and in what order, then which lie below; all of them go at once (CR 101.4, 401.4). */
+function eachOwnerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const kept = memo.scr as { at: number; part: 'top' | 'bottom'; top: ObjId[]; bottom: ObjId[] } | null;
+  const now = kept ?? { at: 0, part: 'top' as const, top: [], bottom: [] };
+  const all = objectsOf(run, step.what);
+  const ofOwner = (seat: Seat): ObjId[] => all.filter((id) => getObject(state, id).owner === seat);
+  const seats = apnapOrder(state).filter((s) => ofOwner(s).length > 0);
+  let { at, part } = now;
+  let given = answers;
+  for (;;) {
+    const seat = seats[at];
+    if (seat === undefined) break;
+    const from = ofOwner(seat).filter((id) => !now.top.includes(id));
+    if (!given) {
+      if (part === 'bottom' && from.length < 2) { now.bottom.push(...from); at += 1; part = 'top'; continue; }
+      memo.scr = { at, part, top: now.top, bottom: now.bottom };
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'putting cards into their library', private: true,
+        body: { k: 'chooseObjects', from, min: part === 'top' ? 0 : from.length, max: from.length, text: part === 'top' ? 'Choose those that go on top of your library, the one to lie on top first. The others go on the bottom.' : 'Choose the order in which these lie on the bottom of your library, the lowest last.' },
+        default: { k: 'chooseObjects', objs: part === 'top' ? [] : from },
+      }));
+    }
+    const said = [...new Set(chosenOf(given, 0))].filter((id) => from.includes(id));
+    given = null;
+    if (part === 'top') { now.top.push(...said); part = 'bottom'; } else { now.bottom.push(...said, ...from.filter((id) => !said.includes(id))); at += 1; part = 'top'; }
+  }
+  const there = onBattlefield(state, all);
+  memo.them = [...tuck(run, now.top, 'top'), ...tuck(run, now.bottom, 'bottom'), ...withoutObject(state, there)];
+  return 'next';
+}
+
 export function ownerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  if (step.what.t === 'each') return eachOwnerTucks(run, step, answers);
   const id = objectsOf(run, step.what)[0];
   if (id === undefined) return 'next';
   const { owner } = chars(state, lib, id);

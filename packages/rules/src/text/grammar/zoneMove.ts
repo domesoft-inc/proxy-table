@@ -8,13 +8,11 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target, severalTargets } from './target.js';
+import { ORDINAL_WORDS } from './vocab.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
-
-/** How many cards lie above it (CR 401.4). */
-const NTH: Readonly<Record<string, number>> = { fourth: 3, fifth: 4, sixth: 5, seventh: 6, eighth: 7, ninth: 8, tenth: 9 };
+type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'entersWith' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -31,6 +29,8 @@ const howPart: P<How> = alt<P<How>[]>(
   map(alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")), () => ({ under: 'thatPlayer' as const })),
   // "attached to that creature" (CR 303.4i, 301.5).
   map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' || r.t === 'several' ? null : { attachTo: r })),
+  // "with a flying counter and a first strike counter on it": one of each kind (CR 614.1c).
+  map(seq(word('with'), many(map(seq(word('a', 'an'), counterKind, word('counter')), ([, kind]) => kind), alt(seq(punct(','), opt(word('and'))), word('and')), 2), lit('on (it|them)')), ([, kinds]) => (new Set(kinds).size === kinds.length ? { entersWith: kinds.map((kind) => ({ kind, n: 1 })) } : null)),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
   map(seq(word('with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on (it|them)'), opt(alt(lit("if it's a creature"), lit('if it is a creature')))), ([, n, , kind, , , only]) => (typeof n === 'number' ? { counters: { kind, n }, ...(only !== undefined ? { countersIf: { types: ['creature' as const] } } : {}) } : null)),
 );
@@ -62,7 +62,7 @@ export const how: P<How> = map(many(howPart), (parts) => {
 export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}), ...(h.flipped ? { flipped: true as const } : {}),
-  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
+  ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.countersIf ? { countersIf: h.countersIf } : {}), ...(h.entersWith ? { entersWith: h.entersWith } : {}), ...(h.attacking ? { attacking: true as const } : {}), ...(h.attackingWho ? { attackingWho: h.attackingWho } : {}),
   ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 
@@ -105,6 +105,9 @@ function inYourYard(of: readonly Ref[]): Ref[] | null {
 
 /** Target cards of your own graveyard: "your library" is then their owner's (CR 400.3). */
 const yourYard = (what: Ref): boolean => what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you';
+
+/** "Third from the top", as a place in a library counted from 0 (CR 401.7). */
+const fromTop: P<number> = map(seq(word(...ORDINAL_WORDS.slice(1)), lit('from the top')), ([w]) => ORDINAL_WORDS.indexOf(w));
 
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Target player puts all the cards from their graveyard on the bottom of their library in a random order" (CR 401.4).
@@ -156,9 +159,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Shuffle any number of cards from your hand into your library, then draw that many cards".
   map(lit('shuffle any number of cards from your hand into your library , then draw that many cards'), (): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: { cards: 'hand', of: 'you' }, upTo: true }, { op: 'move', what: { t: 'it' }, to: 'library', tally: true }, { op: 'shuffle', who: 'you' }, { op: 'draw', who: 'you', n: { result: 'tucked' } }]),
   map(seq(word('shuffle'), count, lit('(card|cards) from your hand into your library')), ([, n]): Steps => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library' }, { op: 'shuffle', who: 'you' }]),
-  map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
-  map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
-  map(seq(word('put'), objectRef, alt(lit("into its owner's library"), lit('into your library')), word(...Object.keys(NTH)), lit('from the top')), ([, what, , w]): Steps => [{ op: 'move', what, to: 'library', pos: NTH[w] as number }]),
+  map(seq(word('put'), objectRef, alt(lit("into its owner's library"), lit('into your library')), fromTop), ([, what, , pos]): Steps => [{ op: 'move', what, to: 'library', pos }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into its owner's library"), word('fourth', 'fifth', 'sixth', 'seventh'), lit('from the top')), ([, what, , nth]): Steps => [{ op: 'move', what, to: 'library', pos: ['fourth', 'fifth', 'sixth', 'seventh'].indexOf(nth) + 3 }]),
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),

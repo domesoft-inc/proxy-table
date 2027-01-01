@@ -276,7 +276,7 @@ const landTypeMod = (type: string | null, from: string[] | undefined, also: bool
   layer: '4', modify: also ? { k: 'addTypes', supertypes: [], types: [], subtypes: type === null ? [] : [type] } : { k: 'setTypes', supertypes: null, types: null, subtypes: type === null ? [] : [type], landTypes: true },
   ...(type === null ? { choice: { k: 'landType' as const, ...(from ? { from } : {}) } } : {}),
 });
-const keepsOthers = map(opt(lit('in addition to its other types')), (x) => x !== undefined);
+const keepsOthers = map(opt(lit('in addition to (its|their) other types')), (x) => x !== undefined);
 /** "becomes the color of your choice", "becomes an Island", "becomes the basic land type of your choice" (CR 105.3, 205.1a, 305.7, 608.2d). The land types only of what is a land (ofLand). */
 const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<BecomeMod>[]>(
   map(lit('the color of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color' } })),
@@ -285,6 +285,8 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
   map(lit('the creature type of your choice in addition to its other types'), (): BecomeMod => ({ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [] }, choice: { k: 'creatureType' } })),
   map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
   map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
+  // "Every basic land type in addition to their other types" (CR 305.7).
+  map(seq(lit('every basic land type'), keepsOthers), ([, also]): BecomeMod | null => (also ? { layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: Object.keys(BASIC_LAND_MANA) } } : null)),
   map(seq(basicLandType, word('or'), basicLandType), ([a, , b]) => landTypeMod(null, [a, b], false)),
   map(seq(basicLandType, not(alt(inAddition, joiner))), ([a]) => landTypeMod(a, undefined, false)),
 )), ([, m]) => [m]);

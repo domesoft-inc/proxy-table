@@ -201,6 +201,9 @@ function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
 
 /** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
 function equipSaidMore(text: string, ctx: ParseCtx): KeywordRead | null {
+  const crew = /^(Crew \d+)\. Activate only once each turn\.?$/i.exec(text.trim());
+  const crewed = crew ? whole(keywordRead)(lex(strip(crew[1] as string)), 0, ctx)?.v : undefined;
+  if (crewed?.kw === 'crew') return { ...crewed, limit: 'oncePerTurn' };
   const m = /^(Equip\b[^.]*)\. (?:This ability costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)|(Activate only once each turn))\.?$/i.exec(text.trim());
   const equip = m ? whole(keywordRead)(lex(strip(m[1] as string)), 0, ctx)?.v : undefined;
   if (!m || equip?.kw !== 'equip') return null;
@@ -613,7 +616,7 @@ function chooseCommander(body: AbilityBody): AbilityBody {
 }
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
-const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills'];
+const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife', 'step', 'mills', 'putIntoGraveyard'];
 
 /** "If a player lost 4 or more life this turn": the player looked at in there is each of them in turn, and nobody else. */
 const isGroupCond = (v: unknown): boolean => typeof v === 'object' && v !== null && 'c' in v && v.c === 'forPlayer' && 'who' in v && v.who !== 'thatPlayer';
@@ -697,7 +700,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
-      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') || (s.when.ev === 'dealsDamage' && !s.when.victim && !s.when.or && s.when.whose !== undefined && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -1696,8 +1699,11 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       const head = m[1] ? effectBody(m[1], lex(m[1]), c).steps : [];
       return { bodies: [{ kind: 'spell', effect: { steps: [...head, modalStep(text, modes, c)] } }] };
     }
-    const eff = effectBody(text, toks, c);
-    if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps } }] };
+    // "X can't be 0.": said of the cost (CR 107.3a).
+    const zero = /\s*X can't be 0\./.exec(outsideQuotes(text));
+    const rest = zero ? text.slice(0, zero.index) + text.slice(zero.index + zero[0].length) : text;
+    const eff = zero ? effectBody(rest, lex(rest), c) : effectBody(text, toks, c);
+    if (eff.steps.length > 0 && !eff.steps.every((s) => s.op === 'manual')) return { bodies: [{ kind: 'spell', effect: { steps: eff.steps }, ...(zero ? { xMin: 1 } : {}) }] };
     return null;
   }
   // "If ~ was kicked, it enters with two +1/+1 counters on it and with haste" (CR 702.33e): the ability it has as long as it is that permanent.
@@ -1791,6 +1797,8 @@ function openingHand(text: string, c: ParseCtx): AbilityBody | null {
   const mine = (rule: Omit<Extract<RuleModIR, { k: 'openingHand' }>, 'k'>): AbilityBody => ({ kind: 'static', zone: 'hand', mods: [{ rule: { k: 'openingHand', ...rule } }] });
   const begins = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield\.?$/i.exec(text);
   if (begins) return mine(begins[1] === undefined ? {} : { notFirst: true });
+  const lucky = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield with an? ([a-z]+) counter on it(\. if you do, exile a card from your hand)?\.?$/i.exec(text);
+  if (lucky) return mine({ ...(lucky[1] === undefined ? {} : { notFirst: true as const }), counter: (lucky[2] as string).toLowerCase(), ...(lucky[3] === undefined ? {} : { exiles: true as const }) });
   const reveals = /^you may reveal ~ from your opening hand\. if you do, (.+)$/i.exec(text)?.[1];
   if (reveals === undefined) return null;
   const moments: [string, TriggerIR][] = [

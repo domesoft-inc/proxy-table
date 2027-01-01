@@ -8,7 +8,7 @@ import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZO
 import { withTokenReader } from './tokenText.js';
 import { objName, seatName, STEP_LABEL, type Names } from './words.js';
 
-const MARKS: readonly HandMark[] = ['solved', 'monstrous', 'renowned', 'saddled'];
+const MARKS: readonly HandMark[] = ['solved', 'monstrous', 'renowned', 'saddled', 'harnessed'];
 /** The dungeons of the rules (packages/rules dungeons.ts), which this screen knows by name alone. */
 const DUNGEONS: readonly DungeonName[] = ['Lost Mine of Phandelver', 'Dungeon of the Mad Mage', 'Tomb of Annihilation', 'Undercity'];
 

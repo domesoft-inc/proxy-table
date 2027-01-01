@@ -107,7 +107,7 @@ export function noteCountered(run: Run, was: ObjId, lki: Derived, card: CardKey 
  * Moves objects at the same time (CR 608.2c) like moveAll, and notes each one that really moved
  * as of. Returns the new ids of those that arrived somewhere.
  */
-export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}, own: (id: ObjId) => Partial<MoveRequest> = () => ({})): ObjId[] {
   const { state, lib } = run;
   // Whose spell or ability caused it is known to all (CR 701.9a).
   if (cause === 'discard') over = { by: run.you, ...over };
@@ -117,7 +117,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? over : {}) }); }), momentOf(run, of + to));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }), momentOf(run, of + to));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {
@@ -218,7 +218,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; theirs?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -236,7 +236,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       syncTurnLog(run.state, run.lib);
       return run.state.players.reduce((n, _p, s) => (q.filter?.controller === 'thatPlayer' && !players(run, 'thatPlayer').includes(s) ? n : n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0))), 0);
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
-    case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
+    case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: {

@@ -111,6 +111,8 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
 }
 
 type Enough = Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>;
+
+/** What would be enough for each permanent hit, before the damage (CR 120.10). */
 function enoughFor(run: Run, hits: readonly Hit[]): Enough {
   const { state, lib } = run;
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
@@ -140,7 +142,12 @@ function deal(run: Run, own: readonly Hit[], answers: Answer[] | null): Out | nu
   memo.random = null;
   delete memo.gathered;
   began(run, 'damage');
-  const dealt = dealDamage(state, lib, hits, false, picks);
+  noteDealt(run, hits, dealDamage(state, lib, hits, false, picks), pre);
+  return null;
+}
+
+/** What was dealt is remembered for "this way", with how much of it was excess. */
+function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre: Enough): void {
   // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
   // sources that hit one permanent at once are taken together (CR 120.10): its excess is what they
   // dealt beyond what was enough, and 1 is enough once a source with deathtouch has dealt some
@@ -164,7 +171,6 @@ function deal(run: Run, own: readonly Hit[], answers: Answer[] | null): Out | nu
     }
     resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
   });
-  return null;
 }
 
 /** From here on damage is gathered, or what was gathered is dealt now (StepIR damage.withNext, effects/loop.ts). */
@@ -241,6 +247,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
+  // Divided evenly among what is still a legal target (CR 107.1a, 608.2b).
+  const among = step.evenly ? objs.length + playersMeant(run, step.to).length : 1;
+  const evenly = (x: number): number => (step.evenly ? Math.floor(x / Math.max(1, among)) : x);
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
   if (step.random && !memo.random) {
     memo.random = {};
@@ -256,8 +265,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     const id = struck?.[from.id];
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
+    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
   ]);
   if (step.spill) spillOver(run, hits, enoughFor(run, hits), step.spill);
   // "3 damage to each creature and each player", "for each creature, ~ deals 1 damage to it": dealt together with what comes next (CR 120.3, 608.2f).
@@ -335,7 +344,9 @@ export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null 
   if (asked) { if (step.pair) run.memo.them = named; return asked; }
   noteActed(state, a, 'fights');
   noteActed(state, b, 'fights');
-  dealDamage(state, lib, hits, false, picks);
+  const pre = enoughFor(run, hits);
+  began(run, 'damage');
+  noteDealt(run, hits, dealDamage(state, lib, hits, false, picks), pre);
   if (step.pair) run.memo.them = [a, b];
   return 'next';
 }

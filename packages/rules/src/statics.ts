@@ -114,7 +114,11 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     const host = hostOf(p);
     // "Equipped creature gets +1/+0 for each Equipment attached to it".
     if (f.attachedTo === 'host') { if (host === null || hostOf(all?.find((x) => x.obj.id === source)) !== host) return false; }
-    else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+    else if (f.attachedTo === 'yourCreature' || f.attachedTo === 'yourPermanent') {
+      // Said of what "you" control (CR 109.5), as it is controlled by then.
+      const on = host === null ? undefined : all?.find((x) => x.obj.id === host);
+      if (!on || you === undefined || on.controller !== you || (f.attachedTo === 'yourCreature' && !on.v.types.includes('creature'))) return false;
+    } else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
   if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat || f.ofEnchanted) return false;
@@ -377,7 +381,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
-    case 'endStep': return state.turn.step === 'end' && state.turn.active === you;
+    case 'endStep': return state.turn.step === 'end' && (state.turn.active === you) === (c.whose === 'your');
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
@@ -444,7 +448,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Said of a resolving effect only (effects/flow.ts).
     case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
-    case 'castHow': return castHow(state.objects[source], c);
+    case 'castHow': return castHow(state, state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
     case 'playerChosen': return null;
@@ -481,7 +485,7 @@ export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e
 function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], you: Seat, source: ObjId): Quantity {
   if (typeof q === 'number') return q;
   if ('times' in q) return { ...q, of: eachOwn(state, q.of, all, you, source) };
-  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, p.obj.counters[q.kind] ?? 0])) };
+  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, countersOf(p.obj.counters, q.kind)])) };
   if ('ofEach' in q && q.ofEach === 'named') {
     const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
     return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };

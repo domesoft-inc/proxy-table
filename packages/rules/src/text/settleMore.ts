@@ -133,7 +133,7 @@ const countsFromSource = (w: TriggerIR): boolean => {
 /** Events of one or more cards that move together, which effects/pick.ts finds again. */
 const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
-const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills'];
+const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills', 'putIntoGraveyard'];
 const namesPlayer = (w: TriggerIR | undefined): boolean =>
   w !== undefined && (NAMES_A_PLAYER.includes(w.ev) || (w.ev === 'dealsDamage' && !w.victim && w.whose !== undefined));
 
@@ -264,7 +264,7 @@ const powersOnBoard = (rule: Rec): boolean => [rule.affected && (rule.affected a
   const n = isRec(f) && isRec(f.powerIs) ? f.powerIs.n : undefined;
   return n === undefined || typeof n === 'number' || (isRec(n) && (n.cards === 'hand' && n.of === 'you' || (isRec(n.count) && (n.count.zone ?? 'battlefield') === 'battlefield' && n.distinct === undefined && moreFields(n.count).size === 0)));
 });
-const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
+const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'attacksAsHasty', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
 /** The size of the source, or of what it is attached to. */
@@ -387,7 +387,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           // The spell is judged with what there is to compare it with (castWays.ts fits).
           if (k === 'altCostOf' && comparedOnBoard((mod.rule as Rec).spells)) { if (!only(mod, 'manaValueVs', 'colorCount')) return null; continue; }
           if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(k === 'castFrom' && comparedOnBoard(rest.cards) ? ['manaValueVs'] : []), ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
-        } else if ((mod.fits !== undefined && !only({ filter: mod.fits }, 'attached', 'counters', 'colorCount', 'anyOf')) || !only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(/"trait":(?!\{"notYours":true\})/.test(JSON.stringify(mod.affected)) ? [] : ['trait']), ...(comparedWith(mod.affected).every((r) => r.t === 'self') ? ['inCombatWith'] : []), 'attackingFoe') || !only({ modify: judgedAlone(mod.modify) }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...((mod.modify as Rec).k === 'addActivatedOf' ? ['sameNameAsSource'] : []))) return null;
+        } else if ((mod.fits !== undefined && !only({ filter: mod.fits }, 'attached', 'counters', 'colorCount', 'anyOf')) || !only({ affected: mod.affected }, ...(/"attachedTo":"your(?:Creature|Permanent)"/.test(JSON.stringify(mod.affected)) ? ['attachedTo'] : []), 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(/"trait":(?!\{"notYours":true\})/.test(String(mod.layer).startsWith('7') ? JSON.stringify(mod.affected).replace('"trait":{"makesMana":true}', '') : JSON.stringify(mod.affected)) ? [] : ['trait']), ...(comparedWith(mod.affected).every((r) => r.t === 'self') ? ['inCombatWith'] : []), 'attackingFoe') || !only({ modify: judgedAlone(mod.modify) }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...((mod.modify as Rec).k === 'addActivatedOf' ? ['sameNameAsSource'] : []))) return null;
       }
       // "Two or more Equipment are attached to it", "it's blocking or blocked by a Goblin": counted by statics.ts, as attachments and combat stand.
       const near = /"attachedTo":"(?:self|host)"/.test(JSON.stringify(b.cond) ?? '') ? ['attachedTo'] : /"inCombatWith":\{"t":"(?:self|equipped)"\}/.test(JSON.stringify(b.cond) ?? '') ? ['inCombatWith'] : [];
@@ -434,7 +434,9 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
       const taps = (cost?.parts ?? []).filter((p) => p.k === 'tapOther');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1), tapCost: taps.length === 1 && taps[0]?.n === 1 }) } } as unknown as T;
+      // "[-2]: Sacrifice a creature. When you do, ...": the one it has sacrificed itself, where nothing was sacrificed to pay.
+      const first = (effect.steps as StepIR[])[0];
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: (sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1)) || (sacs.length === 0 && first?.op === 'may' && first.must === true && oneSacrifice(first.body)), tapCost: taps.length === 1 && taps[0]?.n === 1 }) } } as unknown as T;
     }
     case 'spell': {
       const effect = b.effect as EffectIR;

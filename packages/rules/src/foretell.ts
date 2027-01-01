@@ -55,8 +55,13 @@ export function foretell(state: GameState, lib: CardLibrary, card: GameObject, s
 }
 
 /** How the spell obj is, or the permanent it became, had been cast (ConditionIR castHow). */
-export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c: 'castHow' }>): boolean {
+export function castHow(state: GameState, obj: GameObject | undefined, c: Extract<ConditionIR, { c: 'castHow' }>): boolean {
   if (!obj) return false;
+  // All of that name their caster has cast, this one among them unless it is a copy that was not (CR 707.10).
+  if ('namesake' in c) {
+    const st = obj.stack;
+    return st !== null && st !== undefined && st.ownName !== undefined && (state.players[obj.controller]?.castNames?.[st.ownName] ?? 0) > (obj.kind === 'card' || st.castCopy === true ? 1 : 0);
+  }
   const marks = obj.designations ?? [];
   if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
@@ -71,7 +76,7 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
  * settled as it is cast, so at any other time it has no target for that part (CR 601.2c).
  */
 export const settleCastInMain = (obj: GameObject, steps: StepIR[]): StepIR[] =>
-  steps.flatMap((s): StepIR[] => (s.op === 'if' && s.cond.c === 'castHow' && 'yourMain' in s.cond ? (castHow(obj, s.cond) ? s.then : s.otherwise)?.steps ?? [] : [s]));
+  steps.flatMap((s): StepIR[] => (s.op === 'if' && s.cond.c === 'castHow' && 'yourMain' in s.cond ? (obj.stack?.castInMain === true ? s.then : s.otherwise)?.steps ?? [] : [s]));
 
 /** What a card asks was controlled as it was cast, as the spell keeps it (StackData asCast) and as the permanent it becomes does (designations). */
 const controlledKey = (f: ObjectFilter): string => 'controlledAsCast:' + JSON.stringify(f);
@@ -102,6 +107,12 @@ export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject):
     if ('c' in x && x.c === 'castHow' && 'controlled' in x) {
       const f = x.controlled as ObjectFilter;
       (st.asCast ??= {})[controlledKey(f)] = amountAround(state, lib, { count: { ...f, controller: 'you' } }, { controller: obj.controller, source: obj.id }) ?? 0;
+      return;
+    }
+    if ('c' in x && x.c === 'castHow' && 'namesake' in x && st.ownName === undefined) {
+      const caster = state.players[obj.controller];
+      st.ownName = chars(state, lib, obj.id).name;
+      if (caster) caster.castNames = { ...caster.castNames, [st.ownName]: (caster.castNames?.[st.ownName] ?? 0) + 1 };
       return;
     }
     for (const v of Object.values(x)) look(v);

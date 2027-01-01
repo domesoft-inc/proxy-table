@@ -28,6 +28,11 @@ export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): Cost
   return out;
 }
 
+/** "X can't be 0", said by a spell of itself (CR 107.3a). */
+export function leastSpellX(state: GameState, lib: CardLibrary, obj: GameObject): number | undefined {
+  return obj.stack?.kind !== 'spell' ? undefined : chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.xMin !== undefined ? [a.ir.xMin] : []))[0];
+}
+
 /** "Kicker {X}. X can't be 0": the least X of a spell that was kicked for it. */
 export function leastKickedX(state: GameState, lib: CardLibrary, obj: GameObject): number | undefined {
   return (obj.stack?.kicked ?? []).length > 0 ? chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'kicker' && a.ir.xMin !== undefined ? [a.ir.xMin] : []))[0] : undefined;

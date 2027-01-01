@@ -619,7 +619,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
   [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/^([A-Z][a-z]+(?: [a-z]+)*) can't attack you or block creatures you control\.$/gm, "$1 can't attack you.\nCreatures you control can't be blocked by $1."],
-  [/\b(can't [^.\n]*\bactivate abilities) that aren't mana abilities\./g, "$1 unless they're mana abilities."],
+  [/\b(can't [^.\n]*\bactivate abilities) that aren't mana abilities( or loyalty abilities)?\./g, "$1 unless they're mana abilities$2."],
   // "It" is ~: nothing else is spoken of.
   [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures it's blocking\.$/gim, '$1~ by creatures blocked by ~.'],
   [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures blocking it\.$/gim, '$1~ by creatures blocking ~.'],

@@ -73,6 +73,7 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (ONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
   // Hands (CR 402.3).
   map(seq(lit('look at'), theirs('hand')), ([, who]): Steps => [fields(who, 'hand', 0, { by: 'you' })]),
+  map(seq(lit('look at'), atRandom, word('in'), theirs('hand')), ([, n, , who]): Steps => [{ ...fields(who, 'hand', 0, { by: 'you' }), random: n }]),
   map(seq(player, word('reveals'), lit('their hand')), ([who]): Steps | null => (who === 'you' ? null : [fields(who, 'hand', 0, { reveal: true })])),
   // "Target opponent reveals a card at random from their hand", "reveal a card at random from your hand".
   map(seq(player, word('reveals'), atRandom, lit('from their hand')), ([who, , n]): Steps | null => (ONE.includes(who) ? [{ ...fields(who, 'hand', 0, { reveal: true }), random: n }] : null)),
@@ -576,6 +577,16 @@ export const foundThenPut: P<Steps> = map(
       : [{ op: 'search', who: 'you', filter: sortFilter(said), to: 'hand', n: 1, reveal: true, mayEnter: { cond, ...(tapped ? { tapped: true as const } : {}), ...(may ? {} : { must: true as const }) } }];
   },
 );
+/** "Search your library for a card. If it's an artifact card, you may put it onto the battlefield. Otherwise, put that card into your hand. Then shuffle." */
+const foundThenOr: P<Steps> = map(
+  seq(lit('search your library for a'), filterPhrase, punct('.'), lazy(() => effectIf), opt(punct(',')), lit('you may put'), alt(lit('that card'), word('it')), lit('onto the battlefield'), opt(word('tapped')), punct('.'),
+    word('otherwise'), punct(','), lit('put'), alt(word('it'), lit('that card')), lit('into your hand'), alt(seq(punct('.'), opt(word('then'))), seq(opt(punct(',')), word('then'))), word('shuffle')),
+  ([, f, , cond, , , , , tapped]): Steps | null => {
+    const { zone, controller, ...said } = f.f;
+    return f.plural || (zone !== undefined && zone !== 'library') || controller !== undefined ? null
+      : [{ op: 'search', who: 'you', filter: sortFilter(said), to: 'hand', n: 1, mayEnter: { cond, ...(tapped ? { tapped: true as const } : {}) } }];
+  },
+);
 const foundThenPlaced: P<Steps> = map(
   seq(lit('search your library for a'), filterPhrase, opt(punct(',')), opt(word('and')), lit('reveal it'), punct('.'), opt(map(seq(lazy(() => ifCond), opt(punct(','))), ([cond]) => cond)),
     lit('you may put'), alt(lit('that card'), word('it')), lit('onto the battlefield'), opt(word('tapped')), punct('.'),
@@ -627,4 +638,4 @@ const oneBackOnTop: P<Steps> = map(
     lit('put that card on top of your library and the rest on the bottom'), opt(lit('of your library')), alt(map(lit('in a random order'), () => ({ random: true as const })), map(lit('in any order'), () => ({ order: true as const })))),
   ([, n, , , , , , f, , , , , , how]): Steps | null => ((f.f.zone !== undefined && f.f.zone !== 'library') || f.f.controller !== undefined ? null
     : [{ op: 'may', who: 'you', body: { steps: [{ op: 'dig', who: 'you', n, take: 1, filter: f.f, to: 'library', rest: 'bottom', revealTaken: true, ...how }] } }]));
-export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, showsSome, severalShown, choiceFirst, foundThenPlaced);
+export const libraryAcross: P<Steps> = alt(topShown, oneBackOnTop, sharedKeywords, lazy(() => castTheirs), revealUntil, showsAndDiscards, thenDiscards, fromShownHand, showsSome, severalShown, choiceFirst, foundThenPlaced, foundThenOr);

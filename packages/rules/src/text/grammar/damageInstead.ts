@@ -36,6 +36,7 @@ const there = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === '
 export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
+  map(lit('enchanted player'), (): Recipient => ({ player: 'enchantedPlayer' })),
   map(lit('that player or a permanent that player controls'), (): Recipient => ({ sideOf: 'thatPlayer' })),
   map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled'), lit('an opponent or permanent they control')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
