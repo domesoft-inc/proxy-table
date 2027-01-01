@@ -24,7 +24,9 @@ export type Recorded = Exclude<ResultOf, 'died'>;
 
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 /** What an optional instruction must really have done to something for "if you do" to hold (CR 118.12, 608.2c); nothing for one that is done once it is chosen. */
-export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined : DONE_AS[s.op]);
+export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined
+  // "You may put a land card from your hand onto the battlefield. If you do, draw a card": nothing when there was none to put.
+  : s.op === 'move' ? (s.to === 'battlefield' ? 'entered' : undefined) : DONE_AS[s.op]);
 
 /** One object an instruction did something to. */
 export interface ResultItem {
@@ -182,7 +184,8 @@ function settled(run: Run, item: ResultItem): ResultItem {
  */
 export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
-  if (paid) {
+  if (paid && of === 'revealed') items = (run.st.paid.revealed ?? []).map((lki) => ({ of, was: lki.id, lki, now: lki.id, to: 'hand' as const, at: 0 }));
+  else if (paid) {
     const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : of === 'beheld' ? run.st.paid.beheld ?? [] : null;
     if (ids === null) return null;
     items = [];
@@ -228,6 +231,10 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       if (log?.ran.drew === undefined) return 0;
       syncTurnLog(run.state, run.lib);
       return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (q.filter?.controller !== 'you' || s === run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
+    case 'drawn':
+      if (log?.ran.drew === undefined) return 0;
+      syncTurnLog(run.state, run.lib);
+      return run.state.players.reduce((n, _p, s) => n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0)), 0);
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).

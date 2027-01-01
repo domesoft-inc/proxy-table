@@ -70,6 +70,14 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
 const KEYWORDS_BY_HAND: readonly string[] = [];
 
 /**
+ * Whether the engine plays the whole card by itself: every ability of it, and a card type on every face, without which it can be
+ * neither cast nor played (CR 205.2a, casting.ts). A token is never cast.
+ */
+export function cardIsAutomatic(def: import('../library.js').CardDef): boolean {
+  return def.faces.every((f) => (def.isToken || f.types.length > 0) && f.abilities.every(isAutomatic));
+}
+
+/**
  * Whether the engine carries out the whole ability with no "resolve by hand" in it: it was
  * understood, every step has an executor, every cost can be paid by the engine, and a static or
  * replacement ability is one the engine applies itself.

@@ -568,6 +568,9 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('~ can be attached only to a'), lazy(() => filterPhrase)), ([, f]) => (f.plural || !f.f.types?.includes('creature') || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'attachOnly', to: f.f })] })),
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
+  // "If X is 5 or more, this spell can't be countered" (CR 101.2): asked as something would counter it (effects/counterspells.ts).
+  map(seq(word('if'), condition, punct(','), alt(lit("~ can't be countered"), lit("this spell can't be countered"))), ([, cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
+  map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), word('if'), condition), ([, , cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),
   // "Sacrifice a creature, discard a card, or pay 4 life", "exile three cards from your graveyard or sacrifice a Food or pay {B}": one of three.
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), eachWay, alt(punct(','), word('or')), eachWay, opt(punct(',')), word('or'), alt(eachWay, map(seq(word('pay'), manaRun), ([, mana]) => ({ parts: [], mana })))), ([, , , a, , b, , , c]) =>

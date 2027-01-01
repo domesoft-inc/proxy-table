@@ -87,9 +87,6 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       t.combat = makeCombat();
       t.combats = (t.combats ?? 0) + 1;
       return;
-    case 'end':
-      t.ends = (t.ends ?? 0) + 1;
-      return;
     case 'declareAttackers':
       // CR 508.1.
       if (t.combat === null) t.combat = makeCombat();
@@ -166,6 +163,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
       // CR 500.9: another end step directly after this one. CR 500.10: of this beginning phase the draw step is skipped.
       if (ending === 'end' && t.extraEnds) {
         if (t.extraEnds > 1) t.extraEnds -= 1; else delete t.extraEnds;
+        t.laterEnd = true;
         emit(state, 'public', { k: 'note', text: 'An extra end step begins.' });
         goTo(state, lib, 'end');
         return;
@@ -342,7 +340,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   if (state.dayNight !== undefined) t.castBefore = readTurnLog(state)?.spells[t.active] ?? 0; else delete t.castBefore;
   t.number = n;
   delete t.combats;
-  delete t.ends;
+  delete t.laterEnd;
   delete t.hadExtraPhase;
   t.active = seat;
   t.combat = null;

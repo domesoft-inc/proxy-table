@@ -5,7 +5,7 @@ import { chars } from './characteristics.js';
 import { aimAt, both, countersOf, playedWhole, readCard, readings, say, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 
-const ZADA = 'Whenever you cast an instant or sorcery spell that targets only this creature, copy that spell for each other creature you control that the spell could target. Each copy targets a different one of those creatures.';
+const COPIES_FOR_EACH = 'Whenever you cast an instant or sorcery spell that targets only this creature, copy that spell for each other creature you control that the spell could target. Each copy targets a different one of those creatures.';
 const THEIRS = 'Whenever a player casts an instant or sorcery spell that targets only this creature, that player copies that spell for each other creature they control that the spell could target. Each copy targets a different one of those creatures.';
 const GOLEM = 'Whenever a player casts an instant or sorcery spell that targets only a single Golem, that player copies that spell for each other Golem that spell could target. Each copy targets a different one of those Golems.';
 const IVY = 'Whenever a player casts a spell that targets only a single creature other than this creature, you may copy that spell. The copy targets this creature.';
@@ -29,18 +29,18 @@ describe('at the table', () => {
   const cast = (t: PlayTable, at: string, choose: Chooser = say(true), seat: 0 | 1 = 0): void => { t.cast(seat, t.names(t.hand(seat))[0] as string, both(aimAt([at]), choose)); };
 
   it('one copy for each other creature you control, and none for those of others', () => {
-    const t = table([beast('Test Host', ZADA), beast('Test Ox'), beast('Test Elk')], [beast('Test Foe')]);
+    const t = table([beast('Test Host', COPIES_FOR_EACH), beast('Test Ox'), beast('Test Elk')], [beast('Test Foe')]);
     cast(t, 'Test Host');
     expect(counters(t, 'Test Host', 'Test Ox', 'Test Elk', 'Test Foe')).toEqual([1, 1, 1, 0]);
   });
   it('none for a creature the spell could not target, or when it targets another', () => {
     const shy = beast('Test Shade', 'Shroud');
-    const t = table([beast('Test Host', ZADA), shy, beast('Test Elk')], []);
+    const t = table([beast('Test Host', COPIES_FOR_EACH), shy, beast('Test Elk')], []);
     cast(t, 'Test Host');
     expect(counters(t, 'Test Host', 'Test Shade', 'Test Elk')).toEqual([1, 0, 1]);
-    const only = table([beast('Test Host', ZADA), beast('Test Elk')], [], readCard('Test Lesson', 'Sorcery', '{G}', 'Put a +1/+1 counter on target Elf.'));
+    const only = table([beast('Test Host', COPIES_FOR_EACH), beast('Test Elk')], [], readCard('Test Lesson', 'Sorcery', '{G}', 'Put a +1/+1 counter on target Elf.'));
     expect(() => cast(only, 'Test Host')).toThrow();
-    const u = table([beast('Test Host', ZADA), beast('Test Elk')], []);
+    const u = table([beast('Test Host', COPIES_FOR_EACH), beast('Test Elk')], []);
     cast(u, 'Test Elk');
     expect(counters(u, 'Test Host', 'Test Elk')).toEqual([0, 1]);
   });

@@ -21,7 +21,7 @@ import { alikeOnes, goTogether, TOGETHER, UNLIKE } from './landTypes.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
-  type PayTarget, activateNow, checkActivation, isEquip, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
+  type PayTarget, activateNow, checkActivation, isEquip, isOfSort, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
   manaSources,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
@@ -43,6 +43,7 @@ import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret, showInHand } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
+import { chosenOf as chosenAsEntered } from './chosen.js';
 
 // ---------------------------------------------------------------------------------------------
 // The total cost (CR 601.2f)
@@ -62,6 +63,19 @@ function split(symbols: readonly CostSymbol[], x: number): { generic: number; re
     else rest.push(clone(s));
   }
   return { generic, rest };
+}
+
+/**
+ * The generic mana of a total cost as symbols, once all that changes it has been counted: what "Spend only black mana on X"
+ * speaks of is then paid with black mana alone. A color that was never chosen pays for nothing.
+ */
+function genericOf(state: GameState, generic: number, x: number, only: CostIR['only'], source: ObjId | null): CostSymbol[] {
+  const pips = only === undefined ? 0 : only.part === 'all' ? generic : Math.min(generic, x);
+  const from = source === null ? undefined : findObject(state, source);
+  const chosen = only?.chosenColor && from ? chosenAsEntered(from).color : undefined;
+  const colors = only?.chosenColor ? (chosen === undefined ? [] : [chosen]) : only?.colors ?? [];
+  const one: CostSymbol = colors.length === 1 && colors[0] !== undefined ? { kind: 'color', c: colors[0] } : { kind: 'hybrid', options: [...colors] };
+  return [...(generic > pips ? [{ kind: 'generic', n: generic - pips } as CostSymbol] : []), ...Array.from({ length: pips }, () => clone(one))];
 }
 
 /** Takes one colored or colorless mana off the cost; when the cost has none of that type, generic mana instead (CR 118.7a-d). */
@@ -230,6 +244,12 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, own: AbilityOf<'activated'>): CostIR {
+  const cost = withoutOnly(state, lib, seat, source, own);
+  if (cost.only?.part !== 'all' || !cost.mana) return cost;
+  const sum = split(cost.mana, 0);
+  return { ...cost, mana: [...genericOf(state, sum.generic, 0, cost.only, source), ...sum.rest] };
+}
+function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, own: AbilityOf<'activated'>): CostIR {
   const nothing = nothingInstead(state, lib, seat, own);
   const ir = nothing ? { ...own, cost: nothing.cost } : own;
   const all = abilitiesLess(state, lib, seat, source, ir, null);
@@ -293,7 +313,7 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
 }
 
 /** The sorts of ability of which a card may ask whether it is the first of the turn (TurnLog.sorts). */
-export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | null => (sortOf(ir, 'equip') ? 'equip' : sortOf(ir, 'cycling') ? 'cycling' : null);
+export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : null);
 
 /** Counts an ability activated, or a card foretold, for "the first each turn". */
 export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell'): void {
@@ -306,7 +326,7 @@ export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling'
  * or null. The card a cycling ability discards is no part of the cycling cost (CR 702.29a). must: it has to be.
  */
 export function nothingInstead(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf<'activated'>): { cost: CostIR; must: boolean } | null {
-  const rules = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'payNothing' && m.src.controller === seat && sortOf(ir, m.rule.sort)
+  const rules = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'payNothing' && m.src.controller === seat && isOfSort(ir, m.rule.sort)
     && (m.rule.first === undefined || (readTurnLog(state)?.sorts?.[m.rule.sort]?.[seat] ?? 0) === 0) && (m.rule.first !== 'yourTurn' || state.turn.active === seat) ? [m.rule] : []));
   if (rules.length === 0) return null;
   return { cost: { mana: [], parts: clone(ir.cost.parts.filter((p) => p.k === 'discard' && p.cycling)) }, must: rules.some((r) => r.must) };
@@ -314,7 +334,7 @@ export function nothingInstead(state: GameState, lib: CardLibrary, seat: Seat, i
 
 /** "You may activate equip abilities any time you could cast an instant", and the like for foretelling. */
 export const atAnyTime = (state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf<'activated'>): boolean =>
-  ruleBoard(state, lib).mods.some((m) => m.rule.k === 'anyTime' && m.src.controller === seat && sortOf(ir, m.rule.sort));
+  ruleBoard(state, lib).mods.some((m) => m.rule.k === 'anyTime' && m.src.controller === seat && isOfSort(ir, m.rule.sort));
 
 /**
  * The cost of a keyword as its player pays it (CR 118.7a, 601.2f): "flashback costs you pay cost {2} less" takes generic
@@ -334,23 +354,6 @@ export function keywordCost(state: GameState, lib: CardLibrary, seat: Seat, kw: 
   return off > had && cost.mana.some((s) => s.kind === 'x') ? { cost: out, less: [{ kind: 'generic', n: off - had }] } : { cost: out };
 }
 
-/** Whether an ability is of the sort a cost change names. */
-function sortOf(ir: AbilityOf<'activated'>, sort: AbilitySort | undefined): boolean {
-  switch (sort) {
-    // A special action is no ability, though it is written as one (CR 116.2): only a change that names it means it.
-    case undefined: return ir.special === undefined;
-    case 'unlock': case 'plot': case 'foretell': return ir.special?.k === sort;
-    // CR 702.37b: a megamorph cost is a morph cost; a disguise cost is not.
-    case 'morph': return ir.special?.k === 'turnUp' && /\((?:mega)?morph\b/.test(ir.span.text);
-    case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
-    case 'equip': return isEquip(ir);
-    case 'exhaust': return ir.exhaust === true;
-    case 'powerUp': return ir.powerUp === true;
-    case 'loyalty': return ir.loyalty !== undefined;
-    case 'ninjutsu': return ir.shown === true && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
-  }
-}
-
 /**
  * What "activated abilities of creatures you control cost {2} less to activate" takes off (CR 602.2b, 601.2f): floored is
  * the part that leaves at least one mana to pay, more what such a change adds. targets null: the ability is only offered,
@@ -361,7 +364,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
   const at = source !== null && findObject(state, source) ? chars(state, lib, source) : null;
   for (const m of ruleBoard(state, lib).mods) {
     const r = m.rule;
-    if (r.k !== 'abilitiesLess' || (r.notMana && ir.mana) || !sortOf(ir, r.sort)) continue;
+    if (r.k !== 'abilitiesLess' || (r.notMana && ir.mana) || !isOfSort(ir, r.sort)) continue;
     const you = m.src.controller;
     const held = findObject(state, m.src.id)?.attachedTo;
     const holder = held && 'obj' in held ? held.obj : null;
@@ -441,7 +444,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
           if (m.rule.forFlash && timelyAnyway(state, lib, obj.controller, d)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = (sd.either === 1 ? m.rule.or : sd.either === 2 ? m.rule.orToo : undefined) ?? m.rule.cost;
-          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
+          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.only ? { only: extra.only } : {}), ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
         }
       }
     }
@@ -488,7 +491,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   sum.generic += all.more;
   if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
-  const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
+  const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
   return total;
@@ -978,6 +981,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       // A card in hand is shown to all while what it pays for is on the stack; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       if (part.orYours) paid.beheld = [...objs];
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
+      if (shown.length > 0) paid.revealed = [...paid.revealed ?? [], ...shown.map((id) => clone(chars(state, lib, id)))];
       for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;
@@ -1092,8 +1096,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
 }
 
 /** Whether seat could pay to activate this ability of a source, also with mana that may only be spent on such abilities (CR 106.6). */
-export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived, equip = false): boolean {
-  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, equip, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
+export function canPayAbility(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, d: Derived, ir: AbilityOf<'activated'>): boolean {
+  return canPayFor(state, lib, seat, cost, d.id, null, null, { kind: 'ability', d, ir, xCost: (cost.mana ?? []).some((s) => s.kind === 'x') });
 }
 
 /**

@@ -22,13 +22,15 @@ describe('near misses stay by hand', () => {
 });
 
 describe('looked at and not put into the hand', () => {
+  const land = basic('Island', 'Test Top'), spell = gain('Test Top', '{1}');
   const run = (to: string, top: CardSpec, take: boolean, may: boolean): [string, number] => {
     const t = playedWhole({ hands: [[host("When ~ enters, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it " + to + '.')], []], libraries: [[top, ...wood('A')], wood('B')] });
-    t.cast(0, 'Test Host', answers(take, may));
+    // The first question is whether to take it, where it is a land; the other whether to put it away.
+    let asked = top === land ? 0 : 1;
+    t.cast(0, 'Test Host', (p, d) => (p.body.k === 'yesNo' && asked++ === 0 ? { k: 'yesNo', yes: take } : answers(take, may)(p, d)));
     const at = library(t).indexOf('Test Top');
     return [t.sc.find('Test Top').zone, at];
   };
-  const land = basic('Island', 'Test Top'), spell = gain('Test Top', '{1}');
   it('taken: nothing more is asked; not taken or no such card: yours to put away', () => {
     expect([run('into your graveyard', land, true, true), run('into your graveyard', land, false, true), run('into your graveyard', land, false, false)]).toEqual([['hand', -1], ['graveyard', -1], ['library', 0]]);
     expect([run('into your graveyard', spell, true, true), run('on the bottom of your library', spell, true, true), run('on the bottom of your library', spell, true, false)]).toEqual([['graveyard', -1], ['library', 6], ['library', 0]]);

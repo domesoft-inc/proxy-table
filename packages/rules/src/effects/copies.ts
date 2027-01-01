@@ -1,9 +1,10 @@
 // Copying spells (CR 707.10) and cascade (CR 702.85) as instructions. copies.ts makes the copy and
 // says what its new targets may be; casting.castDuringResolution casts the card cascade finds.
 import { makePrompt } from '../agenda.js';
-import { announceTargets, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
+import { announceTargets, targetCandidates, castDuringResolution, castNowProblem, castParts, partPrompt } from '../casting.js';
 import { allChars, chars } from '../characteristics.js';
 import { withExceptions } from '../exceptions.js';
+import { announcedReqs } from '../division.js';
 import { findDef, isRoom, printedValues } from '../library.js';
 import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt, targetsAt } from '../copies.js';
 import { matchesObjectFilter } from '../layers.js';
@@ -25,6 +26,7 @@ const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) 
  * whoever's effect this is. With no other legal target it stays as it was.
  */
 export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: Answer[] | null): Out {
+  if (step.to) return changeTo(run, step, step.to, answers);
   const { state, lib } = run;
   const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
   const spell = id === undefined ? undefined : findObject(state, id);
@@ -47,6 +49,35 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   }
   const chosen = a.k === 'targets' ? a.chosen[i]?.[0] : undefined;
   spell.stack.targets[i] = [{ ...(chosen ?? (others[0] as typeof now)) }];
+  announceTargets(state, spell);
+  return 'next';
+}
+
+/** "Change a target of target spell or ability to ~" (CR 115.7b): one it already has becomes this object, where this is a legal target in its place. */
+function changeTo(run: Run, step: StepOf<'changeTarget'>, to: Ref, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
+  const spell = id === undefined ? undefined : findObject(state, id);
+  const into = objectsOf(run, to)[0];
+  const st = spell?.stack;
+  if (!spell || !st || into === undefined) return 'next';
+  const it: Target = { obj: into };
+  const reqs = announcedReqs(state, lib, spell);
+  const has = (list: readonly Target[]): boolean => list.some((x) => 'obj' in x && x.obj === into);
+  // The same object is chosen once for each time the text says "target" (CR 115.3).
+  const places = reqs.flatMap((req, i) => {
+    const now = st.targets[i] ?? [];
+    return now.length === 0 || has(now) || !has(targetCandidates(state, lib, spell, { ...req, min: now.length, max: now.length })) ? [] : now.map((was, k) => ({ i, k, was }));
+  });
+  const [first] = places;
+  if (!first) return 'next';
+  const a = answers?.[0];
+  if (places.length > 1 && a?.k !== 'modes') {
+    const named = (x: Target): string => ('player' in x ? 'seat ' + (x.player + 1) : findObject(state, x.obj) ? chars(state, lib, x.obj).name || 'the face-down one' : 'the one that is gone');
+    return askFor(run, makePrompt(state, { seat: run.you, for: spell.id, title: 'choosing a new target for the spell', body: { k: 'modes', min: 1, max: 1, texts: places.map((p) => 'Change the target ' + named(p.was) + '.') }, default: { k: 'modes', modes: [0] } }));
+  }
+  const place = a?.k === 'modes' ? places[a.modes[0] ?? 0] ?? first : first;
+  (st.targets[place.i] as Target[])[place.k] = it;
   announceTargets(state, spell);
   return 'next';
 }

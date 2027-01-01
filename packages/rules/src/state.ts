@@ -453,6 +453,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** The cards revealed from a hand as a cost, as they were then (CR 608.2h): all have seen them. */
+  revealed?: Derived[];
   /** What was beheld or revealed from a hand for it, when anything was (CR 701.4a). */
   beheld?: ObjId[];
   /** What a cost exiled for the permanent the spell becomes to speak of, as it is in exile (CR 607.2a). */
@@ -848,8 +850,8 @@ export interface TurnState {
   extraCleanup: boolean;
   /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
   combats?: number;
-  /** How many end steps have begun this turn, the present one included ("if it's the first end step of the turn", CR 500.9); absent for none. */
-  ends?: number;
+  /** The end step being played is not the first one of the turn ("if it's the first end step of the turn", CR 500.9). */
+  laterEnd?: true;
   /** End steps still to come after this one (CR 500.9). */
   extraEnds?: number;
   /**

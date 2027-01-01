@@ -74,8 +74,8 @@ export interface RulesCardReport {
   warnings: string[];
   /**
    * true: the game carries out every ability of this card by itself (the engine's isAutomatic holds
-   * for each; a card without abilities counts). false: understood or not, some part is resolved by
-   * hand. Optional so an older server's report still fits; 'full' with automatic false is "understood,
+   * for each; a card without abilities counts, one whose type line names no card type does not: it
+   * cannot be played). false: understood or not, some part is resolved by hand. Optional so an older server's report still fits; 'full' with automatic false is "understood,
    * but you resolve part of it by hand".
    */
   automatic?: boolean;

@@ -41,11 +41,12 @@ const onePlayers: P<PlayerRef> = alt<P<PlayerRef>[]>(
 const lifeOf: P<PlayerRef> = map(seq(alt<P<PlayerRef>[]>(map(word('your'), () => 'you' as const), onePlayers), lit('life total')), ([who]) => who);
 /**
  * "Exchange life totals with target opponent", "exchange your life total with that player's",
- * "exchange target opponent's life total with ~'s toughness" (CR 701.12c, 701.12g). Not read: "two
- * target players exchange life totals", and a stat of anything but one permanent.
+ * "exchange target opponent's life total with ~'s toughness" (CR 701.12c, 701.12g). Not read: a stat of anything but one permanent.
  */
 const exchangeLives: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('exchange life totals with'), player), ([, who]) => (ONE_PLAYER.includes(who) ? [{ op: 'exchangeLife', who: 'you', with: { who } }] : null)),
+  // "Two target players exchange life totals."
+  map(lit('two target players exchange life totals'), () => [{ op: 'exchangeLife', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 2, max: 2, text: 'two target players' } }, with: { both: true } }]),
   map(seq(lit('exchange your life total with'), onePlayers, opt(lit('life total'))), ([, who]) => [{ op: 'exchangeLife', who: 'you', with: { who } }]),
   map(seq(word('exchange'), lifeOf, word('with'), alt(seq(lit('~'), word("'s")), word('its')), word('power', 'toughness')), ([, who, , , stat]) => [{ op: 'exchangeLife', who, with: { stat: stat as 'power' | 'toughness', of: { t: 'self' } } }]),
 );

@@ -50,7 +50,7 @@ import { control, exchangeControl } from './effects/control.js';
 import { behold, revealCards } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
-import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -310,6 +310,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
+  anotherCounter,
   moveCounters,
   takeCounters,
   spreadCounters,
@@ -417,5 +418,5 @@ export { MAX_BATTLEFIELD, MAX_TOKENS } from './effects/tokens.js';
 export { changeCounters } from './effects/counters.js';
 export { attach } from './effects/permanents.js';
 export { cantBeCountered } from './effects/counterspells.js';
-export { fullyAutomatic, isAutomatic } from './effects/automatic.js';
+export { cardIsAutomatic, fullyAutomatic, isAutomatic } from './effects/automatic.js';
 export type { ObjectFilter } from './ir.js';
