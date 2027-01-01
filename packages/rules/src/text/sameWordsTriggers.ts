@@ -81,4 +81,15 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\bcreatures that each have toughness greater than their power\b/g, 'creatures with toughness greater than their power'],
   [/\bif ~'s equipped\b/g, 'if ~ is equipped'],
   [/\b([Ww]hen ~ dies, if) ~ wasn't (an? [A-Z][a-z]+), return ~ (to the battlefield under your control)\. ~'s (an? [A-Z][a-z]+ in addition to its other types)/g, "$1 it wasn't $2, return it $3. It's $4"],
+  // What was just discarded is in its owner's graveyard (CR 701.9a).
+  [/\bif you discard (an? [^,.\n]*card) this way, put it from your graveyard onto the battlefield\b/gi, 'If $1 is discarded this way, put it onto the battlefield'],
+  [/\b(choose target [^.\n]* that player controls)\. The player sacrifices that creature\b/g, '$1. Its controller sacrifices it'],
+  [/\b(defending player sacrifices an? ([a-z]+) of their choice)\. If they do, (?:you )?/g, '$1. If a $2 is sacrificed this way, '],
+  [/\bif that creature's power is greater than ~'s power, put another\b/g, 'if that creature has greater power than ~, put a'],
+  [/\b(destroy target [^.\n]* an opponent controls)\. They (create|lose|gain|draw)\b/g, (_all, head, does) => head + '. Its controller ' + does + 's'],
+  [/\b(each player draws a card\. If [^,.\n]*), instead only you draw a card\b/g, '$1, you draw a card instead'],
+  [/\bDraw another card (if [^.\n]*)\./g, (_all, when) => when.charAt(0).toUpperCase() + when.slice(1) + ', draw a card.'],
+  [/\b(put a \+1\/\+1 counter on each other creature you control)\. You gain 1 life for each of those creatures\b/g, '$1. You gain 1 life for each other creature you control'],
+  [/\b(you may exile it)\. You may play that card from exile this turn\b/g, '$1. If you do, you may play that card this turn'],
+  [/\b(That creature can't be blocked this turn) and has (base power and toughness)\b/g, '$1. That creature has $2'],
 ];
