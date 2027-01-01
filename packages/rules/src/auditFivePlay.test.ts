@@ -1,7 +1,7 @@
 // Faults found by a fifth round of reading what the reader calls automatic against the card's words, and of
 // playing it. One play for each, with invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
-import { aimAt, both, pick, playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -34,4 +34,14 @@ it('"When you do, ~ deals X damage .... If the sacrificed creature was a Hamster
     t.settle(both((p) => { if (p.body.k === 'targets') early = t.hand(0).length; return undefined; }, both(aimAt([1]), pick('Test Pet'))));
     expect([early, before - t.life(1), t.hand(0).length]).toStrictEqual([0, 3, drawn]);
   }
+});
+
+it('"you may have it deal damage equal to its power to target creature. If you do, it assigns no combat damage": what dealt the damage, not what was dealt it (CR 510.1a)', () => {
+  const t = playedWhole({
+    libraries: libraries(), hands: [[readCard('Test Rig', 'Enchantment — Aura', '{R}', 'Enchant creature\nWhenever enchanted creature becomes blocked, you may have it deal damage equal to its power to target creature. If you do, it assigns no combat damage this turn.')], []],
+    battlefield: [[bear('Test Cub')], [bear('Test Guard', '1/1'), bear('Test Bystander')]],
+  });
+  t.cast(0, 'Test Rig', aimAt(['Test Cub']));
+  fight(t, [['Test Cub', 1]], [['Test Guard', 'Test Cub']], both(say(true), aimAt(['Test Bystander'])));
+  expect(t.names(t.sc.state.zones.battlefield).sort()).toStrictEqual(['Test Cub', 'Test Guard', 'Test Rig']);
 });

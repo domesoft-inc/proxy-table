@@ -138,6 +138,12 @@ const ofSacrificed = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s):
 /** "You may have ~ get +1/-1 until end of turn. If you don't, it gets -1/+1 until end of turn": what the choice was about, on which nothing has acted when it was declined. Once the targets have their numbers: it is the one target, not a second. */
 function declined(e: EffectIR): EffectIR {
   return { ...e, steps: e.steps.map((s): StepIR => {
+    // "You may have it deal damage equal to its power to target creature. If you do, it assigns no combat damage": what dealt the damage, not what was dealt it (CR 510.1a).
+    const dealt = s.op === 'may' && s.body.steps.length === 1 ? s.body.steps[0] : undefined;
+    const none = s.op === 'may' ? s.ifYouDo?.steps[0] : undefined;
+    if (s.op === 'may' && s.ifYouDo && dealt?.op === 'damage' && plainIt(dealt.from) && none?.op === 'rule' && none.rule === 'assignsNone' && plainIt(none.what)) {
+      return { ...s, ifYouDo: { ...s.ifYouDo, steps: [{ ...none, what: { t: 'bound', name: 'it' } }, ...s.ifYouDo.steps.slice(1)] } };
+    }
     if (s.op !== 'may' || !s.ifYouDont) return s;
     const about = (s.body.steps[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
     const [first, ...rest] = s.ifYouDont.steps;
