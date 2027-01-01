@@ -17,9 +17,15 @@ describe('the chosen player of an event', () => {
   it('is that one and no other', () => {
     const t = playTable({ players: 3, hands: [[watcher, gain('Test Mine')], [gain('Test First')], [gain('Test Second')]] });
     t.cast(0, 'Test Watcher', choose(1));
+    const counters = (): number => countersOf(t, 'Test Watcher', 'charge');
     t.cast(0, 'Test Mine');
+    expect(counters()).toBe(0);
     t.d.act(0, { t: 'pass' });
     t.cast(1, 'Test First');
-    expect(countersOf(t, 'Test Watcher', 'charge')).toBe(1);
+    expect(counters()).toBe(1);
+    t.d.act(0, { t: 'pass' });
+    t.d.act(1, { t: 'pass' });
+    t.cast(2, 'Test Second');
+    expect([t.life(2), counters()]).toEqual([41, 1]);
   });
 });
