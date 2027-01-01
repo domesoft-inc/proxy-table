@@ -2718,7 +2718,8 @@ export type RuleModIR =
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
   | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
-    sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
+    sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true;
+    /** "The first activated ability of an artifact you activate each turn": sources are artifacts, and none was activated yet (TurnLog.sorts). */ first?: true }
   /**
    * "Flashback costs you pay cost {2} less" (CR 118.7, 601.2f): the cost of that keyword, as such a spell is cast; the rest of what it costs stands.
    * more: that much more. who: only those that player pays; absent, whoever does.

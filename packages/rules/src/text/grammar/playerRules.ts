@@ -282,7 +282,7 @@ const casters: P<Group> = alt<P<Group>[]>(
 );
 const withoutZone = (f: ObjectFilter): ObjectFilter => { const s = { ...f }; delete s.zone; return sortFilter(s); };
 /** Spells a limit for the turn can count (playerRules.ts castThisTurn): by what they were as they were cast. */
-const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown'].includes(k))
+const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown', 'xCost'].includes(k))
   && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
@@ -323,10 +323,10 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "... that target you or a permanent you control".
   map(seq(castSpells, lit('that target you or a permanent you control')), ([s]) => ({ ...s, targetsYours: true as const })),
   map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
-  // "The first spell you cast each turn", "your first spell (you cast) each turn".
-  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
+  // "The first spell you cast each turn", "your first spell (you cast) each turn", "the first spell you cast with {X} in its mana cost each turn".
+  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(seq(lit('you cast'), opt(lit('with {X} in its mana cost')))), lit('each turn')), ([, nth, f, by]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
-    const s = withoutZone(f.f);
+    const s = withoutZone({ ...f.f, ...(by?.[1] !== undefined ? { xCost: true as const } : {}) });
     return nthCountable(s) ? { spells: s, who: 'you' as const, nth } : null;
   }),
   // "The first noncreature spell each opponent casts each turn": of each of them for themself.

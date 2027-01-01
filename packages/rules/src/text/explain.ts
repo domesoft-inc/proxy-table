@@ -817,6 +817,7 @@ function abilitiesLessText(r: Extract<RuleModIR, { k: 'abilitiesLess' }>): strin
   if (r.sort === 'plot' || r.sort === 'foretell') return (r.sort === 'plot' ? 'Plotting' : 'Foretelling') + ' cards from your hand costs ' + cost;
   if (r.sort === 'unlock') return 'Unlock costs you pay cost ' + cost;
   if (r.sort === 'morph') return (r.everyone ? 'All morph costs cost ' : 'Morph costs you pay cost ') + cost;
+  if (r.first) return 'The first activated ability of an artifact you activate each turn costs ' + cost + ' to activate';
   const own = !sources && !r.who && !r.everyone;
   const spared = r.notMana && (r.everyone || r.more);
   const what = r.sort === 'powerUp' ? 'Power-up abilities' : r.sort ? r.sort.charAt(0).toUpperCase() + r.sort.slice(1) + ' abilities' : sources || r.everyone ? 'Activated abilities' : 'Abilities';
