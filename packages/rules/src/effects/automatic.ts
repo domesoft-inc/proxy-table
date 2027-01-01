@@ -2,8 +2,14 @@
 // the coverage report).
 import type { CostIR, EffectIR, StepIR } from '../ir.js';
 
-/** A combat cost the engine pays itself: mana only (rules.ts payableByEngine, kept here so this file imports no engine module). */
-const payableByEngine = (cost: CostIR): boolean => cost.parts.length === 0 && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
+/**
+ * A combat cost the engine pays itself (CR 508.1g, 509.1d): mana without {X}, a stated amount of life,
+ * and a stated number of permanents sacrificed, returned to hand or tapped. (rules.ts payableByEngine, kept
+ * here so this file imports no engine module.)
+ */
+const payableByEngine = (cost: CostIR): boolean => cost.parts.every((p) => (p.k === 'life' && typeof p.n === 'number')
+  || ((p.k === 'sacrifice' || p.k === 'returnToHand' || p.k === 'tapOther') && p.what.t === 'choose' && typeof p.n === 'number' && p.totalPower === undefined))
+  && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
 
 /** The instructions that end with the counter they speak of ("for as long as it has a flood counter on it"): those that make a continuous effect of the kind state.effects holds. */
 const WHILE_COUNTER: readonly StepIR['op'][] = ['become', 'grant', 'pump', 'control'];

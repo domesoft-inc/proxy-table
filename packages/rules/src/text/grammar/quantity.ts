@@ -304,6 +304,9 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
   // "for each creature blocking it beyond the first": one fewer, and never less than none (CR 107.1b).
   map(seq(lit('for each'), filterPhrase, lit('beyond the first')), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { minus: [{ count: f.f }, 1] as [Quantity, Quantity] })),
+  map(lit('for each creature that convoked it'), () => ({ convokers: true as const })),
+  map(lit('for each counter among players and permanents'), () => ({ allCounters: true as const })),
+  map(seq(lit('for each land your opponents control that could produce {C}')), () => ({ landsMaking: 'C' as const, whose: 'opponents' as const })),
   map(seq(lit('for each graveyard with'), number, lit('or more cards in it')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'all' as const })),
   map(lit('for each card type among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),

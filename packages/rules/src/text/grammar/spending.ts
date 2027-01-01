@@ -69,6 +69,11 @@ const orElse = alt(seq(opt(punct(',')), word('or', 'and'), opt(word('to'))), seq
 const purposes: P<SpendRestrictionIR> = map(seq(alt<P<SpendRestrictionIR>[]>(map(seq(word('cast'), spellsSaid), ([, r]) => r), abilitiesSaid), many(seq(orElse, opt(word('cast')), alt<P<SpendRestrictionIR>[]>(abilitiesSaid, spellsSaid)))), ([first, more]): SpendRestrictionIR =>
   (more.length === 0 ? first : { k: 'oneOf', of: [first, ...more.map((m) => m[2])] }));
 
+/** "You may spend mana as though it were mana of any color to pay the activation costs of ~'s abilities", "mana of any type can be spent to activate ~'s abilities" (CR 609.4b). */
+export const ownAnyMana: P<{ who: 'you'; color?: true; own: true }> = alt<P<{ who: 'you'; color?: true; own: true }>[]>(
+  map(seq(lit('you may spend mana as though it were mana of any color to'), alt(lit('pay the activation costs of'), word('activate')), lit("~ 's abilities")), () => ({ who: 'you' as const, color: true as const, own: true as const })),
+  map(lit("mana of any type can be spent to activate ~ 's abilities"), () => ({ who: 'you' as const, own: true as const })));
+
 /** "You may spend mana as though it were mana of any color [to cast planeswalker spells]", "you can spend mana of any type to cast creature spells" (CR 609.4b). */
 export const anyMana: P<{ who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }> = map(
   seq(alt(map(word('you'), () => 'you' as const), map(word('players'), () => 'eachPlayer' as const)), word('may', 'can'), lit('spend mana'),

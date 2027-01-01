@@ -16,8 +16,9 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { freed, payCost, planDeclarationPayment, planTakes } from './costs.js';
+import { apart, candidatesFor, freed, payCost, planDeclarationPayment, planTakes } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
+import { namesObjects } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
@@ -27,7 +28,7 @@ import { enlist, nextEnlist } from './enlist.js';
 import { ENLIST_TITLE } from './promptTitles.js';
 import { exert } from './exert.js';
 import { namedWords } from './ownWords.js';
-import { effectText } from './text/explain.js';
+import { costText, effectText } from './text/explain.js';
 import {
   cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
@@ -36,7 +37,7 @@ import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import { combatLimit,
   affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
-  timesRuled,
+  timesRuled, toldToAttack,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import { skipsAttack } from './passing.js';
@@ -176,6 +177,8 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
   return options;
 };
 
+const aim = (t: Target): Seat | ObjId => ('player' in t ? t.player : t.obj);
+
 /**
  * What of the targets d may be declared attacking: not those a rule keeps it off (CR 508.1c,
  * "can't attack you"), and, goaded, a player who did not goad it if there is one to attack for
@@ -198,9 +201,10 @@ function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard
   const goaders = goadedBy(state, rb, d);
   const wanted = mustAttackPlayers(state, rb, d);
   if (goaders.size === 0 && wanted.size === 0) return open;
-  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0) + (wanted.get(seat) ?? 0);
-  const best = Math.max(0, ...open.map((t) => ('player' in t && attackCost(state, rb, d, t) === null ? others(t.player) : 0)));
-  return best === 0 ? open : open.filter((t) => 'player' in t && others(t.player) >= best);
+  // (Who did not goad it is asked only of players: attacking a planeswalker obeys nothing there.)
+  const others = (t: Target): number => ('player' in t ? goaders.size - (goaders.has(t.player) ? 1 : 0) : 0) + (wanted.get(aim(t)) ?? 0);
+  const best = Math.max(0, ...open.map((t) => (attackCost(state, rb, d, t) === null ? others(t) : 0)));
+  return best === 0 ? open : open.filter((t) => others(t) >= best);
 }
 
 /** "unless a legendary Soldier is also attacking": the filter another declared attacker must fit, or null for any other condition. */
@@ -247,8 +251,8 @@ function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: read
     if (d === undefined) return false;
     // "Attack you this turn if able" asks nothing of a creature that cannot attack that player for nothing.
     const wanted = mustAttackPlayers(state, rb, d);
-    const reachesThem = o.targets.some((t, i) => 'player' in t && wanted.has(t.player) && (o.costs?.[i] ?? null) === null);
-    if (!hasRule(state, rb, 'mustAttack', d) && !reachesThem) return false;
+    const reachesThem = o.targets.some((t, i) => wanted.has(aim(t)) && (o.costs?.[i] ?? null) === null);
+    if (toldToAttack(state, rb, d) === 0 && !reachesThem) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
     return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
@@ -260,7 +264,7 @@ function requirementsOn(state: GameState, b: Board, rb: RuleBoard, option: Attac
   const d = option && at(b, option.id);
   if (!option || !d) return 0;
   const wanted = mustAttackPlayers(state, rb, d);
-  return timesRuled(state, rb, 'mustAttack', d) + Math.max(0, ...option.targets.map((t) => ('player' in t ? wanted.get(t.player) ?? 0 : 0)));
+  return toldToAttack(state, rb, d) + Math.max(0, ...option.targets.map((t) => wanted.get(aim(t)) ?? 0));
 }
 
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */
@@ -281,13 +285,52 @@ function blockTotal(state: GameState, lib: CardLibrary, blocks: AnswerOf<'blocke
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const costs: CostIR[] = [];
-  for (const { id } of blocks) {
+  for (const { id, attackers } of blocks) {
     const d = at(b, id);
-    const c = d ? blockCost(state, rb, d) : null;
+    const c = d ? blockCost(state, rb, d, attackers) : null;
     if (c) costs.push(c);
   }
   return totalOf(costs);
 }
+
+/** What was named for each part of a declaration's cost, in order; a part that names nothing (life) has an empty list. */
+type Given = ObjId[][];
+const heldGiven = (memo: Record<string, Json>): Given => (Array.isArray(memo.given) ? memo.given as unknown as Given : []);
+
+/**
+ * Asks which permanents pay the next part of a declaration's cost that names any ("unless you sacrifice a
+ * land", CR 508.1h, 509.1e); 'none' when there is none left to ask for, 'short' when there are not enough
+ * of them. Choosing fewer takes the declaration back, as not paying mana does. One that attacks or blocks,
+ * or is tapped for it, is not tapped for the cost as well. ready: the parts before it, with nothing named for life.
+ */
+function askDeclarationPart(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, given: Given, busy: readonly ObjId[], back: (given: Given) => Parameters<typeof ask>[2]): 'asked' | 'none' | 'short' {
+  const ready = [...given];
+  for (let i = ready.length; i < cost.parts.length; i++) {
+    const part = cost.parts[i] as CostIR['parts'][number];
+    if (!namesObjects(part) || typeof part.n !== 'number') { ready.push([]); continue; }
+    const from = candidatesFor(state, lib, seat, part, null).filter((id) => !ready.flat().includes(id) && !(part.k === 'tapOther' && busy.includes(id)));
+    if (from.length < part.n) return 'short';
+    ask(state, makePrompt(state, {
+      seat, title: 'paying for the declaration',
+      body: { k: 'chooseObjects', from, min: 0, max: part.n, text: 'To pay: ' + costText({ parts: [part] }) + '. Choose fewer to take the declaration back.' },
+      default: { k: 'chooseObjects', objs: from.slice(0, part.n) },
+    }), back(ready));
+    return 'asked';
+  }
+  return 'none';
+}
+
+/** Why a declaration cannot be paid for at all, or null: too few of what it has to give up (CR 508.1h, 509.1e). Mana may still be made, and life is the pay prompt's to check. */
+function shortOf(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR | null, busy: readonly ObjId[], deed: 'attack' | 'block'): string | null {
+  const wants = (cost?.parts ?? []).flatMap((part) => (!namesObjects(part) || typeof part.n !== 'number' ? []
+    : [{ n: part.n, from: candidatesFor(state, lib, seat, part, null).filter((id) => part.k !== 'tapOther' || !busy.includes(id)) }]));
+  return wants.length === 0 || apart(wants) !== null ? null : 'You cannot pay what it costs to ' + deed + ' like this: ' + costText(cost as CostIR) + '.';
+}
+
+/** Whether the cost has something the pay prompt asks for: mana or life. */
+const asksPay = (cost: CostIR): boolean => (cost.mana ?? []).length > 0 || cost.parts.some((p) => !namesObjects(p));
+/** Whether as many were named as the last part asked about takes. */
+const enoughNamed = (cost: CostIR | null, given: Given, objs: readonly ObjId[]): boolean => { const p = cost?.parts[given.length]; return p !== undefined && namesObjects(p) && p.n === objs.length; };
 
 const sameCost = (a: CostIR | null, b: CostIR | null): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -386,7 +429,7 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
     const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
-  return null;
+  return shortOf(state, lib, state.turn.active, attackTotal(state, lib, answer.attacks), answer.attacks.map((a) => a.id), 'attack');
 }
 
 function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareAttackers'>): void {
@@ -464,7 +507,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
   }
   const again = (): void => askAttackers(state, lib, { ...task, stage: 0, memo: {} });
   /** Asks for the cost of a held declaration, or declares it when it costs nothing (any more). */
-  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks'], exerted: ObjId[] | null, enlisted: Enlisted): void => {
+  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks'], exerted: ObjId[] | null, enlisted: Enlisted, given: Given = []): void => {
     const able = exerted === null ? mayExert(state, lib, attacks) : [];
     if (able.length > 0) {
       ask(state, makePrompt(state, {
@@ -490,16 +533,32 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     // CR 508.1f comes before the payment: an attacker that taps to attack is no mana source for it.
     const b0 = board(state, lib);
     const exclude = [...attacks.filter(({ id }) => tapsToAttack(at(b0, id)?.keywords ?? [])).map(({ id }) => id), ...Object.values(enlisted).filter((id) => id !== null)];
-    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exert: chosen, enlist: enlisted, exclude } });
+    const memo = { attacks: attacks as unknown as Json, exert: chosen, enlist: enlisted, exclude };
+    const part = askDeclarationPart(state, lib, state.turn.active, cost, given, [...attacks.map(({ id }) => id), ...exclude], (ready) => ({ k: 'declareAttackers', stage: 2, memo: { ...memo, given: ready, giving: true } }));
+    if (part === 'asked') return;
+    // CR 508.1: a declaration whose cost cannot be paid is not made.
+    if (part === 'short') { again(); return; }
+    if (!asksPay(cost)) {
+      if (!payCost(state, lib, state.turn.active, freed(cost), null, { plan: null, x: null, chosen: given }, null).ok) { again(); return; }
+      declareThese(state, lib, attacks, chosen, enlisted);
+      return;
+    }
+    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { ...memo, given } });
   };
   const held = heldAttacks(task.memo);
   if (held !== null) {
     const pending = task.stage >= 2 && state.pending ? takeAnswers(state) : null;
     if (!stillLegal(state, lib, held)) { again(); return; }
-    if (pending === null) { costOrDeclare(held, heldExerts(task.memo), heldEnlisted(task.memo)); return; }
+    if (pending === null) { costOrDeclare(held, heldExerts(task.memo), heldEnlisted(task.memo), heldGiven(task.memo)); return; }
     const prompt = pending.prompts[0];
     const answer = pending.answers[0];
     if (prompt?.body.k === 'chooseObjects' && answer?.k === 'chooseObjects') {
+      if (task.memo.giving === true) {
+        const before = heldGiven(task.memo);
+        if (!enoughNamed(attackTotal(state, lib, held), before, answer.objs)) { again(); return; }
+        costOrDeclare(held, heldExerts(task.memo) ?? [], heldEnlisted(task.memo), [...before, [...answer.objs]]);
+        return;
+      }
       const by = task.memo.asking;
       if (typeof by === 'string') { costOrDeclare(held, heldExerts(task.memo), { ...heldEnlisted(task.memo), [by]: answer.objs[0] ?? null }); return; }
       const able = mayExert(state, lib, held);
@@ -514,7 +573,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     if (cost === null) { declareThese(state, lib, held, chosen, heldEnlisted(task.memo)); return; }
     // The cost changed while it was asked (a fix): asked again. A payment that fails after all goes back to the declaration.
     if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held, chosen, heldEnlisted(task.memo)); return; }
-    if (!payCost(state, lib, prompt.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: [] }, null).ok) { again(); return; }
+    if (!payCost(state, lib, prompt.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: heldGiven(task.memo) }, null).ok) { again(); return; }
     declareThese(state, lib, held, chosen, heldEnlisted(task.memo));
     return;
   }
@@ -531,7 +590,9 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
 };
 
 /** CR 508.1f, 508.1k: the declared creatures tap and become attacking creatures. */
-function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks'], exerted: readonly ObjId[], enlisted: Enlisted): void {
+function declareThese(state: GameState, lib: CardLibrary, declared: AnswerOf<'attackers'>['attacks'], exerted: readonly ObjId[], enlisted: Enlisted): void {
+  // CR 508.1k: one that left to pay for the attack does not attack.
+  const attacks = declared.filter(({ id }) => findObject(state, id)?.zone === 'battlefield');
   const answer = { attacks };
   const combat = ensureCombat(state);
   const b = board(state, lib);
@@ -619,7 +680,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
     const limit = blockLimit(state, rb, d);
     o.maxBlocks = Math.max(1, limit === null ? o.canBlock.length : limit);
     // CR 509.1d: what blocking with it costs. CR 509.1c: whether it must block if able.
-    const cost = blockCost(state, rb, d);
+    const cost = blockCost(state, rb, d, o.canBlock);
     if (cost) o.cost = cost;
   }
   for (const r of blockRequirements(state, b, rb, able)) {
@@ -644,7 +705,7 @@ function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: r
   const reqs: BlockReq[] = [];
   for (const o of options) {
     const d = at(b, o.id);
-    if (!d || o.cost !== undefined || blockCost(state, rb, d) !== null) continue;
+    if (!d || o.cost !== undefined || blockCost(state, rb, d, o.canBlock) !== null) continue;
     // One that may only block beside others is left to the players.
     if (staticRulesOn(state, rb, 'cantBlockUnless', d).length > 0) continue;
     if (mustBlockSomething(state, rb, d)) reqs.push({ blocker: o.id, attacker: null });
@@ -789,7 +850,7 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
       return nameOf(b, miss.blocker) + ' blocks ' + (miss.attacker === null ? 'this combat' : nameOf(b, miss.attacker)) + ' if able. (More of the creatures that have to block can do so.)';
     }
   }
-  return null;
+  return shortOf(state, lib, seat, blockTotal(state, lib, answer.blocks), answer.blocks.map((x) => x.id), 'block');
 }
 
 /** For the prompt: the attackers that take more than one blocker (CR 509.1b). */
@@ -848,12 +909,21 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
   const held = heldBlocks(task.memo);
   const legalNow = (seat: Seat, blocks: Blocks): boolean =>
     blockersProblem(state, lib, seat, { k: 'blockers', options: blockOptions(state, lib, seat) }, { k: 'blockers', blocks }) === null;
-  /** Records a declaration that costs nothing; asks for the cost of one that does (true: asked). */
-  const costOrRecord = (seat: Seat, blocks: Blocks, defenders: Seat[], backAt: number): boolean => {
+  /** Records a declaration that costs nothing ('made'); asks for the cost of one that does. 'not': it cannot be paid, so that player declares again (CR 509.1). */
+  const costOrRecord = (seat: Seat, blocks: Blocks, defenders: Seat[], backAt: number, given: Given = []): 'asked' | 'made' | 'not' => {
     const cost = blockTotal(state, lib, blocks);
-    if (cost === null) { finishBlocks(state, lib, seat, blocks); return false; }
-    askDeclarationCost(state, lib, seat, cost, 'block', [], { k: 'declareBlockers', defenders, stage: backAt, memo: { blocks: blocks as unknown as Json, seat } });
-    return true;
+    if (cost === null) { finishBlocks(state, lib, seat, blocks); return 'made'; }
+    const memo = { blocks: blocks as unknown as Json, seat };
+    const part = askDeclarationPart(state, lib, seat, cost, given, blocks.map(({ id }) => id), (ready) => ({ k: 'declareBlockers', defenders, stage: backAt, memo: { ...memo, given: ready, giving: true } }));
+    if (part === 'short') return 'not';
+    if (part === 'asked') return 'asked';
+    if (!asksPay(cost)) {
+      if (!payCost(state, lib, seat, freed(cost), null, { plan: null, x: null, chosen: given }, null).ok) return 'not';
+      finishBlocks(state, lib, seat, blocks);
+      return 'made';
+    }
+    askDeclarationCost(state, lib, seat, cost, 'block', [], { k: 'declareBlockers', defenders, stage: backAt, memo: { ...memo, given } });
+    return 'asked';
   };
   // An even stage asks the first defending player left; the odd stage after it takes that
   // player's answer (contracts.ts, "Tasks that ask": back at stage + 1, and run at stage - 1
@@ -867,16 +937,24 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     const { prompts, answers } = takeAnswers(state);
     const prompt = prompts[0];
     const answer = answers[0];
-    if (!prompt || prompt.body.k !== 'pay' || answer?.k !== 'pay') throw new Error('declareBlockers: expected a pay answer');
     remaining = [...task.defenders];
+    const given = heldGiven(task.memo);
+    if (task.memo.giving === true && answer?.k === 'chooseObjects') {
+      if (legalNow(held.seat, held.blocks) && enoughNamed(blockTotal(state, lib, held.blocks), given, answer.objs)) {
+        const out = costOrRecord(held.seat, held.blocks, remaining, stage + 2, [...given, [...answer.objs]]);
+        if (out === 'asked') return;
+        if (out === 'made') remaining = remaining.filter((s) => s !== held.seat);
+      }
+    } else if (!prompt || prompt.body.k !== 'pay' || answer?.k !== 'pay') throw new Error('declareBlockers: expected a pay answer');
     // CR 509.1: a declaration whose cost is not paid is not made; that player declares again.
-    if (!answer.back && legalNow(held.seat, held.blocks)) {
+    else if (!answer.back && legalNow(held.seat, held.blocks)) {
       const cost = blockTotal(state, lib, held.blocks);
       if (cost !== null && !sameCost(cost, prompt.body.cost)) {
         // The cost changed while it was asked (a fix): asked again.
-        if (costOrRecord(held.seat, held.blocks, remaining, stage + 2)) return;
-        remaining = remaining.filter((s) => s !== held.seat);
-      } else if (cost === null || payCost(state, lib, held.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: [] }, null).ok) {
+        const out = costOrRecord(held.seat, held.blocks, remaining, stage + 2);
+        if (out === 'asked') return;
+        if (out === 'made') remaining = remaining.filter((s) => s !== held.seat);
+      } else if (cost === null || payCost(state, lib, held.seat, freed(cost), null, { plan: answer.plan, x: null, chosen: given }, null).ok) {
         finishBlocks(state, lib, held.seat, held.blocks);
         remaining = remaining.filter((s) => s !== held.seat);
       }
@@ -891,15 +969,17 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     remaining = [...task.defenders];
     // An answer that was legal when given and is not now (the board changed: a fix) is asked again.
     if (blockersProblem(state, lib, prompt.seat, prompt.body, answer) === null) {
-      if (costOrRecord(prompt.seat, answer.blocks, remaining, stage + 2)) return;
-      remaining = remaining.filter((s) => s !== prompt.seat);
+      const out = costOrRecord(prompt.seat, answer.blocks, remaining, stage + 2);
+      if (out === 'asked') return;
+      if (out === 'made') remaining = remaining.filter((s) => s !== prompt.seat);
     }
     stage += 1;
   } else {
     remaining = [...task.defenders];
     if (held !== null && legalNow(held.seat, held.blocks)) {
-      if (costOrRecord(held.seat, held.blocks, remaining, stage + 1)) return;
-      remaining = remaining.filter((s) => s !== held.seat);
+      const out = costOrRecord(held.seat, held.blocks, remaining, stage + 1, heldGiven(task.memo));
+      if (out === 'asked') return;
+      if (out === 'made') remaining = remaining.filter((s) => s !== held.seat);
     }
   }
   while (remaining.length > 0) {
