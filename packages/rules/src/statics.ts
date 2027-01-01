@@ -80,6 +80,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
+  if (f.namedAsSelf) { const me = all?.find((x) => x.obj.id === source)?.v.name; if (me ? v.name !== me : p.obj.id !== source) return false; }   // CR 201.2
   if (f.onSource && (p.obj.attachedTo === null || !('obj' in p.obj.attachedTo) || p.obj.attachedTo.obj !== source)) return false;
   if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && p.obj.owner !== you) return false;
@@ -444,7 +445,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state, state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);

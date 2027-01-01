@@ -96,7 +96,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
       // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
       const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
-      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share !== 'creatureType' ? [...c.types]
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share === 'owner' ? ['P' + c.owner] : req.share === 'controller' ? ['P' + c.controller] : req.share !== 'creatureType' ? [...c.types]
         : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
       return { ...req, kinds };
     }

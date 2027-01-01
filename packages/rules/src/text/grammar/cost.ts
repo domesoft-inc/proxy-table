@@ -113,10 +113,25 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(lit('exile the top'), opt(count), word('card', 'cards'), lit('of your library')), ([, n]) => ({ part: { k: 'mill' as const, n: n ?? 1, exile: true as const } })),
   map(seq(lit('exile the top'), filterPhrase, lit('of your graveyard')), ([, f]) => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
     : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'graveyard' as const }) }, n: 1, top: true as const } })),
+  // "The top three black cards of your graveyard": the topmost that fit.
+  map(seq(lit('exile the top'), number, filterPhrase, lit('of your graveyard')), ([, n, f]) => (!f.plural || n < 2 || f.f.zone !== undefined || f.f.controller !== undefined ? null
+    : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'graveyard' as const }) }, n, top: true as const } })),
+  map(lit('reveal your hand'), () => ({ part: { k: 'reveal' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
   // "Exile two cards from your graveyard and ~".
   map(seq(word('exile'), count, filterPhrase, lit('and ~')), ([, n, f]) => (f.f.zone !== 'graveyard' ? null
     : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n }, also: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(lit('exile another'), filterPhrase), ([, f]) => (f.plural ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
+  // "Sacrifice any number of creatures", "tap any number of untapped creatures you control": as many as are announced (CR 107.3a, 601.2b).
+  map(seq(word('sacrifice', 'tap'), lit('any number of'), filterPhrase), ([verb, , f]) => {
+    const { zone, controller, ...of } = f.f;
+    if (!f.plural || (zone !== undefined && zone !== 'battlefield') || (verb === 'tap' ? controller !== 'you' || of.tapped !== false : controller !== undefined && controller !== 'you')) return null;
+    return { part: { k: verb === 'tap' ? 'tapOther' as const : 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { x: true as const } } };
+  }),
+  // "Sacrifice all creatures you control": nothing to choose, and payable with none (CR 118.5).
+  map(seq(lit('sacrifice all'), filterPhrase), ([, f]) => {
+    const { zone, controller, ...of } = f.f;
+    return !f.plural || controller !== 'you' || (zone !== undefined && zone !== 'battlefield') ? null : { part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { count: f.f } } };
+  }),
   map(seq(word('exile'), alt(map(lit('one or more'), () => true), map(lit('any number of'), () => false)), filterPhrase), ([, some, f]) => (!f.plural || f.f.zone !== 'graveyard' ? null
     : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n: { x: true as const }, ...(some ? { some: true as const } : {}) } })),
   map(lit("put a card an opponent owns from exile into that player's graveyard"), () => ({ part: { k: 'toGraveyard' as const, what: { t: 'choose' as const, filter: { zone: 'exile' as const } }, n: 1, opponents: true as const } })),
@@ -136,7 +151,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
   // "Discard a card at random" (CR 701.9b): nobody chooses.
-  map(seq(word('discard'), count, word('card', 'cards'), lit('at random')), ([, n]) => (typeof n !== 'number' ? null : { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n, random: true as const } })),
+  map(seq(word('discard'), count, word('card', 'cards'), lit('at random')), ([, n]) => (typeof n !== 'number' && !isX(n) ? null : { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n, random: true as const } })),
   // "Discard another card named ~" (CR 201.2).
   map(lit('discard another card named ~'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const, namedAsSelf: true as const } }, n: 1 } })),
   map(lit('put a card from your hand on top of your library'), () => ({ part: { k: 'toLibrary' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 } })),

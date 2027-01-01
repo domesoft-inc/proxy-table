@@ -220,7 +220,7 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
     return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
-  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && (n.zone === undefined || (n.zone === 'stack' && first.zone === 'stack')) && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && (first.plural === (ns[1] as Noun).plural || /* its plural is the same word */ (ns[1] as Noun).subtypes[0] === 'Spacecraft')) {
     return { ...(first.zone ? { zone: first.zone } : {}), types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
@@ -314,6 +314,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit("that aren't equipped"), () => ({ not: { attached: 'equipped' as const } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(seq(lit('with base power'), number, ahead(not(word('or', 'and')))), ([, n]) => ({ basePower: n })),
+  map(lit('you own or control'), () => ({ anyOf: [{ controller: 'you' as const }, { owner: 'you' as const }] })),
   map(lit('you own and control'), () => ({ owner: 'you' as const, controller: 'you' as const })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   youOwn,
@@ -350,6 +351,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
+  map(seq(lit('that targets'), opt(word('only')), lit('~')), ([, only]): Suffix => ({ targets: { nameIsSelf: true }, ...(only === undefined ? {} : { trait: { oneTarget: true } }) })),
   map(seq(lit('that targets'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ targets })),
   map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
   map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
@@ -414,7 +416,11 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // CR 701.60b, 702.171b, 702.112b.
   map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
+  map(seq(word('attacking'), punct(','), lit('blocking'), opt(punct(',')), lit('or tapped')), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }, { tapped: true as const }] } })),
+  map(lit('blocking or blocked'), () => ({ more: { anyOf: [{ blocking: true as const }, { attacking: true as const, blocked: true as const }] } })),
   map(lit('attacking or tapped'), () => ({ more: { anyOf: [{ attacking: true as const }, { tapped: true as const }] } })),
+  map(lit('tapped or blocking'), () => ({ more: { anyOf: [{ tapped: true as const }, { blocking: true as const }] } })),
+  map(seq(word('nonattacking'), opt(seq(punct(','), word('nonblocking')))), ([, also]) => ({ more: { not: also === undefined ? { attacking: true as const } : { anyOf: [{ attacking: true as const }, { blocking: true as const }] } } })),
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),

@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs || x.attackedLastTurn || x.attackingChosen || x.colorOfHost || (isRec(x.most) && x.most.stat === 'manaValue') ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'kinOf' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -374,8 +374,10 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).
           if (k === 'extraBlocks' && only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attachedTo') && only({ affected: rest.affected })) continue;
+          // The other creatures of a declaration are judged with the full matcher, beside the source (combat.ts loneAttacker).
+          if ((k === 'cantAttackUnless' || k === 'cantBlockUnless') && only(mod, 'counters', 'colorCount', 'anyOf', 'powerVs') && comparedWith(mod).every((r) => r.t === 'self')) continue;
           // What is given up is chosen on the battlefield, and the turn's log knows it (costs.ts).
-          if (k === 'additionalCost' && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn')) continue;
+          if ((k === 'additionalCost' || k === 'altCost') && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn', ...(/"manaValueX":"="/.test(JSON.stringify(mod.rule)) ? ['manaValueX'] : []))) continue;
           // The spell is judged with what there is to compare it with (castWays.ts fits).
           if (k === 'altCostOf' && comparedOnBoard((mod.rule as Rec).spells)) { if (!only(mod, 'manaValueVs', 'colorCount')) return null; continue; }
           if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(k === 'castFrom' && comparedOnBoard(rest.cards) ? ['manaValueVs'] : []), ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;

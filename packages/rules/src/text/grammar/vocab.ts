@@ -42,7 +42,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
   sorceries: 'sorcery', abilities: 'ability', gates: 'gate', cartouches: 'cartouche',
   // Singulars that end in s: without these "Cyclops" would lose its s.
   cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos', astartes: 'astartes', custodes: 'custodes',
-  nixilis: 'nixilis', bolas: 'bolas', xenagos: 'xenagos', vronos: 'vronos',
+  spacecraft: 'spacecraft', nixilis: 'nixilis', bolas: 'bolas', xenagos: 'xenagos', vronos: 'vronos',
 };
 
 /** The singular of a word, or the word itself; plural is true when it was one. */
@@ -151,7 +151,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
+  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk',
   'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit',
   'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin', 'startEngines', 'daybound', 'nightbound',
 ]);

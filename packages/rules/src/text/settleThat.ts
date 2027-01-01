@@ -300,6 +300,8 @@ export function settleThat(said: Body): Settled {
     const out = runNested(own_, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...inner, seen: [...inner.seen] } : inner) as StepIR;
     if (quiet) st.any = false;
     const t = touched(out);
+    // "Draw a card and reveal it": the card drawn is what is spoken of from here.
+    if (out.op === 'draw' && out.note) { st.any = true; st.cur = { ref: null, kinds: null }; st.seen.push(st.cur); return out; }
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
     if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {
       const next = became(st.cur, out);

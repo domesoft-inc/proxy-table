@@ -471,7 +471,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       d.keywords = keywordsOf(d.abilities);
       break;
     case 'removeAbilities':
-      d.abilities = m.which === 'all' ? [] : d.abilities.filter((a) => !(a.ir.kind === 'keyword' && m.which.includes(a.ir.kw)));
+      d.abilities = m.which === 'all' ? (m.exceptMana ? d.abilities.filter((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true) : []) : d.abilities.filter((a) => !(a.ir.kind === 'keyword' && m.which.includes(a.ir.kw)));
       d.keywords = keywordsOf(d.abilities);
       break;
     case 'setPT':
@@ -550,14 +550,14 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
       bf = [...bf, ...more];
     }
   }
-  const env: FilterEnv = { lib };
+  const env: FilterEnv = { lib, board: bf };
   // CR 613.8a: "creatures with power 4 or greater have trample" depends on everything that changes
   // power. Such an effect is rare: only then are the layers run once more, on a copy, to learn the
   // power and toughness its filter should see.
   let settled: Map<ObjId, [number | null, number | null]> | null = null;
   if (plan && plan.lists.slice(0, FIRST_PT_LAYER).some((list) => list.some((p) => (p.reads & (POWER | TOUGHNESS)) !== 0))) {
     const copy = bf.map((d) => clone(d));
-    runLayers(state, lib, copy, Object.fromEntries(copy.map((d) => [d.id, d])), plan, env, null);
+    runLayers(state, lib, copy, Object.fromEntries(copy.map((d) => [d.id, d])), plan, { lib, board: copy }, null);
     settled = new Map(copy.map((d) => [d.id, [d.power, d.toughness]]));
   }
   runLayers(state, lib, bf, among, plan, env, settled);

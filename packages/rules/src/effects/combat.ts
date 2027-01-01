@@ -29,22 +29,28 @@ function aboutThem(run: Run, r: CombatRuleIR): Partial<CombatRuleEffect> | null 
 /** The rule as it is kept: without the words aboutThem has settled. */
 const kept = (r: CombatRuleIR): CombatRuleEffect['rule'] => JSON.parse(JSON.stringify(r, (k, v: unknown) => (k === 'who' || k === 'inNextTurnOf' || k === 'alsoBlock' ? undefined : v))) as CombatRuleEffect['rule'];
 
-export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
+/** "Unless their controller pays {X}": the X of the spell or ability, settled as the effect begins (CR 107.3a, 608.2h). */
+const withX = (run: Run, r: CombatRuleIR): CombatRuleIR => ((r.k !== 'attackCost' && r.k !== 'blockCost') || !r.cost.mana?.some((s) => s.kind === 'x') ? r
+  : { ...r, cost: { ...r.cost, mana: r.cost.mana.map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: run.st.x ?? 0 } : s)) } });
+
+export function combatRule(run: Run, given: StepOf<'combatRule'>): Out {
+  const step = { ...given, rule: withX(run, given.rule) };
   const { state, memo } = run;
   const them = aboutThem(run, step.rule);
   if (them === null) return 'next';
   // "Creatures without flying can't attack you this turn" and "creatures you control can block an
   // additional creature this turn" change no characteristic, so it is not
   // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
-  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks' || step.rule.k === 'maxBlockers' || step.rule.k === 'minBlockers' || step.rule.k === 'mustAttackYou' || (step.rule.k === 'attackCost' && step.rule.defender !== undefined)) && step.what.t === 'each') {
+  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks' || step.rule.k === 'maxBlockers' || step.rule.k === 'minBlockers' || step.rule.k === 'mustAttackYou' || (step.rule.k === 'attackCost' && step.rule.defender !== undefined) || ((step.rule.k === 'attackCost' || step.rule.k === 'blockCost') && step.what.t === 'each' && step.what.of === undefined && step.what.on === undefined)) && step.what.t === 'each') {
     // "That player" is known only now: the seat is kept beside the description.
     const seen = spokenOf(run, step.what.filter);
     if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
     // What a later "them" speaks of is the creatures there are now; the rule itself stays open.
     memo.them = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
     const all = state.combatRules ?? (state.combatRules = []);
-    all.push({
-      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: kept(step.rule), objs: [], ...tiedTo(run, step.dur), match: JSON.parse(JSON.stringify(seen.filter)) as NonNullable<CombatRuleEffect['match']>,
+    const also = step.rule.k === 'attackCost' && step.rule.alsoBlock ? [{ ...kept(step.rule), k: 'blockCost' } as CombatRuleEffect['rule']] : [];
+    for (const rule of [kept(step.rule), ...also]) all.push({
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule, objs: [], ...tiedTo(run, step.dur), match: JSON.parse(JSON.stringify(seen.filter)) as NonNullable<CombatRuleEffect['match']>,
       ...(seen.seat !== undefined ? { matchSeat: seen.seat } : {}),
       controller: run.you, duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}), ...them,
     });

@@ -37,9 +37,9 @@ import { addsMana } from './text/grammar/addsMana.js';
 import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, objectCant, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
-import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
+import { activationLimitProblem, asksHowOften, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, hasRuleOfOwn, ruleBoard, untargetable, withOneBoard } from './rules.js';
+import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
@@ -496,11 +496,10 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
   // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
   if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
-  if (ability.special?.k === 'turnUp' && hasRuleOfOwn(state, ruleBoard(state, lib), 'cantTurnUp', d)) return d.name + " can't be turned face up.";
   if (ability.special) return ability.special.k === 'turnUp' ? (objectCant(state, lib, id, 'beTurnedUp') ? 'It cannot be turned face up now.' : null) : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
-  const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
+  const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined, ability);
   if (banned !== null) return banned;
   if (ability.loyalty !== undefined ? !loyaltyAnyTime(state, lib, d) : ability.timing === 'sorcery' && !costs.atAnyTime(state, lib, seat, ability)) {
     // CR 602.5d, 606.3.
@@ -923,7 +922,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           // "Discard a card with mana value X": X is one of the mana values there are to give, and nothing in between.
-          const valued = st.ability?.kind === 'activated' && costs.asksValueX(st.ability.cost) ? valuedXs(state, lib, seat, obj, steps, st.ability.cost) : undefined;
+          const asked = st.ability?.kind === 'activated' ? st.ability.cost : st.kind === 'spell' ? wholeCost(state, lib, obj, steps) : undefined;
+          const valued = asked && costs.asksValueX(asked) ? valuedXs(state, lib, seat, obj, steps, asked) : undefined;
           // "Can't cast spells with even mana values": only the X that make it another one (CR 601.3a, 202.3e).
           const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', Math.min(could, ...mostXs(state, lib, seat, obj))) : null;
           const only = valued ?? left ?? undefined;
@@ -1046,7 +1046,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
-        const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined);
+        const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined || asksHowOften(st.ability));
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
         // "If you didn't activate a loyalty ability of a planeswalker this turn."
         if (source && st.ability?.kind === 'activated' && st.ability.loyalty !== undefined && chars(state, lib, source.id).types.includes('planeswalker')) {
@@ -1364,6 +1364,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const mana = d ? [...kicked, ...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
+    || (st.kind === 'spell' && costs.asksValueX(wholeCost(state, lib, obj, [])))
     || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));
 }
 
@@ -1695,6 +1696,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
     if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
+    if (req.who && condition(state, lib, req.who, { controller: you, source: obj.stack?.source ?? obj.id, that: target.player }) !== true) return false;
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }
@@ -1777,7 +1779,7 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || typeof part.n !== 'number') continue;
+        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || part.k === 'givesLife' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }

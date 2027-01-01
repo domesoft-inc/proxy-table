@@ -197,7 +197,7 @@ function withTheGone(state: GameState, req: TargetReq, chosen: readonly Target[]
   for (const t of chosen) {
     const was = 'obj' in t && kinds[t.obj] === undefined && findObject(state, t.obj) === undefined ? lastSeen(state, t.obj) : null;
     if (!was) continue;
-    const its = req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
+    const its = req.share === 'controller' ? ['P' + was.controller] : req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
     // What has every creature type has these too ('*': division.ts).
     const every = req.share === 'creatureType' && everyCreatureType(was);
     if (req.share === 'creatureType') for (const [id, list] of Object.entries(kinds)) if (list.includes('*')) kinds[id] = [...new Set([...list, ...its])];
@@ -240,7 +240,14 @@ function playersLost(state: GameState, lib: CardLibrary, obj: GameObject): Seat[
   if (!st || !st.targets.some((list) => list.some((t) => 'player' in t))) return [];
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
-  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.player] : [])));
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, later(reqs[i]), t) ? [t.player] : [])));
+}
+
+/** What a target still has to be as the spell or ability resolves: not what was asked only "as you activate this ability". */
+function later(req: TargetReq | undefined): TargetReq | null {
+  if (!req?.asAnnounced) return req ?? null;
+  const { who: _w, asAnnounced: _a, ...rest } = req;
+  return rest;
 }
 
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
@@ -253,7 +260,7 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
       any = true;
-      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, reqs[i] ?? null, target)) return false;
+      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, later(reqs[i]), target)) return false;
     }
   }
   return any;

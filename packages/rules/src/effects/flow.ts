@@ -277,6 +277,11 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'playerChosen': return run.st.bindings.player !== undefined;
+    case 'activatedTimes': {
+      const at = run.st.abilityIndex;
+      const source = run.self === null ? undefined : findObject(run.state, run.self);
+      return source !== undefined && at !== null && source.usedAbilities.filter((i) => i === at).length >= cond.n;
+    }
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;

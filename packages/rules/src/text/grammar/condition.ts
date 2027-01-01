@@ -367,6 +367,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control a prime number of'), filterPhrase), ([, f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'prime' as const, of: { count: sortFilter({ ...f.f, controller: 'you' as const }) } })),
   map(seq(lit('you control'), atLeast, filterPhrase, lit('with different powers')), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n, powers: true as const })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
+  // "You have no land cards in hand", "you have seven or more land cards in hand": cards of your hand of one kind (CR 402.1).
+  map(seq(lit('you have'), alt(map(word('no'), (): [Comparison, number] => ['<=', 0]), atLeast), filterPhrase, alt(lit('in hand'), lit('in your hand'))), ([, n, f]) => (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined || Object.keys(f.f).length === 0 ? null
+    : { c: 'compare' as const, a: { count: { ...f.f, zone: 'hand' as const, controller: 'you' as const } }, cmp: n[0], b: n[1] })),
   // "you have five or more creatures": permanents, never cards in a zone.
   map(seq(lit('you have'), atLeast, filterPhrase), ([, n, f]) => (f.f.types && f.f.zone === undefined && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n } : null)),
   map(seq(lit('you control no'), filterPhrase), ([, f]) => ({ c: 'not' as const, cond: { c: 'controls' as const, filter: f.f } })),
@@ -490,8 +493,12 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */
 export const effectCondition: P<ConditionIR> = alt(
+  // "If this ability has been activated four or more times this turn" (CR 602.2).
+  map(seq(lit('this ability has been activated'), number, lit('or more times this turn')), ([, n]): ConditionIR => ({ c: 'activatedTimes', n })),
   // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
   map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
+  // "If it's a creature or if {G}{W} was spent to cast this spell": either.
+  map(seq(alt(condition, aboutIt), lit('or if'), condition), ([a, , b]): ConditionIR => ({ c: 'any', conds: [a, b] })),
   condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */

@@ -205,27 +205,28 @@ function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard
 
 /** "unless a legendary Soldier is also attacking": the filter another declared attacker must fit, or null for any other condition. */
 function alsoAttacking(cond: ConditionIR): import('./ir.js').ObjectFilter | null {
-  if (cond.c !== 'controls' || cond.filter.attacking !== true || cond.n !== undefined) return null;
-  const { attacking: _a, zone: _z, ...rest } = cond.filter;
+  if (cond.c !== 'controls' || (cond.filter.attacking !== true && cond.filter.blocking !== true)) return null;
+  const { attacking: _a, blocking: _b, zone: _z, ...rest } = cond.filter;
   return rest;
 }
 
-/** The first creature of a declaration that "can't attack unless ... is also attacking" and has no such companion (CR 508.1c), or null. */
-function loneAttacker(state: GameState, b: Board, rb: RuleBoard, ids: readonly ObjId[]): ObjId | null {
+/** The first creature of a declaration that "can't attack unless ... is also attacking" ("can't block unless ... also blocks") and has no such companions (CR 508.1c, 509.1b), or null. */
+function loneAttacker(state: GameState, b: Board, rb: RuleBoard, ids: readonly ObjId[], k: 'cantAttackUnless' | 'cantBlockUnless' = 'cantAttackUnless'): ObjId | null {
   for (const id of ids) {
     const d = at(b, id);
     if (!d) continue;
-    for (const m of staticRulesOn(state, rb, 'cantAttackUnless', d)) {
+    for (const m of staticRulesOn(state, rb, k, d)) {
       const f = alsoAttacking(m.rule.cond);
       if (f === null) continue;
       const { controller, ...rest } = f;
-      const ok = ids.some((other) => {
+      const need = m.rule.cond.c === 'controls' ? m.rule.cond.n?.[1] ?? 1 : 1;
+      const ok = ids.filter((other) => {
         const o = at(b, other);
         if (!o || other === id) return false;
         if (controller === 'you' && o.controller !== m.src.controller) return false;
         if (controller === 'opponent' && o.controller === m.src.controller) return false;
-        return matchBody(state, rest, o, m.src.controller, m.src.id);
-      });
+        return matchBody(state, rest, o, m.src.controller, m.src.id, { all: rb.all });
+      }).length >= need;
       if (!ok) return id;
     }
   }
@@ -551,6 +552,8 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
   }
   // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.
   playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + (at(b, id)?.power ?? 0), 0);
+  const attackers = answer.attacks.map((a) => a.id);
+  if (attackers.length > 0) { const me = playerOf(state, state.turn.active); me.attackersOf = [...(me.attackersOf ?? []), { turn: state.turn.number, ids: attackers }]; }
   // CR 508.1k: they become attacking creatures.
   for (const { id, target } of answer.attacks) {
     const defender = defenderFor(state, lib, target);
@@ -642,6 +645,8 @@ function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: r
   for (const o of options) {
     const d = at(b, o.id);
     if (!d || o.cost !== undefined || blockCost(state, rb, d) !== null) continue;
+    // One that may only block beside others is left to the players.
+    if (staticRulesOn(state, rb, 'cantBlockUnless', d).length > 0) continue;
     if (mustBlockSomething(state, rb, d)) reqs.push({ blocker: o.id, attacker: null });
     const named = new Set<ObjId>();
     for (const e of combatRulesOn(state, 'mustBlock', o.id)) if (e.rule.whom !== null && o.canBlock.includes(e.rule.whom)) named.add(e.rule.whom);
@@ -687,7 +692,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
   /** "Can't block alone" (CR 509.1b, 506.5). */
   const shy = new Set(options.filter((o) => hasRuleOfOwn(state, rb, 'cantBlockAlone', at(b, o.id) as Derived)).map((o) => o.id));
   // Creatures without a requirement only matter as the second blocker of a creature with menace, or beside one that can't block alone.
-  const involved = options.filter((o) => o.cost === undefined && (menace || shy.size > 0 || reqs.some((r) => (r.blocker === null ? o.canBlock.includes(r.attacker) : r.blocker === o.id))));
+  const involved = options.filter((o) => o.cost === undefined && staticRulesOn(state, rb, 'cantBlockUnless', at(b, o.id) as Derived).length === 0 && (menace || shy.size > 0 || reqs.some((r) => (r.blocker === null ? o.canBlock.includes(r.attacker) : r.blocker === o.id))));
   const choices: ObjId[][][] = [];
   for (const o of involved) {
     // Blocking something is tried before blocking nothing: what obeys every requirement is then found at once.
@@ -771,6 +776,8 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
   // CR 509.1b, 506.5; another defending player's blockers are no company (CR 802.4b).
   const [only] = answer.blocks;
   if (only && answer.blocks.length === 1 && hasRuleOfOwn(state, rules, 'cantBlockAlone', at(b, only.id) as Derived)) return nameOf(b, only.id) + " can't block alone.";
+  const lone = loneAttacker(state, b, rules, answer.blocks.map((x) => x.id), 'cantBlockUnless');
+  if (lone !== null) return nameOf(b, lone) + " can't block without the other blockers it asks for.";
   // CR 509.1c: as many requirements as possible are obeyed. When that cannot be worked out, or
   // none can be obeyed, the declaration stands (finishBlocks says so in the log).
   const reqs = blockRequirements(state, b, rules, now);
