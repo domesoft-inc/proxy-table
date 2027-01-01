@@ -33,6 +33,8 @@ export function carriedSubject(before: StepIR | undefined, verb: Token | undefin
   if (!before || !verb || verb.k !== 'word' || !CARRIED_VERBS.has(verb.w)) return null;
   // "Target creature's controller sacrifices it and draws a card": that player, not you (CR 608.2c).
   if (before.op === 'sacrifice' && before.byController) return lex(PLAYER_WORDS.controllerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
+  // "Target opponent creates a Treasure token and loses 1 life": whose token it is.
+  if (before.op === 'token') return before.under === undefined || before.under === 'you' ? null : lex(PLAYER_WORDS[before.under]).map((tk) => ({ ...tk, from: at, to: at }));
   // "The owner of target permanent shuffles it into their library, then draws two cards": that owner.
   if (before.op === 'shuffleInto' && (before.what.t === 'target' || before.what.t === 'it')) return lex(PLAYER_WORDS.ownerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
   // "Target opponent gets a poison counter, then mills six cards": the player who got it.
@@ -43,6 +45,14 @@ export function carriedSubject(before: StepIR | undefined, verb: Token | undefin
   if (!('who' in before) || before.who === undefined || before.who === 'you' || before.op === 'may' || before.op === 'pay') return null;
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }
+
+/** "... and loses 1 life", "..., then discards a card": more is told of the player the words before it named. */
+export const goesOn: P<unknown> = seq(opt(punct(',')), opt(word('and')), opt(word('then')), word(...CARRIED_VERBS));
+/** Verbs only somebody else is told by: an order to you never reads "loses 1 life". */
+const OF_OTHERS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'mills', 'creates', 'scries', 'surveils', 'sacrifices']);
+/** An instruction in the third person with nobody named, read as though you were told. */
+export const takenForYou = (verb: Token | undefined, read: readonly StepIR[]): boolean => verb?.k === 'word' && OF_OTHERS.has(verb.w)
+  && read.some((s) => (s.op === 'token' ? s.under === undefined || s.under === 'you' : 'who' in s && s.who === 'you'));
 
 /** "a", "two", "up to two". */
 const searchCount: P<{ n: Quantity; upTo?: true }> = alt<P<{ n: Quantity; upTo?: true }>[]>(map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })), map(count, (n) => ({ n })));

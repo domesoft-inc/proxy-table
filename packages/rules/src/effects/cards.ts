@@ -26,7 +26,7 @@ import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import { narrow } from './casts.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, speakingOf, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { tuck } from './tuck.js';
@@ -70,11 +70,12 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
   } else memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
   const { token } = step;
   if (token) {
-    return held.flatMap(([seat, ids]) => {
+    // All of them at the same time (CR 608.2f).
+    return [{ op: '_loop', at: 'start' }, ...held.flatMap(([seat, ids]) => {
       if (ids.length === 0) return [];
       run.st.bindings['wheelSeat' + seat] = { player: seat };
       return [{ op: 'token' as const, spec: token, n: ids.length, under: 'thatPlayer' as const, underRef: { t: 'bound' as const, name: 'wheelSeat' + seat } }];
-    });
+    }), { op: '_loop', at: 'end' }];
   }
   for (const [seat, ids] of held) {
     drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
@@ -198,8 +199,11 @@ export type CountStep = Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scr
 /** among: exactly these players discard, whoever the instruction names (discardTogether). */
 export function discard(run: Run, step: CountStep, answers: Answer[] | null, among?: readonly Seat[]): Out {
   const { state, memo } = run;
-  const n = step.op === 'discard' && step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
+  const same = step.op === 'discard' && step.all ? Number.MAX_SAFE_INTEGER : among && typeof step.n !== 'number' ? 0 : whole(quantity(run, step.n));
+  // "Each player discards half the cards in their hand": worked out for each of them, before anybody discards (CR 608.2e).
+  const own = new Map(among && typeof step.n !== 'number' && !(step.op === 'discard' && step.all) ? among.map((seat) => [seat, whole(speakingOf(run, seat, () => quantity(run, step.n)))] as const) : []);
+  const manyOf = (seat: Seat): number => own.get(seat) ?? same ?? 0;
+  if (same === null || [...own.values()].includes(null)) return MANUAL('Discard the cards (the engine could not work out how many).');
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
   const seats = (among ?? players(run, step.who, step.whoRef))
@@ -221,7 +225,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     const all: ObjId[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
-      const take = Math.min(n, hand.length);
+      const take = Math.min(manyOf(seat), hand.length);
       if (take === 0) continue;
       emit(state, 'public', { k: 'random', seat, what: 'discard', obj: run.obj.id, n: take });
       for (let k = 0; k < take; k++) all.push(...hand.splice(nextInt(state, hand.length), 1));
@@ -237,6 +241,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     const asked: Seat[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
+      const n = manyOf(seat);
       // How many of a hand's cards are of a kind is its player's to know (CR 400.2): asked whatever fits (hidden.ts). What is discarded whole shows itself.
       const secret = only !== undefined && !(step.op === 'discard' && step.all) && holdsSecret(state, seat);
       if (n === 0 || (!secret && ((!upTo && hand.length <= n) || hand.length === 0))) continue;
@@ -257,6 +262,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   const all: ObjId[] = [];
   for (const seat of seats) {
     const hand = handOf(seat);
+    const n = manyOf(seat);
     const k = asked.indexOf(seat);
     let chosen = k >= 0 ? chosenOf(answers, k).filter((id) => hand.includes(id)) : [];
     chosen = [...new Set(chosen)];
@@ -270,9 +276,9 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   return 'next';
 }
 
-/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand, or all of it. */
+/** A discard several players make at the same time as it stands: a number of cards of each one's own hand, also one worked out for each of them, or all of it. */
 export const discardedTogether = (s: StepIR | undefined): s is CountStep =>
-  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && (typeof s.n === 'number' || wholeHand(s)) && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
+  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && (typeof s.n !== 'object' || wholeHand(s) || !/"result"|"t":"|"bound"/.test(JSON.stringify(s.n))) && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
 
 /**
  * "Each player may discard a card" (CR 101.4, 101.4a): those who do choose in private, all at once, so

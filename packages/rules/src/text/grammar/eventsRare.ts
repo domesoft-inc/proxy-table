@@ -71,8 +71,8 @@ const manyOpposed: P<TriggerIR> = map(
 
 /** Several players at one time (CR 603.2c). */
 const anyPlayers: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(lit('one or more players sacrifice one or more'), filterPhrase), ([, f]) => { const k = f.plural ? onField(f.f) : null; return k && k.controller === undefined ? { ev: 'sacrificed' as const, whose: 'each' as const, oneOrMore: true as const, ...(Object.keys(k).length > 0 ? { filter: k } : {}) } : null; }),
-  map(lit('one or more players discard one or more cards'), () => ({ ev: 'discards' as const, whose: 'each' as const, oneOrMore: true as const })),
+  map(seq(lit('one or more players sacrifice one or more'), filterPhrase), ([, f]) => { const k = f.plural ? onField(f.f) : null; return k && k.controller === undefined ? { ev: 'sacrificed' as const, whose: 'each' as const, oneOrMore: true as const, more: { asOne: true as const }, ...(Object.keys(k).length > 0 ? { filter: k } : {}) } : null; }),
+  map(lit('one or more players discard one or more cards'), () => ({ ev: 'discards' as const, whose: 'each' as const, oneOrMore: true as const, more: { asOne: true as const } })),
 );
 
 /**

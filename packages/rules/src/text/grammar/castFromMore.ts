@@ -6,6 +6,7 @@ import type { ConditionIR, CostIR, ObjectFilter, RuleModIR, StaticIR } from '../
 import type { Token } from '../lexer.js';
 import { condition, whileFirst } from './condition.js';
 import { cost } from './cost.js';
+import { subtype } from './vocab.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
@@ -74,8 +75,8 @@ export const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFr
   map(seq(punct('.'), alt(lit('if a spell cast this way would be put into (your|a) graveyard'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way and it would be put into your graveyard'))), punct(','), lit('exile it instead')),
     () => ({ after: 'exile' as const })),
   map(seq(punct('.'), alt(lit('if you do'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way'))), punct(','),
-    alt<P<unknown>[]>(word('it'), lit('~'), lit('that artifact creature'), lit('that (artifact|creature|permanent)')), lit('enters with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')),
-  ([, , , , , n, kind]) => ({ enterWith: { kind, n } })),
+    alt<P<unknown>[]>(word('it'), lit('~'), lit('that artifact creature'), lit('that (artifact|creature|permanent)')), lit('enters with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it'), opt(seq(lit('and is a'), subtype, lit('in addition to its other types')))),
+  ([, , , , , n, kind, , , also]) => ({ enterWith: { kind, n, ...(also ? { also: [also[1].subtype] } : {}) } })),
 );
 export const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(word('paying')), alt(lit('its other costs'), lit('their other costs'))), ([, c]) => (c.mana || c.tap || c.untap ? null : c));
 

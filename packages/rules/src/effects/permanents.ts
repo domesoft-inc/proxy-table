@@ -200,7 +200,8 @@ export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
     if (self === null || findObject(state, self)?.zone !== 'battlefield') return 'next';
     const gone = phaseOut(state, run.lib, ids);
     holdPhased(state, gone);
-    noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
+    noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) && !step.untapped ? { tapped: true as const } : {}) })));
+    run.st.bindings.phasedOut = { n: gone.filter((id) => ids.includes(id)).length };
   } else {
     const gone = phaseOut(state, run.lib, ids);
     if (step.until === 'endOfYourNextTurn') holdPhasedFor(state, gone, run.you);
@@ -379,7 +380,7 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   const seat = to === undefined ? playersMeant(run, step.to)[0] : undefined;
   if (what !== undefined && seat !== undefined && auraMayGoOnPlayer(run, what, chars(state, lib, what).controller, seat)) attachToPlayer(state, lib, what, seat);
   if (what === undefined || to === undefined || what === to) return 'next';
-  attach(state, lib, what, to);
+  attach(state, lib, what, to, step.asCreature === true);
   if (step.thenWhat) memo.them = [what];
   return 'next';
 }
@@ -404,11 +405,11 @@ export function turnOver(run: Run, id: ObjId): void {
 }
 
 /** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */
-function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
+function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId, asCreature = false): boolean {
   const d = chars(state, lib, what);
   const h = chars(state, lib, to);
   if (protectedFrom(state, h, d)) return false;
-  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature')) return false;
+  if (d.subtypes.includes('Equipment') && !hasType(h, 'creature') && !asCreature) return false;
   return attachesOnly(state, lib, d, h) && (!d.subtypes.includes('Aura') || mayEnchant(state, lib, d, h));
 }
 
@@ -417,11 +418,11 @@ function mayAttach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): 
  * the rules forbid it (mayAttach).
  * The attachment gets a new timestamp (CR 613.7e).
  */
-export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId): boolean {
+export function attach(state: GameState, lib: CardLibrary, what: ObjId, to: ObjId, asCreature = false): boolean {
   const obj = findObject(state, what);
   const host = findObject(state, to);
   if (!obj || !host || obj.zone !== 'battlefield' || host.zone !== 'battlefield' || what === to) return false;
-  if (!mayAttach(state, lib, what, to)) return false;
+  if (!mayAttach(state, lib, what, to, asCreature)) return false;
   if (obj.attachedTo && 'obj' in obj.attachedTo && obj.attachedTo.obj === to) return true;   // CR 701.3b
   // Moving it would unattach it from where it is (CR 701.3d), which a rule may say can't happen (CR 101.2).
   if (heldOn(state, lib, obj)) return false;
