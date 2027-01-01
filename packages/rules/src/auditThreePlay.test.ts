@@ -200,3 +200,25 @@ describe('"that creature" after cards were milled, discarded or exiled from a gr
     expect([t.life(0), t.life(1)]).toStrictEqual([40, 37]);
   });
 });
+
+describe('what was sacrificed or beheld in between is not "it" (CR 608.2c)', () => {
+  it('the creature that attacks gets the bonus for the token sacrificed', () => {
+    const gem = readCard('Test Gem', 'Artifact — Blood', '', '');
+    gem.card.isToken = true;
+    const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Guest', 'Creature — Vampire', '{B}', 'Whenever this creature attacks, you may sacrifice a Blood token. If you do, it gets +2/+2 until end of turn.', '3/3'), gem], []] });
+    fight(t, [['Test Guest', 1]], [], (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect([t.names(t.sc.state.zones.battlefield), t.life(1)]).toStrictEqual([['Test Guest'], 35]);
+  });
+  it('the equipped creature gains trample for the Forest sacrificed', () => {
+    const t = playedWhole({ libraries: libraries(), battlefield: [[bear('Test Cub'), basic('Forest', 'Test Wood'), readCard('Test Saw', 'Artifact — Equipment', '{2}', 'Whenever equipped creature attacks, you may sacrifice a Forest. If you do, that creature gains trample until end of turn.\nEquip {1}')], []] });
+    t.activate(0, 'Test Saw', of(t, 'Test Saw').abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Test Cub']));
+    fight(t, [['Test Cub', 1]], [], (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(of(t, 'Test Cub').keywords).toStrictEqual(['trample']);
+  });
+  it('the land just found is untapped, not the Elf beheld', () => {
+    const t = playedWhole({ libraries: libraries(), battlefield: [[readCard('Test Elf', 'Creature — Elf', '{G}', '', '1/1'), readCard('Test Trail', 'Land', '', '{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land.')], []] });
+    t.activate(0, 'Test Trail', 0, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    const land = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).find((o) => o && o.id !== t.sc.id('Test Elf'));
+    expect(land?.status.tapped).toBe(false);
+  });
+});

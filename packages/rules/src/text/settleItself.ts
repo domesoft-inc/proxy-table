@@ -183,6 +183,30 @@ export function hostOfChosen(body: AbilityBody): AbilityBody {
   return { ...body, effect: { ...body.effect, steps: inside(body.effect.steps, of) } } as AbilityBody;
 }
 
+/** What something that was sacrificed cannot get or do any more. */
+const STAYING: ReadonlySet<string> = new Set(['pump', 'grant', 'untap', 'tap', 'counters', 'become', 'rule', 'combatRule', 'transform']);
+
+/**
+ * "You may sacrifice a Forest. If you do, that creature gains trample", "... it gets +2/+2": not what was sacrificed, but what the
+ * event was about. "You may behold an Elf. If you do, untap that land": an Elf is beheld in between, and the land stays what is spoken of.
+ */
+export function notTheGivenUp(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const event: Ref | null = body.kind === 'triggered' && events(body.when).every((w) => !NO_OBJECT.has(w.ev)) ? { t: 'bound', name: 'it' } : null;
+  const steps = body.effect.steps.map((s): StepIR => {
+    const [did, ...more] = s.op === 'may' ? s.body.steps : [];
+    const [first, ...rest] = s.op === 'may' ? s.ifYouDo?.steps ?? [] : [];
+    if (s.op !== 'may' || did === undefined || first === undefined || more.length > 0 || !STAYING.has(first.op)) return s;
+    const key = 'on' in first ? 'on' : 'what';
+    const ref = (first as unknown as Rec)[key] as Ref | undefined;
+    if (ref?.t !== 'it' || ref.itself) return s;
+    if (did.op === 'behold' && ref.noun === 'land') return { ...s, body: { ...s.body, steps: [{ ...did, keepIt: true }] } };
+    if (did.op !== 'playerSacrifices' || event === null) return s;
+    return { ...s, ifYouDo: { ...s.ifYouDo, steps: [{ ...first, [key]: event } as StepIR, ...rest] } };
+  });
+  return { ...body, effect: { ...body.effect, steps } } as AbilityBody;
+}
+
 /** Whether a condition is said of this permanent and of nothing the event was about. */
 function ofSelfAlone(cond: ConditionIR | undefined): boolean {
   const said = cond === undefined ? '' : JSON.stringify(cond);

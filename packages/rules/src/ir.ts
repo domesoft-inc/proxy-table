@@ -526,7 +526,7 @@ export type StepIR =
       /** "Move any number of counters": how many of each kind (or of kind) is chosen as it is done (CR 608.2d). */
       any?: true }
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
-  | { op: 'behold'; filter: ObjectFilter }
+  | { op: 'behold'; filter: ObjectFilter; /** What was spoken of before is still "it" afterwards ("untap that land"). */ keepIt?: true }
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
   | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */

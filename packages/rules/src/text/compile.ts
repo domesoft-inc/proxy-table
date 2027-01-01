@@ -47,7 +47,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, notTheGivenUp, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -914,7 +914,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const asRead = known ?? asFound;
   const nothing = thoseOfNothing(asRead, span.text);
   if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
-  const unsettled = hostOfChosen(otherThanAttached(asRead, span.text));
+  const unsettled = notTheGivenUp(hostOfChosen(otherThanAttached(asRead, span.text)));
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
