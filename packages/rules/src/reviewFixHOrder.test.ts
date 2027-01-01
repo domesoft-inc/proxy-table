@@ -1,0 +1,36 @@
+// What an instruction does at once, and what it does first (CR 608.2c, 603.2c).
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { aimAt, both, playedWhole, readCard, say, type Chooser } from './testing/play.js';
+import { basic, creature, token } from './testing/scenario.js';
+
+const spell = (text: string, type = 'Sorcery') => readCard('Test Spell', type, '{0}', text);
+const being = (name: string, text: string, pt: string, type = 'Creature — Test') => readCard(name, type, '{1}', text, pt);
+const deck = () => Array.from({ length: 9 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
+const ant = creature('Ant', '{1}', 1, 1);
+
+describe('"Starting with you, each player may put a permanent card ..." (CR 101.4)', () => {
+  const words = 'Starting with you, each player may put a permanent card from their hand onto the battlefield.';
+  const run = (text: string, caster: 0 | 1 = 0) => {
+    const hands = [[creature('Ox', '{1}', 2, 2)], [creature('Elk', '{1}', 2, 2)]];
+    (hands[caster] as unknown[]).push(readCard('Test Spell', 'Instant', '{0}', text));
+    const t = playedWhole({ hands, libraries: [deck(), deck()] });
+    if (caster === 1) t.d.pass(0);
+    const seen: unknown[] = [];
+    const choose: Chooser = (p, x) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      seen.push([p.seat, x.names(x.sc.state.zones.battlefield)]);
+      return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) };
+    };
+    t.cast(caster, 'Test Spell', choose);
+    return { seen, field: t.names(t.sc.state.zones.battlefield).sort() };
+  };
+  it('the next player sees what the one before has put there', () => { expect(run(words).seen).toStrictEqual([[0, []], [1, ['Ox']]]); });
+  it('whoever cast it begins', () => { expect(run(words, 1).seen).toStrictEqual([[1, []], [0, ['Elk']]]); });
+  it('goes round until no one does', () => { expect(run(words + ' Repeat this process until no one puts a card onto the battlefield.').field).toStrictEqual(['Elk', 'Ox']); });
+  it('goes on after a round in which the last player put nothing', () => {
+    const t = playedWhole({ hands: [[spell(words + ' Repeat this process until no one puts a card onto the battlefield.'), ant, ant, ant], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    expect([t.sc.state.zones.battlefield.length, t.hand(0).length]).toStrictEqual([3, 0]);
+  });
+});
