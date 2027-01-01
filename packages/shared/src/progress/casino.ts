@@ -1,4 +1,5 @@
 // The casino: a three-reel slot machine played with Pizza Rolls. Pure; profile.ts makes the spin.
+import { ARCADE_GAMES } from './arcade.js';
 
 /** What a reel can stop on, rarest first. `weight`: its share of a reel; `pays`: times the bet, for three. */
 export const SYMBOLS = [
@@ -19,7 +20,9 @@ export interface Spin {
   win: number;
 }
 
-export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel', 'mines', 'marbles'] as const;
+/** The open tables played for Pizza Rolls (tables/poker.ts). */
+export const POKER_TABLES = ['holdem', 'omaha', 'stud', 'draw'] as const;
+export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel', 'mines', 'marbles', 'roulette', 'poker', 'claw', 'horses', ...POKER_TABLES, ...ARCADE_GAMES] as const;
 export type CasinoGame = (typeof CASINO_GAMES)[number];
 
 /** One game's running totals: times played, rolls put in and rolls paid back. */
@@ -27,9 +30,11 @@ export interface GameStats {
   plays: number;
   spent: number;
   gained: number;
-  /** Scratch cards only: how many won rolls, and how many an item. */
+  /** Where a play can win either: how many won rolls, and how many an item. */
   money?: number;
   items?: number;
+  /** The best score, where there is one. */
+  best?: number;
 }
 
 export type CasinoStats = Partial<Record<CasinoGame, GameStats>>;

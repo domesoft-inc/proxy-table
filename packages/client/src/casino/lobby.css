@@ -1,0 +1,46 @@
+/* The casino's lobby: the board of games at the left, and the stage, which is the room of the game you
+   point at with its machine in the light. */
+.pg-page.cs-lobby { position: relative; display: grid; grid-template-columns: clamp(280px, 22vw, 480px) minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; color: #fff4d6; }
+.cs-lobby-rooms, .cs-lobby-room { position: absolute; inset: 0; }
+.cs-lobby-room { background-size: cover; background-position: center; opacity: 0; transform: scale(1.05); transition: opacity 0.45s, transform 1.2s ease-out; }
+.cs-lobby-room.on { opacity: 1; transform: none; }
+/* The house lights are down: dark at the edges and the foot, where the words are. */
+.cs-lobby-rooms::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(8, 2, 8, 0.88) 88%), radial-gradient(ellipse at 62% 42%, transparent 25%, rgba(8, 2, 8, 0.6) 85%); }
+
+.cs-lobby-board { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 0; border-right: 3px solid #e8b64a; background: linear-gradient(90deg, rgba(22, 4, 12, 0.97), rgba(38, 7, 20, 0.93)); box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(255, 138, 0, 0.35); }
+.cs-lobby-head { display: flex; flex: none; align-items: center; gap: 16px; padding: 16px 18px 12px; }
+.cs-lobby-head .cs-neon { margin: 0; font-size: 30px; }
+.cs-lobby-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 10px; }
+.cs-lobby-section h2 { margin: 0; padding: clamp(4px, 1.4vh, 20px) 20px 2px; font-size: clamp(12px, 1.5vh, 18px); font-weight: 700; color: #e0a9a0; }
+.cs-game { display: flex; align-items: center; gap: 12px; width: 100%; height: clamp(31px, 5vh, 66px); padding: 0 18px; border: 0; border-left: 5px solid transparent; background: none; color: #fff4d6; font: inherit; font-size: clamp(15px, 1.9vh, 24px); font-weight: 700; text-align: left; cursor: pointer; }
+.cs-game-icon { flex: none; width: clamp(36px, 5vh, 60px); height: 80%; object-fit: contain; }
+.cs-game.on { border-left-color: #ffd23f; background: linear-gradient(90deg, rgba(255, 176, 0, 0.36), rgba(255, 176, 0, 0.04)); color: #ffe58a; }
+.cs-game:focus-visible { outline: 2px solid #fff1a8; outline-offset: -3px; }
+.cs-lobby-purse { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; padding: 10px 16px; border-top: 2px solid #b8862b; background: #12070a; font-size: 13px; }
+.cs-lobby-purse b { font-size: 17px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+
+.cs-lobby-stage { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; padding: 4vh 4vw; }
+.cs-lobby-pedestal { position: relative; display: flex; flex: 1; align-items: flex-end; justify-content: center; width: 100%; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+/* The light it stands in. */
+.cs-lobby-pedestal::before { content: ''; position: absolute; left: 50%; bottom: -4%; width: min(90%, 760px); height: 90%; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 62%, rgba(255, 214, 120, 0.42), transparent 65%); pointer-events: none; }
+.cs-lobby-art { position: relative; max-width: 100%; height: 100%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 22px 24px rgba(0, 0, 0, 0.75)); transition: transform 0.2s ease-out; transform-origin: bottom; }
+.cs-lobby-pedestal:hover .cs-lobby-art { transform: scale(1.03); }
+.framed .cs-lobby-art { height: auto; max-height: 92%; width: min(100%, 78vh, 760px); box-sizing: border-box; border: 8px solid #e8b64a; border-radius: 18px; box-shadow: 0 0 0 3px #7a5312, 0 0 44px rgba(255, 176, 0, 0.5); }
+.cs-lobby-words { display: flex; flex: none; flex-direction: column; align-items: center; padding-top: 2.5vh; text-align: center; }
+.cs-lobby-name { margin: 0; font-size: clamp(28px, 4.2vw, 60px); line-height: 1.1; letter-spacing: 0.06em; }
+.cs-lobby-about { margin: 6px 0 0; font-size: 18px; text-shadow: 0 1px 4px #000; }
+/* Its line is kept when there is nothing to say, so that the stage holds still. */
+.cs-lobby-record { min-height: 1.4em; margin: 4px 0 0; font-size: 14px; color: #ffd98a; text-shadow: 0 1px 4px #000; }
+.cs-lobby-play { min-width: 210px; height: 56px; margin-top: 1.8vh; border: 3px solid #fff4d6; border-radius: 30px; background: linear-gradient(#ffe58a, #e89a1d); color: #3a1600; font: inherit; font-size: 22px; font-weight: 900; cursor: pointer; box-shadow: 0 5px 0 #7a4208, 0 0 30px rgba(255, 176, 0, 0.5); }
+.cs-lobby-play:hover { filter: brightness(1.1); }
+.cs-lobby-play:active { transform: translateY(4px); box-shadow: 0 1px 0 #7a4208; }
+.cs-lobby-play:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+
+/* A narrow window: the board alone, over the room. */
+@media (max-width: 760px) {
+  .pg-page.cs-lobby { grid-template-columns: minmax(0, 1fr); }
+  .cs-lobby-board { border-right: 0; background: rgba(22, 4, 12, 0.86); }
+  .cs-lobby-stage { display: none; }
+}
+body.pt-motion-off .cs-lobby-room, body.pt-motion-minimal .cs-lobby-room, body.pt-motion-off .cs-lobby-art, body.pt-motion-minimal .cs-lobby-art { transition: none; }
+.cs-lobby-walk { flex: none; margin: 0 16px 12px; }

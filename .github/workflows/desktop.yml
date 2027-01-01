@@ -1,6 +1,7 @@
 # The desktop app (packages/desktop).
 #
 #   A push to any branch but main: a Windows build to try, kept a week under the run's "Artifacts".
+#   It is a test build (VITE_TEST_BUILD): everything is unlocked, on a test profile.
 #   A push to main (a merged pull request): a release, when the version in the top package.json has
 #   not been released yet. Installed copies then offer it on their next start. With the version
 #   unchanged, main gets a build to try, like any other branch, and a warning on the run.
@@ -67,7 +68,10 @@ jobs:
       - run: npm ci
       # The game server as one exe with Node inside it, which the app ships for "Host a game".
       - run: npm run package -- --sidecar
+      # A test build: the casino is open and the player's own profile is left alone.
       - run: npm run tauri -w @proxytable/desktop -- build --no-bundle
+        env:
+          VITE_TEST_BUILD: '1'
       - uses: actions/upload-artifact@v7
         with:
           name: ProxyTable-windows-exe

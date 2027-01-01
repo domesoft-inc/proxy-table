@@ -1,9 +1,11 @@
-// The blackjack tables with friends: up to four seats and one dealer, held in memory only. Works like
-// the marble tables, but the cards are dealt here, so nobody is sent what is still face down.
+// The blackjack tables: up to four seats and one dealer, held in memory only. A table stands at its
+// place on the casino floor, and whoever walks up sits down at it. The cards are dealt here, so nobody
+// is sent what is still face down.
 import {
   BLACKJACK_BET_SECONDS, BLACKJACK_SEATS, BLACKJACK_TURN_SECONDS, handValue, isNatural, isPlayerId, shuffled,
   type BlackjackClientMsg, type BlackjackServerMsg, type Outcome,
 } from '@proxytable/shared';
+import { whole } from '@proxytable/shared/tables';
 import { POOL_TABLE_TTL_MS, type PoolTimers } from './pool.js';
 
 export interface BlackjackSocket {
@@ -29,6 +31,8 @@ interface Seat {
 
 interface Table<T> {
   id: string;
+  /** Its place on the casino floor. */
+  station: number | undefined;
   seats: (Seat | null)[];
   round: number;
   phase: 'betting' | 'playing' | 'done';
@@ -43,7 +47,6 @@ interface Table<T> {
 
 export class BlackjackHall<T> {
   private readonly tables = new Map<string, Table<T>>();
-  private readonly watching = new Set<BlackjackSocket>();
   private readonly at = new Map<BlackjackSocket, { table: Table<T>; seat: number }>();
   private made = 0;
 
@@ -53,24 +56,29 @@ export class BlackjackHall<T> {
   handle(conn: BlackjackSocket, raw: unknown): boolean {
     const m = raw as Partial<Record<string, unknown>> & { a?: BlackjackClientMsg['a'] };
     const refuse = (text: string): boolean => (conn.send({ t: 'blackjackError', text }), true);
-    if (m.a === 'list') {
-      this.watching.add(conn);
-      conn.send({ t: 'blackjackTables', tables: this.list() });
-      return true;
-    }
     if (m.a === 'leave') return this.close(conn, true), true;
     if (m.a === 'open' || m.a === 'sit') {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, 24) : '';
       const { playerId } = m;
       const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
-      if (!name || !isPlayerId(playerId) || !key) return false;
+      const { station } = m;
+      if (!name || !isPlayerId(playerId) || !key || (station !== undefined && !whole(station, 0, 999))) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       let table: Table<T> | undefined;
       let seat = 0;
-      if (m.a === 'open') {
+      const there = m.a === 'open' && station !== undefined ? [...this.tables.values()].find((t) => t.station === station) : undefined;
+      if (there) {
+        table = there;
+        const own = there.seats.findIndex((s) => s?.playerId === playerId);
+        const was = there.seats[own];
+        // Back with a new key and nothing at stake: the old chair is simply theirs again.
+        if (was && !was.conn && (!was.bet || there.phase === 'done')) was.key = key;
+        seat = was?.key === key ? own : there.seats.indexOf(null);
+        if (seat < 0) return refuse('That table is full.');
+      } else if (m.a === 'open') {
         if (this.tables.size >= MAX_BLACKJACK_TABLES) return refuse('Every table is taken. Try again later.');
         const id = `bj${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
-        table = { id, seats: Array<null>(BLACKJACK_SEATS).fill(null), round: 1, phase: 'betting', turn: null, dealer: [], deck: [], clock: undefined, idle: undefined };
+        table = { id, station, seats: Array<null>(BLACKJACK_SEATS).fill(null), round: 1, phase: 'betting', turn: null, dealer: [], deck: [], clock: undefined, idle: undefined };
         this.tables.set(id, table);
       } else {
         table = typeof m.table === 'string' ? this.tables.get(m.table) : undefined;
@@ -87,11 +95,9 @@ export class BlackjackHall<T> {
       } else table.seats[seat] = { playerId, key, name, bet: 0, cards: [], stood: true, outcome: undefined, conn: null };
       this.timers.clearTimeout(table.idle);
       table.idle = undefined;
-      this.watching.delete(conn);
       table.seats[seat]!.conn = conn;
       this.at.set(conn, { table, seat });
       this.tell(table);
-      this.publish();
       return true;
     }
     if (m.a !== 'bet' && m.a !== 'move') return false;
@@ -129,7 +135,6 @@ export class BlackjackHall<T> {
 
   /** The connection is gone, or (`left`) its player got up from the table. */
   close(conn: BlackjackSocket, left = false): void {
-    this.watching.delete(conn);
     const mine = this.at.get(conn);
     if (!mine) return;
     this.at.delete(conn);
@@ -151,7 +156,6 @@ export class BlackjackHall<T> {
       else if (table.phase === 'betting' && table.seats.some((s) => s?.bet) && table.seats.every((s) => !s?.conn || s.bet)) this.deal(table);
       else this.tell(table);
     }
-    this.publish();
   }
 
   private clearRound(table: Table<T>): void {
@@ -214,15 +218,6 @@ export class BlackjackHall<T> {
     this.timers.clearTimeout(table.clock);
     this.timers.clearTimeout(table.idle);
     this.tables.delete(table.id);
-    this.publish();
-  }
-
-  private list(): { id: string; names: string[] }[] {
-    return [...this.tables.values()].map((t) => ({ id: t.id, names: t.seats.map((s) => s?.name ?? '') }));
-  }
-
-  private publish(): void {
-    for (const conn of this.watching) conn.send({ t: 'blackjackTables', tables: this.list() });
   }
 
   private tell(table: Table<T>): void {

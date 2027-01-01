@@ -122,3 +122,20 @@ it('does not put a duel wager down over one still open', () => {
   expect(p).toMatchObject({ rolls: 75, duelStake: { round: 'b1-x:1' } });
 });
 
+
+describe('chips on a poker table', () => {
+  const random = (): number => 0.5;
+  it('are bought with Pizza Rolls and paid back as they stand', () => {
+    const p = { ...freshProfile(), rolls: 1000 };
+    expect(applyAction(p, { k: 'pokerBuy', table: 'holdem', amount: 50 }, NOW, random).ok).toBe(false);
+    expect(applyAction(p, { k: 'pokerBuy', table: 'holdem', amount: 1001 }, NOW, random).ok).toBe(false);
+    expect(applyAction(p, { k: 'pokerStack', chips: 900 }, NOW, random).ok).toBe(false);
+    expect(applyAction(p, { k: 'pokerBuy', table: 'holdem', amount: 400 }, NOW, random).ok).toBe(true);
+    expect(p.rolls).toBe(600);
+    expect(applyAction(p, { k: 'pokerBuy', table: 'omaha', amount: 400 }, NOW, random).ok).toBe(false);
+    applyAction(p, { k: 'pokerStack', chips: 650 }, NOW, random);
+    expect(applyAction(p, { k: 'pokerCash' }, NOW, random).ok).toBe(true);
+    expect([p.rolls, p.pokerChips]).toEqual([1250, undefined]);
+    expect(applyAction(p, { k: 'pokerCash' }, NOW, random).ok).toBe(false);
+  });
+});
