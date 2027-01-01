@@ -1394,7 +1394,7 @@ export type StepIR =
    * who did, or did not do, what the eachDoes before this one said ("each opponent who doesn't").
    */
   | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
-      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'thatOrController' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot'; cond?: ConditionIR; did?: boolean;
+      who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'thatOrController' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot' | 'votedWithYou'; cond?: ConditionIR; did?: boolean;
       /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
@@ -1849,6 +1849,14 @@ export interface Trait {
   plusByYou?: true;
   /** "Attacking enchanted player" (CR 303.4m, 508.1b): the player the source is attached to, never a planeswalker of theirs. */
   attackingHost?: true;
+  /** "Attacking a battle" (CR 310.5, 508.1b): what it attacks is one now. */
+  attackingA?: 'battle' | 'planeswalker';
+  /** "Attacking the player who has the initiative" (CR 508.1b, 727.1). */
+  attackingWho?: 'initiative' | 'monarch' | 'mostLife';
+  /** A battle "an opponent protects" (CR 310.9). */
+  foeProtects?: true;
+  /** "That doesn't share a land type with a land you control" (CR 205.3i): with no permanent that fits. */
+  noLandTypeOf?: ObjectFilter;
   /** "That wasn't cast" (CR 707.10): a copy put on the stack. */
   uncast?: true;
   /** A double-faced card, token or permanent (CR 712.1): a flip card, a split card or an adventurer is none. */
@@ -2261,7 +2269,7 @@ export type Quantity =
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
-  | { players: 'attacked' | 'opponents' }
+  | { players: 'attacked' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
   /** "half X, rounded down" (up: rounded up). */
   /** parts: 3 for "a third of" (CR 107.1a). */
   | { half: Quantity; up?: true; parts?: number }

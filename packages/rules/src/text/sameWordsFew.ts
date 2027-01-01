@@ -130,6 +130,16 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever you cast an? [^,.\n]*creature spell), it gains bloodthirst (\d+)\.(?: \([^\n]*\))?$/gm, (_all: string, head: string, n: string) => head + ', if an opponent was dealt damage this turn, that creature enters with ' + (n === '1' ? 'an additional +1/+1 counter' : n + ' additional +1/+1 counters') + ' on it.'],
   [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (that spell's mana value)\./g, 'becomes an X/X $1, where X is $2.'],
   [/(~ explores\. Then you may have) it (become a copy of another creature you control until end of turn)\./g, '$1 ~ $2.'],
+  // Two coins, and what they show (CR 705.2).
+  [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If you win two or more flips, $2 If you win no flips, '],
+  [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],
+  [/\b(Whenever players finish voting, )you and (each opponent who voted for a choice you voted for) may scry (\d+)\./g, '$1you may scry $3. Then $2 may scry $3.'],
+  [/\b(Whenever players finish voting, [^\n]*?)You scry X, where/g, '$1Scry X, where'],
+  // (The permanent is shared with the one that left, whoever picks it.)
+  [/\b(each opponent sacrifices a permanent) of their choice (that shares a card type with)\b/g, '$1 $2'],
+  [/\b(untap those creatures and )they get (?:an additional )?(?=\+)/g, '$1those creatures get '],
+  [/\b(you may reveal the top that many cards of your library)\. Put (an? [^.\n]+ card revealed this way into your hand and the rest into your graveyard)\./g, '$1. If you do, put $2.'],
+  [/\b(choose a color, then that player reveals their hand) and ~ deals damage to (?:the|that) player equal to the number of cards of that color revealed this way\./g, '$1, then ~ deals damage to that player equal to the number of cards of the chosen color revealed this way.'],
   [/\bIf the roll was (\d+) or higher\b/g, 'If the result is $1 or higher'],
   [/\binvestigate an additional time\b/g, 'investigate'],
   // (What is true when the one before it is not.)

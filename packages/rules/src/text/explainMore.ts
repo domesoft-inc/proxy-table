@@ -93,6 +93,10 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.fromYard) out.push('that entered or was cast from a graveyard');
   if (trait?.uncast) out.push("that wasn't cast");
   if (trait?.attackingHost) out.push('attacking enchanted player');
+  if (trait?.attackingA) out.push('attacking a ' + trait.attackingA);
+  if (trait?.attackingWho) out.push('attacking ' + (trait.attackingWho === 'initiative' ? 'the player who has the initiative' : trait.attackingWho === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life'));
+  if (trait?.foeProtects) out.push('an opponent protects');
+  if (trait?.noLandTypeOf) out.push((many ? "that don't share" : "that doesn't share") + ' a land type with a ' + filterText(trait.noLandTypeOf, false));
   if (trait?.controllerDid) out.push('whose controller ' + (trait.controllerDid === 'spell' ? 'cast a spell' : 'attacked') + ' this turn');
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
   if (trait?.sharesName) out.push('with the same name as ' + (trait.sharesName.other ? '' : 'a ') + filterText(trait.sharesName, false));

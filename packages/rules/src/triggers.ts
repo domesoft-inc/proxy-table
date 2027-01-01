@@ -315,6 +315,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('turnEvents' in q) return eventsThisTurn(state, lib, q.turnEvents, ctx);
   if ('happened' in q) return q.who === 'thatPlayer' && ctx.that !== undefined ? happened(state, q.happened, 'you', ctx.that) : (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  // CR 508.1b: the players being attacked, each once ("target creature card with mana value X or less", as the target is chosen).
+  if ('players' in q && q.players === 'attacked') return new Set((state.turn.combat?.attackers ?? []).flatMap((a) => (a.target && 'player' in a.target ? [a.target.player] : []))).size;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
   if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all, q.fewest);
   if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));

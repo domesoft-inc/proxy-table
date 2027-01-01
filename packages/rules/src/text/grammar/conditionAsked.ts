@@ -28,6 +28,9 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "Whenever you cast a spell, if that spell was kicked" (CR 702.33d).
   map(alt(lit('that spell was kicked'), lit('that creature was kicked')), () => isIt({ trait: { kicked: true } })),
   map(seq(it, word('is', 'was'), size), ([, , [p, n]]) => isIt({ power: ['=', p], toughness: ['=', n] })),
+  // "If it's attacking a battle" (CR 310.5), "if you or a player you're attacking has the initiative" (CR 508.1b, 727.1).
+  map(seq(alt(lit("it's"), lit('that creature is')), lit('attacking a'), word('battle', 'planeswalker')), ([, , a]) => isIt({ trait: { attackingA: a as 'battle' | 'planeswalker' } })),
+  map(lit("you or a player you're attacking has the initiative"), () => ({ c: 'any', conds: [{ c: 'designated', as: 'initiative' }, { c: 'compare', a: { count: { types: ['creature'], controller: 'you', trait: { attackingWho: 'initiative' } } }, cmp: '>=', b: 1 }] })),
   // "If its mana value is equal to 1 plus the number of soul counters on ~" (CR 202.3).
   map(seq(alt(lit('its mana value is'), lit("that spell's mana value is")), lit('equal to'), lazy(() => quantityPhrase)), ([, , b]) => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: IT }, cmp: '=' as const, b })),
   // "If it has greater power or toughness than ~" (CR 107.1, 208.1).

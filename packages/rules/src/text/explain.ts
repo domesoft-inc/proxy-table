@@ -389,7 +389,7 @@ export function quantityText(q: Quantity): string {
   if ('mostOfOneType' in q) return 'the greatest number of ' + filterText(q.mostOfOneType, true) + ' that have a creature type in common';
   if ('distinctNames' in q) return 'the number of different names among ' + filterText(q.distinctNames, true);
   if ('cardTypesIn' in q) return 'the number of ' + (q.permanent ? 'permanent' : 'card') + ' types among cards in ' + (q.cardTypesIn === 'you' ? 'your graveyard' : q.cardTypesIn === 'opponents' ? "your opponents' graveyards" : 'all graveyards');
-  if ('players' in q) return q.players === 'opponents' ? 'the number of opponents you have' : 'the number of players being attacked';
+  if ('players' in q) return q.players === 'votedApart' ? "the number of opponents who voted for a choice you didn't vote for" : q.players === 'opponents' ? 'the number of opponents you have' : 'the number of players being attacked';
   if ('othersMost' in q) return 'the most any other player has of ' + quantityText(q.othersMost);
   if ('playersWho' in q) return 'the number of ' + (q.among === 'opponents' ? 'opponents ' : 'players ') + whoText(q.playersWho, true);
   if ('spent' in q && q.spent === 'colors') return 'the number of colors of mana' + spentOn(q.of);
@@ -545,7 +545,7 @@ function amountTail(q: Quantity): string {
   if ('poisonOf' in q) return ' for each poison counter that player has';
   if ('poisonOnOpponents' in q) return ' for each poison counter your opponents have';
   if ('opponentsWhoCouldNot' in q) return " for each opponent who can't";
-  if ('players' in q) return q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
+  if ('players' in q) return q.players === 'votedApart' ? " for each opponent who voted for a choice you didn't vote for" : q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
   if ('colorsAmong' in q) return ' for each color among ' + filterText(q.colorsAmong, true) + (q.cast ? " and spells you've cast this turn" : '');
   if ('colorsOf' in q) return ' for each of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q || ('times' in q && !isNum(q.of) && 'stillExiled' in q.of)) return ' for each of those cards that are still exiled';
@@ -1317,6 +1317,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('for ' + refText(s.what) + ', ' + chainText(s.body.steps));
     case 'eachDoes': {
       // "Defending player loses 1 life for each creature they control": one player, told of as the card tells it.
+      if (s.who === 'votedWithYou') return one('for ' + PLAYER_WORDS[s.who] + ', ' + chainText(s.body.steps));
       if (!s.who.startsWith('each') && s.who !== 'attackingOpponent') {
         if (s.whoRef?.t === 'target' && s.whoRef.req.max > 1) return one('for each of ' + s.whoRef.req.text + ', ' + chainText(s.body.steps).replaceAll('that player controls', 'they control').replaceAll("in that player's", 'in their'));
         const whom = PLAYER_WORDS[s.who];
