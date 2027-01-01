@@ -113,4 +113,13 @@ describe('what happens at one time', () => {
     t.cast(0, 'Test Call');
     expect([t.life(1), t.life(2)]).toStrictEqual([38, 38]);
   });
+  it.each([
+    ['Return any number of cards with different mana values from your graveyard to your hand.', 'each with a different mana value'],
+    ['You may tap any number of untapped creatures you control. Draw a card for each creature tapped this way.', 'You may: tap any number'],
+  ])('the question says what is asked: %s', (text, asked) => {
+    const t = playedWhole({ battlefield: [[bear('Test Ox')], []], graveyards: [[bear('Test Elk'), basic('Forest')], []], hands: [[readCard('Test Call', 'Sorcery', '{W}', text)], []], libraries: [wood(5), wood(5)] });
+    const questions: string[] = [];
+    t.cast(0, 'Test Call', (p) => { questions.push(JSON.stringify(p.body)); return undefined; });
+    expect(questions.join(' ')).toContain(asked);
+  });
 });
