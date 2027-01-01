@@ -131,9 +131,9 @@ export function markUsed(state: GameState, c: Applicable): void {
 /**
  * Every replacement effect in force that watches this kind of event: the replacement abilities of
  * permanents (CR 614.1, 113.6) and the effects resolved spells and abilities made (CR 611.2).
- * Whether one applies to a given event is the caller's to say.
+ * Whether one applies to a given event is the caller's to say. evenExcused: also those whose condition does not hold now.
  */
-export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, board: readonly Derived[] = allChars(state, lib, 'battlefield')): Applicable[] {
+export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, board: readonly Derived[] = allChars(state, lib, 'battlefield'), evenExcused = false): Applicable[] {
   const out: Applicable[] = [];
   // (And of emblems, whose abilities work from the command zone, CR 114.4.)
   for (const src of [...board, ...emblemChars(state, lib)]) {
@@ -143,7 +143,7 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
       const key = src.id + '#' + i;
       if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key)) return;
       // One that has just left is asked as it last was (CR 608.2h).
-      if (excused(state, lib, ir.rep, src.controller, src.id, findObject(state, src.id) ? null : src)) return;
+      if (!evenExcused && excused(state, lib, ir.rep, src.controller, src.id, findObject(state, src.id) ? null : src)) return;
       out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: ir.rep, self: false });
     });
   }
@@ -360,12 +360,19 @@ export function moreCardsBetter(state: GameState, lib: CardLibrary, seat: Seat, 
   const most = [...cands].sort((a, b) => timesOf(a) - timesOf(b)).reduce((n, c) => changed(n, c.rep), 1);
   return zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' });
 }
-/** The most cards that one of several draws of this player can become by the effects on a single card, in whatever order, also those that leave the first draw of a draw step alone. */
+/**
+ * The most cards that one of several draws of this player can become by the effects on a single card, in whatever order.
+ * Those that do not apply yet count too, for each card is drawn by itself (CR 121.2) and the ones before it may turn them on:
+ * an effect with a condition, one that leaves the first draw of a draw step alone. Infinity where something else, or another
+ * player's draw, may take the place of a draw: how many cards that takes, and whether more of it is better, is not known here.
+ */
 export function mostOfOneDraw(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[]): number {
   let n = 1;
   let times = 1;
-  for (const c of effectsOn(state, lib, 'draw')) {
-    if (c.rep.apply.k !== 'change' || used.includes(c.key) || !seatFits(state, lib, c, seat)) continue;
+  for (const c of effectsOn(state, lib, 'draw', undefined, true)) {
+    if (used.includes(c.key) || !seatFits(state, lib, c, seat)) continue;
+    if (takesDraw(c)) return Infinity;
+    if (c.rep.apply.k !== 'change') continue;
     n += typeof c.rep.apply.by === 'number' ? Math.max(0, c.rep.apply.by) : 0;
     times *= Math.max(1, c.rep.apply.times ?? 1);
   }
