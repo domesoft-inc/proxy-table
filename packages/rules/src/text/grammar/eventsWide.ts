@@ -191,7 +191,7 @@ const zoneEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere other than the battlefield')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g, from: ELSEWHERE })),
   map(seq(cards, lit('(is|are) put into'), yard, lit('from anywhere')), ([a, , g]) => ({ ev: 'putIntoGraveyard' as const, ...a, ...g })),
   map(lit('the last time counter is removed from ~'), () => ({ ev: 'counterRemoved' as const, last: true as const, counter: 'time', filter: SELF })),
-  map(seq(cards, lit('are milled')), ([a]) => { const { token: _t, ...f } = a.filter ?? {}; return { ev: 'mills' as const, whose: 'each' as const, oneOrMore: true as const, ...some(f) }; }),
+  map(seq(cards, lit('are milled')), ([a]) => { const { token: _t, ...f } = a.filter ?? {}; return { ev: 'mills' as const, whose: 'each' as const, oneOrMore: true as const, ...some(f), more: { asOne: true as const } }; }),
   map(seq(cards, lit('(is|are) put into exile')), ([a]) => ({ ev: 'exiled' as const, ...a })),
 );
 

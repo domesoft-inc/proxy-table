@@ -33,8 +33,9 @@ export function rareText(w: TriggerIR, h: Words): string | null {
     case 'enters': return withSelf && many && !w.from ? 'Whenever ' + thing + ' enter' : null;
     case 'dies': return withSelf && many ? 'Whenever ' + thing + ' die' : null;
     case 'blocks': case 'becomesBlocked': return many && w.opposing ? 'Whenever ' + thing + (w.ev === 'blocks' ? ' blocks' : ' becomes blocked by') + ' one or more ' + h.filterText(w.opposing, true) : null;
-    case 'sacrificed': return many && w.whose === 'each' ? 'Whenever one or more players sacrifice one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : null;
-    case 'discards': return many && w.whose === 'each' && !f ? 'Whenever one or more players discard one or more cards' : null;
+    case 'sacrificed': return many && w.whose === 'each' ? 'Whenever ' + (m.asOne ? 'one or more players sacrifice' : 'a player sacrifices') + ' one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : null;
+    case 'discards': return many && w.whose === 'each' && !f ? 'Whenever ' + (m.asOne ? 'one or more players discard' : 'a player discards') + ' one or more cards' : null;
+    case 'mills': return many && m.asOne ? 'Whenever one or more ' + h.filterText({ ...(f ?? {}), zone: 'library' }, true) + ' are milled' : null;
     case 'putIntoGraveyard': return f?.nameIsSelf && w.from?.length === 1 && w.from[0] === 'library' ? 'When ~ is put into your graveyard from your library' : null;
     default: return null;
   }

@@ -95,4 +95,22 @@ describe('what happens at one time', () => {
     t.cast(0, 'Test Burst', aimAt(['Test Ox'], [1]));
     expect([t.life(0), t.life(1), t.sc.find('Test Ox').damage, t.sc.find('Test Ledger').counters.charge]).toStrictEqual([46, 37, 3, 1]);
   });
+  it.each([
+    ['Whenever an opponent discards one or more cards, you gain 1 life.', 'Each player discards two cards.', 42],
+    ['Whenever a player discards one or more cards, you gain 1 life.', 'Each player discards two cards.', 43],
+    ['Whenever one or more players discard one or more cards, you gain 1 life.', 'Each player discards two cards.', 41],
+    ['Whenever a player mills one or more lands, you gain that much life.', 'Each player mills two cards.', 46],
+    ['Whenever one or more land cards are milled, you gain 1 life.', 'Each player mills two cards.', 41],
+    ["Whenever one or more cards are put into an opponent's graveyard from anywhere, you gain that much life.", 'Each player mills two cards.', 44],
+    ['Whenever an opponent sacrifices one or more creatures, you gain 1 life.', 'Each player sacrifices a creature.', 42],
+  ])('once for each player who did it, or once for all (CR 603.2c): %s', (text, done, life) => {
+    const t = playedWhole({ players: 3, battlefield: [[readCard('Test Ledger', 'Enchantment', '{W}', text), bear('Test Ox')], [bear('Test Elk')], [bear('Test Cow')]], hands: [[readCard('Test Call', 'Sorcery', '{W}', done), ...wood(3)], wood(3), wood(3)], libraries: [wood(5), wood(5), wood(5)] });
+    t.cast(0, 'Test Call');
+    expect(t.life(0)).toBe(life);
+  });
+  it('"that player", of each of several: their own number', () => {
+    const t = playedWhole({ players: 3, battlefield: [[readCard('Test Ledger', 'Enchantment', '{W}', "Whenever one or more cards are put into an opponent's graveyard from anywhere, that player loses that much life.")], [], []], hands: [[readCard('Test Call', 'Sorcery', '{W}', 'Each opponent mills two cards.')], [], []], libraries: [wood(5), wood(5), wood(5)] });
+    t.cast(0, 'Test Call');
+    expect([t.life(1), t.life(2)]).toStrictEqual([38, 38]);
+  });
 });

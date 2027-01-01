@@ -1440,6 +1440,10 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
 // collect
 // ---------------------------------------------------------------------------------------------
 
+/** What is done by each player: "whenever an opponent discards one or more cards" is one event for each of them (CR 603.2c). */
+const DONE_BY: ReadonlySet<string> = new Set<TriggerIR['ev']>(['discards', 'mills', 'sacrificed', 'createsToken', 'putIntoGraveyard', 'leavesGraveyard']);
+/** Whose event of several a "one or more" ability is told of; empty when it is one for all of them. */
+const doneBy = (when: TriggerIR, fact: Fact): string => (when.oneOrMore && when.whose !== undefined && !when.more?.asOne && DONE_BY.has(when.ev) ? 'p' + String(fact.player) : '');
 /** Which tokens were created at the same time: the seq of the event of the first of them (events.ts with). */
 const madeWith = (e: GameEvent): number | null => (e.e.k === 'created' ? e.e.with ?? e.seq : null);
 /** The sources that may have seen the batch, with their time on the battlefield. */
@@ -1642,7 +1646,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
     const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k === 'created' ? 'n' + madeWith(x) : x.e.k);
     let n = 0;
-    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, when.during ? { ...f, seq: x.seq } : f, ctx, lib)) n += 1;
+    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && doneBy(when, f) === doneBy(when, fact) && triggerMatches(state, when, when.during ? { ...f, seq: x.seq } : f, ctx, lib)) n += 1;
     return n;
   };
 
@@ -1799,7 +1803,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const what = when.more?.players ? e.e.k : when.more?.together ? 'cc' + counterStart(e) : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs' ? 'a' + String(fact.attacked ?? 'w' + String(when.defender === 'yours' && fact.struck && 'obj' in fact.struck ? fact.struck.obj : fact.attackedOf)) 
               // Damage to a player: once for each player dealt damage, however many of them dealt it.
               : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
-            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'created' ? 'n' + madeWith(e) : e.e.k === 'target' ? 't' + e.e.obj : what);
+            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch + doneBy(when, fact) : e.e.k === 'created' ? 'n' + madeWith(e) + doneBy(when, fact) : e.e.k === 'target' ? 't' + e.e.obj : what);
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1898,7 +1902,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const with_ = new Set<ObjId>();
             for (const x of events) if (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null && madeWith(x) === made) for (const f of factsOf(x, find, around)) {
               const it = f.bindings.it;
-              if (f.ev === fact.ev && f.subject && it && 'obj' in it && !(own && 'obj' in own && own.obj === it.obj) && triggerMatches(state, when, f, ctx, lib)) with_.add(it.obj);
+              if (f.ev === fact.ev && doneBy(when, f) === doneBy(when, fact) && f.subject && it && 'obj' in it && !(own && 'obj' in own && own.obj === it.obj) && triggerMatches(state, when, f, ctx, lib)) with_.add(it.obj);
             }
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }

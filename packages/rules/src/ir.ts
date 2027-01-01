@@ -2540,6 +2540,11 @@ export interface TriggerMore {
    * of them there are (CR 603.2c). How many is the binding 'players'; who they are, 'player' and 'alsoPlayer1' on.
    */
   players?: true;
+  /**
+   * With oneOrMore: "one or more players discard one or more cards", "one or more cards are milled": one event however many
+   * players did it. Without it ("a player discards one or more cards") it is one for each player who did (CR 603.2c).
+   */
+  asOne?: true;
   /** For tapped: "you tap an untapped creature an opponent controls": by an effect of the ability's controller (CR 701.26a). */
   byYou?: true;
   /** For explores: what card was revealed ("explores a land card", CR 701.44a); none was of an empty library. */

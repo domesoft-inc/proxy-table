@@ -17,7 +17,7 @@ const bears = () => ['Test Bear', 'Test Ox', 'Test Elk'].map((n) => readCard(n, 
 
 describe('read, and near misses left by hand', () => {
   it.each([
-    ['Whenever one or more nonland cards are milled, draw that many cards.', 'Whenever a player mills one or more nonland cards, draw that many cards.'],
+    ['Whenever one or more nonland cards are milled, draw that many cards.', 'Whenever one or more nonland cards are milled, draw that many cards.'],
     ['Whenever you discard one or more cards, this creature gets +2/+0 until end of turn for each card discarded this way.', 'Whenever you discard one or more cards, ~ gets +X/+0 until end of turn, where X is twice that many.'],
     // Of another kind than the event speaks of; of another deed; of an event that counts nothing.
     ['Whenever one or more nonland cards are milled, draw cards equal to the number of land cards milled this way.', 'by hand'],
