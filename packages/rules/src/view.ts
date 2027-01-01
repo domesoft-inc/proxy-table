@@ -290,7 +290,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     const values = printedValues(state, lib, alone);
     const key = defKeyOf(state, alone);
     noteReading(key);
-    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face } : null;
+    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face, ...(part.faceDown ? { faceDown: true as const } : {}) } : null;
   };
 
   const objectView = (obj: GameObject): ObjectView => {

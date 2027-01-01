@@ -283,9 +283,14 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
-  /** The names of the cards under a merged permanent (CR 731), the upper ones first; null for one that lies face down. */
-  under(obj: string): (string | null)[] {
-    return this.object(obj)?.under?.map((u) => u?.name ?? null) ?? [];
+  /**
+   * The cards under a merged permanent (CR 731), the upper ones first: the name, null for one that lies face
+   * down and is not this player's to know, and whether it gives the permanent its abilities (nothing face
+   * down does, CR 708.2a).
+   */
+  under(obj: string): { name: string | null; gives: boolean }[] {
+    const whole = this.object(obj);
+    return whole?.under?.map((u) => ({ name: u?.name ?? null, gives: u !== null && !u.faceDown && !whole.faceDown })) ?? [];
   }
 
   /** The printing of the card a stack item is of, when the server says and this player's database knows it. */

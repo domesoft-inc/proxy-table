@@ -270,7 +270,9 @@ export function buildFixOp(kind: FixKind, values: Record<string, unknown>, me: n
   if (form?.build) return form.build(values, me);
   const op: Record<string, unknown> = { op: kind };
   for (const field of form?.fields ?? []) {
-    const v = values[field.key] ?? initialValue(field, me);
+    // null is an answer ("none"); only what was never filled in gets the value the form opens with.
+    const given = values[field.key];
+    const v = given === undefined ? initialValue(field, me) : given;
     op[field.key] = field.kind === 'int' ? Math.trunc(Number(v) || 0) : field.kind === 'mana' && typeof v === 'string' ? parseMana(v) : v;
   }
   return op as unknown as FixOp;
