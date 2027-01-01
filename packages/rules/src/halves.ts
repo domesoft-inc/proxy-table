@@ -37,7 +37,7 @@ export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [
   if (!room && !SPELL.test(types[1])) return null;
   const layout = card.layout.trim().toLowerCase();
   const kind: TwoPart | null = room ? 'room' : /\badventure\b/i.test(types[1]) ? 'adventure' : /\bomen\b/i.test(types[1]) ? 'omen'
-    : layout === 'prepare' ? 'prepare' : SPELL.test(types[0]) && layout === 'split' ? 'split' : null;
+    : layout === 'prepare' ? 'prepare' : SPELL.test(types[0]) && (layout === 'split' || layout === 'aftermath') ? 'split' : null;
   if (kind === null) return null;
   // No line between them: a creature with no abilities of its own, and all the text is the spell's (CR 716.2; at is -1, so every line comes after it).
   if (at < 0 && (written === null || inTwo(card.name) === null || (kind !== 'adventure' && kind !== 'omen') || card.text.trim() === '')) return null;

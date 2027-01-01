@@ -8,7 +8,7 @@ import { basic, type CardSpec } from './testing/scenario.js';
 
 const deck = (n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const two = read(written('Test Ember // Test Ash', 'Instant // Sorcery', '{1}{R} // {3}{U}',
-  'Test Ember deals 2 damage to any target.\n\n---\n\nAftermath (Cast this spell only from your graveyard. Then exile it.)\nDraw two cards.', { layout: 'split' }));
+  'Test Ember deals 2 damage to any target.\n\n---\n\nAftermath (Cast this spell only from your graveyard. Then exile it.)\nDraw two cards.', { layout: 'aftermath' }));
 const labels = (t: PlayTable, seat = 0): string[] => legalActions(t.sc.state, t.sc.lib, seat).filter((h: ActionHint) => h.action.t === 'cast').map((h) => h.label);
 
 describe('aftermath (CR 702.127a)', () => {
