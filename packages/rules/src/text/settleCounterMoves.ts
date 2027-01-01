@@ -1,5 +1,6 @@
 // Where "those counters" and "that had a counter put on them this way" (grammar/counterMoves.ts) mean something.
 import type { CostIR, EffectIR, StepIR, TriggerIR } from '../ir.js';
+import { namesPlayer } from './settleMore.js';
 
 const GONE: readonly string[] = ['dies', 'leaves'];
 
@@ -11,6 +12,14 @@ export function counterMovesFit(body: object): boolean {
   const words = JSON.stringify(body);
   // Targets chosen at random are chosen as a triggered ability is put on the stack (triggers.ts chooseTargets); nothing else may read it.
   if (words.includes('"byChance":true') && !('when' in body)) return false;
+  // The same of one that another player chooses: a player the event names, and no other target beside it.
+  const picker = /"chosenBy":"(\w+)"/.exec(words)?.[1];
+  if (words.includes('{"t":"player","p":"targetPlayer"}') && !words.includes('"beside":')) return false;
+  if (picker !== undefined) {
+    const when = 'when' in body ? body.when as TriggerIR : null;
+    if (!when || when.or || words.split('"req":{').length !== 2) return false;
+    if (picker === 'thatPlayer' ? when.whose === 'your' || !namesPlayer(when) : when.oneOrMore || (picker === 'defendingPlayer' ? when.ev !== 'attacks' : !when.filter)) return false;
+  }
   // "When that creature dies this turn, put its counters on ...": the one permanent the delayed trigger watches (CR 603.7c).
   if ('effect' in body && (body.effect as EffectIR).steps.some((s) => s.op === 'delayed' && JSON.stringify(s.body).includes('"like":{"t":"it"'))) {
     return (body.effect as EffectIR).steps.every((s) => !JSON.stringify(s).includes('"like":{') || (s.op === 'delayed' && s.watch === 'object' && s.when.ev === 'dies' && !s.when.oneOrMore && !JSON.stringify(s.body).includes('"op":"delayed"'))) && amongFits(body, words);

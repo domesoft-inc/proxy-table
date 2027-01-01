@@ -21,7 +21,7 @@ import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, quantity, showTo, topOf } from './context.js';
+import { MANUAL, addEffect, askFor, chosenOf, derivedOf, moveAll, movedTo, objectsOf, players, quantity, showTo, topOf } from './context.js';
 import { pay } from '../costs.js';
 import { getObject, opponentsOf, playerOf } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
@@ -179,14 +179,29 @@ export function stationCharge(run: Run, _step: StepOf<'stationCharge'>): Out {
   return power > 0 ? [{ op: 'counters', kind: 'charge', n: power, on: { t: 'self' } }] : 'next';
 }
 
-export function animate(run: Run, _step: StepOf<'animate'>): Out {
+export function animate(run: Run, step: StepOf<'animate'>): Out {
   const { state } = run;
   const self = run.st.source === null ? undefined : findObject(state, run.st.source);
+  const entry = step.tapped ? { controller: run.you, tapped: true } : { controller: run.you };
+  if (step.what) {
+    // An enchantment that becomes an Aura on the creature it puts onto the battlefield; with nothing to attach to it goes (CR 303.4c, 704.5m).
+    const [target] = objectsOf(run, step.what);
+    if (!self || self.zone !== 'battlefield' || target === undefined) return 'next';
+    addEffect(run, '4', [self.id], { k: 'addTypes', supertypes: [], types: [], subtypes: ['Aura'] }, 'permanent');
+    const got = moveAll(run, [target], 'battlefield', 'effect', entry)[0];
+    if (got === undefined) return 'next';
+    self.enchantsPut = got;
+    self.attachedTo = { obj: got };
+    self.timestamp = stamp(state);
+    emit(state, 'public', { k: 'attach', obj: self.id, to: { obj: got } });
+    run.memo.them = [got];
+    return 'next';
+  }
   // "If it's on the battlefield": the Aura, still on a card in a graveyard.
   if (!self || self.zone !== 'battlefield' || !self.attachedTo || !('obj' in self.attachedTo)) return 'next';
   const card = findObject(state, self.attachedTo.obj);
   if (!card || card.zone !== 'graveyard') return 'next';
-  const put = moveAll(run, [card.id], 'battlefield', 'effect', { controller: run.you })[0];
+  const put = moveAll(run, [card.id], 'battlefield', 'effect', entry)[0];
   if (put === undefined) return 'next';
   self.enchantsPut = put;
   delete self.onGraveyard;

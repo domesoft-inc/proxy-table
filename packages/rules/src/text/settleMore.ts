@@ -134,7 +134,7 @@ const countsFromSource = (w: TriggerIR): boolean => {
 const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills', 'putIntoGraveyard'];
-const namesPlayer = (w: TriggerIR | undefined): boolean =>
+export const namesPlayer = (w: TriggerIR | undefined): boolean =>
   w !== undefined && (NAMES_A_PLAYER.includes(w.ev) || (w.ev === 'dealsDamage' && !w.victim && w.whose !== undefined));
 
 /** The parts of an instruction that are groups of instructions of their own. */
@@ -217,8 +217,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     // Or one of the targets the instruction just before tapped or untapped.
     const several = before !== undefined && (before.op === 'tap' || before.op === 'untap') && before.what.t === 'target' && before.what.req.max > 1;
     if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !several && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
-    // "Creatures you control attacking that player": the one player the event says was attacked.
-    if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !around.when.oneOrMore && !around.when.or)) return byHand(step);
+    // "Creatures you control attacking that player": the one player the event says was attacked ("you attack a player" triggers once for each, CR 603.2c).
+    if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !(around.when.oneOrMore && (around.when.more?.players || around.when.defender === 'you' || around.when.defender === 'youOrYours')) && !around.when.or)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {

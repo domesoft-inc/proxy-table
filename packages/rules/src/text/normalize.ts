@@ -162,6 +162,11 @@ const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent'
   'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'spacecraft', 'planet', 'class', 'case', 'room', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
 const THIS_OBJECT = OBJECT_WORDS.map((o) => wordRe('this ' + o));
+/** ("This spell" stays as it is: the words for what was paid for it are those, "if this spell was bargained".) */
+const THIS_PERMANENT = OBJECT_WORDS.filter((o) => o !== 'spell').map((o) => wordRe('this ' + o));
+/** "This creature" and the like said as "~", but not in the quoted text of an ability, where it is whatever has that ability. */
+export const thisSaid = (s: string): string =>
+  (/this\s/i.test(s) ? s.split(/("[^"]*")/).map((p, i) => (i % 2 === 1 ? p : THIS_PERMANENT.reduce((t, rx) => t.replace(rx, '~'), p))).join('') : s);
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady',
   // Kinds of permanents the list of known ones does not have, that cards are named after ("Allies you control", CR 205.3m).
   'ally', 'phyrexian', 'sliver', 'tiefling', 'eldrazi', 'kobold', 'myr',
@@ -377,7 +382,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
   if (!/\b(?:he|she|him|his|her)/i.test(out)) return out;
   // In the exceptions of a copy "he" and "her" are what "it" and "its" are on other cards: "except his name is ~" (CR 707.9b).
-  out = out.replace(/(\benter as a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
+  out = out.replace(/(\b(?:enter as|becomes?) a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
     .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
   // Pronouns in a self-reference position (the group writes "him" and "her" for the card).
   out = out.replace(/\bher(?= (?:power|toughness|mana value)\b)/gi, "~'s");

@@ -176,6 +176,12 @@ const revealUntil: P<Steps> = alt<P<Steps>[]>(
     const s = untilStep('you', u, g, rest);
     return s === null ? null : [{ op: 'may', who: 'you', body: { steps: [s] } }];
   }),
+  // The same offered to the player spoken of.
+  map(seq(lit('that player may reveal cards from the top of their library until they reveal'), untilWhat, punct('.'), alt(lit('if they do'), lit('if that player does'), lit('if the first player does')), opt(punct(',')), alt(lit('that player'), word('they')), goes, stop, untilRest),
+    ([, u, , , , , g, , rest]): Steps | null => {
+      const s = untilStep('thatPlayer', u, g, rest);
+      return s === null ? null : [{ op: 'may', who: 'thatPlayer', body: { steps: [s] } }];
+    }),
   map(seq(alt(player, map(lit('the player'), () => 'thatPlayer' as const)), lit('reveals cards from the top of their library until they reveal'), untilWhat, stop, opt(alt(lit('the player'), lit('that player'), word('they'))), goes, stop, untilRest),
     ([who, , u, , , g, , rest]): Steps | null => {
       if (!(['controllerOfIt', 'ownerOfIt', 'thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer'] as readonly string[]).includes(who)) return null;
