@@ -13,7 +13,7 @@ import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { counted, saidOfPlayer } from './otherPlayers.js';
-import { condition, effectCondition, effectIf, unless } from './condition.js';
+import { condition, effectCondition, effectIf, unless, ordinal } from './condition.js';
 import { behold } from './behold.js';
 import { commanderBack, commanderIn, commandersIn, goadedWhile, selfFromCommand } from './commandZone.js';
 import { actionClauses } from './keywordDeeds.js';
@@ -954,7 +954,7 @@ const theyAdd: P<Steps> = (t, i, c) => {
   const s = r?.v;
   // "Target player adds one mana of any color": not a mana ability (CR 605.1a), and that player says which color.
   if (target) return r && s?.op === 'addMana' && (s.choices === 'anyColor' || (Array.isArray(s.choices) && s.choices.length === 1)) && !s.combination && !s.restriction ? { v: [{ ...s, who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } } }], i: r.i } : null;
-  return r && s?.op === 'addMana' && Array.isArray(s.choices) && s.choices.length === 1 && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
+  return r && s?.op === 'addMana' && (s.choices === 'anyColor' || (Array.isArray(s.choices) && s.choices.length === 1)) && !s.combination && !s.restriction ? { v: [{ ...s, who: 'thatPlayer' }], i: r.i } : null;
 };
 /** "You and target opponent each create a Treasure token", "you and that player each gain that much life": yours first, then theirs (CR 608.2c). */
 const EACH_OF_BOTH: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'mill', 'token', 'discard'];
@@ -2451,6 +2451,15 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const then = body(reflexive).steps;
       const steps = then.some((x) => x.op === 'manual') ? durationFirst(clause, toks, reflexive, e, c) ?? then : then;
       out.steps.push({ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: { steps } });
+      return;
+    }
+    // "It connives. When it connives this way, ..." (CR 603.12, 701.50): it does, whatever was drawn and discarded.
+    const conniving = last?.op === 'acted' && last.act === 'connives' ? at(t, s, seq(lit('when it connives this way'), opt(punct(','))), c) : null;
+    if (conniving !== null) { out.steps.push({ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(conniving) }); return; }
+    // "When this ability resolves for the third time this turn, ...": an ability of its own, that time only.
+    const nthTime = out.steps.length > 0 ? seq(lit('when this ability resolves for the'), ordinal, lit('time this turn'), punct(','))(t, s, c) : null;
+    if (nthTime !== null && nthTime.i < e) {
+      out.steps.push({ op: 'if', cond: { c: 'turnFact', fact: { k: 'resolved', nth: nthTime.v[1] } }, then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(nthTime.i) }] } });
       return;
     }
     // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).

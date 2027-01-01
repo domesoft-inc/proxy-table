@@ -76,6 +76,13 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(When you cycle this card, )shuffle it into your library from your graveyard\b/gm, "$1shuffle ~ into its owner's library"],
   [/^(Whenever [^.\n]*, if this card is in your graveyard, you may put )this card (on top of your library\.)/gm, '$1~ from your graveyard $2'],
   [/\b(target player reveals their hand) and (discards all cards with )that spell's mana value\b/g, "$1, then $2mana value equal to that spell's mana value"],
+  [/(\bchoose a player\. That player adds \w+ mana of any one color) they choose\b/g, '$1'],
+  [/(\btarget (?:opponent|player) may [^.\n]*\. If (?:they don't|that player doesn't), )they (lose|discard|sacrifice) /g, '$1that player $2s '],
+  [/(\bchoose target opponent\. )If they (lost life this turn), they reveal their hand, (you choose a nonland card from it, and )they discard that card\. Otherwise, they discard a card\./g, '$1If that player $2, that player reveals their hand, $3that player discards that card. Otherwise, that player discards a card.'],
+  [/\bFor each ((?:\{[WUBRG]\})+ spent to cast (?:~|this spell)), put (an? \S+ counter on [^.\n]*)\./g, 'Put $2 for each $1.'],
+  [/(\bsearch that player's library for a card and exile it), then (?:the|that) player shuffles\b/g, '$1. Then that player shuffles'],
+  [/^(Whenever equipped creature attacks, draw a card and reveal it\. )The (creature gets )/gm, '$1Equipped $2'],
+  [/\beach (blocking|blocked) creature is sacrificed by its controller\b/g, 'each player sacrifices all $1 creatures they control'],
   // What is not done is said first, and then what comes of it (CR 118.12a).
   [/\bthat player may exile a card from their graveyard\. If that player doesn't, creatures that player controls can't attack you this turn(?=\.)/g, "creatures that player controls can't attack you this turn unless that player exiles a card from their graveyard"],
   [/\btarget opponent may exile a card from their graveyard\. If that player doesn't, (you may draw a card|draw a card)(?=\.)/g, '$1 unless target opponent exiles a card from their graveyard'],

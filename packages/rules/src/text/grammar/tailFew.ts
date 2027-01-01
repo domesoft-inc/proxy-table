@@ -149,6 +149,14 @@ const burnsOrGoes: P<StepIR[]> = map(seq(target, lit('deals damage equal to its 
   (what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 || what.req.min !== 1 ? null : [{ op: 'aim', what }, { op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'sacrifice', what: IT, byController: true }] },
     ifYouDont: { steps: [{ op: 'damage', n: { stat: 'manaValue', of: IT }, to: { t: 'player', p: 'controllerOfIt' }, from: IT }] } }]));
 
+/** "Exile those tokens when ~ leaves the battlefield" (CR 603.7): the tokens stay "it", not the source that left. */
+const goWithMe: P<StepIR[]> = map(alt(lit('exile that token when ~ leaves the battlefield'), lit('exile those tokens when ~ leaves the battlefield')), (): StepIR[] =>
+  [{ op: 'delayed', when: { ev: 'leaves', filter: { nameIsSelf: true }, keepsIt: true }, body: { steps: [{ op: 'exile', what: IT }] }, once: true }]);
+
+/** "Its base power and toughness become equal to ~'s power and toughness until end of turn": what ~ has as this is carried out (CR 613.4b, 608.2h). */
+const sizeOfMine: P<StepIR[]> = map(lit("its base power and toughness become equal to ~ 's power and toughness until end of turn"), (): StepIR[] =>
+  [{ op: 'become', what: IT, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: ME }, toughness: { stat: 'toughness', of: ME } } }], dur: 'untilEOT' }]);
+
 /** "The exiled card's owner may cast that card without paying its mana cost" (CR 608.2g): they cast it, and control the spell. */
 const ownerCasts: P<StepIR[]> = map(lit("the exiled card's owner may cast that card without paying its mana cost"), (): StepIR[] => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, by: 'ownersOfExiled', optional: true, free: true }]);
 
@@ -167,6 +175,6 @@ const growsBy: P<StepIR[]> = map(seq(lit('discard any number of'), alt(filterPhr
   return !what ? null : [{ op: 'discard', who: 'you', n: 99, upTo: true, ...(Object.keys(what).length > 0 ? { filter: what } : {}) }, { op: 'counters', kind, n: n === 1 ? { result: 'discarded' } : { times: n, of: { result: 'discarded' } }, on: ME }];
 });
 
-export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes, ownerCasts, backIfHere];
+export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes, ownerCasts, backIfHere, goWithMe, sizeOfMine];
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy, halfToStop, eitherAtRandom);

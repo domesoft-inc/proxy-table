@@ -73,5 +73,5 @@ it("a token that's all colors, with or without more said of it", () => {
 });
 
 it.each([
-  "{0}: ~'s base power and toughness become 4/1 or 1/4 until end of turn.", "Each player's life total becomes the life total of target player.", "Create a token that's all colors.",
+  "Each player's life total becomes the life total of target player.", "Create a token that's all colors.",
 ])('left by hand: %s', (text) => expect(readings(written('Test Odd', 'Creature — Elk', '{1}', text, { pt: '1/1' }))).not.toContain('understood'));

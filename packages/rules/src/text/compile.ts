@@ -704,6 +704,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           out = { ...s, then, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
           break;
         }
+        // "Target opponent may have you draw a card. If they don't, they lose 4 life": the one player that was targeted (CR 115.1).
+        if (s.op === 'pay' && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
       case 'modal': {
         // "That player" in an option is the one who faces the choice (CR 701.55a).
@@ -746,6 +748,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;
+        // "Target player gets two rad counters. If that player is you, ...".
+        if (s.op === 'counters' && s.on.t === 'target' && s.on.req.what === 'player' && s.on.req.max === 1) st.named = true;
         // "Exile target player's graveyard. That player ...": the one player whose cards those were.
         if ('what' in s && typeof s.what === 'object' && s.what.t === 'each' && s.what.of?.t === 'target' && s.what.of.req.what === 'player' && s.what.of.req.max === 1) st.named = true;
         // "~ deals 2 damage to target player. Then that player ...": the one player the first instruction targeted (CR 608.2c).

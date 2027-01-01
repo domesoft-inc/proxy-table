@@ -327,6 +327,8 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
     }
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
+    // "Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand": the cards looked at.
+    if ((tk.w === 'them' || tk.w === 'it') && rest.slice(0, k).some((_, j) => seq(lit('look at the top'), number, lit('cards of your library'))(rest, j, c) !== null)) return false;
     // After "exile the top card of ... library", "that card" and "that spell" are the card exiled.
     const about = tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && (next.w === 'card' || next.w === 'spell'));
     return !(about && rest.slice(0, k).some((_, j) => lit('the top card of')(rest, j, c) !== null));

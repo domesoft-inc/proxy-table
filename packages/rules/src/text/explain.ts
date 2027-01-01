@@ -2,7 +2,7 @@
 // prompts, the "Engine reads:" panel and the round-trip tests: compile(explain(ir)) gives ir back
 // (spans aside) for everything the compiler produces. "~" stands for the card.
 import { ORDINAL_WORDS } from './grammar/vocab.js';
-import type { MadeOnly, Selection } from '../ir.js';
+import type { Comparison, MadeOnly, Selection } from '../ir.js';
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
 import { replacementNewer } from './explainReplaceMore.js';
@@ -121,6 +121,8 @@ function adjectives(f: ObjectFilter): string[] {
 }
 
 const CMP_WORDS: Readonly<Record<string, string>> = { '>=': ' or greater', '<=': ' or less', '=': '' };
+/** "3 or greater", "less than 0". */
+const sizeWords = ([cmp, n]: readonly [Comparison, number]): string => (cmp === '<' ? 'less than ' + n : cmp === '>' ? 'greater than ' + n : n + (CMP_WORDS[cmp] ?? ''));
 
 function suffixes(f: ObjectFilter, many: boolean): string[] {
   const out: string[] = [];
@@ -138,8 +140,8 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'defendingPlayer') out.push('defending player controls');
   const theirs = f.controller === 'thatPlayer' || f.controller === 'controllerOfIt';
   if (theirs && f.zone !== 'graveyard') out.push(f.zone === 'hand' ? "card in that player's hand" : 'that player controls');
-  if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
-  if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
+  if (f.power) out.push('with power ' + sizeWords(f.power));
+  if (f.toughness) out.push('with toughness ' + sizeWords(f.toughness));
   if (f.mvWithinIt) out.push('with mana value no more than the entering permanent');
   if (f.unlikeYourAuras) out.push('with a name unlike each Aura you control');
   if (f.nameOfExiled) out.push('with the same name as a card exiled with ~');

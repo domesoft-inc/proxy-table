@@ -355,7 +355,9 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       // speaks of them: with nobody to be found the engine notes that it is blind.
       const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
       const it = (cond.c === 'forPlayer' && cond.who === 'thatPlayer') || cond.c === 'sameNamed' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
-      const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
+      // "Target opponent ... . If that player lost life this turn": whoever was targeted, before whoever controls what the event was about.
+      const aimed = speaks && run.st.bindings.player === undefined && run.st.targets.some((ts) => ts.some((x) => 'player' in x));
+      const about = (aimed ? undefined : playerOfEvent(run.st.bindings, it)) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
       return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(cond.c === 'sameNamed' && it ? { it } : {}) });
     }
   }

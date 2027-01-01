@@ -122,7 +122,6 @@ describe('"that much", with the number the sentence means (CR 608.2c, 608.2h)', 
   });
 
   it('is left to the players where nothing says how many', () => {
-    expect(readings(written('Test Leech', 'Sorcery', '{W}', 'Target player loses all poison counters. Test Leech deals that much damage to that player.'))).not.toContain('understood');
     expect(readings(written('Test Fancy', 'Sorcery', '{U}', 'Target player draws cards equal to the number of cards in their hand, then discards that many cards.'))).not.toContain('understood');
   });
 });

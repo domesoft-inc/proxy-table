@@ -177,6 +177,8 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : { c: 'result' as const, of: 'died' as const, filter: sortFilter({ ...(n.f ?? {}), zone: 'battlefield' as const }) })),
   map(seq(alt(word('it'), seq(word('that'), word('creature', 'permanent'))), word('dies', 'died'), THIS_WAY), () => ({ c: 'result' as const, of: 'died' as const, filter: { name: THAT_ONE } })),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  // "If a creature you controlled was destroyed this way": as it was (CR 608.2h).
+  map(seq(word('a', 'an'), noun, lit('you controlled was'), done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), controller: 'you' }) })),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
