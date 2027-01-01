@@ -22,6 +22,23 @@ export function chanceQuantity(q: Quantity): string | null {
   return q.bound === ROLLED ? 'the result' : q.bound === ROLLED_OTHER ? 'the other result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
 }
 
+/** "chose the highest number", "received no votes": of one player, after such a choice or vote; null for anything else. */
+export function secretCondition(c: ConditionIR): string | null {
+  const not = c.c === 'not';
+  const k = c.c === 'not' ? c.cond : c;
+  if (k.c !== 'compare' || typeof k.a !== 'object' || !('said' in k.a) || k.a.said !== 'thatPlayer') return null;
+  if (typeof k.b === 'object' && 'said' in k.b) return (not ? "didn't choose" : 'chose') + ' the ' + (k.b.said === 'most' ? 'highest' : 'lowest') + ' number';
+  if (not) return null;
+  if (k.a.option !== undefined) return 'voted for ' + k.a.option;
+  return k.a.votes ? (k.b === 0 ? 'received no votes' : 'received one or more votes') : null;
+}
+
+/** What was chosen in secret, or the votes a player or a thing got (StepIR secretly, vote). */
+export function saidText(q: Extract<Quantity, { said: unknown }>): string {
+  if (q.option !== undefined) return 'the number of ' + q.option + ' votes ' + (q.said === 'you' ? 'you' : 'that player') + ' cast';
+  return q.said === 'most' ? 'the highest number chosen' : q.said === 'least' ? 'the lowest number chosen' : q.votes ? 'the number of votes ' + (q.said === 'you' ? 'you' : q.said === 'it' ? 'it' : 'that player') + ' received' : 'the number ' + (q.said === 'you' ? 'you' : 'that player') + ' chose';
+}
+
 /** "2 ... for each flip you won": the amount said before the thing counted, and the words after it. */
 export function chanceEach(q: Quantity): { n: string; tail: string } | null {
   if (typeof q !== 'object') return null;
@@ -69,7 +86,8 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       if (s.keep) return 'roll two d' + s.sides + (s.keep === 'choose' ? ' and choose one result' : ' and ignore the lower roll');
       if (s.add !== undefined || s.subtract !== undefined) return 'roll a d' + s.sides + (s.add !== undefined ? ' and add ' + w.amount(s.add) : ' and subtract ' + w.amount(s.subtract ?? 0));
       return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
-    case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
+    case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : s.who === 'eachOpponent' ? 'each opponent secretly chooses ' : 'each player secretly chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
+    case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.players ? (s.players === 'another' ? 'another player' : 'a player') : s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
       if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);
       if (s.of === 'color') return 'choose a color';

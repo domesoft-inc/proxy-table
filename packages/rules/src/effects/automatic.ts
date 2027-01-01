@@ -57,6 +57,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
     case 'counters': return fixed && (rep.match.player === 'you' || rep.match.what !== undefined || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
+    case 'drawing': return a.k === 'eachDrawsOne' || (fixed && a.times === undefined);
     case 'draw': return a.k === 'drawInstead' || (a.k === 'instead' && fullyAutomatic(a.effect.steps)) || (fixed && a.by === 0);
     case 'lose': return a.k === 'instead' && fullyAutomatic(a.effect.steps);
     case 'mill': return fixed;

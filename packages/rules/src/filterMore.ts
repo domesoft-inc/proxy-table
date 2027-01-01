@@ -183,8 +183,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
   if (f.attackingFoe || f.attackingYou || f.attackingThat) {
     // The player it attacks, or attacked as it left the battlefield (CR 608.2h).
-    const target = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id)?.target;
+    const attacker = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id);
+    const target = attacker?.target;
     const attacked = target && 'player' in target ? target.player : d.leftAttacked;
+    if (f.attackingYou === 'orWalker' && target && 'obj' in target && attacker?.defender === you && state.objects[target.obj]?.controller === you) return true;
     if (attacked === undefined) return false;
     if (f.attackingFoe && (you === undefined || attacked === you)) return false;
     if (f.attackingYou && attacked !== you) return false;

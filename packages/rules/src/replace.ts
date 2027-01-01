@@ -324,6 +324,9 @@ export function lifeGainPlan(state: GameState, lib: CardLibrary, seat: Seat, n: 
 
 /** The effects on how many cards this player mills (CR 701.13, 614.1a: "they mill twice that many cards instead"). */
 export const millEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'mill').filter((c) => seatFits(state, lib, c, seat));
+/** The effects on all the cards an instruction has this player draw, as one event (CR 614.11): "one or more cards", "two or more cards". */
+export const drawingEffects = (state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[]): Applicable[] =>
+  effectsOn(state, lib, 'drawing').filter((c) => !used.includes(c.key) && seatFits(state, lib, c, seat));
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
 /** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
 const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;

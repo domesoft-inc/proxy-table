@@ -144,6 +144,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.nameIsSelf && d.id !== ctx.source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== ctx.controller) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.name !== undefined && d.name !== f.name) return false;

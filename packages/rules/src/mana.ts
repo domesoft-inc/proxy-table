@@ -357,6 +357,7 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
   // "your commander" (CR 903.3): owned by the player who casts it.
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && d.owner !== (ctx.controller ?? d.controller)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;

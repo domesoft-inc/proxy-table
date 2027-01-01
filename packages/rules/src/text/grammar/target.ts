@@ -164,6 +164,9 @@ export const withExtreme: P<{ f: ObjectFilter; plural: boolean }> = map(
 
 /** Every kind of target phrase; its words are put to it by targetReq. */
 const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
+  // "Target opponent, creature an opponent controls, or planeswalker an opponent controls": one target of the three (CR 115.1).
+  map(seq(lit('target opponent'), punct(','), lit('creature an opponent controls'), opt(punct(',')), lit('or planeswalker an opponent controls')), () =>
+    req('any', 1, 1, { players: 'opponent', filter: { types: ['creature', 'planeswalker'], controller: 'opponent' } })),
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
   map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
@@ -226,7 +229,7 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
     if (limited.v.what !== 'object' || limited.v.max < 2 || limited.v.or || !limited.v.filter || limited.v.filter.zone !== undefined || limited.v.filter.controller !== undefined || !isCards(t[limited.i - 5])) return null;
     return { v: { ...limited.v, ...limited.limit, filter: sortFilter({ ...limited.v.filter, zone: 'graveyard' }), text: phraseText(t, i, limited.i) }, i: limited.i };
   }
-  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !(limited.v.upTo && !limited.limit.atMost)) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !(limited.v.upTo && !limited.limit.atMost && !limited.limit.apartBy)) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, i, limited.i) }, i: limited.i };
   const r = targetKinds(t, i, c);
   if (!r) return null;
   // "Two target cards from an opponent's graveyard": both from that one's.

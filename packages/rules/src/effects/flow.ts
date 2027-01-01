@@ -206,6 +206,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     for (const name of handed) delete bindings[name];
     resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
   }
+  else if (/"t":"result","of":"exiled"/.test(JSON.stringify(step.body)) && memo.res?.ran.exiled !== undefined) {
+    // "When that token leaves the battlefield, put the exiled card into your hand": the card this effect exiled, by its id there.
+    for (const name of handed) delete bindings[name];
+    resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),
     // by the permanent as it last was on the battlefield (CR 608.2h); that player is "that player" in the body.

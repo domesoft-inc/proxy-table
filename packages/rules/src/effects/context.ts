@@ -331,7 +331,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       if (of === undefined) run.blind = 'which creatures convoked it';
       return (of ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     }
-    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
+    case 'voted': return (ref.any ? votedFor(run) : run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'dealt': return damagedObjects(run, ref.creature);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
@@ -703,6 +703,19 @@ export function filterEnv(run: Run): FilterEnv {
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
+/** The names of the bindings that say what each player chose in secret, or how many votes a player or a thing got (secretly.ts, vote.ts). */
+export const SAID = 'said:';
+const saidNumbers = (run: Run): number[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' ? [b.n] : []));
+/** The things that got one vote or more. */
+const votedFor = (run: Run): ObjId[] => Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith(SAID) && 'n' in b && typeof b.n === 'number' && b.n > 0 && findObject(run.state, k.slice(SAID.length)) ? [k.slice(SAID.length)] : []));
+function saidNumber(run: Run, q: Extract<Quantity, { said: unknown }>): number | null {
+  if (q.said === 'most' || q.said === 'least') { const all = saidNumbers(run); return all.length === 0 ? null : q.said === 'most' ? Math.max(...all) : Math.min(...all); }
+  const one = q.said === 'it' ? objectsOf(run, { t: 'it' })[0] : players(run, q.said)[0];
+  if (one === undefined) return null;
+  const b = run.st.bindings[SAID + one + (q.option === undefined ? '' : ':' + q.option)];
+  return b && 'n' in b && typeof b.n === 'number' ? b.n : null;
+}
+
 export function quantity(run: Run, q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return run.st.x ?? 0;
@@ -794,6 +807,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const d = derivedOf(run, q.colorsOf);
     return d ? d.colors.length : null;
   }
+  if ('said' in q) return saidNumber(run, q);
   if ('poison' in q) {
     const seat = players(run, q.poison)[0];
     return seat === undefined ? null : run.state.players[seat]?.poison ?? null;

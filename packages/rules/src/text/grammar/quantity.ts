@@ -18,6 +18,7 @@ import { forEachTurnFact, turnFactAmount, wereDealt, wereDealtBy } from './turnF
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
+import { forVotesReceived } from './secretly.js';
 import { forEachVote, votesAmount } from './voting.js';
 
 /** A kind of thing that is devoured: one type or one subtype. */
@@ -292,7 +293,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit("for each card in defending player's hand"), () => ({ count: { zone: 'hand' as const, controller: 'defendingPlayer' as const } })),
   lazy(() => countEach),   // countsMore.ts
   map(seq(lit('for each'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
-  lazy(() => forEachVote),
+  lazy(() => forEachVote), lazy(() => forVotesReceived),
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),

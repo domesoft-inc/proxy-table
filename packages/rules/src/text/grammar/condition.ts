@@ -14,6 +14,7 @@ import { anyCounterOnIt, kindCounterOnIt, lifeVersus } from './conditionMore.js'
 import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { voteCondition } from './voting.js';
+import { secretCondition } from './secretly.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { itsStats } from './itsStats.js';
@@ -177,7 +178,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).
   chanceCondition,
   // "If sorrow gets more votes", "if no creature got votes" (voting.ts).
-  lazy(() => voteCondition),
+  lazy(() => voteCondition), lazy(() => secretCondition),
   // "If that target is a creature": the one target of the instruction before. The reader puts that
   // target in (compile.ts settleResults) or, when it cannot tell which, leaves the words by hand.
   // "Draw a card if you control that creature. If you don't control it, ..." (CR 608.2h).
