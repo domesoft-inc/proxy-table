@@ -57,6 +57,7 @@ import { subjectClauses, theyBecomeAcross } from './subjects.js';
 import { friendOrFoe } from './friendOrFoe.js';
 import { oneOfExiled } from './oneOfExiled.js';
 import { choiceSpares } from './choiceSpares.js';
+import { combatLater, eachCombatThisTurn, playedClauses, watchedEver } from './playedMore.js';
 import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
@@ -745,6 +746,8 @@ const choices: P<Steps> = alt(
   map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(alt(map(lit('they control'), () => 'battlefield' as const), map(lit('in their graveyard'), () => 'graveyard' as const)))), ([p, , n, f, where]) => {
     // "Target opponent chooses a creature card in their graveyard" (CR 608.2d): no target.
     if (where === 'graveyard') return !CHOOSERS.includes(p) || p === 'you' || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : one({ op: 'chooses', who: p, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n });
+    // "Each player chooses a creature", "each player chooses an artifact you don't control": whoever controls it, as the words say.
+    if (p !== 'you' && where === undefined && CHOOSERS.includes(p) && (f.f.zone === undefined || f.f.zone === 'battlefield') && (f.f.controller === undefined || f.f.controller === 'opponent')) return one({ op: 'chooses', who: p, filter: f.f, n, any: true });
     // Their own permanents only: "a creature you control" chosen by somebody else is not read.
     const theirs = f.f.controller === undefined || f.f.controller === 'thatPlayer' || (p === 'you' && f.f.controller === 'you');
     if (!CHOOSERS.includes(p) || !theirs || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
@@ -1335,6 +1338,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   preventNext, preventChosen, redirectNext,
   // "each player returns a creature they control to its owner's hand" (eachPlayer.ts).
   ...eachPlayerClauses,
+  ...playedClauses,
   ...chanceClauses,
   ...keywordActions, ...offerActions, outsideTold, ...temptingClauses, alsoDeals, lifeAsCreatures,
   map(lit('each opponent chooses a permanent they control of each permanent type and sacrifices the rest'), () => [{ op: 'keepOnly', who: 'eachOpponent', chooser: 'them', kinds: 'permanentTypes' }] as Steps),
@@ -1613,7 +1617,7 @@ const delayedWhen: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(alt(lit('at the beginning of the next upkeep'), lit("at the beginning of the next turn's upkeep")), () => ({ ev: 'step' as const, step: 'upkeep' as const, whose: 'each' as const })),
   map(lit('at end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
   map(lit('at the beginning of your next main phase'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
-  laterDelayedWhen,
+  laterDelayedWhen, combatLater,
 );
 
 function at(t: readonly Token[], i: number, p: P<unknown>, c: ParseCtx): number | null {
@@ -2641,6 +2645,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "When that creature dies this turn, ...": said of what an instruction before named (CR 603.7c).
     const watched = out.steps.length > 0 ? seq(watchedThisTurn, opt(punct(',')))(t, s, c) : null;
     if (watched && watched.i < e) { out.steps.push({ op: 'delayed', when: watched.v[0].when, on: watched.v[0].on, watch: 'object', body: body(watched.i), dur: watched.v[0].dur ?? 'untilEOT' }); return; }
+    // "When that token leaves the battlefield, ...", whenever that is.
+    const ever = out.steps.length > 0 ? seq(watchedEver, punct(','))(t, s, c) : null;
+    if (ever && ever.i < e) { out.steps.push({ op: 'delayed', when: ever.v[0].when, on: ever.v[0].on, watch: 'object', body: body(ever.i) }); return; }
     const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
     if (those && those.i < e) {
       const { when, on, dur, fought } = those.v[0];
@@ -2683,7 +2690,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (soon && soonAll && soonAll.i > e && boundary(soonAll.i)) { out.steps.push({ op: 'delayed', when: soon.v[0], body: { steps: soonAll.v }, dur: 'untilEOT' }); skipTo = soonAll.i; return; }
     if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
-    const forTurn = seq(untilEotWhenever, opt(punct(',')))(t, s, c);
+    const forTurn = seq(alt(untilEotWhenever, eachCombatThisTurn), opt(punct(',')))(t, s, c);
     if (forTurn && forTurn.i < e) { out.steps.push({ op: 'delayed', when: forTurn.v[0], body: body(forTurn.i), dur: 'untilEOT' }); return; }
     const forRound = seq(untilNextWhenever, opt(punct(',')))(t, s, c);
     if (forRound && forRound.i < e) { out.steps.push({ op: 'delayed', when: forRound.v[0], body: body(forRound.i), dur: 'untilYourNextTurn' }); return; }

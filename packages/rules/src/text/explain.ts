@@ -823,7 +823,8 @@ function delayedMoment(w: TriggerIR): string {
   if (w.step === 'end') return w.whose === 'your' ? ' at the beginning of your next end step' : w.whose === 'each' ? ' at the beginning of the next end step' : '';
   if (w.step === 'cleanup') return w.whose === 'each' ? ' at the beginning of the next cleanup step' : '';
   if (w.step === 'upkeep') return w.whose === 'your' ? ' at the beginning of your next upkeep' : w.whose === 'each' ? ' at the beginning of the next upkeep' : '';
-  if (w.step === 'main1' && w.whose === 'your') return ' at the beginning of your next main phase';
+  if (w.step === 'main1' && w.whose === 'your') return ' at the beginning of your next ' + (w.or === undefined ? 'first ' : '') + 'main phase';
+  if (w.step === 'beginCombat' && w.whose === 'each') return ' at the beginning of the next combat';
   return w.step === 'endCombat' && w.whose === 'each' ? ' at end of combat' : '';
 }
 
@@ -1245,7 +1246,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
       }
       const whom = s.who.startsWith('eachBut') ? PLAYER_WORDS[s.who] : 'each ' + (s.who === 'attackingOpponent' ? 'opponent attacking that player' : s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.act ? ' who ' + s.act + ' something this way' : s.did ? ' who does' : " who doesn't");
-      return one('for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
+      return one((s.order === 'youFirst' ? 'starting with you, ' : s.order === 'youLast' ? 'starting with the next opponent in turn order, ' : '') + 'for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
     }
     case 'may':
       {
@@ -1443,7 +1444,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'behold': return one('behold ' + aFilter(s.filter));
     case 'takeCounters': {
       const kind = s.kind ? s.kind + ' ' : '';
-      const what = s.n === undefined ? 'any number of ' + kind + 'counters' : s.upTo ? 'up to ' + s.n + ' ' + kind + (s.n === 1 ? 'counter' : 'counters') : s.n === 1 ? 'a ' + kind + 'counter' : s.n + ' ' + kind + 'counters';
+      const what = s.n === undefined ? 'any number of ' + kind + 'counters' : s.upTo ? 'up to ' + countText(s.n) + ' ' + kind + (s.n === 1 ? 'counter' : 'counters') : s.n === 1 ? 'a ' + kind + 'counter' : countText(s.n) + ' ' + kind + 'counters';
       return one('remove ' + what + ' from ' + (s.from.t === 'each' ? 'among ' + filterText(s.from.filter, true) : refText(s.from)));
     }
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : s.any ? 'any number of ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all || s.any ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));

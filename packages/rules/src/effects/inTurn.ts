@@ -47,12 +47,19 @@ function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
  * discarded or sacrificed is chosen by all of them before any of it happens, and happens at once; other
  * things, and what comes after ("discard a card, then draw a card"), one player after the other.
  */
+const inOrder = (run: Run, step: StepOf<'eachDoes'>, seats: Seat[]): Seat[] => {
+  if (!step.order) return seats;
+  // Turn order from this player on, or from the next one on (CR 101.4, 103.1).
+  const all = run.state.players.length;
+  const place = (s: Seat): number => (s - run.you - (step.order === 'youLast' ? 1 : 0) + 2 * all) % all;
+  return [...seats].sort((a, b) => place(a) - place(b));
+};
 export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
-  const seats = players(run, step.who, step.whoRef).filter((s) => (did === undefined || doers.includes(s) === did)
+  const seats = inOrder(run, step, players(run, step.who, step.whoRef)).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
   const before = run.st.bindings.player ?? null;
   const offer = step.body.steps[0];

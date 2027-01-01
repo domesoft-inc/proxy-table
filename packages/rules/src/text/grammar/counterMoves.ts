@@ -1,6 +1,6 @@
 // Counters that go from one permanent to another as they are (CR 122.5, 122.8), and a choice among the
 // permanents the instruction before put counters on.
-import type { Ref, StepIR } from '../../ir.js';
+import type { Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
@@ -29,7 +29,8 @@ const chooseAmong: P<Steps> = map(seq(opt(word('then')), lit('choose any number 
   (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [{ op: 'chooses', who: 'you', filter: f.f, n: 99, upTo: true, among: true }] : null));
 
 /** "Remove up to three counters from target permanent", "remove any number of counters from among permanents on the battlefield" (CR 608.2d). */
-const howMany: P<{ n?: number; upTo?: true }> = alt<P<{ n?: number; upTo?: true }>[]>(
+const howMany: P<{ n?: Quantity; upTo?: true }> = alt<P<{ n?: Quantity; upTo?: true }>[]>(
+  map(lit('up to x'), () => ({ n: { x: true }, upTo: true as const })),
   map(lit('any number of'), () => ({})),
   map(seq(lit('up to'), number), ([, n]) => ({ n, upTo: true as const })),
   map(word('a'), () => ({ n: 1 })),

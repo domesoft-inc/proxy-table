@@ -151,6 +151,9 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
 
 /** Every kind of target phrase; its words are put to it by targetReq. */
 const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
+  // "Target opponent, creature an opponent controls, or planeswalker an opponent controls": one target of the three (CR 115.1).
+  map(seq(lit('target opponent'), punct(','), lit('creature an opponent controls'), opt(punct(',')), lit('or planeswalker an opponent controls')), () =>
+    req('any', 1, 1, { players: 'opponent', filter: { types: ['creature', 'planeswalker'], controller: 'opponent' } })),
   // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
   map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),

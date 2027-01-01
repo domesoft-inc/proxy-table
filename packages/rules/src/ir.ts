@@ -523,7 +523,7 @@ export type StepIR =
    * battlefield" (CR 122.1, 608.2d): counters of any kind, or of one; who resolves it says how many of each. n: at most
    * (upTo) or exactly so many; without n any number. asked: the kinds asked about already (effects/takeCounters.ts).
    */
-  | { op: 'takeCounters'; from: Ref; kind?: string; n?: number; upTo?: true; asked?: string[] }
+  | { op: 'takeCounters'; from: Ref; kind?: string; n?: Quantity; upTo?: true; asked?: string[] }
   | { op: 'moveCounters'; from: Ref; to: Ref; kind?: string; all?: true;
       /** "Move any number of counters": how many of each kind (or of kind) is chosen as it is done (CR 608.2d). */
       any?: true }
@@ -1234,6 +1234,7 @@ export type StepIR =
    */
   | { op: 'eachDoes'; /** One player (a targeted one in whoRef): an amount of that player's own, "defending player loses 1 life for each creature they control". */ whoRef?: Ref;
       who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer'; cond?: ConditionIR; did?: boolean;
+      /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
       act?: DoneByEach; body: EffectIR }
   /**
@@ -1355,7 +1356,7 @@ export type StepIR =
    * "At the beginning of that turn's end step, ...", a delayed trigger for that turn only (CR 603.7);
    * it is gone with the turn when the turn is skipped or has no end step.
    */
-  | { op: 'extraTurn'; who: PlayerRef; whoRef?: Ref; n?: number; atEndStep?: EffectIR }
+  | { op: 'extraTurn'; who: PlayerRef; whoRef?: Ref; n?: Quantity; atEndStep?: EffectIR }
   /**
    * "After this phase, there is an additional combat phase [followed by an additional main phase]"
    * (CR 500.8): the phases come directly after the phase being played, in this order. An additional

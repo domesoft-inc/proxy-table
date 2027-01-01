@@ -16,8 +16,9 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
   switch (s.op) {
     case 'extraTurn': {
       const n = s.n ?? 1;
-      const turns = n === 1 ? 'an extra turn' : num(n) + ' extra turns';
-      const first = (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one';
+      const heads = typeof n === 'object' && 'bound' in n && n.bound === 'flipsWon';
+      const turns = heads ? 'an extra turn' : typeof n !== 'number' ? w.amount(n) + ' extra turns' : n === 1 ? 'an extra turn' : num(n) + ' extra turns';
+      const first = (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one' + (heads ? ' for each coin that came up heads' : '');
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
     }
     case 'extraPhase':

@@ -40,6 +40,18 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   // Three things said of one spell to come (CR 611.2c).
   [/\b(The next creature spell you cast this turn) can be cast as though it had flash\. That spell can't be countered\. That creature (enters with [^\n.]*)\./g, "$1 can be cast as though it had flash. $1 can't be countered. When you next cast a creature spell this turn, that creature $2."],
   [/\bcontrol of up to (two|three) target nonattacking creatures until end of turn\. Untap those creatures\. They block this turn if able\./g, 'control of up to $1 target creatures that aren\'t attacking until end of turn. Untap those creatures. Those creatures block this turn if able.'],
+  // "For each counter removed this way", "for each permanent ..." said before or after what it is counted for.
+  [new RegExp('\\bFor each counter removed this way, (' + ME + '|this [a-z]+) gets \\+1/\\+0 until end of turn\\.', 'g'), '$1 gets +1/+0 until end of turn for each counter removed this way.'],
+  // Seen as it is put away, which is no more than having looked at it before (CR 406.3).
+  [/\bExile the top card of your library face down and look at it\./g, 'Look at the top card of your library. Exile it face down.'],
+  // A line of its own about the turn the spell before it is part of.
+  [/(additional combat phases?\.)\n(?=At the beginning of each combat this turn, )/g, '$1 '],
+  [/\bfor each spell and ability countered this way\b/g, 'for each spell countered this way'],
+  // What the players picked, by another name.
+  [/\b(Destroy|Exile) (?:each (?:creature|permanent)) chosen this way\./g, '$1 those permanents.'],
+  // Two targets one of which the spell is "the creature of".
+  [/\bcreatures and\/or other planeswalkers\b/g, 'creatures and/or planeswalkers other than ~'],
+  // ("Return ... and untap that creature": one and the same.)
   [/\bcard that's an instant or sorcery from your graveyard\b/g, 'instant or sorcery card from your graveyard'],
   [/\bFor each card exiled this way, copy it, and you may cast the copy without paying its mana cost\b/g, 'Copy it. You may cast the copy without paying its mana cost'],
   // "Tap all ... of the chosen type, or untap all ...": two choices, made as it is carried out.
@@ -55,8 +67,10 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
     const kinds = kindsNamed(said);
     if (!kinds) return all;
     // The opponent is the target before anything is chosen; the hand is shown after (CR 601.2c, 608.2c).
-    const shown = /^Target (opponent|player) reveals their hand\. /.exec(rest);
-    const then = rest.replace(/^Target (?:opponent|player) /, 'That player ');
-    return (shown ? 'Choose target ' + (shown[1] as string) + '. C' + head.slice(1) : head) + rowsFor('', kinds, then.charAt(0).toUpperCase() + then.slice(1));
+    // One target only, however many kinds there are; a target of any other sort is not read.
+    const shown = [...rest.matchAll(/\b[Tt]arget (opponent|player)\b/g)];
+    if (shown.length > 1 || /\btarget\b/i.test(rest.replace(/\b[Tt]arget (?:opponent|player)\b/, ''))) return all;
+    const then = rest.replace(/\btarget (?:opponent|player)\b/, 'that player').replace(/\bTarget (?:opponent|player)\b/, 'That player');
+    return (shown[0] ? 'Choose target ' + (shown[0][1] as string) + '. C' + head.slice(1) : head) + rowsFor('', kinds, then.charAt(0).toUpperCase() + then.slice(1));
   }],
 ];

@@ -377,7 +377,13 @@ const entersHow: P<{ tapped: true; attacking?: true }> = map(seq(word('tapped'),
 /** "It enters with an additional +1/+1 counter on it": said of the token as it is created, after any other exception (CR 122.6, 707.9). */
 const oneMore: P<{ kind: string; n: number }> = map(seq(lit('it enters with an additional'), counterKind, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }));
 /** What a token is a copy of; also what was given up to pay for the ability, as it last was (CR 608.2h, 707.2). */
-const copied: P<Ref> = alt(objectRef, map(lit('the sacrificed (creature|artifact|permanent|enchantment|token)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })));
+const copied: P<Ref> = alt(objectRef,
+  // "a copy of a creature card exiled with ~" (CR 607.2a): one of them, chosen as it is done (CR 608.2d).
+  map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {
+    const { zone: _z, linkedTo, ...only } = f.f;
+    return f.plural || linkedTo !== 'exiled' ? null : { t: 'oneOf', of: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) } };
+  }),
+  map(lit('the sacrificed (creature|artifact|permanent|enchantment|token)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })));
 const copyExceptions: P<{ mods?: Modification[]; enters?: { kind: string; n: number } }> = alt<P<{ mods?: Modification[]; enters?: { kind: string; n: number } }>[]>(
   map(oneMore, (enters) => ({ enters })),
   map(seq(exceptions, opt(punct(',')), word('and'), oneMore), ([mods, , , enters]) => ({ mods, enters })),
