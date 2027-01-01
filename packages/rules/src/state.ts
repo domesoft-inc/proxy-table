@@ -283,6 +283,10 @@ export interface GameObject {
   card: CardKey | null;
   /** The modes already chosen for its "choose one that hasn't been chosen" abilities (CR 700.2), each as the ability's place and the mode's. */
   modesChosen?: string[];
+  /** The creatures that convoked the spell it was, kept only where an ability of its own asks (Ref convoked, CR 702.51c). */
+  convokedBy?: ObjId[];
+  /** For a token: the permanent whose ability made it, kept only where an ability of that one asks (Trait madeBySource). */
+  madeBy?: ObjId;
   /** That it has dealt damage since it became this object, and whether combat damage (TurnFactIR dealtEver); kept only for one whose abilities ask. */
   dealt?: 'any' | 'combat';
   /** For kind 'token'. null otherwise. */

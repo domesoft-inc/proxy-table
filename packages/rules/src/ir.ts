@@ -1599,6 +1599,8 @@ export interface Trait {
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
   adventure?: true;
+  /** "Created with ~": a token an ability of the source made (GameObject.madeBy). */
+  madeBySource?: true;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
 }
@@ -1705,7 +1707,7 @@ export interface ObjectFilter {
   attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
-  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
+  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host' | 'you';
   /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -1906,7 +1908,7 @@ export type Quantity =
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
-  | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true }
+  | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true; /** "A or B, whichever is greater": the one that is, and no difference. */ greater?: true }
   /** Your starting life total and so much more (CR 103.4). */
   /** "... among creatures you control as you cast ~": worked out once, as the spell is cast, and kept with it (foretell.ts, CR 608.2h). */
   | { asCast: Quantity }

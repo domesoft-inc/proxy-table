@@ -104,7 +104,8 @@ export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Deri
   Math.max(0, ...opponentsOf(state, you).map((seat) => found.filter((d) => d.controller === seat).length));
 
 /** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
-function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {
+function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined, you: Seat | undefined): boolean {
+  if (to === 'you') return d.attachedTo !== null && 'player' in d.attachedTo && d.attachedTo.player === you;
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
   if (to === 'self') return host === source;
@@ -150,6 +151,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
   if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib)) return false;
+  // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
+  if (f.trait?.madeBySource) {
+    const made = state.objects[d.id]?.madeBy;
+    if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
+  }
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
@@ -241,7 +247,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind, f.attachedOther ? source : null)) return false;
   }
   if (f.attachedBy === 'you' && you === undefined) return false;
-  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
+  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env, you)) return false;
   if (f.namedAsSelf) {
     const self = env?.look?.({ t: 'self' });
     if (!self || self.name === '' || self.name !== d.name) return false;

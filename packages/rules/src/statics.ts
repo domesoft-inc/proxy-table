@@ -241,7 +241,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('half' in q) {
     const v = quantityPrinted(state, q.half, all, you, source, that, lib);

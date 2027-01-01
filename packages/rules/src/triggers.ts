@@ -285,7 +285,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
-    return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null || a === undefined || b === undefined ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('damageOn' in q) return q.damageOn.t === 'self' && ctx.source !== null ? readTurnLog(state)?.taken?.[ctx.source] ?? 0 : q.damageOn.t === 'it' && ctx.it ? readTurnLog(state)?.taken?.[ctx.it.id] ?? 0 : null;
   if ('total' in q && q.also) {

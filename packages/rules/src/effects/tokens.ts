@@ -18,7 +18,7 @@ import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
+import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -293,6 +293,9 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
     }
   }
+  // "All tokens created with ~": noted only where the one that makes them asks.
+  const maker = made.length > 0 ? sourceDerived(run) : null;
+  if (maker && JSON.stringify(maker.abilities).includes('"madeBySource":true')) for (const id of made) { const o = findObject(state, id); if (o) o.madeBy = maker.id; }
   if (step.attachTo) {
     // "a token attached to target creature" (CR 303.4f, 301.5): attached as it is made, where the rules allow.
     const to = objectsOf(run, step.attachTo)[0];

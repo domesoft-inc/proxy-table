@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -166,6 +166,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
   map(seq(fixed, word('target'), lit('permanent or player')), ([n]) => (n.max === 1 ? { ...req('any', n.min, n.max), permanent: true as const } : null)),
+  map(seq(word('target'), playerNoun, lit('chosen at random')), ([, p]) => req('player', 1, 1, { players: p, byChance: true as const })),
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
@@ -268,6 +269,10 @@ const theyControl: P<Ref> = map(
   seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
   ([, f, players]): Ref | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
+
+/** "all lands its controller controls": of the player whose the thing spoken of is, or last was (CR 608.2h). */
+const itsControllers: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('its controller controls')), ([how, f]): Ref | null =>
+  (f.plural !== (how === 'all') || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other ? null : { t: 'each', filter: sortFilter({ ...f.f, controller: 'controllerOfIt' }) }));
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
@@ -381,7 +386,9 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 });
 
 /** What an instruction acts on. */
-export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
+/** "that creature and ~": both at once (CR 608.2c). */
+const itAndSelf: P<Ref> = map(seq(thatRef('creature', 'permanent', 'artifact', 'land'), lit('and ~'), ahead(alt(punct('.', ','), end))), ([it]): Ref => ({ t: 'several', of: [it, { t: 'self' }] }));
+export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,
@@ -399,8 +406,9 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   eachOfTarget,
   oneOfThem,
   lazy(() => votedRef),
-  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
+  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~'), lit('each creature that convoked it')), () => ({ t: 'convoked' as const })),
   eachExcept,
+  itsControllers,
   theyControl,
   eachRef,
   itRef,

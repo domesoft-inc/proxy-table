@@ -13,6 +13,9 @@ type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
 type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'attachTo'>;
 
+/** How many cards lie above it (CR 401.4). */
+const NTH: Readonly<Record<string, number>> = { fourth: 3, fifth: 4, sixth: 5, seventh: 6, eighth: 7, ninth: 8, tenth: 9 };
+
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
   map(lit('tapped and attacking that (player|opponent)'), () => ({ tapped: true as const, attacking: true as const, attackingWho: 'thatPlayer' as const })),
@@ -132,6 +135,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(lit('that player shuffles their hand into their library'), (): Steps => [{ op: 'move', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'bound', name: 'player' } }, to: 'library' }, { op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
+  map(seq(word('put'), objectRef, alt(lit("into its owner's library"), lit('into your library')), word(...Object.keys(NTH)), lit('from the top')), ([, what, , w]): Steps => [{ op: 'move', what, to: 'library', pos: NTH[w] as number }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),

@@ -245,8 +245,13 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
 );
 
+const oneOrOther: P<Quantity> = map(seq(alt(number, plainQuantity), word('or'), plainQuantity, opt(punct(',')), lit('whichever is greater')), ([a, , b]): Quantity => ({ minus: [a, b], greater: true }));
+/** "the number of Zombies you control or the number of Zombie cards in your graveyard, whichever is greater" (CR 107.1); looked for only where those words stand. */
+const whicheverGreater: P<Quantity> = (t, i, c) => (t.some((tk, k) => k > i && tk.k === 'word' && tk.w === 'whichever') ? oneOrOther(t, i, c) : null);
+
 /** "... plus 1", "... minus 2" after a quantity (CR 107.1). */
 export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
+  whicheverGreater,
   map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
   // "one plus the number of instant and sorcery spells you've cast this turn".
@@ -283,6 +288,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each differently named dungeon you've completed" (CR 309.7).
   map(lit("for each differently named dungeon you've completed"), () => ({ yours: 'dungeons' as const })),
   map(seq(lit('for each'), amongKinds), ([, q]) => q),
+  map(lit('for each card type among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(seq(lit('for each 1 life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   map(lit('for each spell that player has cast this turn'), () => ({ happened: 'spell' as const, who: 'thatPlayer' as const })),
   map(seq(lit('for each card fewer than'), number, lit("in that player's hand")), ([, n]) => ({ minus: [n, { cards: 'hand' as const, of: 'thatPlayer' as const }] as [Quantity, Quantity] })),

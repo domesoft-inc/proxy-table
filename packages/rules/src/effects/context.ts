@@ -325,7 +325,12 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
       return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
     }
-    case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    case 'convoked': {
+      // "When ~ enters, put a flying counter on each creature that convoked it": of the permanent, which keeps them (stack.ts).
+      const of = run.obj.stack?.convoked ?? (run.self === null ? undefined : findObject(state, run.self)?.convokedBy ?? []);
+      if (of === undefined) run.blind = 'which creatures convoked it';
+      return (of ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    }
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined && (ref.only === undefined || matchesObjectFilter(state, ref.only, chars(state, lib, id), run.you, run.self, filterEnv(run))));
     case 'dealt': return damagedObjects(run, ref.creature);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
@@ -807,7 +812,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('minus' in q) {
     const a = quantity(run, q.minus[0]);
     const b = quantity(run, q.minus[1]);
-    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
+    return a === null || b === null ? null : q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
   // Of the creatures that died together: worked out as the ability triggered (triggers.ts totalTogether).

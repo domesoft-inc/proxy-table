@@ -123,6 +123,7 @@ const draw: P<Steps> = alt(
   // Several players: each says how many (CR 121.1).
   map(seq(who, word('draws'), lit('up to'), count, word('card', 'cards')), ([p, , , n]) => one({ op: 'draw', who: p, n, upTo: true })),
   map(seq(opt(who), word('mill', 'mills'), cards, equalTo), ([p, , , q]) => one({ op: 'mill', who: subjectOr(p), n: q })),
+  map(lit('you and another target player each draw a card'), () => [{ op: 'draw', who: 'you', n: 1 }, { op: 'draw', who: 'targetPlayer', n: 1, whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'another target player' } } }] as Steps),
   // "draw that many cards": the number the trigger, or the instruction before, carried.
   map(seq(opt(who), word('draw', 'draws'), thatMany, cards), ([p, , n]) => one({ op: 'draw', who: subjectOr(p), n })),
 );
@@ -233,6 +234,9 @@ const damage: P<Steps> = longest(
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
   map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
     (from.t === 'each' ? null : [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'damage', n, to: { t: 'player', p: 'thatPlayer' }, ...(from.t === 'self' ? {} : { from }) }])),
+  // "~ deals 7 damage to a creature an opponent controls chosen at random": no target; the generator chooses as this happens (CR 608.2d).
+  map(seq(lit('~ deals'), amount, lit('damage to'), word('a', 'an'), filterPhrase, lit('chosen at random')), ([, n, , , f]): Steps | null =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || /"t":/.test(JSON.stringify(n)) ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }, { op: 'damage', n, to: { t: 'it' } }])),
   // "each creature deals damage equal to its power to another creature chosen at random".
   map(seq(damageSource, word('deal', 'deals'), word('damage'), equalTo, word('to'), lit('another creature chosen at random')),
     ([from, , , n]) => (from.t !== 'each' ? null : one({ op: 'damage', n, from, to: { t: 'each', filter: { types: ['creature'] } }, random: true }))),
@@ -242,6 +246,9 @@ const damage: P<Steps> = longest(
   // creature's controller", "1 damage to any target, 2 damage to another target, and 3 damage to a third target": each amount to its own (CR 115.3, 120.1).
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, many(moreDamage, undefined, 1)),
     ([from, , n, , , to, more]): Steps | null => damageInParts(from, [{ n, to }, ...more])),
+  // "~ deals damage equal to its power to you and any target": to you first, and the same to the target (CR 120.1).
+  map(seq(opt(lit('~')), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to you and'), ahead(seq(opt(word('up', 'to', 'one')), word('any', 'target'))), target), ([, , n, , , to]): Steps =>
+    [{ op: 'damage', n, to: { t: 'player', p: 'you' }, withNext: true }, { op: 'damage', n, to }]),
   // "deals 4 damage to each creature you don't control and each opponent": the same damage to both (CR 120.1).
   // Never with a target in it: "and" between targets may divide or repeat, which is not read.
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, word('and'), damageGroup, not(lit('they control'))),
