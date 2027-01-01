@@ -2,7 +2,7 @@
 // RulesCard): name, text, type line, cost, P/T, loyalty, layout and links, from the player's own
 // card database. No art and no printings. Back faces and the tokens a card makes go too, so the
 // engine can read them. Sent in chunks that each fit one message.
-import { RULES_LIMITS, type Card, type CardRef, type RulesCard } from '@proxytable/shared';
+import { RULES_LIMITS, tokenNames, type Card, type CardRef, type RulesCard } from '@proxytable/shared';
 import { flipTarget } from '../ui/viewModel.js';
 
 export interface CardSource {
@@ -70,8 +70,7 @@ export function namedCards(text: string, byName: ReadonlyMap<string, Card>): str
  */
 export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Card[] {
   const out = new Set<Card>();
-  for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|[a-z]+teen|twenty|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
-    const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
+  for (const name of tokenNames(text)) {
     // A card of the same name that is no token does not stand in the way of the token.
     const plain = byName.get(name);
     const hit = [plain, byName.get(name + ' Token')].find((c) => c?.isToken) ?? plain;
@@ -128,12 +127,25 @@ export function deckCardData(deck: { cards: readonly CardRef[]; commanders: read
   return { cards: [...out.values()].slice(0, RULES_LIMITS.maxCardsPerSeat), missing };
 }
 
-/** The data that goes with one card from outside the game: its own, its other face, and the tokens it makes. */
+/** The data that goes with one card from outside the game: its own, its other face, and what says what the tokens it makes are. */
 export function outsideCardData(ref: CardRef, index: CardSource): RulesCard[] {
   const [card, ...more] = deckCardData({ cards: [ref], commanders: [] }, index).cards;
   if (!card) return [];
+  const back = more.find((c) => c.side === 'back' && c.name === card.transform);
+  // A card that is no token may say what a token created by its name alone is (CR 111.11).
+  const made = new Set([card, back].flatMap((c) => namedTokens(c?.text ?? '', index.byName)).map((c) => c.name));
   // The room takes nothing else with it: another card this one names stays outside.
-  return [card, ...more.filter((c) => c.isToken || (c.side === 'back' && c.name === card.transform))].slice(0, MAX_RELATED);
+  return [card, ...more.filter((c) => c === back || c.isToken || (c.side !== 'back' && made.has(c.name)))].slice(0, MAX_RELATED);
+}
+
+/**
+ * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves
+ * first, so that what goes over the room's limit is a token's data and never a picked card's.
+ */
+export function outsideCards(picked: readonly (readonly RulesCard[])[]): RulesCard[] {
+  const out = new Map<string, RulesCard>();
+  for (const card of [...picked.flatMap((p) => p.slice(0, 1)), ...picked.flatMap((p) => p.slice(1))]) if (!out.has(card.name)) out.set(card.name, card);
+  return [...out.values()].slice(0, RULES_LIMITS.maxOutsideCards);
 }
 
 /** Splits card entries into groups whose JSON stays under `budget` bytes (one message each). */

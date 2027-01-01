@@ -22,7 +22,8 @@ The app is for one friend group of about ten people: prefer simple and correctab
    turns the refused action into a logged `fix` with the same effect. The free table refuses nothing.
 3. **Tests never name the group's cards.** Real cards are read only by opt-in tests under
    `COCKATRICE_DIR`, which assert about whole sets of cards. Wordings are tested with invented cards.
-4. **A message is at most 64 KiB** (`maxMessageBytes` in `server.ts`), so card data goes in chunks (§5.2).
+4. **A message is at most 64 KiB** (`maxMessageBytes` in `server.ts`), so card data goes in chunks (§5.2). `rulesOutside`, one
+   answer to one question, may be larger (`maxOutsideBytes`).
 5. **A free table is untouched by rules mode.** `GameSettings.mode` is left out there, so the free table's
    golden snapshot does not depend on the engine.
 
@@ -801,7 +802,7 @@ Both are changed with the ordinary `{ t: 'settings', absentSeconds?, turnTimerSe
 
 **The `state` message in a rules room** still comes, with the same fields, and carries the room: seats, names, `connected`, `hasDeck`, `commanders`, `settings`, `started` and the `log` (the engine's public log lines are in it too). Its game fields are empty: `turn` is `null`, zones and `hand` are empty, and `life`, counters and counts are not the game's. Everything about the game is in `rulesView`.
 
-**Client to server** (each also a 64 KiB message at most):
+**Client to server** (each also a 64 KiB message at most, but for `rulesOutside`):
 
 | Message | When | What the server does |
 |---|---|---|
@@ -810,7 +811,7 @@ Both are changed with the ordinary `{ t: 'settings', absentSeconds?, turnTimerSe
 | `{ t: 'rulesOverrides', file: OverrideFile \| null }` | lobby, seat 0 (the host) only | The room's override file (the JSON of `packages/rules` `overrides.ts`), checked with `validateOverrides`, at most 60,000 bytes; `null` drops it. Always answered with `rulesOverridesResult` to the sender. Accepted: a public log line ("Ann set the card-reading file (N cards, K keywords, T typos)"), every deck read again, new reports and summary. The file applies to every seat's cards, by exact card name. |
 | `{ t: 'start' }` | lobby | 2 to 4 seats, each with a deck. Builds the library and the engine's game (seeded from the server's randomness), logs "The game starts with the rules engine. Ann goes first." |
 | `{ t: 'rules', action: Action, v: number }` | game | One engine `Action`. `v` is the `v` of the last `rulesView` the client got. |
-| `{ t: 'rulesOutside', prompt, picks: CardRef[], cards: RulesCard[], v }` | game | The answer to an `outside` question that picks cards (none, or a card in exile, is answered with `rules`). Taken only from the seat asked, while it is asked. `cards` is the data of the cards picked, their other faces and their tokens, at most `maxOutsideCards` entries, and is checked and read as a deck's is, within the same limits for the seat; any other entry is refused. The engine judges the cards with a library that has them, and only an accepted answer keeps them. Refusals are `rulesRefused`. |
+| `{ t: 'rulesOutside', prompt, picks: CardRef[], cards: RulesCard[], v }` | game | The answer to an `outside` question that picks cards (none, or a card in exile, is answered with `rules`). Taken only from the seat asked, while it is asked. `cards` is the data of the cards picked, their other faces, their tokens, and a card that is no token where their text creates a token by that name alone (CR 111.11), at most `maxOutsideCards` entries and `maxOutsideBytes` bytes, and is checked and read as a deck's is, within the same limits for the seat; any other entry is refused. The engine judges the cards with a library that has them, and only an accepted answer keeps them. Refusals are `rulesRefused`. |
 | `{ t: 'undo' }` | game | The manual table's message: undoes the sender's own last action (below). Refused with `error`. |
 | `{ t: 'rulesActFor', seat: number }` | game | Gives the default answer now for a **disconnected** seat the game waits on (the rules room's "pass for a disconnected player"). Refused with `error` for a connected seat, your own, or one the game is not waiting on. |
 | `{ t: 'leave' }` | game | Leaving for good: the player concedes (CR 104.3a), the server closes the socket (1000); the seat stays theirs and can rejoin to watch. In the lobby it frees the seat as before. |

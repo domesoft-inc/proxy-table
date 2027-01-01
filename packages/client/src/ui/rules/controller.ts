@@ -6,6 +6,7 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
+import { outsideCards } from '../../net/rulesCards.js';
 import { commanderSeatsOf, objectsById } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
@@ -398,7 +399,7 @@ export class RulesController {
   private outsidePick(action: Action, v: number): ClientOut | null {
     if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
     const brought = this.draft?.brought ?? [];
-    return { t: 'rulesOutside', prompt: action.prompt, picks: brought.map((b) => b.ref), cards: brought.flatMap((b) => b.cards), v };
+    return { t: 'rulesOutside', prompt: action.prompt, picks: brought.map((b) => b.ref), cards: outsideCards(brought.map((b) => b.cards)), v };
   }
 
   /**
