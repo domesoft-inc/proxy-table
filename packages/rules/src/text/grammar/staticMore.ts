@@ -24,7 +24,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 const PRINTED: ReadonlySet<string> = new Set([
   'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'namedAsSelf', 'onSource', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
-  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost', 'faceDown',
+  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost', 'faceDown', 'nameOfExiled',
 ]);
 /** The traits statics.ts tells from copiable values. */
 const SEEN_TRAITS: ReadonlySet<string> = new Set(['transformed', 'nameless', 'colorsAll', 'symbol', 'notYours']);

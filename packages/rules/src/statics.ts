@@ -225,6 +225,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? countedAs(q, cardsIn(state, lib, q.count, you, source, that)) : null;
+  // "For each land on the battlefield with the same name as the exiled card" (CR 201.2a, 607.2a): a card with two names has either.
+  if ('count' in q && q.count.nameOfExiled) {
+    const { nameOfExiled: _n, ...rest } = q.count;
+    const names = (n: string): string[] => n.toLowerCase().split(' // ').filter((x) => x !== '');
+    const exiled = (linkedValues(state, lib, source, { linkedTo: 'exiled' }) ?? []).flatMap((v) => names(v.name));
+    return quantityPrinted(state, { ...q, count: rest }, all.filter((p) => names(p.v.name).some((x) => exiled.includes(x))), you, source, that, lib);
+  }
   // "If a creature is attacking you" (CR 508.1b): who attacks whom is no value the layers change.
   if ('count' in q && q.count.attackingYou) {
     const { attackingYou: _a, ...rest } = q.count;
@@ -388,7 +395,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'startingPlayer': return state.turn.startingPlayer === you;
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
-    case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;
+    case 'sparedYou': case 'attackedYou': case 'beenAttacked': case 'sameNamed': return null;
     case 'endStep': return state.turn.step === 'end' && (state.turn.active === you) === (c.whose === 'your');
     case 'firstEndStep': return state.turn.step === 'end' && !state.turn.laterEnd;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);

@@ -84,7 +84,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const enchant = found && found.kind === 'keyword' ? found : null;
     const arg = (enchant?.arg ?? '').toLowerCase();
     if ('player' in to) {
-      if (!isPlaying(state, to.player) || isProtected(state, to.player) || protectedByStatic([...byId.values()], to.player, d, conditionHolds(state, lib))) return verdict(false);
+      if (!isPlaying(state, to.player) || isProtected(state, to.player, d) || protectedByStatic([...byId.values()], to.player, d, conditionHolds(state, lib))) return verdict(false);
       if (!enchant) return verdict(true);
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));

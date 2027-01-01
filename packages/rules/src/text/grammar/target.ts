@@ -264,10 +264,22 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "Two target cards from an opponent's graveyard": both from that one's.
   const theirs = r.v.what === 'object' && r.v.max > 1 && r.v.filter?.zone === 'graveyard' && r.v.filter.controller === 'opponent' && !r.v.upTo && lit("an opponent's graveyard")(t, r.i - 3, c)?.i === r.i;
   // "Of their choice", "of defending player's choice": who chooses it (TargetReq.chosenBy); settleCounterMoves.ts keeps it to abilities that know that player.
+  const others = r.v.max === 1 && r.v.chosenBy === undefined ? opponentsChoice(t, r.i, c) : null;
+  if (others) {
+    const { players, more } = others.v;
+    if (r.v.what === 'player' || (more && (r.v.what !== 'object' || r.v.or || !r.v.filter || r.v.filter.controller !== undefined))) return null;
+    return { v: { ...r.v, ...(more ? { filter: sortFilter({ ...r.v.filter, ...more }) } : {}), ...(players === 'theirs' ? { ofPicker: true as const } : {}), chosenBy: 'anOpponent', text: phraseText(t, i, others.i) }, i: others.i };
+  }
   const picks = r.v.max === 1 && r.v.what !== 'player' ? whoseChoice(t, r.i, c) : null;
   if (picks) return { v: { ...r.v, chosenBy: picks.v, text: phraseText(t, i, picks.i) }, i: picks.i };
   return { v: { ...r.v, ...(theirs ? { equal: { stat: 'graveyard' as const } } : {}), text: phraseText(t, i, r.i) }, i: r.i };
 });
+/** "Target creature of an opponent's choice (they control)", "... of an opponent's choice from your graveyard" (aims.ts). */
+const opponentsChoice: P<{ players: 'theirs' | 'any'; more?: ObjectFilter }> = map(seq(lit("of an opponent's choice"), opt(alt<P<{ players: 'theirs' | 'any'; more?: ObjectFilter }>[]>(
+  map(lit('they control'), () => ({ players: 'theirs' as const, more: { controller: 'opponent' as const } })),
+  map(lit("you don't control"), () => ({ players: 'any' as const, more: { controller: 'opponent' as const } })),
+  map(lit('from your graveyard'), () => ({ players: 'any' as const, more: { controller: 'you' as const, zone: 'graveyard' as const } })),
+))), ([, more]) => more ?? { players: 'any' as const });
 const whoseChoice: P<'thatPlayer' | 'defendingPlayer'> = alt(
   map(alt(lit('of their choice'), lit("of that player's choice")), () => 'thatPlayer' as const),
   map(lit("of defending player's choice"), () => 'defendingPlayer' as const));

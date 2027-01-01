@@ -115,6 +115,12 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   }
   // What a spell chose is written into the rule: the spell is gone when the rule is asked (CR 608.2d, 611.2c).
   if (rule.k === 'playerCant' && rule.filter && asksChosen(rule.filter)) rule = pinChosen(rule, chosenFor(state, run.self, run.st.sourceLki));
+  // "You gain protection from that player" (CR 702.16k): who that is, is settled now.
+  if (rule.k === 'playerCant' && rule.what === 'protected' && rule.filter?.controller === 'thatPlayer') {
+    const from = players(run, 'thatPlayer')[0];
+    if (from === undefined) { run.blind = 'which player is meant'; return 'next'; }
+    rule = { ...rule, filter: { ofSeat: from } };
+  }
   const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number, ...(rule.k === 'maxHandSize' ? { at: stamp(state) } : {}) };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
     list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });

@@ -38,6 +38,7 @@ const whom: P<Whom> = alt<P<Whom>[]>(
   map(seq(word('you'), alt(seq(word('and'), punct('/'), word('or')), word('and'), word('or')), alt(lit('permanents you control'), lit('a permanent you control'))),
     (): Whom => ({ player: 'you', andPermanents: true })),
   map(lit('you and planeswalkers you control'), (): Whom => ({ player: 'you', andPermanents: 'planeswalkers' })),
+  map(seq(lit('~ and'), punct('/'), lit('or you')), (): Whom => ({ what: SELF, player: 'you' })),
   map(target, (r): Whom => ({ what: r })),
   map(lit('target player'), () => one('targetPlayer')),
   map(lit('target opponent'), () => one('targetOpponent')),
@@ -66,6 +67,12 @@ const DEALT_INSTEAD: P<Ref> = alt<P<Ref>[]>(map(lit('is dealt to that (creature|
   (to.t === 'self' || (to.t === 'target' && to.req.max === 1 && to.req.min === 1) || (to.t === 'player' && to.p === 'you') ? to : null)));
 /** "The next 1 damage that would be dealt to ~ this turn is dealt to target creature you control instead", "The next time damage would be dealt to ~ this turn, that damage is dealt to any target instead" (CR 614.9). */
 export const redirectNext: P<Steps> = alt<P<Steps>[]>(
+  // "The next time ~ would deal combat damage to an opponent this turn, it deals that damage to target creature instead", "... target attacking creature
+  // would deal combat damage to ~ this turn, that creature deals that damage to itself instead" (CR 614.9): of what that one deals.
+  map(seq(lit('the next time'), alt(target, map(lit('~'), () => SELF)), lit('would deal'), kindOfDamage, word('to'), alt(map(lit('an opponent'), (): Whom => one('eachOpponent')), whom), THIS_TURN, punct(','), alt(word('it'), lit('that creature')), lit('deals that damage to'),
+    alt(map(word('itself'), (): Ref => ({ t: 'it' })), target), word('instead')), ([, by, , kind, , w, , , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...w, by } }]),
+  // "... is dealt to its owner instead", on a creature's own ability.
+  map(seq(lit('the next'), amount, lit('damage that would be dealt to ~ this turn is dealt to its owner instead')), ([, n]): Steps => [{ op: 'redirect', to: { t: 'player', p: 'sourceOwner' }, next: { n, what: SELF } }]),
   map(seq(lit('the next'), amount, opt(word('combat')), lit('damage that would be dealt'), alt(map(seq(word('to'), whom, THIS_TURN), ([, w]) => w), map(seq(THIS_TURN, word('to'), whom), ([, , w]) => w)), DEALT_INSTEAD),
     ([, n, combat, , w, to]): Steps => [{ op: 'redirect', to, next: { n, ...(combat ? { combat: true as const } : {}), ...w } }]),
   map(seq(lit('the next time'), chosenSource, lit('would deal'), kindOfDamage, opt(seq(word('to'), whom)), THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),

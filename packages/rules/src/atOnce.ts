@@ -23,6 +23,8 @@ export interface AtOnce {
   bindings: Record<string, Binding>;
   /** The effects on a draw that have had their say in the draw this takes the place of (CR 614.5). */
   without?: readonly string[];
+  /** The X of the spell that the permanent was, for what it does as it enters (CR 107.3m). */
+  x?: number;
   text: string;
 }
 
@@ -41,6 +43,7 @@ export function runAtOnce(state: GameState, lib: CardLibrary, a: AtOnce): void {
   const st = findObject(state, id)?.stack;
   if (!st) return;
   st.atOnce = 'part';
+  if (a.x !== undefined) st.x = a.x;
   if (a.without) st.without = [...a.without];
   const depth = state.agenda.length;
   effectsRunner(state, lib, { k: 'resolveTop', phase: 'effects', step: 0, stage: 0, memo: { obj: id } } as TaskOf<'resolveTop'>);

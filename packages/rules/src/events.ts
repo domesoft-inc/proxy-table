@@ -283,7 +283,7 @@ export type EventBody =
   /** A seat tapped creatures to crew a Vehicle (CR 702.122a). */
   | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[]; /** A Mount saddled (CR 702.171c). */ saddle?: true }
   /** A triggered ability of an attacking creature that its attacking set off is on the stack. */
-  | { k: 'attackTriggered'; obj: ObjId; source: ObjId }
+  | { k: 'attackTriggered'; obj: ObjId; source: ObjId; /** Not its attacking: its entering the battlefield. */ entering?: true }
   /** A door of a Room was unlocked (CR 709.5). */
   | { k: 'unlocked'; obj: ObjId; door: number; /** With this both doors are unlocked (CR 709.5i). */ full?: true }
   /** A crew ability of this permanent resolved. */

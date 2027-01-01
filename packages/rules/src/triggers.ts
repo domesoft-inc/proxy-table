@@ -22,6 +22,7 @@ import { eventPlayerIs } from './enchantPlayer.js';
 import { attackingPlayer, monarchOf, monarchTriggers, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
+import { nextAim, opponentAims, takeAim } from './aims.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates, targetReqs } from './casting.js';
@@ -272,7 +273,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('xFrom' in q) return ctx.x === undefined ? null : quantity(state, lib, ctx.x >= q.xFrom ? q.then : q.otherwise, ctx);
   if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
-  if ('turned' in q) return turnedCount(state, lib, q, ctx);
+  if ('turned' in q) return turnedCount(state, lib, q, ctx, ctx.it?.id);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
   if ('playerCounters' in q && q.of === 'all') return countersOnPlayers(state, q.playerCounters);
@@ -370,6 +371,9 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
   }
   if (q.butIt) {
     const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
+    // "The first Otter spell other than ~": the spell ~ itself was is not one of them (CR 400.7).
+    const own = q.filter.other && ctx.source !== null ? findObject(state, ctx.source)?.card ?? null : null;
+    if (own !== null) return all.filter((d) => d.id !== it && d.card !== own && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
     return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;
   }
   return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : total(all);
@@ -440,6 +444,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'beenAttacked': return (state.turn.combat?.declared ?? []).some((a) => a.seat === ctx.controller);
     case 'sparedYou': return sparedYou(state, ctx.controller);
+    case 'attackedYou': return ctx.player === undefined ? null : (readTurnLog(state)?.playersAttacked?.[ctx.player] ?? []).includes(ctx.controller);
     case 'sameNamed': {
       const it = ctx.it;
       // An object without a name shares it with nothing (CR 201.2a).
@@ -1064,7 +1069,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return f ? [f] : [];
     }
     case 'attackTriggered': {
-      const f = objFact('attackTriggers', b.source);
+      const f = objFact(b.entering ? 'entryTriggers' : 'attackTriggers', b.source);
       if (f) f.bindings.setOff = { obj: b.obj };
       return f ? [f] : [];
     }
@@ -1637,7 +1642,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
     if (causes && triggerStopped(state, lib, src, there(), causes, isWard(src, t.abilityIndex))) return;
     const times = 1 + (src && (src.zone === 'battlefield' || src.zone === 'stack' || src.kind === 'emblem') ? extraTriggers(state, lib, src, there(), t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
-    for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
+    const ownEntry = src !== null && src !== undefined && causes !== undefined && causes('enters', t.controller).some((d) => d.id === src.id);
+    for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)), ...(ownEntry ? { ownEntry: true as const } : {}) });
     added += times;
   };
 
@@ -1650,6 +1656,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf && (when.defender !== 'yours' || JSON.stringify(f.struck) === JSON.stringify(fact.struck)))) && triggerMatches(state, when, f, ctx, lib)) n += 1;
     }
     return n;
+  };
+
+  /** What one "one or more ..." event is, so that the events that make it up trigger it once (CR 603.2c). */
+  const oneMoment = (when: TriggerIR, fact: Fact, e: GameEvent): string => {
+    if (e.e.k === 'zone') return 'z' + e.e.batch;
+    if (e.e.k === 'target') return 't' + e.e.obj;
+    // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
+    return when.more?.players ? e.e.k : when.more?.together ? 'cc' + counterStart(e) : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs' ? 'a' + String(fact.attacked ?? 'w' + String(when.defender === 'yours' && fact.struck && 'obj' in fact.struck ? fact.struck.obj : fact.attackedOf)) 
+      // Damage to a player: once for each player dealt damage, however many of them dealt it.
+      : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
   };
 
   /** "Whenever you discard one or more cards, ... that many ...": how many of them moved at that one time (CR 603.2c); the same moment as the ability's one trigger is counted by. */
@@ -1782,7 +1798,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // Any other ability that works from the graveyard sees only what comes after the card (CR 603.6).
           const burial = buriedNow(c, e, fact);
           if (burial && (!ownBurial(ir.when) || fact.subject?.id !== (e.e.k === 'zone' && e.e.new === c.d.id ? e.e.old : null))) return;
-          const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
+          // "When you lose control of ~": who had it as it changed hands (CR 603.10a), not who has it now.
+          const had = fact.ev === 'losesControl' && ir.when.ev === 'losesControl' && fact.subject?.id === c.d.id && fact.player !== null ? fact.player : c.d.controller;
+          const ctx: Ctx = { controller: had, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);
           // (The card that arrived is a new object, CR 400.7; "~" is the one it was.)
@@ -1808,11 +1826,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             if (events.some((x) => (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null) && factsOf(x, find, around).some((f) => f.ev === fact.ev && f.subject && triggerMatches(state, fits as TriggerIR, f, ctx, lib) && !matchesFilter(state, all, f.subject, ctx, lib)))) return;
           }
           if (when.oneOrMore || blockOnce) {
-            // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
-            const what = when.more?.players ? e.e.k : when.more?.together ? 'cc' + counterStart(e) : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' && when.defender !== 'enchantedOrTheirs' ? 'a' + String(fact.attacked ?? 'w' + String(when.defender === 'yours' && fact.struck && 'obj' in fact.struck ? fact.struck.obj : fact.attackedOf)) 
-              // Damage to a player: once for each player dealt damage, however many of them dealt it.
-              : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
-            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
+            const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : oneMoment(when, fact, e));
             if (once.has(key)) return;
             once.add(key);
           }
@@ -1995,13 +2009,19 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (once.has(key)) continue;
           once.add(key);
         }
+        // "Whenever one or more creatures attack this turn": once for all that are declared together (CR 603.2c). One that does something to "them" still does it to each.
+        if (fits.oneOrMore && !atOnce && !JSON.stringify(dt.effect).includes('"t":"it"')) {
+          const key = 'delayed/' + dt.id + '/' + fits.ev + '/' + oneMoment(fits, fact, e);
+          if (once.has(key)) continue;
+          once.add(key);
+        }
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
         };
         const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fits.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(fits, fact, ctx) } } : {}), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);
@@ -2050,6 +2070,7 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
   if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
     emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source });
   }
+  if (t.ownEntry && t.source !== null) emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source, entering: true });
   chooseTargets(state, lib, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: id, inline: true } });
 }
 
@@ -2137,14 +2158,16 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
       return;
     }
   }
-  if (phase === 'targets' && answers) {
+  const reqs = announcedReqs(state, lib, obj);
+  const shared = opponentAims(reqs);
+  if (phase === 'targets' && answers && !shared) {
     const a = answers[0];
     if (a?.k === 'targets') st.targets = a.chosen;
     announceTargets(state, obj);
     divide();
     return;
   }
-  const reqs = announcedReqs(state, lib, obj);
+  if (phase === 'targets' && answers) takeAim(obj, reqs, answers[0]);
   if (reqs.length === 0) return;
   const legal = reqs.map((req) => {
     const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
@@ -2154,6 +2177,18 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (first === null) {
     // CR 603.3d (and CR 115.3 for "another target"): no legal choice for a target it requires: the ability is removed from the stack.
     zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+    return;
+  }
+  if (shared) {
+    // "... of an opponent's choice": one question after the other (aims.ts).
+    if (later()) return;
+    const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+    if (asked === 'none') zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+    else if (asked !== null) ask(state, asked, again('targets'));
+    else {
+      announceTargets(state, obj);
+      divide();
+    }
     return;
   }
   if (reqs.every((req, i) => (legal[i] as Target[]).length === req.min)) {

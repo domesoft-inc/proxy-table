@@ -82,7 +82,7 @@ const roll: P<Steps> = alt<P<Steps>[]>(
   map(alt(rollTwo, rollWith), (s): Steps => [s]),
   // "Roll X six-sided dice", "roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability".
   map(seq(rollHead, lit('plus an additional'), die, forEach), ([sides, , again, more]): Steps | null => (again !== sides ? null : [{ op: 'roll', sides, n: 1, more }])),
-  map(seq(opt(word('you')), word('roll'), amount, die), ([, , n, sides]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n }])),
+  map(seq(opt(word('you')), word('roll'), amount, die, opt(lit('and total the results'))), ([, , n, sides, total]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n, ...(total === undefined ? {} : { total: true as const }) }])),
   map(seq(rollHead, punct(':'), alt(byResult, lazy(() => clause))), ([sides, , then]): Steps => [rollStep(sides), ...then]),
   map(rollHead, (sides): Steps => [rollStep(sides)]),
 );
@@ -94,6 +94,9 @@ const listSep = alt(seq(punct(','), word('or')), punct(','), word('or'));
  */
 const wordsHead: P<StepIR> = map(seq(opt(word('you')), word('choose'), many(map(many(tok((tk) => (tk.k === 'word' && !['a', 'an', 'target', 'or', 'up', 'any'].includes(tk.w) ? tk.w : null)), undefined, 1), (ws) => (ws.length > 2 ? null : ws.join(' '))), listSep, 2)), ([, , options]) =>
   (new Set(options).size !== options.length ? null : { op: 'chooseValue', of: 'word', options }));
+
+const underRolled = seq(rollWith, opt(punct('.')));
+const belowRows: P<number> = map(seq(lit('if the result is'), number, lit('or less'), punct(',')), ([, n]) => n);
 
 /** One row mark of a results table as split.ts writes it: "| 1-13 |", "| 20 |", "| 15+ |". */
 function rowMark(toks: readonly Token[], i: number): { from: number; to: number | null; next: number } | null {
@@ -159,7 +162,16 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
   let at = from;
   let head = headAt(from);
   for (let k = from + 1; head === null && k < first.at; k++) if (said(k - 1, '.', 'then')) { at = k; head = headAt(k); }
-  if (!head) return null;
+  // "Roll a d20 and subtract .... If the result is 0 or less, discard your hand. | 1-9 | ...": what is below the first row (CR 706.2, 706.3).
+  let low: { upTo: number; steps: StepIR[] } | undefined;
+  const stop = head === null ? upTo.findIndex((tk, k) => k >= from && tk.k === 'punct' && tk.p === '.') : -1;
+  const under = stop < 0 ? null : belowRows(upTo, stop + 1, c);
+  if (stop >= 0 && under && under.v < first.from) {
+    at = from;
+    head = whole(underRolled)(toks.slice(0, stop + 1), from, c);
+    low = { upTo: under.v, steps: read(under.i, first.at) };
+  }
+  if (!head || (low && low.steps.length === 0)) return null;
   const roll = head.v[0];
   const words = roll.op === 'chooseValue' ? roll.options : undefined;
   if (words && (marks.length !== words.length || marks.some((m, k) => m.from !== k + 1 || m.to !== k + 1))) return null;
@@ -173,6 +185,7 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
   const aims = steps.flatMap((s) => (s.op === 'aim' && s.what.t === 'target' ? [s.what] : []));
   const aim = aims.length === 1 ? aims[0] : undefined;
   const rows: ParseCtx = aim === undefined ? c : { ...c, aimed: { ref: aim, many: aim.req.max > 1 } };
+  if (low) steps.push({ op: 'if', cond: { c: 'compare', a: { bound: ROLLED }, cmp: '<=', b: low.upTo }, then: { steps: low.steps } });
   const taken = new Set<number>();
   for (const [k, m] of marks.entries()) {
     // With something added to the roll, "15+" has no end, and it may start past what the die shows.
@@ -184,7 +197,7 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
     if (then.length === 0) return null;
     const r: Quantity = { bound: ROLLED };
     const cond: ConditionIR = words ? choseWord(k) : m.from === hi && !(open && m.to === null) ? { c: 'compare', a: r, cmp: '=', b: hi }
-      : m.from === 1 ? { c: 'compare', a: r, cmp: '<=', b: hi }
+      : m.from === 1 && !low ? { c: 'compare', a: r, cmp: '<=', b: hi }
         : m.to === null || (hi === sides && !open) ? { c: 'compare', a: r, cmp: '>=', b: m.from }
           : { c: 'all', conds: [{ c: 'compare', a: r, cmp: '>=', b: m.from }, { c: 'compare', a: r, cmp: '<=', b: hi }] };
     steps.push({ op: 'if', cond, then: { steps: then } });
@@ -356,6 +369,11 @@ const dividedDamage: P<Steps> = map(
   seq(opt(alt(lit('~'), word('it'))), word('deal', 'deals'), amount, word('damage'), opt(punct(',')), lit('divided as you choose among'), dividedAmong),
   ([from, , n, , , , to]): Steps => [{ op: 'damage', n, to, ...(from === 'it' ? { from: { t: 'it' as const } } : {}), divide: true }],
 );
+/** "Deals damage equal to its power divided as you choose among any number of targets": the power as the ability is put on the stack or activated (CR 601.2d). */
+const dividedPower: P<Steps> = map(
+  seq(alt(lit('~'), word('it')), lit('deals damage equal to'), alt(lit("~'s power"), lit('its power')), opt(punct(',')), lit('divided as you choose among'), dividedAmong),
+  ([from, , , , , to]): Steps => [{ op: 'damage', n: { stat: 'power', of: { t: from === 'it' ? 'it' : 'self' } }, to, ...(from === 'it' ? { from: { t: 'it' as const } } : {}), divide: true }],
+);
 /** "Three +1/+1 counters", "that many +1/+1 counters", "a number of +1/+1 counters equal to its power". */
 const countersToShare: P<[Quantity, string]> = alt<P<[Quantity, string]>[]>(
   map(seq(alt(amount, thatMany), counterKind, word('counters')), ([n, kind]) => [n, kind]),
@@ -388,4 +406,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedPower, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];

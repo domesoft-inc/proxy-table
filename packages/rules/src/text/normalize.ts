@@ -306,7 +306,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // (Each long pattern below runs only on a text that has the plain words it is about: this is run over every line of every card.)
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
   // "Partner with Berin Vale" on a card named Alva Vale: the other card's name, never this card's (CR 702.124j).
-  const parts = !s.includes('create ') && !s.includes('artner with ') ? [s] : s.split(/((?<=\bcreate )[A-Z][\w'-]*(?: [A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
+  const parts = !s.includes('reate ') && !s.includes('artner with ') ? [s] : s.split(/((?<=\b[Cc]reate )[A-Z][\w'-]*(?: (?:the |of )?[A-Z][\w'-]*)*(?=, a legendary\b)|(?<=^[Pp]artner with ).+)/m);
   if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
   const own = !s.includes('token named ') ? [s] : s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
@@ -369,7 +369,9 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
-  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit));
+  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit))
+    // "Put a loyalty counter on Orrin.": no permanent is meant by a type alone.
+    .replace(/(?<=\bcounters? on )(\p{Lu}[\p{L}'-]+)(?=[.,;])/gu, (word: string) => (word === names.typed ? '~' : word));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);

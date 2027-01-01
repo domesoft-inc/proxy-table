@@ -248,6 +248,9 @@ export const castStatics: P<StaticRead>[] = [
   map(seq(many(lazy(() => whileFirst)), alt(
     map(alt(lit('you may play cards exiled with ~'), lit('you may play lands and cast spells from among cards exiled with ~')), () => true), map(lit('you may cast spells from among cards exiled with ~'), () => false))), ([conds, play]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: { linkedTo: 'exiled' }, who: 'you', ...(play ? { play: true as const } : {}) })], ...(conds.length === 0 ? {} : { cond: conds.length === 1 ? conds[0] as ConditionIR : { c: 'all' as const, conds } }) })),
+  // "You may look at cards exiled with ~, and you may play lands and cast spells from among those cards" (CR 406.3, 607.2a).
+  map(seq(lit('you may look at'), opt(word('the')), lit('cards exiled with ~'), opt(seq(opt(punct(',')), lit('and you may play lands and cast spells from among those cards')))), ([, , , plays]) =>
+    ({ mods: [rule({ k: 'lookAtExiled' }), ...(plays === undefined ? [] : [rule({ k: 'castFrom', zone: 'exile', cards: { linkedTo: 'exiled' }, who: 'you', play: true })])] })),
   // CR 305.1, 601.2a.
   map(lit('you may play lands and cast spells from the top of your library'), () =>
     ({ mods: [rule({ k: 'castFrom', zone: 'library', cards: {}, who: 'you', play: true })] })),
@@ -294,6 +297,11 @@ export const castSpellRules: P<StaticRead>[] = [
   map(seq(lit("spells and abilities your opponents control can't cause you to discard cards"), opt(seq(lit('or sacrifice'), lazy(() => filterPhrase)))), ([, more]) => (more && Object.keys(withoutZone(more[1].f)).length > 0 ? null
     : { mods: [rule({ k: 'cantCauseDiscard' }), ...(more ? [rule({ k: 'cantCauseSacrifice', what: {} })] : [])] })),
   map(seq(lit("spells and abilities your opponents control can't cause you to sacrifice"), lazy(() => filterPhrase)), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'cantCauseSacrifice', what: f.f })] } : null)),
+  map(seq(lit("triggered abilities you control can't cause you to sacrifice or exile"), lazy(() => filterPhrase)), ([, f]) => {
+    if (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== 'you') return null;
+    const { controller: _yours, ...what } = f.f;
+    return { mods: [rule({ k: 'cantCauseSacrifice', what, yourTriggers: true })] };
+  }),
   map(seq(lit("damage isn't removed from"), alt<P<Ref | { filter: ObjectFilter }>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { filter: f.f } : null))), lit('during cleanup steps')), ([, who]) => ({ mods: [rule({ k: 'keepsDamage', affected: who })] })),
   map(seq(lit('you may cast'), thisSpell, lit('as though it had flash if x is'), number, lit('or less')), ([, , , n]) => ({ mods: [rule({ k: 'flashIf', xMost: n })] })),
   // "You may cast ~ as though it had flash if you control a Human", also with the condition first (CR 601.3b).

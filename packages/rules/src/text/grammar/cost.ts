@@ -87,6 +87,12 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     return { part: part(a), also: part(b) };
   }),
   map(seq(word('sacrifice'), eitherGiven), ([, f]) => ({ part: sacrificed(f) })),
+  // "Sacrifice ~ and any number of creatures you control": ~ itself is none of those (CR 118.3).
+  map(seq(lit('sacrifice ~ and any number of'), opt(word('other')), filterPhrase), ([, , f]) => {
+    const { zone, controller, ...of } = f.f;
+    return !f.plural || (zone !== undefined && zone !== 'battlefield') || (controller !== undefined && controller !== 'you') ? null
+      : { part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 }, also: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...of, other: true }) }, n: { x: true as const } } };
+  }),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   // "Sacrifice a Swamp and a Forest": two permanents, one of each (CR 118.3: one permanent pays for one of them only).
   map(seq(word('sacrifice'), word('a', 'an'), filterPhrase, word('and'), word('a', 'an'), filterPhrase), ([, , a, , , b]) => (a.plural || b.plural ? null : {
@@ -104,6 +110,11 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('sacrifice'), anotherOr), ([, filter]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter }, n: 1 } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
+  // "Exile two creature cards from a single graveyard": anybody's, all of them out of one (CR 404.2).
+  map(seq(word('exile'), number, filterPhrase, lit('from a single graveyard')), ([, n, f]) => (n < 2 || !f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+    : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'graveyard' as const }) }, n, alike: 'yard' as const } })),
+  // "Tap any number of untapped creatures you control other than ~ with total power 10 or greater": no crewing (CR 702.122).
+  map(seq(lit('tap any number of untapped creatures you control other than ~ with total power'), number, lit('or greater')), ([, n]) => ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const], other: true as const, tapped: false } }, n: 0, totalPower: n, team: true as const } })),
   // "Discard your hand": also with no card in it.
   map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
   // What teamwork takes (CR 702.194a).
@@ -122,10 +133,10 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n }, also: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(lit('exile another'), filterPhrase), ([, f]) => (f.plural ? null : { part: { k: 'exile' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Sacrifice any number of creatures", "tap any number of untapped creatures you control": as many as are announced (CR 107.3a, 601.2b).
-  map(seq(word('sacrifice', 'tap'), lit('any number of'), filterPhrase), ([verb, , f]) => {
+  map(seq(word('sacrifice', 'tap'), alt(map(lit('any number of'), () => false), map(lit('one or more'), () => true)), filterPhrase), ([verb, some, f]) => {
     const { zone, controller, ...of } = f.f;
     if (!f.plural || (zone !== undefined && zone !== 'battlefield') || (verb === 'tap' ? controller !== 'you' || of.tapped !== false : controller !== undefined && controller !== 'you')) return null;
-    return { part: { k: verb === 'tap' ? 'tapOther' as const : 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { x: true as const } } };
+    return { part: { k: verb === 'tap' ? 'tapOther' as const : 'sacrifice' as const, what: { t: 'choose' as const, filter: of }, n: { x: true as const }, ...(some ? { some: true as const } : {}) } };
   }),
   // "Sacrifice all creatures you control": nothing to choose, and payable with none (CR 118.5).
   map(seq(lit('sacrifice all'), filterPhrase), ([, f]) => {
@@ -183,6 +194,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Remove two +1/+1 counters from among creatures you control": only from what the payer controls (CR 118.3).
   map(seq(word('remove'), count, opt(counterKind), word('counter', 'counters'), lit('from among'), filterPhrase), ([, n, kind, , , f]) =>
     (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { part: { k: 'removeCounters' as const, kind: kind ?? '*', n, among: f.f } } : null)),
+  map(seq(lit('remove one or more'), opt(counterKind), word('counters'), lit('from among'), filterPhrase), ([, kind, , , f]) =>
+    (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { part: { k: 'removeCounters' as const, kind: kind ?? '*', n: { x: true as const }, among: f.f, some: true as const } } : null)),
   // "Remove a counter from a permanent you control", "Remove X counters from an artifact or creature you control": all from one.
   map(seq(word('remove'), count, opt(counterKind), word('counter', 'counters'), word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), filterPhrase), ([, n, kind, , , another, f]) =>
     (!f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? { part: { k: 'removeCounters' as const, kind: kind ?? '*', n, among: another ? sortFilter({ ...f.f, other: true }) : f.f, one: true as const } } : null)),

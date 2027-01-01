@@ -31,7 +31,8 @@ export function suspend(run: Run, step: StepOf<'suspend'>): Out {
   for (const id of named) {
     const obj = findObject(state, id);
     // "Exile ~ with three time counters on it" on a sorcery: the resolving card itself, so that it is not put into the graveyard after (CR 608.2n). A copy of a spell is no card.
-    if (!obj || (obj.zone === 'exile' && step.what.t !== 'it') || (obj.zone === 'stack' && (id !== run.obj.id || obj.stack?.kind !== 'spell' || obj.kind !== 'card'))) continue;
+    // Nor is it ever an ability; another spell is exiled as a card or ceases to exist as a copy.
+    if (!obj || (obj.zone === 'exile' && step.what.t !== 'it') || (obj.zone === 'stack' && (obj.stack?.kind !== 'spell' || (id === run.obj.id && obj.kind !== 'card')))) continue;
     const n = step.n === 'itsManaValue' ? chars(state, lib, id).manaValue : all;
     const now = exileWithTime(state, lib, id, n, run.you);
     if (!now) continue;

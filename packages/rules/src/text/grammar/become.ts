@@ -13,6 +13,7 @@
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
+import { LANDWALKS } from './vocab.js';
 import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -216,8 +217,13 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 // ---------------------------------------------------------------------------------------------
 
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities'), opt(lit('except mana abilities'))), ([, , mana]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const, ...(mana ? { exceptMana: true as const } : {}) } }]);
+/** "Lose all land types and abilities" (CR 305.7): basic land types and what they give, then every ability. */
+const losesLand: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all land types and abilities')), (): BecomeMod[] =>
+  [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], landTypes: true } }, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
 const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'flanking' || k === 'protection' || k === 'ward') ? ks : null));
+/** "loses all landwalk abilities" (CR 702.14a). */
+const losesLandwalk: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all landwalk abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: [...LANDWALKS] } }]);
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
 /** "lose hexproof and shroud and can't have hexproof or shroud" (CR 113.11): the same keywords twice, or it is not read. */
 const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), opt(lit('or gain')), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , , no]) =>
@@ -252,7 +258,7 @@ const everyKind: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'lose', 'loses')
 
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, everyKind, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, everyKind, losesLandwalk, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);
@@ -474,6 +480,6 @@ export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
 
 /** One change of a static ability: "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature". */
 export const becomeChange = (who: Affected): P<StaticIR[]> => map(
-  longest(losesAll, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, everyKind, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
+  longest(losesAll, losesLand, map(seq(word('is', 'are'), lit('all creature types')), (): BecomeMod[] => [{ layer: '4', modify: { k: 'everyCreatureType' } }]), losesKeywords, barsKeywords, hasBase, everyKind, isSpec, replacesAll(word('is', 'are')), setColor(word('is', 'are'))),
   (mods): StaticIR[] => mods.map((m) => ({ layer: m.layer, affected: who, modify: m.modify })),
 );

@@ -277,7 +277,7 @@ export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean; flipped?: true }
 
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
-export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true }
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn; begun: that turn has begun, so what untaps after it may come back. */ after?: { seat: Seat; begun?: true } }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -485,12 +485,16 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** The opponent who chooses the targets "of an opponent's choice" (aims.ts). */
+  picker?: Seat;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
   /** An effect said that it can't be countered (CR 101.2). */
   uncounterable?: true;
   /** Given rebound while on the stack (CR 702.88a). */
   rebound?: true;
+  /** Exiled as it resolves, and in this player's hand again at the next end step (StepIR backAfterwards). */
+  backTo?: Seat;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
   /** The same of the players targeted. One who was legal then stays affected, also when this very effect gives them protection (CR 608.2b). */
@@ -629,8 +633,8 @@ export interface CastWay {
   extra?: CostIR['parts'];
   then?: 'tapped' | 'haste';
   thenOf?: ObjectFilter;
-  /** The counters the permanent it becomes enters with (CR 614.1c). */
-  enterWith?: { kind: string; n: number };
+  /** The counters the permanent it becomes enters with (CR 614.1c), and the creature types it has besides its own. */
+  enterWith?: { kind: string; n: number; also?: string[] };
   gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
@@ -930,7 +934,8 @@ export interface TurnState {
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
 /** upkeep: a beginning phase of which only that step is played (CR 500.10). */
-export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number; onlyAttack?: { filter: ObjectFilter; controller: Seat } }
+export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number; onlyAttack?: { filter: ObjectFilter; controller: Seat };
+  /** These attack in it if able, and not that player nor planeswalkers that player controls. */ sent?: { objs: ObjId[]; controller: Seat } }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins; with no instructions, none. skips: what does not happen in that turn (CR 614.10). */
@@ -1593,6 +1598,8 @@ export interface PendingTrigger {
   builtin: string | null;
   /** seq of the event that triggered it. */
   event: number;
+  /** An ability of a creature or another permanent that its own entering set off. */
+  ownEntry?: true;
   bindings: Record<string, Binding>;
   confidence: Confidence;
   text: string;
@@ -1614,7 +1621,7 @@ export type CastStage =
 export const CAST_STAGES: readonly CastStage[] = ['modes', 'targets', 'divide', 'legality', 'totalCost', 'pay', 'finish'];
 
 /** What an effect says a face-down permanent is (CR 708.2a): a 2/2 creature with these types besides, or no creature at all. */
-export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true }
+export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true; /** "They're 5/5 artifact creatures": a size other than 2/2. */ power?: number; toughness?: number }
 
 /** A request to move an object; see zones.moveObject in contracts.ts for the meaning of each field. */
 export interface MoveRequest {
@@ -1883,6 +1890,11 @@ export interface GameState {
    * Face-down permanents are left out. Absent until one left.
    */
   leftValues?: Record<ObjId, TokenDef>;
+  /**
+   * "The next time one or more creatures enter this turn, they enter as copies of the chosen creature" (enterCopy.ts): of
+   * model, or as it last was (values: as it was when this was said). taken: what has entered so; nothing else does then.
+   */
+  mirrors?: { model: ObjId; values: CopiableValues; entering: ObjectFilter; controller: Seat; turn: number; taken?: ObjId[] }[];
   /**
    * Spells that left the stack while an ability on the stack, or about to go there, was still to copy
    * them, each as it last was with its modes, X and targets (CR 608.2h, 707.10; zones.ts), by the id it

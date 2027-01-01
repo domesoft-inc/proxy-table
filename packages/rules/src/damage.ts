@@ -106,7 +106,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
 function prevention(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number; but?: number; counter?: true } {
   const ALL = { all: true, stop: 0 };
   if (target && protectedFrom(state, target, hit.src)) return ALL;
-  if ('player' in hit.to && (isProtected(state, hit.to.player) || protectedByStatic(board, hit.to.player, hit.src, conditionHolds(state, lib)))) return ALL;
+  if ('player' in hit.to && (isProtected(state, hit.to.player, hit.src) || protectedByStatic(board, hit.to.player, hit.src, conditionHolds(state, lib)))) return ALL;
   let stop = 0;
   let but: number | undefined;
   for (const p of staticPreventions(state, lib, board, hit, target, combat)) {

@@ -333,6 +333,17 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const to = objectsOf(run, step.attachTo)[0];
     if (to !== undefined) for (const id of made) attach(state, lib, id, to);
   }
+  if (step.blocking) {
+    // CR 509.4: only a creature attacking its controller (or what they protect) is blocked by it; no creature "blocks" by entering so, but one that was unblocked becomes blocked (CR 509.3c).
+    const combat = state.turn.combat;
+    const met = objectsOf(run, step.blocking).map((id) => combat?.attackers.find((a) => a.id === id)).find((a) => a !== undefined);
+    for (const id of made) {
+      if (!combat || !met || findObject(state, id)?.controller !== met.defender || !chars(state, lib, id).types.includes('creature')) continue;
+      combat.blockers.push({ id, blocking: [met.id] });
+      met.blockedBy.push(id);
+      if (!met.blocked) { met.blocked = true; emit(state, 'public', { k: 'becameBlocked', obj: met.id }); }
+    }
+  }
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);
   // "Create a … Role token attached to target creature. When you do, that creature fights …": the creature, which the Role is not (CR 608.2c).

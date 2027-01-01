@@ -92,6 +92,7 @@ import { haunt } from './effects/haunt.js';
 import { castSuspended, gainSuspend, suspend, timeTravel } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, changeTarget, copySpell, newTargets } from './effects/copies.js';
+import { asideToo, backAfterwards, copyEvery, copyOfTargeted, flipEach, orWalker, randomCounter, copySummed, counterPerColor, exileUnlike, ownAndLesser, mirror, passAround, rollOff } from './effects/laterPlayed.js';
 import { adaptsFresh, doubleX, noteMana, exileUntilAlike, exileUpToTotal, hold, keptForLife, takeFromExile, tradeWithYard } from './effects/mostPlayed.js';
 import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, setPlayer, shareCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
@@ -412,6 +413,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   replace,
   copySpell,
   changeTarget, newTargets, revealCards,
+  mirror, passAround, rollOff, counterPerColor, copySummed, copyEvery, exileUnlike, ownAndLesser, asideToo, backAfterwards, orWalker, flipEach, randomCounter, copyOfTargeted,
   hold, adaptsFresh, doubleX, noteMana, exileUntilAlike, exileUpToTotal, keptForLife, tradeWithYard, takeFromExile,
   keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpExile, transformIfAllBent, returnPaidWith, colorShield, splitCopy, blightToll, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, shareCounters, _setPlayer: setPlayer,
   cascade,

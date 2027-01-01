@@ -23,6 +23,8 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
   map(word('multicolored', 'monocolored'), (w): ObjectFilter => ({ colorCount: w === 'multicolored' ? ['>=', 2] : ['=', 1] })),   // CR 105.2
+  // From a player: from whatever they control, or own where nobody controls it (CR 702.16k).
+  map(alt(lit('each of your opponents'), lit('your opponents')), (): ObjectFilter => ({ controller: 'opponent' })),
   map(word('ring-bearers'), (): ObjectFilter => ({ designation: 'ringBearer' })),   // Anybody's (CR 701.54a).
   map(seq(word('snow'), not(alt(filterPhrase, word('permanents', 'creatures', 'lands')))), (): ObjectFilter => ({ supertypes: ['snow'] })),   // CR 205.4
   // Chosen as the permanent that gives it entered (CR 614.12, 607.2d; statics.ts chosenQuality).
@@ -50,6 +52,8 @@ const restOfLine: P<string> = (t, i) => {
 /** "Equip Knight {1}": also as one more ability that is given. */
 const equipKind: P<KeywordRead> = map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
     const { zone, ...what } = f.f;
+    // "Equip planeswalker {1}": attached to it as though it were a creature.
+    if (!f.plural && zone === undefined && JSON.stringify(what) === '{"types":["planeswalker"]}') return { kw: 'equip' as const, cost: c, filter: what };
     if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
     return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
   });

@@ -1,7 +1,7 @@
 // The last word on designations of players, Auras on players and state triggers
 // (grammar/designations.ts): what the grammar read is kept only where the engine carries it out
 // as written. Anything else makes the ability unread, never half right.
-import type { AbilityIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, ConditionIR, Ref, StepIR } from '../ir.js';
 import { isFlipCard } from '../halves.js';
 import type { AbilityBody } from './templates/table.js';
 
@@ -11,6 +11,10 @@ const ENCHANTED = /"(?:who|of|lifeOf|under|p)":"(?:enchantedPlayer|hostControlle
 
 /** Instructions that take the source off the battlefield. */
 const LEAVES: readonly string[] = ['sacrifice', 'destroy', 'exile', 'returnToHand'];
+
+/** Whether the state is one of having so many counters of a kind on the permanent itself: not one of having few. */
+const emptied = (cond: ConditionIR, kind: string): boolean => cond.c === 'compare' && (cond.cmp === '>=' || cond.cmp === '>' || cond.cmp === '=') && typeof cond.b === 'number' && cond.b + (cond.cmp === '>' ? 1 : 0) > 0
+  && typeof cond.a === 'object' && 'countersOn' in cond.a && cond.a.countersOn.t === 'self' && cond.a.kind === kind;
 
 /** Abilities handed to something else (a token's, a granted one): their words are their own. */
 function withoutNested(steps: readonly StepIR[]): string {
@@ -61,6 +65,10 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   if (first?.op === 'become' && rest.length === 0 && first.dur === 'permanent' && (first.what.t === 'self' || first.what.t === 'it')
     && body.ifCond?.c === 'is' && body.ifCond.what.t === 'self' && JSON.stringify(body.ifCond.filter) === '{"types":["enchantment"]}'
     && first.mods.some((m) => m.layer === '4' && m.modify.k === 'setTypes' && m.modify.types?.includes('enchantment') === false)) return { ...body, effect: { steps: [{ ...first, what: { t: 'self' } }] } };
+  // "When there are four or more tide counters on ~, remove all tide counters from it": with them gone the state no longer holds.
+  if (first?.op === 'counters' && rest.length === 0 && first.remove && first.all && (first.on.t === 'self' || first.on.t === 'it') && emptied(body.when.cond, first.kind)) return { ...body, effect: { steps: [{ ...first, on: { t: 'self' } }] } };
+  // "When ~ has two or fewer loyalty counters on him, transform him": the ability is of that face alone (CR 712.8).
+  if (first?.op === 'transform' && rest.length === 0 && (first.what.t === 'self' || first.what.t === 'it')) return { ...body, effect: { steps: [{ ...first, what: { t: 'self' } }] } };
   if (!first || !LEAVES.includes(first.op) || !('what' in first)) return null;
   const what = (first as { what: Ref }).what;
   if (what.t !== 'self' && what.t !== 'it') return null;

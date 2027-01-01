@@ -20,7 +20,7 @@ import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { enteredTogether, excused } from './replace.js';
-import type { Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
 import { newId } from './rng.js';
 import { findObject, stamp } from './state.js';
 
@@ -57,9 +57,17 @@ function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: numb
   return null;
 }
 
+/** What an effect says of the next ones to enter this turn: the first such effect that is still waiting, or was met by what enters with this one. */
+function mirrored(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): NonNullable<GameState['mirrors']>[number] | null {
+  const list = (state.mirrors ?? []).filter((m) => m.turn === state.turn.number && (m.taken === undefined || m.taken.includes(obj.id)));
+  if (list.length === 0) return null;
+  const d = { ...chars(state, lib, obj.id), controller: seat, zone: 'battlefield' as const };
+  return list.find((m) => matchBody(state, m.entering, d, m.controller, null)) ?? null;
+}
+
 /** Whether a permanent about to enter has a copy to choose: with nothing there to copy it enters as itself. */
 export function entersAsCopy(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): boolean {
-  if (imposed(state, lib, obj, seat) !== null) return true;
+  if (imposed(state, lib, obj, seat) !== null || mirrored(state, lib, obj, seat) !== null) return true;
   // "If you attacked this turn, you may have ~ enter as a copy ...": asked as it is about to enter.
   const c = copyAbility(chars(state, lib, obj.id), (rep) => !excused(state, lib, rep, seat, null));
   return c !== null && models(state, lib, c, seat, obj.id).length > 0;
@@ -87,9 +95,9 @@ function suggest(from: readonly Derived[], seat: number, c: AsCopy): Derived | u
 }
 
 /** Makes the permanent the copy, and returns the counters the exceptions add. */
-function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjId, c: AsCopy): ReplacementIR[] {
+function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjId, c: AsCopy, was: CopiableValues | null = null): ReplacementIR[] {
   const of = findObject(state, model);
-  const seen = of ? copiableValuesOf(state, lib, of) : null;
+  const seen = of ? copiableValuesOf(state, lib, of) : state.leftValues?.[model]?.values ?? was;
   const own = printedName(state, lib, obj);
   // (Its own card's, not what other effects give it just now: they apply to the copy again, CR 707.2.)
   const mine = c.keepAbilities || c.keepSize ? copiableValuesOf(state, lib, obj) : null;
@@ -138,6 +146,13 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter:
   // What such a permanent says comes last, whatever it could have chosen: as a copy it is one of those too.
   const forced = answer === undefined ? imposed(state, lib, obj, obj.controller, beside) : null;
   if (forced) { enter(obj, memo.stack as StackData | null, become(state, lib, obj, forced.model, forced.c), beside); return; }
+  // What a spell said of the next ones to enter (CR 616.1): everything that enters with this one is meant as well, and nothing later.
+  const mirror = answer === undefined ? mirrored(state, lib, obj, obj.controller) : null;
+  if (mirror) {
+    mirror.taken ??= [...new Set([obj.id, ...beside])];
+    enter(obj, memo.stack as StackData | null, become(state, lib, obj, mirror.model, { k: 'entersAsCopy', of: {} }, mirror.values), beside);
+    return;
+  }
   const from = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.includes(x.id));
   if (answer === undefined && c !== null && from.length > 0) {
     const first = suggest(from, d.controller, c);

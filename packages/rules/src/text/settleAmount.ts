@@ -11,14 +11,16 @@ import type { AbilityBody } from './templates/table.js';
 /** Trigger events whose facts carry an amount. */
 export function carriesAmount(w: TriggerIR): boolean {
   return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented', 'dealtExcess', 'discovers'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
+    // "Whenever you roll a 1 or 2, put that many +1/+1 counters on ~": the result (CR 706.2).
+    || (w.ev === 'rolls' && !w.oneOrMore)
     // "A spell with mana value equal to the number of doom counters on ~": the number both are (triggers.ts).
     || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=')
     // "A noncreature spell with one or more blue mana symbols in its mana cost": how many of them it has (triggers.ts).
     || (w.ev === 'cast' && w.filter?.trait?.symbol !== undefined);
 }
 
-/** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
-const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every((x) => x.ev !== 'attacks' && carriesAmount(x));
+/** A delayed trigger's own event (CR 603.7): the same. */
+const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every(carriesAmount);
 
 const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
