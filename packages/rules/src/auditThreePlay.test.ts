@@ -290,6 +290,12 @@ describe('explanations of what another player reveals and of what is not so', ()
     expect(told("Whenever another colorless creature you control enters, you may have Test Teller's base power and toughness become equal to that creature's power and toughness until end of turn."))
       .toContain('base power and toughness equal to its power and toughness');
   });
+  it('one of something, and no word twice', () => {
+    expect(told('When Test Teller enters, create a 1/1 white Soldier creature token for each color among permanents you control.')).toContain('create a 1/1 white Soldier creature token for each');
+    expect(told('Whenever Test Teller attacks, suspect target creature. Goad each suspected creature.')).toContain('Goad each suspected creature');
+    expect(told("At the beginning of your upkeep, look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard."))
+      .toContain('you may reveal the top card of your library and put it into your hand');
+  });
   it('a condition that is denied', () => {
     expect(told("Whenever a player casts a spell, if it's not that player's turn, that player draws a card.")).toContain("if it's not that player's turn");
     expect(told('At the beginning of your upkeep, if an opponent is the monarch, you gain 1 life.')).toContain('if an opponent is the monarch');

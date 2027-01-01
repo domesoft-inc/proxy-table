@@ -2924,6 +2924,14 @@ function onlyIfText(c: ConditionIR): string {
 }
 
 /** One ability in canonical card English. What it exiles says nothing about the ability it is quoted in, nor about the next one. */
+/** What two parts of a sentence say badly together, each of them right alone. */
+const wellSaid = (said: string): string => said
+  .replace(/\bsuspected suspected\b/g, 'suspected').replace(/\byou may may\b/g, 'you may').replace(/\byou you\b/g, 'you').replace(/\ban (?=Unicorn)/g, 'a ')
+  .replace(/\b([Cc])reate 1 (\d+\/\d+ [^.,"]*?creature token)s\b/g, '$1reate a $2')
+  .replace(/\bthe top 1 cards\b/g, 'the top card').replace(/\bup to 1 (creature|card)s\b/g, 'up to one $1')
+  .replace(/\bthe top a card (for each [^.]*?) of (your library|that player's library)/g, 'the top card of $2 $1')
+  .replace("reveal the top card of your library, then return it to its owner's hand", 'reveal the top card of your library and put it into your hand');
+
 /** "No cards in your library", not "0 or fewer"; "half the creatures", not "one in 2 of them". */
 const plainNumbers = (text: string): string => text.replace(/(?<![\d.])0 or fewer\b/g, 'no').replace(/\bone in 2 of the\b/g, 'half the').replace(/\bis level(?=\d)/g, 'is level ');
 
@@ -2932,7 +2940,7 @@ export function explainAbility(a: AbilityIR): string {
   exiledCards = false;
   try {
     // ("An indestructible counter", "Mercenaries", whichever sentence says it.)
-    return plainNumbers(abilityText(a)).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
+    return wellSaid(plainNumbers(abilityText(a))).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
   } finally {
     exiledCards = outer;
   }
