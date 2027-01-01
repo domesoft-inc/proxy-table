@@ -344,7 +344,7 @@ export function searchForbidden(state: GameState, lib: CardLibrary, seat: Seat, 
 export function searchedCards(state: GameState, lib: CardLibrary, seat: Seat, owner: Seat): ObjId[] {
   const all = zoneList(state, 'library', owner);
   const tops = rulesInForce(state, lib).flatMap((f) => (f.rule.k === 'searchTop' && f.controller !== seat ? [f.rule.n] : []));
-  return tops.length === 0 ? [...all] : all.slice(-Math.min(...tops)).reverse();
+  return tops.length === 0 ? [...all] : all.slice(Math.max(0, all.length - Math.min(...tops))).reverse();
 }
 
 /** Whether counters of that kind can't be put on the player or the object now (CR 614.17, 122.1). */

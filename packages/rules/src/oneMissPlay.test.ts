@@ -69,11 +69,18 @@ describe('a spell cast early at a price', () => {
 
 it('two that share no creature type fight', () => {
   const duel = readCard('Test Duel', 'Sorcery', '{1}', 'Choose two target creatures that share no creature types. Those creatures fight each other.');
-  const t = playedWhole({ battlefield: [[readCard('Test Elf', 'Creature — Elf Druid', '{1}', '', '3/3'), readCard('Test Druid', 'Creature — Human Druid', '{1}', '', '3/3')], [readCard('Test Orc', 'Creature — Orc', '{1}', '', '2/2')]], hands: [[duel, { ...duel, name: 'Test Duel B' } as never], []] });
-  expect(() => t.cast(0, 'Test Duel', aimAt(['Test Elf', 'Test Druid']))).toThrow();
+  const t = playedWhole({ battlefield: [[readCard('Test Elf', 'Creature — Elf Druid', '{1}', '', '3/3'), readCard('Test Druid', 'Creature — Human Druid', '{1}', '', '3/3')], [readCard('Test Orc', 'Creature — Orc', '{1}', '', '2/2')]], hands: [[duel], []] });
+  expect(() => t.cast(0, 'Test Duel', aimAt(['Test Elf', 'Test Druid']))).toThrow(/Choose targets that each have a different creature type/);
   const u = playedWhole({ battlefield: [[readCard('Test Elf', 'Creature — Elf Druid', '{1}', '', '3/3')], [readCard('Test Orc', 'Creature — Orc', '{1}', '', '2/2')]], hands: [[duel], []] });
   u.cast(0, 'Test Duel', aimAt(['Test Elf', 'Test Orc']));
   expect([u.sc.find('Test Orc').zone, u.sc.find('Test Elf').damage]).toEqual(['graveyard', 2]);
+  // The first shares a type with each of the others, which share none: the spell can be cast, at those two.
+  const kin = (name: string, kinds: string) => readCard(name, 'Creature — ' + kinds, '{1}', '', '3/3');
+  const v = playedWhole({ battlefield: [[kin('Test Elf', 'Elf Druid'), kin('Test Priest', 'Elf Cleric'), kin('Test Druid', 'Human Druid')], []], hands: [[duel], []] });
+  v.cast(0, 'Test Duel', aimAt(['Test Priest', 'Test Druid']));
+  expect(['Test Elf', 'Test Priest', 'Test Druid'].map((n) => v.sc.find(n).zone)).toEqual(['battlefield', 'graveyard', 'graveyard']);
+  const w = playedWhole({ battlefield: [[kin('Test Elf', 'Elf Druid'), kin('Test Druid', 'Human Druid')], []], hands: [[duel], []] });
+  expect(() => w.cast(0, 'Test Duel')).toThrow();
 });
 
 it('cards with an Adventure make it cheaper', () => {

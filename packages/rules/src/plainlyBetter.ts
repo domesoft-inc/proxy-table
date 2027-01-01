@@ -9,13 +9,14 @@
 //
 // Both ask all the same when a triggered ability in play would see the difference and make something of it against them.
 import { allChars } from './characteristics.js';
+import { emblemChars } from './emblems.js';
 import type { AbilityOf, TriggerIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Applicable } from './replace.js';
 import type { Derived, GameState, Seat } from './state.js';
 
 /** An amount of which more is better for the player it is about. */
-export type Amount = { k: 'counters'; kind: string; on: 'permanent' | 'player' } | { k: 'token' } | { k: 'draw' } | { k: 'life' };
+export type Amount = { k: 'counters'; kind: string; on: 'permanent' | 'player' } | { k: 'token'; /** Lands may be among them. */ lands?: boolean } | { k: 'draw' } | { k: 'life' };
 
 /** Counters of which a player never wants fewer. Any other kind is asked about: -1/-1, poison, time and lore, and charge counters, where the exact number may matter. */
 const wanted = (kind: string, on: 'permanent' | 'player'): boolean =>
@@ -29,11 +30,11 @@ function hurtsItsPlayer(a: AbilityOf<'triggered'>): boolean {
   return /"op":"(loseLife|discard|mill|playerSacrifices)","who":"(you|eachPlayer|thatPlayer)"/.test(said) || /"op":"damage"[^}]*"to":\{"t":("player","p":"(you|eachPlayer)"|"bound","name":"player")/.test(said);
 }
 
-/** Whether what one trigger waits for can be an event of this seat; mine: the seat controls the ability. */
-function about(w: TriggerIR, mine: boolean): boolean {
+/** Whether what one trigger waits for can be an event of this seat; mine: the seat controls the ability. lands: what is counted may be lands. */
+function about(w: TriggerIR, mine: boolean, lands: boolean): boolean {
   const { whose, filter } = w as { whose?: string; filter?: { nameIsSelf?: true; controller?: string; types?: string[] } };
   if (whose !== undefined && (mine ? whose === 'opponent' : whose === 'your')) return false;
-  if (filter?.nameIsSelf || (filter?.types ?? []).join() === 'land') return false;
+  if (filter?.nameIsSelf || (!lands && (filter?.types ?? []).join() === 'land')) return false;
   return filter?.controller === undefined || filter.controller === (mine ? 'you' : 'opponent') || (filter.controller !== 'you' && filter.controller !== 'opponent');
 }
 
@@ -45,8 +46,8 @@ function* triggersOn(board: readonly Derived[]): Generator<{ a: AbilityOf<'trigg
 /** Ruling 9b (2): whether more of this is plainly better for this player, with nothing in play that would make something of it against them. */
 export function moreIsBetter(state: GameState, lib: CardLibrary, seat: Seat, of: Amount): boolean {
   if (of.k === 'counters' && !wanted(of.kind, of.on)) return false;
-  for (const { a, when, controller } of triggersOn(allChars(state, lib, 'battlefield'))) {
-    if (WATCHES[of.k].includes(when.ev) && about(when, controller === seat) && (controller !== seat || hurtsItsPlayer(a))) return false;
+  for (const { a, when, controller } of triggersOn([...allChars(state, lib, 'battlefield'), ...emblemChars(state, lib)])) {
+    if (WATCHES[of.k].includes(when.ev) && about(when, controller === seat, of.k === 'token' && of.lands === true) && (controller !== seat || hurtsItsPlayer(a))) return false;
   }
   return true;
 }

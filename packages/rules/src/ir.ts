@@ -455,8 +455,8 @@ export type StepIR =
       cant?: true;
       /** On regenerate only: "when it regenerates this way" follows, said of this shield alone (CR 701.19a, 603.7). */
       told?: true;
-      /** On destroy only: "it can't be regenerated" (CR 701.19c). */
-      noRegenerate?: true;
+      /** On destroy only: "it can't be regenerated" (CR 701.19c); with a filter, "creatures destroyed this way can't be regenerated", said of those alone. */
+      noRegenerate?: true | ObjectFilter;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
       spareThem?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
@@ -671,7 +671,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; /** n is kept as the 'takenX' binding: "a spell with mana value X or less from among them" (CR 608.2h). */ keepsX?: true; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "The bottom card" (CR 401.1). */ end?: 'bottom';
@@ -1473,7 +1473,7 @@ export type StepIR =
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
   /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent' | /** Of the player just chosen. */ 'thatPlayer'; reveal?: true; reorder?: true;
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; /** n is kept as the 'takenX' binding: "a spell with mana value X or less from among them" (CR 608.2h). */ keepsX?: true; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent' | /** Of the player just chosen. */ 'thatPlayer'; reveal?: true; reorder?: true;
       /** "Reveals their hand and the top card of their library": with the cards of the look just before, all of them "them". */ plus?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
@@ -3970,6 +3970,11 @@ export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
 ]);
 /** "Is every nonbasic land type" (CR 205.3i), as a type line writes them. */
 export const NONBASIC_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
+/** The artifact types (CR 205.3g), as a type line writes them. */
+export const ARTIFACT_SUBTYPES: readonly string[] = [
+  'Attraction', 'Blood', 'Bobblehead', 'Book', 'Clue', 'Communicator', 'Contraption', 'Equipment', 'Food', 'Fortification', 'Gold', 'Heartwood', 'Incubator', 'Infinity', 'Junk', 'Lander', 'Map',
+  'Mutagen', 'Powerstone', 'Spacecraft', 'Stone', 'Treasure', 'Vehicle', 'Vibranium',
+];
 const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine']);
 /**
  * The subtypes that are not creature types (CR 205.3g-k: artifact, enchantment, land and battle
@@ -3977,8 +3982,7 @@ const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background',
  * set invents for an artifact or a land is taken for a creature type.
  */
 export const OTHER_SUBTYPES: ReadonlySet<string> = new Set([
-  'attraction', 'blood', 'bobblehead', 'clue', 'contraption', 'equipment', 'food', 'fortification', 'gold', 'incubator', 'junk', 'map',
-  'powerstone', 'treasure', 'vehicle',
+  ...ARTIFACT_SUBTYPES.map((s) => s.toLowerCase()),
   ...ENCHANTMENT_SUBTYPES,
   ...LAND_SUBTYPES,
   'siege',

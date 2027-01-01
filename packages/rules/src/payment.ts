@@ -193,9 +193,8 @@ interface Mode {
   hurt: number;
   /** What a search weighs it at: that life, or 1 for a rider that takes none. */
   toll: number;
-  snow: boolean;
-  /** Its mana pays for no generic mana. */
-  typed?: true;
+  /** Each mana of produce by itself: what another permanent adds to it has its own maker and no restriction. usable: it may pay for this at all. */
+  units: (Unit & { usable: boolean })[];
 }
 interface Src {
   /** The permanent to tap; null for a unit of the pool. */
@@ -219,9 +218,9 @@ function suffixCaps(srcs: readonly Src[]): { type: number[][]; snow: number[]; a
   for (let i = srcs.length - 1; i >= 0; i--) {
     const src = srcs[i] as Src;
     t = t.slice();
-    for (let k = 0; k < 6; k++) t[k] = (t[k] as number) + Math.max(0, ...src.modes.map((m) => m.produce.filter((p) => TYPE_IX[p] === k).length));
-    s += Math.max(0, ...src.modes.map((m) => (m.snow ? m.produce.length : 0)));
-    a += Math.max(0, ...src.modes.map((m) => m.produce.length));
+    for (let k = 0; k < 6; k++) t[k] = (t[k] as number) + Math.max(0, ...src.modes.map((m) => m.units.filter((u) => u.usable && TYPE_IX[u.type] === k).length));
+    s += Math.max(0, ...src.modes.map((m) => (m.units.filter((u) => u.usable && u.snow).length)));
+    a += Math.max(0, ...src.modes.map((m) => m.units.filter((u) => u.usable).length));
     type[i] = t; snow[i] = s; all[i] = a;
   }
   return { type, snow, all, life: srcs.some((x) => x.modes.some((m) => m.life > 0 || m.hurt > 0)) };
@@ -244,7 +243,7 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
   let paid = 0;
   let hurt = 0;
 
-  const place = (i: number, mi: number, unitIx: number, units: readonly ManaType[], snow: boolean, used: number[], lifeLeft: number, typed: boolean): boolean => {
+  const place = (i: number, mi: number, unitIx: number, units: Mode['units'], used: number[], lifeLeft: number): boolean => {
     if (unitIx === units.length) {
       if (used.length === 0) return false;
       picks.push({ src: i, mode: mi, used: used.slice() });
@@ -252,17 +251,19 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
       picks.pop();
       return false;
     }
-    const t = TYPE_IX[units[unitIx] as ManaType];
+    const unit = units[unitIx] as Mode['units'][number];
+    if (!unit.usable) return place(i, mi, unitIx + 1, units, used, lifeLeft);
+    const t = TYPE_IX[unit.type];
     const tries: number[] = [];
     if ((rem[t] as number) > 0) tries.push(t);
-    if (snow && (rem[SNOW] as number) > 0) tries.push(SNOW);
+    if (unit.snow && (rem[SNOW] as number) > 0) tries.push(SNOW);
     if ((rem[ANY] ?? 0) > 0) tries.push(ANY);
-    if (((rem[t] as number) === 0 || anyTyped) && (rem[GEN] as number) > 0 && !typed) tries.push(GEN);
-    if (tries.length === 0) return place(i, mi, unitIx + 1, units, snow, used, lifeLeft, typed);
+    if (((rem[t] as number) === 0 || anyTyped) && (rem[GEN] as number) > 0 && !notGeneric(unit)) tries.push(GEN);
+    if (tries.length === 0) return place(i, mi, unitIx + 1, units, used, lifeLeft);
     for (const slot of tries) {
       rem[slot] = (rem[slot] as number) - 1;
       used.push(unitIx);
-      if (place(i, mi, unitIx + 1, units, snow, used, lifeLeft, typed)) return true;
+      if (place(i, mi, unitIx + 1, units, used, lifeLeft)) return true;
       used.pop();
       rem[slot] = (rem[slot] as number) + 1;
     }
@@ -282,7 +283,7 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
       const mode = src.modes[mi] as Mode;
       if (mode.toll > lifeLeft || !bearable(life, paid + mode.life, hurt + mode.hurt)) continue;
       paid += mode.life; hurt += mode.hurt;
-      if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.toll, mode.typed === true)) return true;
+      if (place(i, mi, 0, mode.units, [], lifeLeft - mode.toll)) return true;
       paid -= mode.life; hurt -= mode.hurt;
       if (budget.overflow) return false;
     }
@@ -324,7 +325,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   const poolSrcs: Src[] = [];
   pool.forEach((u, i) => {
     if (!maySpend(u, target)) return;
-    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], level: 0, life: 0, hurt: 0, toll: 0, snow: u.snow, ...(notGeneric(u) ? { typed: true as const } : {}) }], rank: [-1, u.restriction === null ? 1 : 0] });
+    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], level: 0, life: 0, hurt: 0, toll: 0, units: [{ ...unitOf(u), usable: true }] }], rank: [-1, u.restriction === null ? 1 : 0] });
   });
   // Restricted mana first (use it or lose it), then in pool order.
   poolSrcs.sort((a, b) => a.rank[1] - b.rank[1] || a.pool - b.pool);
@@ -335,15 +336,24 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     if (extra.exclude?.includes(detail.source)) continue;
     // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
     if (!detail.plain) continue;
-    const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, ...detail.made, restriction: detail.restriction }, target);
-    if (!eligible) continue;
+    const own: Omit<ManaUnit, 'type'> = { snow: detail.snow, source: detail.source, ...detail.made, restriction: detail.restriction };
+    const modes = detail.produces.flatMap((produce, k): Mode[] => {
+      const bonus = detail.bonus[k] ?? [];
+      const units = produce.map((type, i) => {
+        const by = bonus[i - (produce.length - bonus.length)];
+        const unit: ManaUnit = { type, ...(by ? { ...by, restriction: null } : own) };
+        return { ...unitOf(unit), usable: maySpend(unit, target) };
+      });
+      return units.some((u) => u.usable) ? [{ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), units }] : [];
+    });
+    if (modes.length === 0) continue;
     let entry = byObj.get(detail.source);
     if (!entry) {
       entry = { details: [], src: { obj: detail.source, pool: -1, modes: [], rank: [0, detail.isLand ? 0 : detail.creature ? 2 : 1] } };
       byObj.set(detail.source, entry);
     }
     entry.details.push(detail);
-    for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow, ...(notGeneric(detail) ? { typed: true as const } : {}) });
+    entry.src.modes.push(...modes);
   }
   const perms = [...byObj.values()].flatMap((e) => {
     // Abilities that take the same counters share what there is of them: together they are used as often as the counters allow.
@@ -371,7 +381,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
 }
 
 /** Whether some of its mana pays for nothing generic. */
-const paysTyped = (s: Src): boolean => s.modes.some((m) => m.typed);
+const paysTyped = (s: Src): boolean => s.modes.some((m) => m.units.some((u) => u.usable && notGeneric(u)));
 
 const modeOf = (srcs: readonly Src[], p: Pick): Mode => (srcs[p.src] as Src).modes[p.mode] as Mode;
 
@@ -515,7 +525,8 @@ function finish(
       if (src.obj === null) continue;
       const mode = src.modes[p.mode] as Mode;
       taps.push({ source: src.obj, ability: mode.ability, produce: mode.produce.slice() });
-      for (const t of mode.produce) cands.push({ u: { type: t, snow: mode.snow, ...(mode.typed ? { restriction: { k: 'notGeneric' as const } } : {}) }, ix: next++ });
+      // (What may not pay for this takes a place in the pool all the same.)
+      for (const u of mode.units) { if (u.usable) cands.push({ u, ix: next }); next++; }
     }
     return { taps, cands };
   };

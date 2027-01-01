@@ -5,7 +5,7 @@ import { playTable, written } from './testing/play.js';
 
 // "Repeat the following process X times", "repeat this process six more times", "you may repeat this process any number of times" (CR 608.2c).
 
-const reads = (text: string): boolean => written('Test Words', 'Sorcery', '{X}{1}', text).extra?.every(isAutomatic) ?? false;
+const reads = (text: string): boolean => written('Test Words', 'Sorcery', '{X}{1}', text).extra.map(isAutomatic).join() === 'true';
 const costly = (n: number) => Array.from({ length: n }, () => sorcery('Test Page', '{2}'));
 
 describe('reading them', () => {

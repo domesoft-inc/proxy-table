@@ -145,6 +145,16 @@ function ofSource(e: EffectIR): EffectIR {
   return n === null ? e : { ...e, steps: [{ ...first, n } as StepIR, ...rest] };
 }
 
+/** Instructions about players only, after which "it" is still whatever it was. */
+const QUIET: ReadonlySet<StepIR['op']> = new Set(['draw', 'gainLife', 'loseLife', 'scry', 'surveil', 'addMana']);
+const quiet = (s: StepIR): boolean => QUIET.has(s.op) || (s.op === 'if' && s.then.steps.every(quiet) && (s.otherwise?.steps ?? []).every(quiet));
+
+/** "{T}: Draw a card. If it's legendary, ...": asked before the ability has spoken of anything else, so of its source (the engine binds no "it" here). */
+function askedOfSource(e: EffectIR): EffectIR {
+  const at = e.steps.findIndex((s) => !quiet(s));
+  return { ...e, steps: e.steps.map((s, i): StepIR => (s.op === 'if' && (at < 0 || i <= at) ? { ...s, cond: (named({ op: 'if', cond: s.cond, then: { steps: [] } }, { t: 'self' }) as typeof s).cond } : s)) };
+}
+
 /** "If you sacrificed an Angel this way, create a number of Blood tokens equal to its toughness": what was sacrificed to pay (CR 608.2h). */
 const ofSacrificed = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): StepIR => {
   if (s.op !== 'if' || s.cond.c !== 'result' || s.cond.of !== 'sacrificed' || s.then.steps[0]?.op !== 'token') return s;
@@ -315,7 +325,11 @@ export function hostOrItself(body: AbilityBody): boolean {
 export function settleItself(said: AbilityBody, words: string): AbilityBody {
   if (said.kind !== 'triggered' && said.kind !== 'activated') return said;
   let body: typeof said = { ...said, effect: byAttached(said.effect) };
-  if (body.kind === 'activated') return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(body.effect)) : ofSource(body.effect)) };
+  if (body.kind === 'activated') {
+    const ofCost = body.cost.parts.some((p) => 'what' in p && p.what.t !== 'self');
+    const effect = ofCost ? body.effect : askedOfSource(body.effect);
+    return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(effect)) : ofSource(effect)) };
+  }
   if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
     // (With nothing before it, "it" already is the source of an event about ~ itself.)
     const about = events(body.when).every((w) => w.filter?.nameIsSelf === true);

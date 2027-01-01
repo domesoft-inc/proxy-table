@@ -284,7 +284,10 @@ const taken: P<Steps> = (t, i, c) => {
       if (x === undefined || typeof x === 'number' || said.mv) break;
       const { manaValueX: cmp, ...only } = said.only;
       const { only: _only, ...cast } = said;
-      part.steps = [{ ...cast, mv: { cmp, n: x }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
+      // What X is was settled as the cards were taken (CR 608.2h): the library it may count is another one afterwards.
+      const live = !('x' in x);
+      if (live) steps[0] = { ...(first as Extract<StepIR, { op: 'impulse' | 'look' }>), keepsX: true };
+      part.steps = [{ ...cast, mv: { cmp, n: live ? { bound: 'takenX' } : x }, ...(Object.keys(only).length > 0 ? { only } : {}) }];
     }
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;
     if (answers !== (before === 'cast') && answers) break;

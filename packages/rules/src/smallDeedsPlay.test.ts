@@ -140,7 +140,8 @@ describe('cards', () => {
       let asked = -1;
       t.cast(0, 'Test Spell', (p, x) => { if (p.body.k !== 'modes') return aimAt(['Test Ox'])(p, x); asked = p.seat; return { k: 'modes', modes: [1] }; });
       expect(asked).toBe(seat);
-      expect(t.sc.state.zones.library[1]!.at(-1) === t.sc.id('Test Ox') || t.sc.state.zones.library[1]![0] === t.sc.id('Test Ox')).toBe(true);
+      // The second of the two is the bottom, which a library lists first.
+      expect([t.sc.state.zones.library[1]!.length, t.sc.state.zones.library[1]![0]]).toEqual([7, t.sc.id('Test Ox')]);
     }
   });
   it('at random from your graveyard; the rest stays', () => {

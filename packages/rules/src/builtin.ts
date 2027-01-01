@@ -217,6 +217,12 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
 /** Keywords whose ability keywordAbilityOf makes. */
 export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', 'partnerWith', ...MORE_ABILITY_KEYWORDS];
 
+/** The abilities one instance of a keyword stands for; none for a keyword that works some other way. Vanishing stands for two. */
+export function abilitiesOfKeyword(a: AbilityOf<'keyword'>): AbilityIR[] {
+  const made = keywordAbilityOf(a);
+  return [...(made ? [made] : []), ...moreKeywordAbilities(a)];
+}
+
 /**
  * Adds, after the abilities an object has, the ability each of its keywords stands for (origin
  * 'rule'). Called once the layers have run, so a granted keyword counts; the added abilities
@@ -229,10 +235,7 @@ export function expandKeywords(d: Derived): void {
   const extra: DerivedAbility[] = [];
   for (const entry of d.abilities) {
     if (entry.ir.kind !== 'keyword') continue;
-    const made = keywordAbilityOf(entry.ir);
-    if (made) extra.push({ ir: made, origin: { k: 'rule', rule: entry.ir.kw } });
-    // Melee, rampage, renown, vanishing (keywordAbilities.ts): vanishing stands for two abilities.
-    for (const more of moreKeywordAbilities(entry.ir)) extra.push({ ir: more, origin: { k: 'rule', rule: entry.ir.kw } });
+    for (const made of abilitiesOfKeyword(entry.ir)) extra.push({ ir: made, origin: { k: 'rule', rule: entry.ir.kw } });
   }
   if (extra.length > 0) d.abilities = [...d.abilities, ...extra];
 }

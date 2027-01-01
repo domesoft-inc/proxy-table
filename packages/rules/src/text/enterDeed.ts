@@ -1,22 +1,28 @@
 // "As ~ enters, <what is done>" (CR 614.1c, 614.12), read as "When ~ enters, ..." is and then told as the replacement effect it is
 // (enterDeed.ts carries it out). What it enters with is put on it by the same instructions.
-import type { AbilityIR } from '../ir.js';
+import type { AbilityIR, ObjectFilter } from '../ir.js';
+import { COLOR_NAMES } from './grammar/vocab.js';
 import { isAutomatic } from '../effects/automatic.js';
 
 const WITH = /^~ enters with ((?:an?|two|three|four|five|X|a number of) (?:additional )?\S+(?: [a-z]+)? counters?) on (?:it|~)((?! if (?:~|it) ) .+|\. If .+)$/i;
 const AS = /^as ~ (?:enters(,| or is turned face up,)|(transforms into ~|is turned face up),) (.+)$/i;
+
+const COLORS: ReadonlySet<string> = new Set([...Object.values(COLOR_NAMES), 'colorless']);
+const TYPES: ReadonlySet<string> = new Set(['artifact', 'enchantment', 'land']);
 
 /** "It becomes your choice of a 3/3 creature, a 2/2 creature with flying, or a 1/6 creature with defender": one of them, as it enters. */
 function formsOf(said: string): string[] | null {
   const m = /^it becomes your choice of (.+?)(?: in addition to its other types)?\.?$/i.exec(said);
   if (!m) return null;
   const forms = (m[1] as string).split(/, or |, | or /).map((x) => /^(?:an? )?(\d+\/\d+)((?: [A-Za-z]+)*?)(?: creature)?(?: with ([a-z ]+))?$/.exec(x));
-  if (forms.length < 2 || forms.some((f) => f === null)) return null;
+  if (forms.length < 2 || forms.some((f) => f === null || (f[2] ?? '').trim().split(' ').some((w) => w !== '' && !/^[A-Z]/.test(w) && !COLORS.has(w) && !TYPES.has(w)))) return null;
   return forms.map((f) => {
     const [, size, kind, kw] = f as RegExpExecArray;
     // "A 1/6 Wall artifact creature in addition to its other types": what it is not yet.
-    const more = (kind ?? '').trim().split(' ').filter((w) => /^[A-Z]/.test(w)).join(' ');
-    return '~ has base power and toughness ' + size + (kw ? ' and gains ' + kw : '') + '.' + (more ? ' It becomes a ' + more + ' in addition to its other types.' : '');
+    const words = (kind ?? '').trim().split(' ').filter((w) => w !== '');
+    const more = words.filter((w) => !COLORS.has(w)).join(' ');
+    const colors = words.filter((w) => COLORS.has(w));
+    return '~ has base power and toughness ' + size + (kw ? ' and gains ' + kw : '') + '.' + (more ? ' ~ becomes ' + (/^[aeiou]/i.test(more) ? 'an ' : 'a ') + more + ' in addition to its other types.' : '') + (colors.length > 0 ? ' ~ becomes ' + colors.join(' and ') + '.' : '');
   });
 }
 
@@ -50,11 +56,23 @@ export function asWhenItEnters(whole: string): { text: string; modes: string[]; 
   return { text: 'When ~ enters, ' + told, modes: [], orTurnedUp, ...at };
 }
 
+/** What a player gives up or chooses among the permanents is never the one that is entering (CR 614.13a). */
+function besidesItself<T>(x: T): T {
+  if (Array.isArray(x)) return x.map(besidesItself) as T;
+  if (typeof x !== 'object' || x === null) return x;
+  const out = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === 'abilities' ? v : besidesItself(v)])) as Record<string, unknown>;
+  const f = out.filter as ObjectFilter | undefined;
+  const ours = (out.op === 'playerSacrifices' || out.op === 'chooses') && (out.who === 'you' || out.who === 'eachPlayer');
+  if (ours && f && (f.zone ?? 'battlefield') === 'battlefield' && !f.nameIsSelf && !f.other && f.controller !== 'opponent') out.filter = { ...f, other: true };
+  return out as T;
+}
+
 /** The replacement the trigger's instructions stand for; null for what only an ability on the stack could do. */
 export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean, named?: true, at?: 'transforms' | 'turnedUp'): AbilityIR | null {
   const [said] = read;
   const a = named && said?.kind === 'triggered' ? { ...said, effect: { steps: [...said.effect.steps, { op: 'chooseValue' as const, of: 'cardName' as const, kept: true as const }] } } : said;
   if (read.length !== 1 || a?.kind !== 'triggered' || a.conf !== 'understood' || !isAutomatic(a) || (a.optional && a.effect.steps[0]?.op !== 'may') || a.when.ev !== 'enters' || a.when.filter?.nameIsSelf !== true || a.when.or) return null;
   if (/"t":"target"|"op":"(?:delayed|whenYouDo)"|"whenYouDo":\{/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'abilities' ? undefined : v)))) return null;
-  return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: a.effect }] } : a.effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}), ...(at ? { at } : {}) } } };
+  const effect = besidesItself(a.effect);
+  return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: effect }] } : effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}), ...(at ? { at } : {}) } } };
 }

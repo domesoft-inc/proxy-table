@@ -34,9 +34,13 @@ describe('come back as one', () => {
     expect(of(t, 'Cow').keywords).toContain('indestructible');
   });
   it('on a Forest, which has the ability it gives', () => {
-    const t = back('if it was a creature, return it to the battlefield. It\'s an Aura enchantment with enchant Forest you control and "Enchanted Forest has \'{T}: Add {G}{G}.\'"', { battlefield: [[wood], []] }, 'Wood');
+    const t = back('if it was a creature, return it to the battlefield. It\'s an Aura enchantment with enchant Forest you control and "Enchanted Forest has \'{T}: Add {G}{G}.\'"', { battlefield: [[wood], []], pools: ['', ''] }, 'Wood');
     expect([of(t, 'Test Beast').keywords, t.sc.find('Test Beast', { zone: 'battlefield' }).attachedTo]).toEqual([['trample', 'enchant'], { obj: t.sc.id('Wood') }]);
-    expect(of(t, 'Wood').abilities.length).toBeGreaterThan(0);
+    // Besides the one it has as a Forest (CR 305.6).
+    const given = of(t, 'Wood').abilities.flatMap((a, i) => (a.origin.k === 'effect' ? [i] : []));
+    expect(given).toHaveLength(1);
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Wood'), ability: given[0]!, choice: null });
+    expect(t.sc.state.players[0]!.pool.map((m) => m.type)).toEqual(['G', 'G']);
   });
   it('with nothing to enchant it stays where it is', () => {
     const t = back('return it to the battlefield. It\'s an Aura enchantment with enchant Forest you control and "Enchanted Forest has hexproof," and it loses all other abilities.', {}, 'Wood');

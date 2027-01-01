@@ -121,8 +121,9 @@ describe('who may attack and block', () => {
     expect([t.life(1), t.d.refuse(0, { t: 'cast', obj: t.sc.id('Balm'), face: 'front' })]).toEqual([38, "Arbiter says you can't cast that now."]);
     const other = table();
     other.cast(0, 'Balm');
-    expect(blockChoices(other, [])).toEqual({});
-    expect(other.asked.some((p) => p.body.k === 'attackers' && p.body.options.length > 0)).toBe(false);
+    fight(other, []);
+    const couldAttack = (x: PlayTable) => x.asked.some((p) => p.body.k === 'attackers' && p.body.options.length > 0);
+    expect([couldAttack(t), couldAttack(other), other.sc.state.turn.step]).toEqual([true, false, 'main2']);
   });
   it('blocked by all of them or none (CR 509.1b)', () => {
     const table = () => playedWhole({ battlefield: [[being('Whale', '8/8', "Hexproof\nThis creature can't be blocked unless all creatures defending player controls block it.")], [being('A'), being('B')]] });

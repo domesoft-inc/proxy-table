@@ -522,7 +522,7 @@ export function tokenPlan(
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
-    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token' }));
+    const next = chooseNext(cands, p, () => moreIsBetter(state, lib, seat, { k: 'token', lands: groups.some((g) => g.def.values.types.includes('land')) || cands.some((c) => JSON.stringify(c.rep.apply).includes('"land"')) }));
     if (!next) break;
     if ('ask' in next) return { groups, ask: next.ask, byHand, applied };
     const c = next.one;
@@ -709,8 +709,8 @@ interface Entering { tapped: boolean; also?: AlsoIs[]; /** "Enters untapped", al
   reveal: EnterAsk[];
   /** Every counter on every permanent is taken off as it enters (its own counters are counted in already). */
   strip?: true;
-  /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
-  later: { kind: string; n: number }[] }
+  /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). n: how many before those effects; put: how many of them it was put there with, fewer where it can't have more. */
+  later: { kind: string; n: number; put: number }[] }
 
 /**
  * The loyalty counters a planeswalker enters with (CR 306.5b): its printed loyalty. A printed X
@@ -907,8 +907,9 @@ export function enteringChanges(
   // with two or more their order is its controller's to say, and is asked once it is there.
   for (const [kind, n] of Object.entries(out.counters)) {
     const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 }, () => moreIsBetter(state, lib, controller, { k: 'counters', kind, on: 'permanent' }));
-    if (plan.ask) out.later.push({ kind, n });
-    else out.counters[kind] = Math.min(plan.n, counterRoom(as, kind, 0));
+    const put = Math.min(plan.ask ? n : plan.n, counterRoom(as, kind, 0));
+    if (plan.ask) out.later.push({ kind, n, put });
+    out.counters[kind] = put;
   }
   // What a rule says can't be put on it, it enters without (CR 614.17, 122.6).
   if (Object.keys(out.counters).length > 0) {
