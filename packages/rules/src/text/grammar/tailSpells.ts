@@ -6,6 +6,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, mapAt, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
+import { duration } from './duration.js';
 import { amount } from './quantity.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
@@ -74,6 +75,32 @@ const withAttached: P<StepIR[]> = map(seq(word('destroy', 'exile', 'return'), la
   return [{ op: 'aim', what: to }, { op: verb === 'return' ? 'returnToHand' as const : verb as 'destroy' | 'exile', what }];
 });
 
+/** "Put the bottom card of your library into your graveyard", "exile the bottom card of target player's graveyard", "return the top creature card of your graveyard to your hand" (StepIR edgeCard). */
+const edges: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  map(seq(word('put'), lit('the bottom card of your library into your graveyard')), (): StepIR[] => [{ op: 'edgeCard', who: 'you', zone: 'library', end: 'bottom', to: 'graveyard' }]),
+  map(seq(lit('put the top card of your graveyard on the bottom of your library')), (): StepIR[] => [{ op: 'edgeCard', who: 'you', zone: 'graveyard', end: 'top', to: 'library' }]),
+  map(seq(lazy(() => target), lit('puts the bottom card of their library into their graveyard')), ([p]): StepIR[] | null => onePlayer(p) && [{ op: 'edgeCard', who: 'targetPlayer', whoRef: p, zone: 'library', end: 'bottom', to: 'graveyard' }]),
+  map(seq(lit('exile the'), word('top', 'bottom'), lit('card of'), lazy(() => possessiveTarget), word('graveyard')), ([, end, , p]): StepIR[] => [{ op: 'edgeCard', who: 'targetPlayer', whoRef: p, zone: 'graveyard', end: end as 'top' | 'bottom', to: 'exile' }]),
+  map(seq(word('return', 'put'), lit('the top'), filterPhrase, lit('of your graveyard'), alt(map(lit('to your hand'), () => 'hand' as const), map(alt(lit('to the battlefield'), lit('onto the battlefield')), () => 'battlefield' as const))), ([, , f, , to]): StepIR[] | null => {
+    const { zone: _z, ...filter } = f.f;
+    return f.plural || filter.controller !== undefined ? null : [{ op: 'edgeCard', who: 'you', zone: 'graveyard', end: 'top', ...(Object.keys(filter).length > 0 ? { filter } : {}), to }];
+  }),
+);
+const onePlayer = (p: Ref): true | null => (p.t === 'target' && p.req.what === 'player' && p.req.max === 1 ? true : null);
+const possessiveTarget: P<Ref> = map(lit("target (player's|opponent's)"), (w): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: w.includes('opponent') ? 'opponent' : 'any', min: 1, max: 1, text: w.includes('opponent') ? 'target opponent' : 'target player' } }));
+/** "Choose two cards in your hand and discard the rest" (CR 701.9): as many are discarded as there are more. */
+const keepSome: P<StepIR[]> = map(seq(word('choose'), amount, lit('cards in your hand'), opt(punct(',')), opt(word('then')), opt(word('and')), lit('discard the rest')), ([, n]): StepIR[] => [{ op: 'discard', who: 'you', n: { minus: [{ cards: 'hand', of: 'you' }, n] } }]);
+/** "This creature's controller sacrifices it" (CR 701.21a): whoever that is as it is done. */
+const itsOwnEnd: P<StepIR[]> = map(seq(lit("~ 's controller sacrifices"), alt(word('it'), lit('~')), opt(lit('and draws a card'))), ([, , draws]): StepIR[] => [{ op: 'sacrifice', what: { t: 'self' }, byController: true }, ...(draws ? [{ op: 'draw', who: 'controllerOfIt', n: 1 } as StepIR] : [])]);
+/** "Each opponent exiles half the cards in their library, rounded up" (CR 107.1a). */
+const halfGone: P<StepIR[]> = map(seq(lit('each'), word('player', 'opponent'), lit('exiles half'), alt(lit('the cards in their library'), lit('their library')), punct(','), word('rounded'), word('up', 'down')), ([, w, , , , , way]): StepIR[] =>
+  [{ op: 'eachDoes', who: w === 'player' ? 'eachPlayer' : 'eachOpponent', body: { steps: [{ op: 'impulse', who: 'you', n: { half: { cards: 'library', of: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) }, of: { t: 'player', p: 'thatPlayer' }, dur: 'untilEOT', now: true }] } }]);
+/** "~'s base power becomes equal to target creature's power" (CR 613.4b): the number it is as this is done. */
+const asStrong: P<StepIR[]> = map(seq(lit("~ 's base power becomes equal to"), lit("target creature's power"), opt(duration)), ([, , dur]): StepIR[] => {
+  const of: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } };
+  return [{ op: 'aim', what: of }, { op: 'become', what: { t: 'self' }, mods: [{ layer: '7b', modify: { k: 'setPT', power: { stat: 'power', of: { t: 'it' } }, toughness: null } }], dur: dur ?? 'permanent' }];
+});
+
 /** "Exile its controller's graveyard": of who controls, or last controlled, what was just spoken of (CR 608.2h). */
 const exilesYard: P<StepIR[]> = map(lit("exile its controller's graveyard"), () => [{ op: 'exile', what: { t: 'each', filter: { controller: 'controllerOfIt', zone: 'graveyard' } } }]);
 
@@ -127,4 +154,4 @@ const putsOne = (who: PlayerRef, { zone: _z, ...f }: ObjectFilter): StepIR[] => 
 const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
 const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, yardBack, theirsPuts, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
+export const tailSpells: P<StepIR[]>[] = [withAttached, edges, keepSome, itsOwnEnd, halfGone, asStrong, yardBack, theirsPuts, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];

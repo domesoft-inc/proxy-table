@@ -281,6 +281,7 @@ const keepsOthers = map(opt(lit('in addition to its other types')), (x) => x !==
 const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<BecomeMod>[]>(
   map(lit('the color of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color' } })),
   map(lit('the color or colors of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color', some: true } })),
+  map(lit('the creature type of your choice in addition to its other types'), (): BecomeMod => ({ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [] }, choice: { k: 'creatureType' } })),
   map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
   map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
   map(seq(basicLandType, word('or'), basicLandType), ([a, , b]) => landTypeMod(null, [a, b], false)),
@@ -290,7 +291,7 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
 function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
   const f = what.t === 'target' ? what.req.filter : what.t === 'each' ? what.filter : undefined;
   const lands = mods.some((m) => m.choice?.k === 'landType' || (m.modify.k === 'setTypes' && m.modify.landTypes));
-  if (!lands) return !mods.some((m) => m.choice) || f?.zone === undefined || f.zone === 'battlefield';
+  if (!lands) return !mods.some((m) => m.choice) || f?.zone === undefined || f.zone === 'battlefield' || (f.zone === 'stack' && mods.every((m) => m.choice?.k === 'color'));   // CR 105.3
   // "That land becomes a Swamp": it says what it speaks of.
   if (what.t === 'it' && what.noun === 'land') return true;
   return f !== undefined && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));

@@ -603,8 +603,8 @@ const phasesOut: P<Steps> = alt(
 );
 
 /** "Destroy all Auras and Equipment attached to target creature": the creature is the target, what is on it is not (CR 115.1). */
-const strips: P<Steps> = map(seq(word('destroy'), word('all'), filterPhrase, lit('attached to'), target), ([, , f, , to]): Steps | null =>
-  (!f.plural || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
+const strips: P<Steps> = map(seq(word('destroy', 'return'), word('all'), filterPhrase, lit('attached to'), target, opt(lit("to their (owners'|owner's) hands"))), ([verb, , f, , to, home]): Steps | null =>
+  ((verb === 'return') !== (home !== undefined) || (!f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: verb === 'return' ? 'returnToHand' : 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
 const unattachAll: P<Steps> = alt(
   map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
   map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),

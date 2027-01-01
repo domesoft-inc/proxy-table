@@ -1142,6 +1142,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
       return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
+    case 'edgeCard': {
+      const whose = s.whoRef?.t === 'target' ? s.whoRef.req.text + "'s" : s.who === 'you' ? 'your' : "that player's";
+      const where = s.to === 'hand' ? ' into its owner\'s hand' : s.to === 'battlefield' ? ' onto the battlefield' : s.to === 'library' ? " on the bottom of its owner's library" : s.to === 'graveyard' ? " into its owner's graveyard" : '';
+      return one((s.to === 'exile' ? 'exile' : 'put') + ' the ' + s.end + ' ' + (s.filter ? filterText(s.filter, false).replace(/ card$/, '') + ' ' : '') + 'card of ' + whose + ' ' + s.zone + where);
+    }
     case 'windUp': return one('put up to ' + countText(s.n) + ' ' + s.kind + ' counters on ~, to no more than ' + s.total + ' in all');
     case 'exchangeZones': return one('exchange your ' + s.zones.join(' and '));
     case 'exchangeLife': {

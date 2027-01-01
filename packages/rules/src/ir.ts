@@ -538,6 +538,8 @@ export type StepIR =
   | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   /** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four" (CR 122.1, 608.2d): how many is chosen now. */
+  /** One card by where it lies in a zone, the top or the bottom one (of those that fit); nobody chooses it (CR 401.1, 404.2). Into a library: to its bottom. */
+  | { op: 'edgeCard'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'graveyard'; end: 'top' | 'bottom'; filter?: ObjectFilter; to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile' }
   | { op: 'windUp'; kind: string; n: Quantity; total: number }
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
@@ -1622,6 +1624,12 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "That's blocking a creature you control" (CR 509.1g). */
+  blocksYours?: true;
+  /** "That attacked you this turn" (CR 508.1), by the turn's log. */
+  attackedYou?: true;
+  /** "That's attacking alone" (CR 506.5). */
+  alone?: true;
   /** "Aura attached to a creature", "... to a land": what it is attached to is one now (CR 303.4). */
   on?: 'creature' | 'land' | 'permanent';
   /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
