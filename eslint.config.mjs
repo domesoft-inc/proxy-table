@@ -3,7 +3,7 @@
 import js from '@eslint/js';
 import tseslint from '@proxytable/lint';
 
-const node = ['Buffer', 'URL', 'WebSocket', 'clearTimeout', 'console', 'process', 'setTimeout'];
+const node = ['Buffer', 'URL', 'WebSocket', 'clearTimeout', 'console', 'fetch', 'process', 'setTimeout'];
 
 export default tseslint.config(
   { ignores: ['**/dist/', 'release/', '.claude/', 'packages/desktop/src-tauri/', 'packages/shared/fixtures/', 'packages/shared/src/progress/items.ts'] },

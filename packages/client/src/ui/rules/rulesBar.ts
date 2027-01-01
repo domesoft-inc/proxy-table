@@ -23,8 +23,6 @@ import { STEP_LABEL, forYou, seatName } from './words.js';
 const GROUP_START: readonly Step[] = ['main1', 'beginCombat', 'main2', 'end'];
 /** Steps where no player gets priority (CR 502.4, 514.3): no stop can be set on them. */
 const NO_STOP: readonly Step[] = ['untap', 'cleanup'];
-/** What still comes to a player who set "pass until". */
-const STILL_ASKED = " (you are still asked about opponents' spells, if you stop for those, and about blocks and choices)";
 
 const and = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 

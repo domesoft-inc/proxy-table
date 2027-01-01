@@ -39,7 +39,6 @@ interface Rule {
 
 /** Everyone, or the others: never "you" alone, whose drawbacks are no evil. */
 const THEM = "(?:each|every|all|target|an|that|your|the chosen|defending) (?:other )?(?:opponents?|players?)|(?:your )?opponents|players|they";
-const MANY = '(?:two|three|four|five|six|seven|x|that many|half)';
 const THINGS = '(?:non(?:black|white|blue|red|green|basic|human|legendary) |monocolored |multicolored |colorless |nonland |nontoken |other |attacking |tapped |untapped |colored |artifact |nonartifact |noncreature )*(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|nonlands?)';
 
 const TUTOR = 'Searches for any card';
