@@ -2086,8 +2086,10 @@ function castThenExiled(l: StepIR): StepIR | null {
 
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
   // A roll with its results table (CR 706.3): each row is read as an effect of its own (chance.ts).
-  const table = rollTable(toks, given, from, to, (s, e, c = given) => effectBody(text, toks, c, s, e).steps);
-  if (table) return { steps: table };
+  // What a row says beside its steps ("Activate only as a sorcery" ends the last one) is said of the whole ability.
+  const beside: Omit<EffectRead, 'steps'> = {};
+  const table = rollTable(toks, given, from, to, (s, e, c = given) => { const { steps, ...more } = effectBody(text, toks, c, s, e); Object.assign(beside, more); return steps; });
+  if (table) return { ...beside, steps: table };
   const out: EffectRead = { steps: [] };
   const all = toks.slice(0, to);
   // "Round down each time" (CR 107.1a), a sentence of its own somewhere in these words.

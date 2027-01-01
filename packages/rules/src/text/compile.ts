@@ -1284,7 +1284,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   const powerUp = lead?.k === 'word' && lead.w === 'power-up' && before[1]?.k === 'punct';
   // "Forecast — cost: effect": from hand, only in the upkeep of the card's owner and once each turn (CR 702.57).
   const forecast = lead?.k === 'word' && lead.w === 'forecast' && before[1]?.k === 'punct';
-  if (exhaust || powerUp || forecast) before = before.slice(2);
+  // "Boast — cost: effect", "Outlast — cost: effect" (sameWords.ts writes what else the keyword says): other cards ask for it by that name.
+  const called = lead?.k === 'word' && (lead.w === 'boast' || lead.w === 'outlast') && before[1]?.k === 'punct' ? lead.w : undefined;
+  if (exhaust || powerUp || forecast || called) before = before.slice(2);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
   let loyalty: number | undefined;
@@ -1343,7 +1345,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
   // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
   const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}), ...(powerUp ? { powerUp: true as const } : {}) };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}), ...(powerUp ? { powerUp: true as const } : {}), ...(called ? { called } : {}) };
+  // As printed the line does not say when: it is read once sameWords.ts has written that out.
+  if ((called === 'boast' && !(eff.oncePerTurn && eff.cond)) || (called === 'outlast' && !eff.sorcery)) return null;
   if (powerUp && (mana || loyalty !== undefined || pieces.mana === undefined)) return null;
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
@@ -1389,7 +1393,7 @@ const wholeCostOf = (text: string, c: ParseCtx): boolean => { const toks = lex(t
 function eitherCost(text: string, toks: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody[] | null {
   const end = toks[colon]?.from ?? 0;
   const before = text.slice(0, end);
-  if (!/ or /i.test(before) || /^exhaust|^power-up|^forecast/i.test(before)) return null;
+  if (!/ or /i.test(before) || /^exhaust|^power-up|^forecast|^boast|^outlast/i.test(before)) return null;
   for (let at = before.indexOf(' or '); at > 0; at = before.indexOf(' or ', at + 1)) {
     const [left, right] = [before.slice(0, at), before.slice(at + 4)];
     // Each with its own {T}: two whole costs. Otherwise what comes before the last comma belongs to both.

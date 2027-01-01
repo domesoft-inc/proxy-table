@@ -141,7 +141,7 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(Whenever ~ becomes tapped) while it has (an? [^ ]+ counter on it), /g, '$1, if it has $2, '],
   [/\b(Whenever a [a-z ]*permanent is put into a) player's (graveyard from the battlefield), that player (loses|gains|draws|mills|discards)\b/g, '$1 $2, its owner $3'],
   [/\bWhenever you attack the player who has the initiative\b/g, 'Whenever one or more creatures you control attack the player who has the initiative'],
-  [/\btarget creature can't block this combat\b/g, "target creature can't block until end of combat"],
+  [/\bcan't block this combat\b/g, "can't block until end of combat"],
   [/\b(cards?(?: [a-z ]+)?) with (?:an? )?(cycling|flashback|kicker|morph) abilit(?:y|ies)\b/g, '$1 with $2'],
   [/\band put another ([^ ]+ counter) on (~|it)\b/g, 'and put a $1 on $2'],
   // "The first player" is the one who chose.
@@ -201,4 +201,18 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/^(Whenever a permanent is returned to a player's hand, )that player discards\b/gm, '$1its owner discards'],
   [/^(Whenever ~ becomes blocked by a creature, )the blocking creature\b/gm, '$1that creature'],
   [/\b(creature )that's (attacking that player)\b/g, '$1$2'],
+  // Only an attacker deals combat damage to a player, and that is the one it attacks (CR 510.1b, 510.1c).
+  [/^(Whenever (?:~|this creature) deals combat damage to )defending player,/gm, '$1a player,'],
+  // Two events of one effect, each an ability of its own.
+  [/^When(?:ever)? you cycle (?:~|this card) or cycle another card while ~ is on the battlefield, ([^\n]+)$/gm, 'When you cycle ~, $1\nWhenever you cycle another card, $1'],
+  [/^(Whenever one or more other permanents phase out) and (whenever one or more other cards are put into exile from anywhere), ([^\n]+)$/gm, (_all: string, a: string, b: string, does: string) => a + ', ' + does + '\nW' + b.slice(1) + ', ' + does],
+  [/^(Whenever a land you control enters from anywhere other than your hand) or (you cast a spell from anywhere other than your hand), ([^\n]+)$/gm, '$1, $3\nWhenever $2, $3'],
+  [/\bsacrifice ~ unless you mill (a card|[a-z]+ cards)\./g, "you may mill $1. If you don't, sacrifice ~."],
+  [/\b(becomes an artifact creature) and (gets \+\d+\/\+\d+ until end of turn)\b/g, '$1 until end of turn. ~ $2'],
+  [/\bif ~'s modified, you may have it deal damage equal to its power to you and any target\b/g, 'if ~ is modified, you may have ~ deal damage equal to its power to you. If you do, it deals damage equal to its power to any target'],
+  [/\bcan't block this combat\b/g, "can't block until end of combat"],
+  [/\bchoose one and ~ gets \+1\/\+1 until end of turn\.?(?: \u2014)?\n/g, '~ gets +1/+1 until end of turn. Choose one \u2014\n'],
+  [/^(Whenever (?:~|this creature) attacks, it gets [+-]\d\/[+-]\d until end of turn for each other attacking )(?:creature named )?~/gm, '$1creature with the same name as ~'],
+  [/\bput another (\+1\/\+1 counter on ~)/g, 'put a $1'],
+  [/\b(may put) a card you own exiled with ~ into your hand\b/g, "$1 a card exiled with ~ you own into its owner's hand"],
 ];

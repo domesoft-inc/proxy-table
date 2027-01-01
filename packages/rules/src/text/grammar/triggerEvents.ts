@@ -26,6 +26,7 @@ import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
+import { eventsScarce } from './eventsScarce.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -332,6 +333,7 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
 };
 const moreEvents = ofGroup(allMore);
 const rareEvents = ofGroup(eventsRare);
+const scarceEvents = ofGroup(eventsScarce);
 const withGroup = ofGroup(selfAndGroup);
 
 /**
@@ -355,7 +357,7 @@ const oneEvent: P<TriggerIR> = (t, i, c) => {
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents, scarceEvents);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base), namedControllerEvent(base))(t, i, c);
   if (!r) return null;

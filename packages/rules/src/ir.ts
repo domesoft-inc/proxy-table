@@ -209,6 +209,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
+      /** The keyword its card says it with, for what asks for "a boast ability". */
+      called?: KeywordAbilityName;
       /** "Power-up — ...": activated only once for as long as it is that object, for its permanent's mana cost less on the turn that entered (CR 702.193a). */
       powerUp?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
@@ -2402,9 +2404,18 @@ export interface TriggerMore {
   explored?: 'land' | 'nonland';
   /** For attacks: "with creatures with total power 6 or greater": of all the creatures that player declared (CR 508.1). */
   totalPower?: [Comparison, number];
+  /** For blocks: "blocks two or more creatures" (CR 509.1b, 509.3). */
+  blocking?: [Comparison, number];
+  /** For dies: "is sacrificed or destroyed", not put into the graveyard in any other way (CR 701.8b, 701.21a). */
+  givenUpOrDestroyed?: true;
+  /** For countersPut: "on one or more creatures": once for all of them. */
+  together?: true;
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }
+
+/** What other cards call an activated ability by: boast (CR 702.142), outlast (CR 702.107), embalm or eternalize (CR 702.128, 702.129). */
+export type KeywordAbilityName = 'boast' | 'outlast' | 'embalm';
 
 /**
  * What a triggered ability watches for (CR 603.2). filter describes the object the event is
@@ -2468,6 +2479,8 @@ export interface TriggerIR {
     /** attachedTo: an Aura or Equipment became attached to a permanent (CR 701.3a), the one opposing describes. crews: a creature crewed a Vehicle (CR 702.122d), opposing. */
     | 'attachedTo' | 'crews'
     /** phasesIn, phasesOut: CR 702.26. losesGame: a player lost the game (CR 104.3). clashes: CR 701.30. */
+    /** finalChapter: the last chapter ability of a Saga triggered (CR 714.2d). */
+    | 'finalChapter'
     | 'phasesIn' | 'phasesOut' | 'losesGame' | 'clashes'
     /** searches, shuffles: a player searched, or shuffled, their library (CR 701.23f, 701.24). facesDilemma: a player chose modes for a spell or ability (CR 700.17). paysLife: CR 119.4. */
     | 'searches' | 'shuffles' | 'facesDilemma' | 'paysLife'
@@ -2481,7 +2494,7 @@ export interface TriggerIR {
   /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
   toPlayer?: true;
   /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
-  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp';
+  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp' | KeywordAbilityName;
   /** For draws: "except the first one they draw in each of their draw steps". */
   pastDrawStep?: true;
   /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */

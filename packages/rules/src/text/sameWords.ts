@@ -71,7 +71,7 @@ function writtenOut(text: string, card: Card): string {
       }
       case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
       // CR 702.107a, 702.97a.
-      case 'outlast': return symbols ? cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
+      case 'outlast': return symbols ? 'Outlast \u2014 ' + cost + ', {T}: Put a +1/+1 counter on ~. Activate only as a sorcery.' : line;
       case 'scavenge': return symbols ? cost + ", Exile ~ from your graveyard: Put a number of +1/+1 counters equal to ~'s power on target creature. Activate only as a sorcery." : line;
       // CR 702.72a.
       case 'champion': return /^an? [\w ]+$/.test(cost) ? 'When ~ enters, champion ' + cost + ".\nWhen ~ leaves the battlefield, return the exiled card to the battlefield under its owner's control." : line;
@@ -278,7 +278,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Reconfigure (CR 702.151): attach and unattach as a sorcery, and no creature while attached.
   [/^Reconfigure ((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/gm, "$1: Attach ~ to another target creature you control. Activate only as a sorcery.\n$1: Unattach ~. Activate only as a sorcery.\nAs long as ~ is attached to a creature, ~ isn't a creature."],
   // Boast (CR 702.142a) says when, and how often, the ability after it can be activated.
-  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, '$1 Activate only if ~ attacked this turn and only once each turn.'],
+  [/^Boast \u2014 ([^\n"]+: [^\n"]+?\.)(?: \([^)\n]*\))?$/gm, 'Boast \u2014 $1 Activate only if ~ attacked this turn and only once each turn.'],
   // A die says how far down (CR 706.2).
   [/(into its owner's library) just beneath the top X cards of that library, where X is the result/gi, '$1 beneath the rolled number of cards'],
   // Bargain (CR 702.166) is an optional additional cost. Not a kicker: nothing that asks for a kicked spell sees it.
