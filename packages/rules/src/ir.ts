@@ -747,7 +747,7 @@ export type StepIR =
   /** "Target spell can't be countered", "that spell can't be countered": for as long as it is on the stack (CR 101.2, 701.6a). */
   | { op: 'uncounterable'; what: Ref }
   /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
-  | { op: 'colorShield'; what: Ref }
+  | { op: 'colorShield'; what: Ref; /** Only hexproof from the colour, without toxic. */ plain?: true; /** It becomes that colour as well. */ becomes?: true; /** And nothing of blocks. */ blocks?: false }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.

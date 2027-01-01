@@ -2254,6 +2254,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       // "If this spell was kicked, whenever a creature you control dies this turn, draw a card."
       const lasting = i > s ? seq(ahead(word('whenever')), delayedThisTurn, opt(punct(',')))(t, i, c) : null;
       if (lasting && lasting.i < e) return { steps: [{ op: 'delayed', when: lasting.v[1], body: { steps: chain(text, toks, lasting.i, e, c) }, dur: 'untilEOT' }] };
+      // "If this spell was kicked, whenever that creature deals combat damage this turn, you gain that much life": of what was spoken of before (CR 603.7c).
+      const seen = i > s ? seq(ahead(word('when', 'whenever')), alt(watchedThisTurn, watchedFor), opt(punct(',')))(t, i, c) : null;
+      if (seen && seen.i < e) return { steps: [{ op: 'delayed', when: seen.v[1].when, on: seen.v[1].on, watch: 'object', body: { steps: chain(text, toks, seen.i, e, c) }, dur: seen.v[1].dur ?? 'untilEOT' }] };
       const steps = chain(text, toks, i, e, c);
       // "If you do, discard a card unless ~ entered this turn": one instruction, and what calls it off (CR 608.2c).
       if (steps.some((x) => x.op === 'manual')) {

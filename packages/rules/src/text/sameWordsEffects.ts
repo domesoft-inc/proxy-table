@@ -13,6 +13,22 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\b(?:If any player pays ([^,.\n]+)|[Tt]hen if any player pays ([^,.\n]+)), ([^.\n]*)\./g, (_all: string, a: string | undefined, b: string | undefined, does: string) => 'Any player may pay ' + (a ?? b) + '. If anyone does, ' + does + '.'],
   [/(^|: )Unless an opponent pays ([^,.\n]+), ([^.\n]*)\./gm, (_all: string, at: string, cost: string, does: string) => at + 'Any opponent may pay ' + cost + '. If no one does, ' + does + '.'],
   // --- of hands, graveyards and libraries ---
+  [/\bgreatest power among creature cards put into your graveyard this way\b/g, 'greatest power among creature cards milled this way'],
+  [/, then fateseal (1|2)\./g, (_all: string, n: string) => '. Choose an opponent. Look at the top ' + (n === '1' ? 'card' : 'two cards') + " of that player's library, then put any number of them on the bottom of that player's library and the rest on top in any order."],
+  [/\bPut all exiled cards you own with (\w+) counters on them into your hand\./g, 'Put each card you own in exile with a $1 counter on it into your hand.'],
+  [/\b(Choose target permanent an opponent controls\. Search that player's library for a card with the same name) and put it\b/g, '$1 as that permanent and put it'],
+  [/\b(Search target opponent's library for an? [^.\n]*? card)\. You may cast that card without paying its mana cost\. Then that player shuffles\./g, '$1 and exile it. Then that player shuffles. You may cast that card without paying its mana cost.'],
+  // (So many targets are chosen as it is cast, and the number is that of then, CR 601.2c.)
+  [/\b(Return up to X target cards from your graveyard to your hand, where X is the number of [^.\n]*?) as you cast (?:this spell|~)\./g, '$1.'],
+  // --- what something has or is ---
+  [/~'s loyalty\b(?! (?:abilit|counter))/g, 'the number of loyalty counters on ~'],
+  [/\bthat creature gets an additional (\+\d+\/\+\d+ and gains)\b/g, 'that creature gets $1'],
+  [/\bIf it's an? (\w+) creature or (\w+) creature, instead ([^.\n]*)\./g, "If it's a $1 creature or a $2 creature, $3 instead."],
+  [/\b(target [^.\n]*?creature) that's blocking it\b/g, '$1 blocking it'],
+  [/\bwhenever target creature you control deals combat damage to a creature, destroy the damaged creature\./gi, 'target creature you control gains "Whenever this creature deals combat damage to a creature, destroy that creature."'],
+  // --- a kicked spell's larger number ---
+  [/\b(Prevent the next )(\w+)( damage that would be dealt to any target this turn)\. If this spell was kicked, prevent the next (\w+) damage that would be dealt to that permanent or player this turn instead\./g, 'If this spell was kicked, prevent the next $4$3. Otherwise, prevent the next $2$3.'],
+  [/\b([Ww]henever that creature deals combat damage this turn), (if this spell was kicked), you gain life equal to that damage\./g, (_all: string, when: string, kicked: string) => big(kicked) + ', ' + when.charAt(0).toLowerCase() + when.slice(1) + ', you gain that much life.'],
   [/\b(You (?:may )?choose an? [^.\n]*? from it\. )You gain life equal to that (?:creature )?card's toughness, then that player discards that card\./g, "$1That player discards that card. You gain life equal to that card's toughness."],
   [/\bYou may choose (an? [^.\n]*? from it)\. If you do, that player exiles that card\./g, 'You may exile $1.'],
   [/\breveals their hand, then you choose a card other than a basic land card from it\. /g, 'reveals their hand. You choose a nonbasic card from it. '],

@@ -67,6 +67,8 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(lit('if it has no'), counterKind, lit('counters on it')), ([, kind]) => ({ cond: { c: 'compare' as const, a: { countersOn: { t: 'self' as const }, kind }, cmp: '<=' as const, b: 0 } })),
   map(lit('during any upkeep step'), () => ({ during: ['upkeep' as const] })),
   // Said of whoever activates it (whoAndWhen).
+  map(lit('during their turn before the end step'), () => ({ during: ['upkeep', 'draw', 'main1', ...COMBAT, 'main2'] as Step[], cond: yourTurn() })),
+  map(lit('during their turn'), () => ({ cond: yourTurn() })),
   map(lit('during their draw step'), () => ({ during: ['draw' as const], cond: yourTurn() })),
   map(lit('during your upkeep'), () => ({ during: ['upkeep' as const], cond: yourTurn() })),
   map(lit('during your end step'), () => ({ during: ['end' as const], cond: yourTurn() })),

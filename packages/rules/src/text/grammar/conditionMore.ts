@@ -25,7 +25,7 @@ export const lifeVersus: P<ConditionIR> = alt(map(
   // CR 508.1: the creatures declared as attackers, with the power they had then.
   seq(lit('you attacked with creatures with total power'), number, lit('or (greater|more) this combat')),
   ([, n]): ConditionIR => ({ c: 'compare', a: { yours: 'attackedPower' }, cmp: '>=', b: n }),
-), map(lit('you have max speed'), (): ConditionIR => ({ c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 })), map(lit('a player attacked you during their last turn'), (): ConditionIR => ({ c: 'compare', a: { yours: 'attackedYouLast' }, cmp: '>=', b: 1 })));
+), map(lit('you have max speed'), (): ConditionIR => ({ c: 'compare', a: { yours: 'speed' }, cmp: '>=', b: 4 })), map(lit("it isn't your main phase"), (): ConditionIR => ({ c: 'not', cond: { c: 'mainPhase', whose: 'your' } })), map(lit('a player attacked you during their last turn'), (): ConditionIR => ({ c: 'compare', a: { yours: 'attackedYouLast' }, cmp: '>=', b: 1 })));
 
 /** "that creature has a +1/+1 counter on it", "that creature had a +1/+1 counter on it" (CR 122.1, 608.2h). */
 export const kindCounterOnIt: P<ConditionIR> = map(
