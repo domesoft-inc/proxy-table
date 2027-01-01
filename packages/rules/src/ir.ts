@@ -940,6 +940,8 @@ export type StepIR =
       nextTime?: true;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
+      /** "Until your next turn, prevent ...": for longer than this turn (CR 611.2a). */
+      dur?: 'untilYourNextTurn';
       /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
       after?: ({ counters: string; /** As in RepIR: said "for each 1 damage prevented this way". */ eachPrevented?: true } | { tokens: TokenSpec } | /** "You gain life equal to the damage prevented this way." */ { life: true }
         /** "If damage is prevented this way, ~ deals that much damage to that source's controller", "... to any target" (chosen with the other targets): only of a shield that is used up. */

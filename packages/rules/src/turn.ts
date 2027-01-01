@@ -424,6 +424,7 @@ function endNextTurnEffects(state: GameState, seat: Seat): void {
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   if (state.playerRules) state.playerRules = state.playerRules.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   keepCombatRules(state, (e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
+  if (state.shields?.some((s) => s.until === seat)) state.shields = state.shields.filter((s) => s.until !== seat);
 }
 
 /** "This combat" ends with the combat phase (CR 611.2a): the combat rules and the prevention effects said for it. */

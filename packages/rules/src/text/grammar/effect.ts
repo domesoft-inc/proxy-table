@@ -22,6 +22,7 @@ import { cost, manaRun, manaSymbol } from './cost.js';
 import { chosenKindMore, counterMoves } from './counterMoves.js';
 import { excessSentence, spillsOver } from './excess.js';
 import { cantRegenerate, neverRegenerated } from './noRegeneration.js';
+import { lastingLonger, saidOfThisTurn, untilNextLead } from './untilNextTurn.js';
 import { durationFirst } from './durationFirst.js';
 import { forEachFirst } from './forEachFirst.js';
 import { targetsIn } from './saidBefore.js';
@@ -1982,6 +1983,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const final = neverRegenerated(out.steps);
       if (final) { out.steps = final; return; }
       Object.assign(out, kept);
+    }
+    // "Until your next turn, prevent all damage ...": what is read of this turn lasts longer (untilNextTurn.ts).
+    const lead = untilNextLead(t, s, c);
+    if (lead && lead.i < e && chain(text, toks, s, e, c).some((x) => x.op === 'manual')) {
+      const list = saidOfThisTurn(toks, lead.i, e);
+      const long = lastingLonger(chain(text, list, 0, list.length, c));
+      if (long) { out.steps.push(...long); return; }
     }
     const often = repeats(t, s, c);
     if (often?.i === e) { out.steps.push(often.v); return; }
