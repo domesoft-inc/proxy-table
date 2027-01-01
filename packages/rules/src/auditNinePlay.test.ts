@@ -1,6 +1,7 @@
 // Faults found by a ninth round of playing and reading what the reader calls automatic. One play for each, with
 // invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, fight, option, playedWhole, readCard, say, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
@@ -96,4 +97,10 @@ it('coins of which only heads and tails count are neither won nor lost, unless a
     expect(two).toMatchObject({ won: 0, drawn: [2, 0, 1][two.heads] });
   }
   expect(play(texts[0] as string, [luck, sure], 1)).toStrictEqual({ won: 5, drawn: 5, heads: 5 });
+});
+
+it('"gain control of target permanent an opponent controls. That opponent draws": the one who had it', () => {
+  const t = playedWhole({ libraries: libraries(), battlefield: [[], [bear('Test Ox')]], hands: [[readCard('Test Deal', 'Sorcery', '{0}', 'Gain control of target nonland permanent an opponent controls. That opponent draws three cards.')], []] });
+  t.cast(0, 'Test Deal', aimAt(['Test Ox']));
+  expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox')).controller, t.hand(0).length, t.hand(1).length]).toStrictEqual([0, 0, 3]);
 });

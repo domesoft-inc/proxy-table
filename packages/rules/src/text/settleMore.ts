@@ -303,6 +303,11 @@ function putRight(value: unknown): unknown {
     if (b.op === 'mayCast' && (b.what as Ref).t === 'it' && then.length === 1 && then[0]?.op === 'exile' && (then[0].what as Ref).t === 'it') {
       return { ...rec, steps: [...steps.slice(0, i), { ...a, then: { steps: [...then, ...steps.slice(i + 1)] } }] };
     }
+    // "Gain control of target permanent an opponent controls. That opponent draws ...": the one who had it, asked before it changes hands.
+    if (a.op === 'control' && a.who === undefined && about?.t === 'target' && about.req.filter?.controller === 'opponent' && b.who === 'controllerOfIt') {
+      const both = { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ ...a, what: { t: 'it' } }, { ...b, who: 'thatPlayer' }] } };
+      return { ...rec, steps: [...steps.slice(0, i), { op: 'aim', what: about }, both, ...steps.slice(i + 2)] };
+    }
     if ((a.op !== 'pump' && a.op !== 'damage') || a.from !== undefined || b.from !== undefined || about === undefined || about.t === 'it' || about.t === 'player') continue;
     if (/^\{"stat":"\w+","of":\{"t":"it"[^{}]*\}\}$/.test(n ?? '') && JSON.stringify(b.n) === n) steps[i + 1] = { ...b, n: { ...(b.n as object), again: true } };
   }
