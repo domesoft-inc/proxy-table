@@ -550,6 +550,8 @@ export type StepIR =
       together?: true;
       /** "Starting with you, each player may pay any amount of mana": every player says how much, in turn order from you, and pays it; X of what follows is the total. */
       joined?: true;
+      /** "Where X is less than or equal to the amount of life you gained", "X can't be greater than ...": the X chosen is at most this (CR 107.3f). */
+      most?: Quantity;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */

@@ -1492,7 +1492,7 @@ const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('m
 const mayPayEnergy: P<Extract<StepIR, { op: 'pay' }>> = map(seq(opt(word('you')), lit('may pay'), alt(map(lit('any amount of'), () => 0), map(lit('one or more'), () => 1)), energySymbol), ([, , least]) =>
   ({ op: 'pay' as const, who: 'you' as const, cost: { parts: [{ k: 'energy' as const, n: { x: true as const } }] }, ...(least ? { least: 1 as const } : {}) }));
 /** Whether a payment is one of as much as the payer likes. */
-const chosenAmount = (l: Extract<StepIR, { op: 'pay' }>): boolean => (l.cost.mana ?? []).some((s) => s.kind === 'x') || energyChosen(l) || l.times !== undefined;
+const chosenAmount = (l: Extract<StepIR, { op: 'pay' }>): boolean => (l.cost.mana ?? []).some((s) => s.kind === 'x') || energyChosen(l) || l.cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'x' in p.n) || l.times !== undefined;
 const energyChosen = (l: StepIR): boolean => l.op === 'pay' && l.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n);
 /**
  * "You may pay any amount of {E}. ~ deals that much damage ...", "... for each {E} paid this way": what follows such a
@@ -1511,8 +1511,17 @@ function paidEnergy(steps: StepIR[], text: string): StepIR[] {
   } else if (at1 >= 0) return [{ op: 'manual', text }];
   return said(steps, PAID_ENERGY) ? [{ op: 'manual', text }] : steps;
 }
+/** "If you do, reveal the top X cards of your library, put ...": what follows a payment of X that runs over more than a clause, with the X paid in it. */
+const ofPaidX = (r: { v: StepIR[]; i: number } | null): { v: StepIR[]; i: number } | null => (r !== null && JSON.stringify(r.v).includes('{"x":true}') && !JSON.stringify(r.v).includes('"bound":"amount"') ? r : null);
 const PAID_ENERGY = JSON.stringify({ bound: 'paidEnergy' });
-const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = alt(mayPayEnergy, map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
+const LIFE_X = { parts: [{ k: 'life' as const, n: { x: true as const } }] };
+/** "X can't be greater than the amount of life you gained this turn", after an offer to pay {X} (CR 107.3f). */
+const atMost: P<Quantity> = map(seq(alt(lit("x can't be greater than"), lit("x can't be more than")), quantityPhrase), ([, q]) => q);
+const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = alt(mayPayEnergy,
+  map(seq(opt(word('you')), lit('may pay any amount of life')), () => ({ op: 'pay' as const, who: 'you' as const, cost: LIFE_X })),
+  // "You may pay life equal to its power. If you do, put that many ...": that amount, worked out as it is offered.
+  map(seq(opt(word('you')), lit('may pay life equal to'), quantityPhrase), ([, , x]) => ({ op: 'pay' as const, who: 'you' as const, cost: LIFE_X, x })),
+  map(seq(opt(word('you')), lit('may pay'), manaSymbol, opt(punct(',')), lit('where x is less than or equal to'), quantityPhrase), ([, , s, , , most]) => (s.kind === 'x' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [s], parts: [] }, most } : null)), map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
   (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null)));
 /** "Starting with you, each player may pay any amount of mana" (CR 101.4). */
 const joinForces: P<Extract<StepIR, { op: 'pay' }>> = map(alt(seq(lit('starting with you'), punct(','), lit('each player may pay any amount of mana')), lit('each player starting with you may pay any amount of mana')), () =>
@@ -1888,7 +1897,14 @@ function drawnForDiscarded(steps: StepIR[]): StepIR[] {
 function saidOfReflexive(steps: StepIR[]): StepIR[] {
   const at = steps.findIndex((s) => s.op === 'may' && s.whenYouDo !== undefined && /"t":"target"/.test(JSON.stringify(s.whenYouDo)));
   const own = steps[at];
-  if (own?.op !== 'may' || !own.whenYouDo) return steps;
+  if (own?.op !== 'may' || !own.whenYouDo) {
+    // "You may pay {X}. When you do, return target card. If that creature would leave the battlefield, ...": the same after a payment.
+    const paid = steps.findIndex((s) => s.op === 'pay' && s.who === 'you' && s.otherwise === undefined && s.then?.steps.length === 1 && s.then.steps[0]?.op === 'may' && s.then.steps[0].must === true && /"t":"target"/.test(JSON.stringify(s.then.steps[0].whenYouDo ?? null)));
+    const pay = steps[paid];
+    if (pay?.op !== 'pay' || !pay.then) return steps;
+    const [first, ...others] = saidOfReflexive([...pay.then.steps, ...steps.slice(paid + 1)]);
+    return [...steps.slice(0, paid), { ...pay, then: { ...pay.then, steps: [first as StepIR] } }, ...others];
+  }
   const after = steps.slice(at + 1);
   const until = after.map((s) => JSON.stringify(s).includes('"t":"it"')).lastIndexOf(true) + 1;
   return until === 0 ? steps : [...steps.slice(0, at), { ...own, whenYouDo: { ...own.whenYouDo, steps: [...own.whenYouDo.steps, ...after.slice(0, until)] } }, ...after.slice(until)];
@@ -2190,15 +2206,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
     // What follows a payment or a "may" (CR 118.12, 603.12). The X of "pay {X}, where X is ..." is the same X after it (CR 107.3i).
     const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => {
-      if (l.x !== undefined) return { steps: defineX(later(i).steps, l.x) };
+      if (l.x !== undefined) return { steps: defineX(l.cost.parts.some((p) => p.k === 'life') ? (JSON.parse(JSON.stringify(later(i)).split('{"bound":"amount"}').join('{"x":true}')) as EffectIR).steps : later(i).steps, l.x) };
       // "Pay any amount of {R}. When you do, it deals that much damage": the amount paid.
       return !chosenAmount(l) ? later(i) : JSON.parse(JSON.stringify(later(i)).split('{"bound":"amount"}').join('{"x":true}')) as { steps: StepIR[] };
     };
     /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
     const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
+    const capped = atMost(t, s, c);
+    if (capped && capped.i === e && continues((l) => (l.op === 'pay' && l.x === undefined && l.most === undefined && chosenAmount(l) && !energyChosen(l) ? { ...l, most: capped.v } : null))) return;
     const did = at(t, s, ifTheyDo, c);
     // "You may pay {1}. If you do, look at the top two cards of your library. Put one of them ...": what was paid for runs over several sentences.
-    const widePaid = did === null || last?.op !== 'pay' || last.then || last.x !== undefined || chosenAmount(last) ? null : asideAcross(all, did, c) ?? acrossSentences(all, did, c);
+    const widePaid = did === null || last?.op !== 'pay' || last.then || last.x !== undefined ? null : chosenAmount(last) ? ofPaidX(acrossSentences(all, did, c)) : asideAcross(all, did, c) ?? acrossSentences(all, did, c);
     if (widePaid && widePaid.i > e && boundary(widePaid.i) && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: { steps: widePaid.v } } : null))) { skipTo = widePaid.i; return; }
     if (did !== null && continues((l) => afterEither(l, { then: later(did) }))) return;
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;

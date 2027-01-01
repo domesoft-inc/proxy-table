@@ -1453,6 +1453,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.ofAimed && !s.then && s.otherwise && s.per === undefined && s.x === undefined) return one(chainText(s.otherwise.steps) + ' unless its controller ' + (acts ? s.cost.parts.map(costPartText).join(' and ').replace(/^\w+/, (w) => w + 's') : 'pays ' + payText(s)));
       const head = (s.who === 'you' ? 'you may ' : PLAYER_WORDS[s.who] + ' may ') + (acts && s.xIn === undefined && !/^(one or more|any amount of) /.test(payText(s)) ? s.cost.parts.map(costPartText).join(' and ') : 'pay ' + payText(s))
         + (s.times ? (s.times.max === undefined ? ' any number of times' : ' up to ' + (NUMBER_NAMES[s.times.max] ?? s.times.max) + ' times') : '')
+        + (s.most !== undefined ? ', where X is less than or equal to ' + (typeof s.most === 'object' && 'bound' in s.most && s.most.bound === 'amount' ? 'that amount' : quantityText(s.most)) : '')
         + (s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : s.per !== undefined ? amountTail(s.per) : '');
       const own = s.then?.steps.length === 1 ? s.then.steps[0] : undefined;
       const then = own?.op === 'may' && own.must && own.body.steps.length === 0 && own.whenYouDo ? '. When ' + (s.times ? 'you pay this cost one or more times' : s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.times ? thatOften(own.whenYouDo.steps) : own.whenYouDo.steps) : s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
@@ -1852,7 +1853,7 @@ function choose(f: ObjectFilter, n: Quantity): string {
 }
 
 /** What a payment inside an effect is of: "{2}", "any amount of {R}". */
-export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1 }): string => (s.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n) ? (s.least ? 'one or more {E}' : 'any amount of {E}') : s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost).replace(/^((?:\{[^}]+\})+), Pay (\d+ life)$/, '$1 and $2'));
+export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1; x?: Quantity }): string => (s.cost.parts.length === 1 && !s.cost.mana?.length && s.x === undefined && s.cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'x' in p.n) ? 'any amount of life' : s.cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && 'x' in p.n) ? (s.least ? 'one or more {E}' : 'any amount of {E}') : s.xIn ? 'any amount of {' + s.xIn + '}' : costText(s.cost).replace(/^((?:\{[^}]+\})+), Pay (\d+ life)$/, '$1 and $2'));
 
 /** The question whether to pay it: "Pay {2}?", but "Discard a card?" and "Pay 3 life?" say it already. */
 export const payQuestion = (cost: string): string => (cost === 'nothing' ? 'Pay {0}' : /^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';

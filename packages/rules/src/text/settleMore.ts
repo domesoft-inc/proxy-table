@@ -43,6 +43,10 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
 /** "With mana value X or less", "with power X or less": a description only an announced X completes. */
 const saysX = (v: unknown): boolean => moreFields(v).has('manaValueX') || /"powerIs":\{"cmp":"[<>=]+","n":\{"x":true\}/.test(JSON.stringify(v));
 
+/** v without what an ability of its own does after {X} was paid for it. */
+const afterPaidX = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'pay' && isRec(x.cost) && ((x.cost.mana ?? []) as Rec[]).some((m) => m.kind === 'x') && x.x === undefined && isRec(x.then)
+  ? { ...x, then: { steps: (x.then.steps as Rec[]).map((s) => (s.op === 'may' && s.must === true && isRec(s.body) && (s.body.steps as unknown[]).length === 0 && s.whenYouDo ? { ...s, whenYouDo: null } : s)) } } : x)));
+
 /** v without the abilities it hands out: those are read, and judged, by themselves. */
 const unquoted = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' ? undefined : x)));
 
@@ -383,7 +387,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
       // But "When ~ enters", of its effect: the X of the spell it was (CR 107.3m).
-      if (saysX(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : b))) return null;
+      // And "you may pay {X}. When you do, return target creature card with mana value X": the X just paid, known as those targets are chosen (CR 603.12a).
+      if (saysX(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : afterPaidX(b)))) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field

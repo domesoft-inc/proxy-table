@@ -20,7 +20,7 @@ export const xOfItself = (body: { kind: string }): boolean => body.kind === 'tri
 function saysX(effect: AbilityOf<'triggered'>['effect']): boolean {
   const text = JSON.stringify(effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined
     : typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'delayed' && ofSpell((v as { when: TriggerIR }).when) ? undefined : v));
-  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"') && !text.includes('"k":"energy","n":{"x":true}');
+  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"') && !/"k":"(?:energy|life)","n":\{"x":true\}/.test(text);
 }
 
 /** An X in a triggered ability that nothing defines, whatever else the card says. */
