@@ -75,14 +75,14 @@ const skipUnit: P<SkipWhat> = alt<P<SkipWhat>[]>(map(word('turn', 'turns'), () =
 
 /** "Skip your next turn", "target player skips their next two draw steps", "... skips their next combat phase this turn". */
 const skipNext: P<Steps> = map(
-  seq(opt(player), word('skip', 'skips'), word('your', 'their'), word('next'), opt(number), skipUnit, opt(lit('this turn'))),
+  seq(opt(player), word('skip', 'skips'), word('your', 'their'), word('next'), opt(alt<P<Quantity>[]>(number, map(word('x'), () => ({ x: true as const })))), skipUnit, opt(lit('this turn'))),
   ([p, , whose, , n, unit, thisTurn]) => {
     const who: PlayerRef = p ?? 'you';
     // "You skip their", "that player skips your": not a sentence about one player.
     if ((who === 'you') !== (whose === 'your')) return null;
-    if (n !== undefined && n < 1) return null;
+    if (typeof n === 'number' && n < 1) return null;
     if (thisTurn !== undefined && unit === 'turn') return null;
-    return one({ op: 'skip', who, unit, ...(n !== undefined && n > 1 ? { n } : {}), ...(thisTurn !== undefined ? { thisTurn: true as const } : {}) });
+    return one({ op: 'skip', who, unit, ...(n !== undefined && n !== 1 ? { n } : {}), ...(thisTurn !== undefined ? { thisTurn: true as const } : {}) });
   },
 );
 

@@ -165,7 +165,9 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
  */
 function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
   if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.differentNames) return null;
-  const names = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id).name.toLowerCase());
+  const by = prompt.body.differentNames;
+  const names = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => { const d = chars(state, lib, id); return by === true ? d.name.toLowerCase() : String(d[by] ?? 0); });
+  if (by !== true) return new Set(names).size === names.length ? null : 'Two of those have the same ' + (by === 'manaValue' ? 'mana value' : by) + ': choose ones that each have a different one.';
   return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
 }
 

@@ -98,7 +98,7 @@ export type PromptBody =
       /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
       allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true;
+      differentNames?: true | 'power' | 'toughness' | 'manaValue';
       /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
       atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** Collect evidence (CR 701.59a): what those chosen must have between them, or more; values as for atMost. */

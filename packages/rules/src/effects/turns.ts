@@ -112,7 +112,8 @@ export function endTurn(run: Run, step: StepOf<'endTurn' | 'endCombat' | '_endTu
 /** "Target player skips their next turn" (CR 500.11, 614.10). */
 export function skip(run: Run, step: StepOf<'skip'>): Out {
   const { state } = run;
-  const n = Math.max(1, times(step.n ?? 1));
+  const n = times(step.n === undefined ? 1 : whole(quantity(run, step.n)));
+  if (n === 0) return 'next';
   for (const seat of players(run, step.who, step.whoRef)) {
     if (!isPlaying(state, seat)) continue;
     for (let i = 0; i < n; i++) addSkip(state, { seat, what: step.unit, by: sourceName(run), ...(step.thisTurn ? { turn: state.turn.number } : {}) });

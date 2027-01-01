@@ -1388,7 +1388,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (unlimited && s.who === 'you' && !s.among) {
         if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: 'put any number of ' + filterText({ ...s.filter, zone: undefined }, false) + ' cards from your hand onto the battlefield' + (next.tapped ? ' tapped' : ''), used: 2 };
         if (next && (next.op === 'tap' || next.op === 'untap') && next.what.t === 'it') return { text: 'you may ' + next.op + ' any number of ' + filterText(s.filter, true) + ' you control', used: 2 };
-        return one('choose any number of ' + filterText(s.filter, true) + (s.differentNames ? ' with different names' : ''));
+        return one('choose any number of ' + filterText(s.filter, true) + (s.differentNames ? ' with different ' + (s.differentNames === true ? 'names' : s.differentNames === 'manaValue' ? 'mana values' : s.differentNames + 's') : ''));
       }
       if (s.among && s.filter.controller === 'you') {
         const chosen = 'choose any number of ' + filterText(s.filter, true) + ' that had a counter put on them this way';

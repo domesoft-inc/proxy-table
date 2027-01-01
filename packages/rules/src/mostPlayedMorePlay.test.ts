@@ -137,3 +137,35 @@ describe('a card type chosen as the effect is carried out (CR 608.2d)', () => {
     expect(['Ox A', 'Test Dial'].map((n) => getObject(t.sc.state, t.sc.id(n)).status.tapped)).toEqual([true, false]);
   });
 });
+
+describe('words of one sentence and its neighbours (text/sameWordsPlayed.ts)', () => {
+  it('cards that each differ: in name or in mana value, chosen or targeted (CR 201.2a, 601.2c)', () => {
+    const of = (n: string, cost: string) => readCard(n, 'Creature \u2014 Ox', cost, '', '2/2');
+    const yard = () => [of('One A', '{1}'), of('One B', '{1}'), of('Two', '{2}'), of('Nine', '{9}')];
+    const t = playedWhole({ hands: [[spell('Return any number of cards with different mana values from your graveyard to your hand.')], []], graveyards: [yard(), []] });
+    let asked = 0;
+    t.cast(0, 'Test Spell', (p, tt) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      const both = { k: 'chooseObjects' as const, objs: [tt.sc.id('One A'), tt.sc.id('One B')] };
+      if (asked++ === 0) expect(() => tt.d.act(p.seat, { t: 'answer', prompt: p.id, answer: both })).toThrow(/same mana value/);
+      return { k: 'chooseObjects', objs: ['One A', 'Two', 'Nine'].map((n) => tt.sc.id(n)) };
+    });
+    expect(zone(t, 'hand', 0).sort()).toEqual(['Nine', 'One A', 'Two']);
+    const x = playedWhole({ hands: [[spell('Return from your graveyard to the battlefield any number of target creature cards that each have a different mana value X or less.', '{X}{B}')], []], graveyards: [yard(), []] });
+    expect(() => x.cast(0, 'Test Spell', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), aimAt(['One A', 'One B'])))).toThrow(/different mana value/);
+  });
+  it('one of two things written out: a counter put or removed, a keyword lost; who is dealt damage gets it', () => {
+    const t = playedWhole({ battlefield: [[thing('Test Dial', '{T}: Put a charge counter on target artifact or remove one from it.'), thing('Test Bomb', '{T}: Draw a card, then put a fuse counter on Test Bomb. It deals damage equal to the number of fuse counters on it to target opponent. They gain control of Test Bomb.')], []], libraries: [[being('Top')], []] });
+    t.activate(0, 'Test Dial', 0, both(aimAt(['Test Bomb']), (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'put' } : undefined)));
+    expect(countersOf(t, 'Test Bomb', 'charge')).toBe(1);
+    t.activate(0, 'Test Bomb', 0, aimAt([1]));
+    expect([t.life(1), chars(t.sc.state, t.sc.lib, t.sc.id('Test Bomb')).controller]).toEqual([39, 1]);
+  });
+  it('protection from a card type chosen as it is given; a target attacking you; turns skipped for heads', () => {
+    const t = playedWhole({ battlefield: [[thing('Test Shield', '{T}: Target creature you control gains protection from the card type of your choice until end of turn.'), being('Ox A')], []], hands: [[spell('Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads.')], [spell('Destroy target creature.', '{B}', 'Kill')]] });
+    t.activate(0, 'Test Shield', 0, both(aimAt(['Ox A']), (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'sorcery' } : undefined)));
+    expect(JSON.stringify(chars(t.sc.state, t.sc.lib, t.sc.id('Ox A')))).toMatch(/sorcery/i);
+    const heads = t.cast(0, 'Test Spell', aimAt([1])).filter((e) => e.e.k === 'coin' && e.e.won).length;
+    expect((t.sc.state.turn.skips ?? []).length).toBe(heads);
+  });
+});

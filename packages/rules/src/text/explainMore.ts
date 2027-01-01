@@ -118,7 +118,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.not?.chosenType) out.push("that aren't of the chosen type");
   if (f.chosenColor) out.push('of the chosen color');
   if (f.chosenName) out.push('with the chosen name');
-  if (f.attackingYou) out.push('attacking you');
+  if (f.attackingYou) out.push(f.attackingYou === 'orWalker' ? 'attacking you or a planeswalker you control' : 'attacking you');
   if (f.attackingFoe) out.push('attacking one of your opponents');
   if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');

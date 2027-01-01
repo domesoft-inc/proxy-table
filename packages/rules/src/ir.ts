@@ -1263,8 +1263,8 @@ export type StepIR =
        * the cards come from one graveyard, which the chooser names first (CR 608.2d, 404.2).
        */
       any?: true;
-      /** "With different names": no two of those chosen may share one (CR 201.2). */
-      differentNames?: true;
+      /** "With different names": no two of those chosen may share one (CR 201.2); or a mana value, or a power. */
+      differentNames?: true | TotalStat;
       /** "a nonland card from it", after a hand was revealed: only among the cards the instruction before showed. */
       among?: true;
       /** "from among them", with more to follow about the same cards: only among the cards set aside (Ref aside). */
@@ -1386,7 +1386,7 @@ export type StepIR =
    * n (1 when absent) such turns, steps or phases of each player of who do not happen. thisTurn:
    * "skips their next combat phase this turn", gone when this turn is over.
    */
-  | { op: 'skip'; who: PlayerRef; whoRef?: Ref; unit: SkipWhat; n?: number; thisTurn?: true }
+  | { op: 'skip'; who: PlayerRef; whoRef?: Ref; unit: SkipWhat; n?: Quantity; thisTurn?: true }
   /** Which player, planeswalker or battle each of these attackers attacks is chosen again (CR 508.7; effects/reselect.ts). */
   | { op: 'reselect'; what: Ref }
   /** "The Ring tempts you" (CR 701.54; ring.ts). */
@@ -1790,8 +1790,8 @@ export interface ObjectFilter {
   chosenName?: true;
   /** "creatures that attacked this turn": a permanent that was declared as an attacker this turn (CR 508.1), from the turn's log. */
   attackedThisTurn?: true;
-  /** "creatures attacking you": the player, not a planeswalker they control (CR 506.2, 508.1b). */
-  attackingYou?: true;
+  /** "creatures attacking you": the player, not a planeswalker they control (CR 506.2, 508.1b); orWalker: "attacking you or a planeswalker you control". */
+  attackingYou?: true | 'orWalker';
   /** "Attacking one of your opponents": a player who is not you, no planeswalker (CR 506.2). */
   attackingFoe?: true;
   /** What few descriptions ask of an object, all of it to hold (traits.ts). */
@@ -3250,6 +3250,8 @@ export interface TargetReq {
   onePer?: 'opponent' | 'player';
   /** "controlled by different players": at most one of each player's, and no more asked for than min and max say. */
   apartPlayers?: true;
+  /** "With different names", "that each have a different mana value": no two of one name or value (CR 201.2a, 601.2c). */
+  apartBy?: TotalStat | 'name';
   /** "with total power 10 or less": what the targets have between them (CR 601.2c); values is filled in as they are asked for (division.ts). */
   atMost?: { stat: TotalStat; n: number; /** "With total mana value X or less": n is this amount as the targets are chosen (CR 107.3a), filled in with the values. */ by?: Quantity; values?: Record<string, number> };
   /** "with equal toughness": the same for every one of them; values as for atMost. 'graveyard': "from a single graveyard", all of one owner's (CR 404.2). */

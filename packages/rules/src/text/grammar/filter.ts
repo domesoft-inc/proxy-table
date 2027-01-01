@@ -334,6 +334,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
   map(seq(word('without'), word('a', 'an'), lazy(() => counterKind), lit('counter on (it|them)')), ([, , kind]) => ({ not: { counters: { kind } } })),
+  map(lit('attacking you or a planeswalker you control'), (): Suffix => ({ attackingYou: 'orWalker' })),
   map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
   map(lit('paired by ~'), (): Suffix => ({ pairedWithSource: true })),
   // (A Mount speaks of itself as "it": CR 702.171c.)

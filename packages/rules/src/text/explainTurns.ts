@@ -31,7 +31,8 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
     case 'skip': {
       const n = s.n ?? 1;
       const unit = UNIT[s.unit][n === 1 ? 0 : 1];
-      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : num(n) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
+      if (typeof n === 'object' && 'bound' in n && n.bound === 'flipsWon') return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + UNIT[s.unit][0] + ' for each coin that came up heads';
+      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : (typeof n === 'number' ? num(n) : w.amount(n)) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
     }
     case 'removeFromCombat': return 'remove ' + w.ref(s.what) + ' from combat';
   }

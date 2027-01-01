@@ -3,10 +3,11 @@
 import type { ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { manaRun } from './cost.js';
 import { count } from './quantity.js';
 import { thatRef } from './referents.js';
+import { withTogether } from './together.js';
 
 type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
@@ -70,12 +71,24 @@ const twoCombats: P<Steps> = map(seq(lit('after this'), opt(word('main')), word(
 export const watchedEver: P<{ when: TriggerIR; on: Ref }> = map(seq(word('when'), thatRef('creature', 'permanent', 'token'), alt(map(lit('leaves the battlefield'), () => 'leaves' as const), map(word('dies'), () => 'dies' as const)), ahead(punct(','))),
   ([, on, ev]) => ({ when: { ev }, on }));
 
+/** "Return any number of cards with different mana values from your graveyard to your hand", "Choose any number of creatures with different powers": chosen as it is carried out (CR 608.2d). */
+const apartFrom: P<Steps> = (t, i, c) => {
+  const r = withTogether(seq(word('return', 'choose'), lit('any number of'), not(word('target')), filterPhrase), t, i, c);
+  const by = r?.limit.apartBy;
+  if (!r || by === undefined) return null;
+  const [verb, , , f] = r.v;
+  const to = alt(map(lit('to your hand'), () => 'hand' as const), map(lit('to the battlefield'), () => 'battlefield' as const))(t, r.i, c);
+  const pick: StepIR = { op: 'chooses', who: 'you', filter: f.f, n: 99, upTo: true, any: true, differentNames: by === 'name' ? true : by };
+  if (verb === 'choose') return f.f.zone === undefined ? { v: [pick], i: r.i } : null;
+  if (!to || f.f.zone !== 'graveyard' || f.f.controller !== 'you') return null;
+  return { v: [pick, to.v === 'hand' ? { op: 'returnToHand', what: IT } : { op: 'move', what: IT, to: 'battlefield' }], i: to.i };
+};
 /** "Populate X times" (CR 701.36a): one after the other. */
 const populateTimes: P<Steps> = map(seq(word('populate'), alt(map(word('x'), (): Quantity => ({ x: true })), map(number, (n): Quantity => n)), word('times')), ([, times]) => [{ op: 'process', body: { steps: [{
   op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'each', filter: { types: ['creature'], controller: 'you', token: true } } } },
 }] }, times }]);
 
-export const playedClauses: P<Steps>[] = [allButBottom, counterAll, eachPicks, othersExiled, eachAttached, turnsForHeads, twoCombats, populateTimes];
+export const playedClauses: P<Steps>[] = [allButBottom, counterAll, eachPicks, othersExiled, eachAttached, apartFrom, turnsForHeads, twoCombats, populateTimes];
 
 /** Later moments of a turn (CR 603.7): "at the beginning of the next combat", "at the beginning of your next first main phase". */
 export const combatLater: P<TriggerIR> = alt<P<TriggerIR>[]>(
