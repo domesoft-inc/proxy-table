@@ -52,6 +52,8 @@ function mainsUntilSecond(state: GameState): number | null {
 export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   const { state, memo } = run;
   const [what] = step.phases;
+  // CR 500.10a: "you get" one in your own turn only.
+  if (step.yours && state.turn.active !== run.you) return 'next';
   // CR 500.9: another end step comes directly after the one being played.
   if (what === 'end' && state.turn.step === 'end') {
     state.turn.extraEnds = (state.turn.extraEnds ?? 0) + 1;
@@ -63,8 +65,6 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
     emit(state, 'public', { k: 'note', text: 'After this step there is an extra upkeep step (' + sourceName(run) + ').' });
     return 'next';
   }
-  // CR 500.10a: "you get" one in your own turn only.
-  if (step.yours && state.turn.active !== run.you) return 'next';
   // After the ending phase a turn has nothing the game could go on with by itself: the players do it.
   if (state.stage !== 'playing' || phaseOf(state.turn.step) === 'ending') {
     return MANUAL('The game does not add a phase after the ending phase by itself: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
