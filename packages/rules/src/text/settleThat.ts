@@ -373,7 +373,9 @@ export function settleThat(said: Body): Settled {
   const { more, targets } = (b.when ?? {}) as Partial<TriggerIR>;
   const aimed = more?.aboutTarget ? targets ?? more.targetsOnly ?? {} : undefined;
   // ("Whenever you cast a spell that targets ..." says nothing more of the spell: it is a spell all the same.)
-  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? b.when?.filter ?? (b.when?.ev === 'cast' && !b.when.or ? {} : undefined);
+  // "Whenever ~ or another creature you control dies": of either, what the other is said to be.
+  const either = b.when?.filter?.nameIsSelf && b.when.or?.length === 1 && b.when.or[0]?.ev === b.when.ev && (b.when.or[0] as TriggerIR).filter?.other ? (b.when.or[0] as TriggerIR).filter : undefined;
+  const about = (aimed as { nameIsSelf?: true } | undefined) ?? b.when?.opposing ?? either ?? b.when?.filter ?? (b.when?.ev === 'cast' && !b.when.or ? {} : undefined);
   if (b.when && about && about.nameIsSelf !== true) {
     const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' && !aimed ? 'stack' : 'battlefield') };
     start.cur = event;
