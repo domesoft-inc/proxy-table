@@ -15,7 +15,7 @@ import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
-import { holdPhased, phaseOut } from '../phasing.js';
+import { holdPhased, holdPhasedFor, phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn, objectCant } from '../playerRules.js';
 import { canUnattach, unattach } from '../unattach.js';
 import type { Answer } from '../prompts.js';
@@ -201,7 +201,10 @@ export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
     const gone = phaseOut(state, run.lib, ids);
     holdPhased(state, gone);
     noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
-  } else phaseOut(state, run.lib, ids);
+  } else {
+    const gone = phaseOut(state, run.lib, ids);
+    if (step.until === 'endOfYourNextTurn') holdPhasedFor(state, gone, run.you);
+  }
   run.memo.them = ids;
   return 'next';
 }
@@ -377,6 +380,7 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   if (what !== undefined && seat !== undefined && auraMayGoOnPlayer(run, what, chars(state, lib, what).controller, seat)) attachToPlayer(state, lib, what, seat);
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
+  if (step.thenWhat) memo.them = [what];
   return 'next';
 }
 

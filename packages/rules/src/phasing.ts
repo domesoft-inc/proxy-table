@@ -85,6 +85,11 @@ export function holdPhased(state: GameState, ids: readonly ObjId[]): void {
   for (const p of state.phased ?? []) if (ids.includes(p.id)) p.held = true;
 }
 
+/** These, just phased out, can't phase in until the end of this player's next turn. */
+export function holdPhasedFor(state: GameState, ids: readonly ObjId[], seat: Seat): void {
+  for (const p of state.phased ?? []) if (ids.includes(p.id)) p.after = { seat };
+}
+
 /** Those that a permanent held phased out come back as it leaves (CR 610.3); tapped where it says so. */
 export function phaseBack(state: GameState, held: readonly { id: ObjId; tapped?: true }[]): void {
   const back = held.filter((h) => state.phased?.some((p) => p.id === h.id));
@@ -117,7 +122,10 @@ export function phasingStep(state: GameState, lib: CardLibrary, active: Seat): v
     if (isPlaying(state, before)) break;
     seats.add(before);
   }
-  const coming = (state.phased ?? []).filter((p) => p.with === undefined && !p.held && seats.has(p.seat)).map((p) => p.id);
+  // "Until the end of your next turn, they can't phase in": not in any untap step up to the one that turn begins with, that one included.
+  const waits = (p: PhasedOut): boolean => p.after !== undefined && p.after.begun !== true && isPlaying(state, p.after.seat);
+  const coming = (state.phased ?? []).filter((p) => p.with === undefined && !p.held && !waits(p) && seats.has(p.seat)).map((p) => p.id);
   phaseOut(state, lib, allChars(state, lib, 'battlefield').filter((d) => d.controller === active && d.keywords.includes('phasing')).map((d) => d.id));
   phaseIn(state, coming);
+  for (const p of state.phased ?? []) if (p.after?.seat === active) p.after.begun = true;
 }

@@ -626,7 +626,8 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), alt(lit("you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"), lit('you may activate ~ loyalty abilities any time you could cast an instant'))),
     ([held]) => ({ mods: [rule({ k: 'loyaltyAnyTime' })], ...(held !== undefined ? { cond: held[1] } : {}) })),
   map(lit("you may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"), () => ({ mods: [rule({ k: 'loyaltyAnyTime', yours: true })] })),
-  map(lit('you may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once'), () => ({ mods: [rule({ k: 'loyaltyTwice' })] })),
+  map(seq(opt(seq(lit('as long as'), condition, punct(','))), lit('you may activate'), opt(word('the')), lit('loyalty abilities of'), alt(map(lit('planeswalkers you control'), () => false), map(lit('~'), () => true)), lit('twice (each|this) turn rather than only once')),
+    ([held, , , , self]) => ({ mods: [rule({ k: 'loyaltyTwice', ...(self ? { self: true as const } : {}) })], ...(held !== undefined ? { cond: held[1] } : {}) })),
   // What an Equipment may be attached to (CR 704.5n).
   map(seq(lit('~ can be attached only to a'), lazy(() => filterPhrase)), ([, f]) => (f.plural || !f.f.types?.includes('creature') || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'attachOnly', to: f.f })] })),
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),

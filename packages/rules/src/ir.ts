@@ -201,7 +201,11 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
-      less?: { n: number; per?: Quantity; cond?: ConditionIR; /** "... costs {1} more to activate for each card in your hand": so much dearer, not cheaper. */ more?: true;
+      less?: { n: number; per?: Quantity; cond?: ConditionIR;
+        /** "... costs {1}{U} less ...": the mana of a color beside the generic n (CR 118.7c-d). */
+        colored?: CostSymbol[];
+        /** "... costs {1} more to activate for each card in your hand": so much dearer, not cheaper. */
+        more?: true;
         /** "... if it targets a colorless creature": only with such a target. */
         targets?: ObjectFilter;
         /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
@@ -313,8 +317,8 @@ export interface CostIR {
   /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
   free?: true;
 }
-/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b). */
-export type Alike = 'cardType' | 'color' | 'name' | 'names';
+/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b); yard: the one graveyard they lie in, anybody's (CR 404.2). */
+export type Alike = 'cardType' | 'color' | 'name' | 'names' | 'yard';
 
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
@@ -469,7 +473,7 @@ export type StepIR =
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
       /** opponentMonarch: "until an opponent becomes the monarch", whatever becomes of the source (CR 610.3, 726.3). */
-      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
+      until?: 'sourceLeaves' | 'opponentMonarch'; linked?: true; /** With linked and faceDown: "You may look at cards exiled with ~" is another ability of the source (text/links.ts). */ looked?: true; faceDown?: true; /** With faceDown: "you may look at that card for as long as it remains exiled" (CR 406.3). */ mayLook?: true;
       /** On exile only, airbend: while a card stays exiled its owner may cast it for this cost rather than its mana cost (CR 118.9, 701.65a). */
       castFor?: CostSymbol[];   // CR 701
       /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
@@ -509,6 +513,8 @@ export type StepIR =
       some?: true;
       /** For discard: "their hand", of several players: every card there; n is then not used. */
       all?: true;
+      /** With all: what was spoken of before is still "it" afterwards ("... and returns to their hand each card they exiled this way"). */
+      keepIt?: true;
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
       unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
@@ -543,7 +549,7 @@ export type StepIR =
   /** "That player loses all unspent mana" (CR 106.4). */
   | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
-  | { op: 'anotherCounter'; on: Ref; each?: true }
+  | { op: 'anotherCounter'; on: Ref; each?: true; /** With each: "or remove one from it", chosen for each kind (CR 608.2d). */ orRemove?: true }
   /** "Unlock a locked door of a Room you control": one door, chosen as this resolves (CR 709.5, 608.2d). of: of that Room only. lock: or a door that is unlocked is locked instead. */
   | { op: 'unlock'; of?: Ref; lock?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -559,7 +565,7 @@ export type StepIR =
   /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
   | { op: 'behold'; filter: ObjectFilter; /** What was spoken of before is still "it" afterwards ("untap that land"). */ keepIt?: true }
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
-  | { op: 'revealCards'; what: Ref }
+  | { op: 'revealCards'; what: Ref; /** "Turn the exiled card face up": cards in exile, which stay there (CR 406.3). */ up?: true }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   /** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four" (CR 122.1, 608.2d): how many is chosen now. */
   /** "The top creature card of your graveyard": the last of those that fit that was put there; nobody chooses it (CR 404.2). */
@@ -604,7 +610,7 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand' | 'exile'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; /** The card exiled is "exiled with ~" for another ability of the source (CR 607.2a; text/links.ts). */ linked?: true; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand' | 'exile'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
       /** Whose library, when who looks at it is another player: "that player's", "target opponent's". The cards go back to it, or to that player's graveyard. */
@@ -927,6 +933,8 @@ export type StepIR =
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
       attackingWho?: PlayerRef;
+      /** "a token that's blocking that creature": it enters blocking it, where its controller is who that creature attacks (CR 509.4). */
+      blocking?: Ref;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
       /** Incubate: each enters with that many counters (CR 701.53a, 122.6). */
@@ -1132,7 +1140,8 @@ export type StepIR =
       cost?: CostSymbol[] }
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
-      until?: 'sourceLeaves' }                                                        // CR 702.26
+      /** endOfYourNextTurn: "until the end of your next turn, they can't phase in": no untap step before that turn is over brings them back. */
+      until?: 'sourceLeaves' | 'endOfYourNextTurn' }                                  // CR 702.26
   /**
    * "You may reveal a sorcery card you own from outside the game and put it into your hand" (CR 400.11, 400.11b; outside.ts).
    * Never more than an offer: the engine cannot know which cards a player owns, so none may always be chosen.
@@ -1140,7 +1149,7 @@ export type StepIR =
   | { op: 'outside'; /** Only what text/grammar/outside.ts OUTSIDE_FIELDS lists. */ filter: ObjectFilter; n: number; to: 'hand' | 'libraryTop' | 'libraryShuffled'; reveal?: true;
       /** "... or choose a face-up artifact card you own in exile". */
       orExile?: true }
-  | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+  | { op: 'search'; who: PlayerRef; /** What is exiled is "exiled with ~" for another ability of the source (CR 607.2a; text/links.ts). */ linked?: true; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
       /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
@@ -1441,7 +1450,7 @@ export type StepIR =
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
-  | { op: 'attach'; what: Ref; to: Ref; /** With pick 'to', "to another creature": not what it is attached to now. */ elsewhere?: true; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
+  | { op: 'attach'; what: Ref; to: Ref; /** What was attached is "it" from here on: "you may attach an Equipment you control to that creature. If you do, unattach it ...". */ thenWhat?: true; /** With pick 'to', "to another creature": not what it is attached to now. */ elsewhere?: true; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
    * asking: the controller confirms with the card's words in front of the table, and saying no
@@ -3246,6 +3255,8 @@ export type RuleModIR =
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "You may look at face-down creatures you don't control any time" (CR 708.5): the controller of the rule sees them, nobody else (castWays.ts seenFaceDown). */
   | { k: 'lookAtFaceDown' }
+  /** "You may look at cards exiled with ~" (CR 406.3): whoever controls ~, as of a card hidden away (linked.ts noteHidden; text/links.ts marks what it exiles). */
+  | { k: 'lookAtExiled' }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
   | { k: 'revealTop'; who: PlayerRef }
   /** "Your opponents play with their hands revealed" (CR 402.3, 701.20): everybody sees the hands of these players. */
@@ -3270,8 +3281,8 @@ export type RuleModIR =
   /** "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant" (CR 606.3): of the source alone; still one each turn (casting.ts activateProblem). */
   /** Of ~; yours: of every planeswalker its controller has (CR 606.3). */
   | { k: 'loyaltyAnyTime'; yours?: true }
-  /** "You may activate the loyalty abilities of planeswalkers you control twice each turn" (CR 606.3). */
-  | { k: 'loyaltyTwice' }
+  /** "You may activate the loyalty abilities of planeswalkers you control twice each turn" (CR 606.3); self: of ~ alone. */
+  | { k: 'loyaltyTwice'; self?: true }
   /** "For each planeswalker you control, you may activate one of its loyalty abilities once this turn as though none of them had been": one time more for each of these in force (CR 606.3). */
   | { k: 'loyaltyAgain' }
   /** "~ can be attached only to a creature with power 3 or greater": asked as it is attached and ever after (CR 704.5n; sba.ts attachesOnly). */
@@ -3345,7 +3356,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'keepsMana' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'keepsMana' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' | 'loyaltyTwice' | 'altCostOf' | 'lookAtFaceDown' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:
@@ -3712,7 +3723,9 @@ export interface TargetReq {
    * "Target creature of their choice", "... of defending player's choice": that player chooses it as the triggered
    * ability is put on the stack (CR 601.2c, 603.3d). Whether it is legal is still judged for the ability's controller.
    */
-  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt';
+  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt' | /** "Target creature of an opponent's choice", in any spell or ability (aims.ts). */ 'anOpponent';
+  /** With chosenBy 'anOpponent': "... they control", of the opponent who chooses. */
+  ofPicker?: true;
   /**
    * "That player chooses target player who controls more creatures than they do and is their opponent": with chosenBy
    * 'thatPlayer', an opponent of the one who chooses, of whom this amount (said of "that player") is more, or less, than it

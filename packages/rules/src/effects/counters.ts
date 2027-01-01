@@ -77,10 +77,18 @@ export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers
     }));
   }
   const a = answers?.[0];
+  if (step.each && step.orRemove && !answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing what loses a counter',
+      body: { k: 'modes', min: 0, max: kinds.length, texts: kinds.map((k) => 'Remove a ' + k + ' counter instead of putting one more.') }, default: { k: 'modes', modes: [] },
+    }));
+  }
+  const off = new Set(step.orRemove && a?.k === 'modes' ? a.modes.map((i) => kinds[i]) : []);
   const one = a?.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = rulesInForce(state, lib);
   for (const kind of step.each ? kinds : [one]) {
+    if (off.has(kind) && 'obj' in on) { if (!counterStays(state, lib, on.obj, kind)) changeCounters(state, on, kind, -1, run.you); continue; }
     if (countersForbidden(state, lib, on, kind, force)) continue;
     if ('obj' in on) putCounters(state, lib, on.obj, kind, 1, run.you);
     else putPlayerCounters(state, lib, on.player, kind, 1, run.you);

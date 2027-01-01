@@ -14,7 +14,8 @@ import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
-import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
+import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer, takeAnswers } from './agenda.js';
+import { nextAim, opponentAims, takeAim } from './aims.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { tax as commanderTax } from './commander.js';
@@ -466,7 +467,7 @@ export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id
 
 /** What is in force about the loyalty abilities of every planeswalker its controller has (CR 606.3). */
 const loyaltyRules = (state: GameState, lib: CardLibrary, d: Derived): RuleModIR[] => (!d.types.includes('planeswalker') ? []
-  : rulesInForce(state, lib).filter((f) => f.controller === d.controller).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
+  : rulesInForce(state, lib).filter((f) => f.controller === d.controller && !(f.rule.k === 'loyaltyTwice' && f.rule.self && f.source !== d.id)).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
 /** How many times loyalty abilities of a permanent may be activated in a turn: once, or twice, and once more for each effect that says so (CR 606.3). */
 const loyaltyTimes = (state: GameState, lib: CardLibrary, d: Derived): number => {
   const rules = loyaltyRules(state, lib, d);
@@ -948,11 +949,13 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
     case 'targets': {
       // CR 601.2c.
-      if (t.stage > 0) {
+      const reqs = announcedReqs(state, lib, obj);
+      const shared = opponentAims(reqs);
+      if (t.stage > 0 && !shared) {
         st.targets = takeAnswer(state, 'targets').chosen;
         return next('divide');
       }
-      const reqs = announcedReqs(state, lib, obj);
+      if (t.stage > 0) takeAim(obj, reqs, takeAnswers(state).answers[0]);
       if (reqs.length === 0) return next('divide');
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
@@ -961,6 +964,14 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
         endCast(state, 'cancelled');
+        return;
+      }
+      if (shared) {
+        // "... of an opponent's choice": one question after the other (aims.ts).
+        const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+        if (asked === null) return next('divide');
+        if (asked === 'none') endCast(state, 'cancelled');
+        else ask(state, asked, { ...t, stage: 1 });
         return;
       }
       const prompt = makePrompt(state, {
@@ -1740,6 +1751,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;
   const d = chars(state, lib, it.id);
+  if (req.ofPicker && obj.stack?.picker !== undefined && d.controller !== obj.stack.picker) return false;
   if (req.ofItsController) {
     const about = itOf(state, lib, obj.stack?.bindings ?? {});
     if (!about || d.controller === about.controller || !d.types.some((type) => about.types.includes(type))) return false;
