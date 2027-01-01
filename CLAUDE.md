@@ -12,8 +12,9 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
 - `npm test` and `npm run typecheck` from the root; both must pass before a commit.
   `npm test -w <package>` does not work. One file: `npx vitest run <path>`; one
   package: `npx vitest run packages/<name>/`.
-- `npm run lint` must pass before a commit too (about a minute). It looks for mistakes, not style; a rule
-  that is wrong for this code is tuned in `eslint.config.mjs`, not worked around in the source.
+- `npm run lint` must pass before a commit too (two to three minutes, about 4 GB of memory). It looks for
+  mistakes, not style; a rule that is wrong for this code is tuned in `eslint.config.mjs`, not worked
+  around in the source.
 - `COCKATRICE_DIR=<folder> npm test` also runs the tests that read a real Cockatrice folder.
 - The `tests` GitHub workflow runs typecheck and the whole suite on every pull request and on `main`.
   A push to a branch runs only the packages it touches and those that use them (`branch tests`); the
