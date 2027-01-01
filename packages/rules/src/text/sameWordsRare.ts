@@ -37,7 +37,6 @@ export const SAME_RARE: readonly Pair[] = [
   // Who else is hit by the same amount (CR 120.1).
   [/(~|This (?:artifact|creature|enchantment)|It) deals damage equal to ([^.\n]+?) to (each creature(?: (?:with|without) flying)?) and each player\./g, '$1 deals X damage to $3 and each player, where X is $2.'],
   [/^(~ deals \d+ damage to each opponent\.) Those players each (discard|lose|mill)/gm, (_all: string, hit: string, verb: string) => hit + ' Each opponent ' + verb + 's'],
-  [/(^|: )~'s controller sacrifices it and draws a card\./gm, '$1Sacrifice ~. Draw a card.'],
   [/^Choose (target spell or permanent that's (?:[a-z]+ or )?[a-z]+)\. Its owner puts it on their choice of the top or bottom of their library\./gm, 'The owner of $1 puts it on their choice of the top or bottom of their library.'],
   [/^Choose (up to \w+ target cards) in graveyards\. The owners of those cards shuffle them into their libraries\./gm, "Shuffle $1 from graveyards into their owners' libraries."],
   [/\b(target creature) (?:~|this creature) is blocking\b/g, '$1 blocked by ~'],
