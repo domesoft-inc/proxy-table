@@ -93,7 +93,14 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     for (const [file, about] of Object.entries(files)) {
       if (about.next === undefined) continue;
       const { next, ...before } = about;
-      const text = (await folder.exists(file)) ? await folder.read(file) : undefined;
+      let text: string | undefined;
+      try {
+        text = (await folder.exists(file)) ? await folder.read(file) : undefined;
+      } catch (error) {
+        // Looked at again next time; the other decks do not wait for it.
+        console.warn('Deck file out of reach: ' + file, error);
+        continue;
+      }
       // Written, or cut off in the middle of it (then it is written again). Half a file that says anything else is the player's.
       if (text !== undefined && (text === next || (!whole(text) && next.startsWith(text)))) {
         // (made is the deck it was to say, so that nothing reads the name out of half a file.)
@@ -107,6 +114,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
   const save = async (deck: StoredDeck): Promise<void> => {
     const files = await known();
     await settle(files);
+    if (Object.values(files).some((about) => about.id === deck.id && about.next !== undefined)) throw new Error('The file of this deck cannot be read right now.');
     let old = Object.keys(files).find((file) => files[file]!.id === deck.id && !files[file]!.theirs);
     // Changed by hand while the deck changed here too: forgotten, so the next look reads it as a deck of its own.
     if (old !== undefined && (await folder.exists(old)) && (await folder.read(old)) !== files[old]!.disk) {
@@ -169,7 +177,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     if (Object.values(files).some((about) => about.stale)) await tidy(files);
     for (const file of cods(there)) {
       if (closed) break;
-      if (files[file]?.stale) continue;
+      if (files[file]?.stale || files[file]?.next !== undefined) continue;
       try {
         const text = await folder.read(file);
         const about = files[file];

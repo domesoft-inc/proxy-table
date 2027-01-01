@@ -641,6 +641,30 @@ describe('a deck file when the app is closed in the middle', () => {
     expect(at.files.get(next.name + '.cod')).toBe(writeCod(storedToDeckList(next)));
   });
 
+  it('keeps no other deck waiting while that file cannot be read, and finishes it once it can', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Hearth');
+    await decks.save(deck);
+    const { write, read } = at;
+    at.write = async (name, text) => { await write(name, text.slice(0, text.length / 2)); throw new Error('closed'); };
+    await deckFolder(at, store).save(deck).catch(() => {});
+    at.write = write;
+    at.read = async (name) => { if (name === 'Hearth.cod') throw new Error('in use'); return read(name); };
+    const other = named('Harbor');
+    await decks.save(other);
+    const copies = deckFolder(at, store);
+    await copies.save(other);
+    await copies.scan();
+    expect(at.files.get('Harbor.cod')).toBe(writeCod(storedToDeckList(other)));
+    await expect(copies.save(deck)).rejects.toThrow('cannot be read');
+    at.read = read;
+    await copies.save(deck);
+    await copies.scan();
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    expect(at.files.get('Hearth.cod')).toBe(writeCod(storedToDeckList(deck)));
+    expect((await decks.list()).map((d) => d.name).sort()).toEqual(['Harbor', 'Hearth']);
+  });
+
   it('leaves half a file alone that is not what was being written', async () => {
     const { at, store, decks } = table();
     const deck = named('Harbor');
