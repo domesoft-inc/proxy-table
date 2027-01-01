@@ -38,6 +38,9 @@ export interface ShieldPlan {
 
 const isAmount = (s: PreventionShield): s is PreventionShield & { left: number; id: string } => s.left !== undefined && s.id !== undefined;
 
+/** Whether a shield is still there: of this turn, or until a turn that has not begun. */
+export const shieldLasts = (state: GameState, s: PreventionShield): boolean => s.until !== undefined || s.turn === state.turn.number;
+
 /** The amount shields of this turn that still prevent something. */
 export function amountShields(state: GameState): (PreventionShield & { left: number; id: string })[] {
   return (state.shields ?? []).filter(isAmount).filter((s) => s.turn === state.turn.number && s.left > 0);

@@ -5,10 +5,10 @@ import type { Card } from '@proxytable/shared';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { GameEvent } from '../events.js';
 import type { AbilityIR, Confidence, StepIR } from '../ir.js';
-import { printedName } from '../library.js';
+import { extendLibrary, makeDef, printedName } from '../library.js';
 import { dataSpan } from '../ir.js';
 import type { Answer, Prompt } from '../prompts.js';
-import type { WireCard } from '../library.js';
+import type { DefKey, WireCard } from '../library.js';
 import type { ObjId, Seat } from '../state.js';
 import { stackTop } from '../state.js';
 import { isAutomatic } from '../effects/automatic.js';
@@ -247,6 +247,17 @@ export const both = (...choosers: Chooser[]): Chooser => (prompt, t) => {
   }
   return undefined;
 };
+
+/** The card as the host of a game hands it to the engine for a player who owns it outside the game: added to the library, and named by its key. */
+export function supply(t: PlayTable, seat: Seat, ...cards: CardSpec[]): DefKey[] {
+  const defs = cards.map((c) => makeDef({ owner: seat, card: c.card, extra: c.extra, ...(c.back ? { back: c.back.card, extraBack: c.back.extra } : c.extraBack ? { extraBack: c.extraBack } : {}) }));
+  t.sc.lib = extendLibrary(t.sc.lib, defs);
+  return defs.map((d) => d.key);
+}
+
+/** Brings in these cards, which the player has outside the game, when the 'outside' question comes. */
+export const bring = (...cards: CardSpec[]): Chooser => (prompt, t) =>
+  (prompt.body.k === 'outside' ? { k: 'outside', defs: supply(t, prompt.seat, ...cards), objs: [] } : undefined);
 
 /** A playTable that throws as soon as the engine leaves something to the players: for cards that are to be carried out whole. */
 export function playedWhole(opts: ScenarioOptions = {}): PlayTable {

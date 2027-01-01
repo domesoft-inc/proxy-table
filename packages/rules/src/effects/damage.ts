@@ -6,7 +6,7 @@ import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
 import type { ObjectFilter, Quantity, Ref } from '../ir.js';
-import { ALL_OF_IT } from '../shields.js';
+import { ALL_OF_IT, shieldLasts } from '../shields.js';
 import { chosenFor } from '../chosen.js';
 import { matchesFilter } from '../triggers.js';
 import { SOURCE_TITLE } from '../promptTitles.js';
@@ -396,7 +396,7 @@ function againstChosen(run: Run, step: StepOf<'prevent'>, given: ObjectFilter, a
   if (chosen === null) return 'next';
   if (typeof chosen !== 'string') return chosen.ask;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
-  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+  state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs: step.player ? [] : objs, side: 'to', from: { id: chosen, filter: clone(filter), you: run.you },
     ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...(step.nextTime ? { nextTime: true as const, left: ALL_OF_IT, id } : next !== undefined ? { left: next, id } : {}), ...riders(run, step),
   }];
@@ -434,11 +434,11 @@ export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | n
   const objs = open ? [] : now;
   const id = step.told ? newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x)) : null;
   memo.shield = id;
-  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+  state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     ...(id ? { id } : {}),
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
-    ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(open ? { ...open, you: run.you } : {}),
+    ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(step.dur ? { until: run.you } : {}), ...(open ? { ...open, you: run.you } : {}),
     ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}), ...riders(run, step),
   }];
   // After "creatures other than target creature", "it" is that creature.
@@ -472,7 +472,7 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
   if (n <= 0 || (objs.length === 0 && seats.length === 0)) return 'next';
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
-  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+  state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
     ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: true as const } : {}), ...riders(run, step),
   }];

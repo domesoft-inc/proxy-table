@@ -20,7 +20,7 @@ import type { P, ParseCtx } from './kit.js';
 import { alt, lazy, lit, longest, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import type { KeywordRead } from './keyword.js';
-import { betweenNon } from './filter.js';
+import { betweenNon, filterPhrase } from './filter.js';
 import { keywordItems, keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
 import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, keywordName, PLAIN_KEYWORDS, singular, subtype, subtypeWord } from './vocab.js';
@@ -209,7 +209,10 @@ const hasBase: P<BecomeMod[]> = alt(
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
 /** "have base power and toughness X/X" in an instruction: X is worked out as it runs (CR 107.3, 608.2h). */
-const sizedBase: P<BecomeMod[]> = map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t));
+const sizedBase: P<BecomeMod[]> = alt(
+  // "Its base power becomes equal to the number of Towns you control", in the words sameWords.ts puts it in (CR 613.4b).
+  map(seq(word('has'), lit('base power equal to the number of'), lazy(() => filterPhrase)), ([, , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? setPT({ count: f.f }, null) : null)),
+  map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t)));
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */

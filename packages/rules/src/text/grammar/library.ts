@@ -397,6 +397,8 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
     const c = chosen(f.f, n, ['hand']);
     return c === null ? null : [c, { op: 'revealCards', what: { t: 'it' } }];
   }),
+  // "You may reveal that card and put it into your hand", of the card just looked at, in the words sameWords.ts puts it in (CR 701.20a).
+  map(lit('put that card revealed into your hand'), (): Steps => [{ op: 'returnToHand', what: { t: 'it' } }, { op: 'revealCards', what: { t: 'it' } }]),
   // "return a creature card from your graveyard to your hand": chosen as the effect resolves (CR 608.2d).
   map(seq(word('return'), howMany, filterPhrase, lit('to your hand')), ([, n, f]): Steps | null => {
     if (f.f.zone !== 'graveyard' || f.f.controller !== 'you') return null;
@@ -404,10 +406,11 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
     return c === null ? null : [c, { op: 'returnToHand', what: { t: 'it' } }];
   }),
   // "That many": as many as the instruction before sacrificed or discarded (settleThatMany.ts).
-  map(seq(word('return'), alt(howMany, map(thatMany, (n) => ({ n }))), filterPhrase, lit('to the battlefield'), opt(word('tapped'))), ([, n, f, , tapped]): Steps | null => {
-    if (f.f.zone !== 'graveyard' || f.f.controller !== 'you') return null;
+  // (The total in the order sameWords.ts puts it: "return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield".)
+  map(seq(word('return'), alt(howMany, map(thatMany, (n) => ({ n }))), filterPhrase, lit('to the battlefield'), opt(word('tapped')), opt(seq(lit('with total mana value'), number, lit('or less')))), ([, n, f, , tapped, total]): Steps | null => {
+    if (f.f.zone !== 'graveyard' || f.f.controller !== 'you' || (total !== undefined && !f.plural)) return null;
     const c = chosen(f.f, n, ['graveyard']);
-    return c === null ? null : [c, { op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}) }];
+    return c === null ? null : [total === undefined ? c : { ...c, atMost: { stat: 'manaValue', n: total[1] } } as StepIR, { op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}) }];
   }),
 );
 

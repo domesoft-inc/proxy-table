@@ -5,7 +5,7 @@
 // never deadlock on an absent player (CR 101.4 and docs/RULES-ENGINE.md sections 2.4, 7).
 // Whether an answer is LEGAL is decided by the module that asked (contracts.PROMPT_OWNER);
 // isAnswerShape below only checks that it is the right kind of answer and well formed.
-import type { Alike, CostIR, TargetReq } from './ir.js';
+import type { Alike, CostIR, ObjectFilter, TargetReq } from './ir.js';
 import type { ManaType, ObjId, Seat, Target, ZoneName } from './state.js';
 import type { Color } from '@proxytable/shared';
 
@@ -107,6 +107,16 @@ export type PromptBody =
       shareLandType?: true;
       /** "Two that share a card type" (CR 205.2a), "three with different names": an answer whose cards do not go together is refused (answers.ts). */
       alike?: Alike }
+  /**
+   * CR 400.11b: choose up to max cards you own from outside the game. The engine holds only the cards the
+   * game was given, so the client looks through the player's own card files with filter (outside.ts
+   * outsideFits) and its server adds the chosen cards' definitions to the library before the answer is applied.
+   */
+  | { k: 'outside'; filter: ObjectFilter; max: number; text: string;
+      /** The color identity of their commanders (CR 903.4): a client says which cards are outside it, nothing is refused for it. */
+      identity: Color[];
+      /** "... or choose a face-up card you own in exile": the ones that fit. */
+      exile?: ObjId[] }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }
@@ -146,6 +156,8 @@ export type Answer =
   | { k: 'commanderToCommand'; move: boolean }
   | { k: 'yesNo'; yes: boolean }
   | { k: 'chooseObjects'; objs: ObjId[] }
+  /** The definitions chosen (DefKey, of the player's own cards in the library), and what was chosen in exile; both empty: none. */
+  | { k: 'outside'; defs: string[]; objs: ObjId[] }
   | { k: 'choosePlayer'; seat: Seat }
   | { k: 'chooseColor'; color: Color }
   | { k: 'chooseNumber'; n: number }
@@ -246,6 +258,7 @@ export function isAnswerShape(body: PromptBody, answer: unknown): answer is Answ
     case 'commanderToCommand': return has('move') && isBool(a.move);
     case 'yesNo': return has('yes') && isBool(a.yes);
     case 'chooseObjects': return has('objs') && isArrayOf(a.objs, isString);
+    case 'outside': return has('defs', 'objs') && isArrayOf(a.defs, isString) && isArrayOf(a.objs, isString);
     case 'choosePlayer': return has('seat') && isCount(a.seat);
     case 'chooseColor': return has('color') && isString(a.color) && ['W', 'U', 'B', 'R', 'G'].includes(a.color);
     case 'chooseNumber': return has('n') && typeof a.n === 'number' && Number.isInteger(a.n);

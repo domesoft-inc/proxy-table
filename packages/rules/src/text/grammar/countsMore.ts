@@ -110,6 +110,8 @@ const oneSide: P<Ref> = (t, i, c) => {
       if (r) return { v: { t: 'target', i: -i, req: { what: 'player', players, min: 1, max: 1, text: w } }, i: r.i };
     }
   }
+  const its = lit("its controller's")(t, i, c) ?? lit('its controller controls')(t, i, c);
+  if (its) return { v: { t: 'it' }, i: its.i };
   const chosen = lit("the chosen (player|opponent) controls")(t, i, c) ?? lit("the chosen (player's|opponent's)")(t, i, c);
   return chosen && { v: { t: 'player', p: 'chosenPlayer' }, i: chosen.i };
 };
@@ -145,6 +147,12 @@ export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit('the damage dealt to your opponents this turn'), lit('the total damage dealt to your opponents this turn'), lit('the total amount of damage dealt to your opponents this turn')), () => ({ happened: 'damageTaken' as const, who: 'opponents' as const })),
   map(seq(lit('the number of'), colorWord, lit('mana symbols in the mana costs of permanents you control')), ([, c]) => ({ devotion: c })),
   map(seq(lit('the number of'), ofOneSide(true)), ([, q]) => q),
+  // "The total number of instant and sorcery cards you own in exile and in your graveyard": both added up.
+  map(seq(alt(lit('the number of'), lit('the total number of')), filterPhrase, lit('and in your graveyard')), ([, f]) => {
+    const { controller, zone, ...what } = f.f;
+    return f.plural && zone === 'exile' && controller === 'you' ? { minus: [{ count: f.f }, { times: -1, of: { count: sortFilter({ ...what, controller: 'you' as const, zone: 'graveyard' as const }) } }] as [Quantity, Quantity] } : null;
+  }),
+  map(seq(lit('the number of cards'), alt(lit('that player has'), lit("they've"), lit('they have')), lit('drawn this turn')), () => ({ happened: 'cardDrawn' as const, who: 'thatPlayer' as const })),
   lostByThem,
   map(alt(lit('the damage dealt to you this turn'), lit("the amount of damage you've been dealt this turn"), lit('the amount of damage dealt to you this turn')), () => ({ happened: 'damageTaken' as const, who: 'you' as const })),
   map(seq(lit('the number of counters on'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { total: 'counters' as const, of: f.f } : null)),

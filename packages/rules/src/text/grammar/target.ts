@@ -118,12 +118,19 @@ const beforeComma: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   return r && r.i === to ? r : null;
 };
 
+/** Whose the spell or permanent is, said after both. */
+const whoseEither: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(alt(alt(lit('an opponent controls'), lit('your opponents control')), lit("you don't control")), () => ({ controller: 'opponent' as const })),
+  map(lit('you control'), () => ({ controller: 'you' as const })),
+);
 /** The permanent of "spell or ...", or of "... or spell". */
 const orSpell: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
-  map(seq(lit('spell or'), filterPhrase), ([, b]) => ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? b.f : null)),
-  map(lit('creature or spell'), () => ({ types: ['creature' as const] })),
-  map(lit('nonland permanent or spell'), () => ({ not: { types: ['land' as const] } })),
-  map(lit('permanent or spell'), () => ({})),
+  map(seq(lit('spell or'), filterPhrase), ([, b]) => ((b.f.zone ?? 'battlefield') === 'battlefield' && [undefined, 'you', 'opponent'].includes(b.f.controller) ? b.f : null)),
+  map(seq(alt<P<ObjectFilter>[]>(
+    map(lit('creature or spell'), () => ({ types: ['creature' as const] })),
+    map(lit('nonland permanent or spell'), () => ({ not: { types: ['land' as const] } })),
+    map(lit('permanent or spell'), () => ({})),
+  ), opt(whoseEither)), ([f, whose]) => ({ ...f, ...whose })),
 );
 
 /** "Target spell or creature with flying", "another target nonland permanent or spell": filter is about the spell, or about the permanent. */
@@ -132,11 +139,12 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
   const r = targetOrSpell(t, i, c);
   if (!r || r.v[0].max !== 1) return null;
   const [n, other, , { zone: _z, ...or }] = r.v;
+  // "An opponent controls", "you control" at the end is said of both: each must be theirs, or yours (the owners' ruling; CR 109.4, 405.4).
   // "With mana value 3 or less" and "that's red" are said of both; what only a permanent can be ("with flying",
   // "tapped") and what stands before its noun ("white creature") of the permanent. Any other "that ..." may be either.
   const that = t.slice(i, r.i).some((tk) => tk.k === 'word' && /^that\b/.test(tk.w));
   if (that && or.colors === undefined) return null;
-  const both: ObjectFilter = { ...(or.manaValue ? { manaValue: or.manaValue } : {}), ...(that && or.colors ? { colors: or.colors } : {}), ...(other ? { other: true as const } : {}) };
+  const both: ObjectFilter = { ...(or.controller ? { controller: or.controller } : {}), ...(or.manaValue ? { manaValue: or.manaValue } : {}), ...(that && or.colors ? { colors: or.colors } : {}), ...(other ? { other: true as const } : {}) };
   return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
 };
 

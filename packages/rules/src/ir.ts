@@ -698,7 +698,7 @@ export type StepIR =
    */
   | { op: 'hideaway'; n: Quantity }
   /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them": one to each place, in that order (CR 608.2c-d); "it" is then the last one. */
-  | { op: 'dealOut'; n: number; to: ('hand' | 'bottom' | 'graveyard' | 'exile')[] }
+  | { op: 'dealOut'; n: number; to: ('hand' | /** It stays on top. */ 'top' | 'bottom' | 'graveyard' | 'exile')[] }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
@@ -936,6 +936,8 @@ export type StepIR =
       nextTime?: true;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
       thisCombat?: true;
+      /** "Until your next turn, prevent ...": for longer than this turn (CR 611.2a). */
+      dur?: 'untilYourNextTurn';
       /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
       after?: ({ counters: string; /** As in RepIR: said "for each 1 damage prevented this way". */ eachPrevented?: true } | { tokens: TokenSpec } | /** "You gain life equal to the damage prevented this way." */ { life: true }
         /** "If damage is prevented this way, ~ deals that much damage to that source's controller", "... to any target" (chosen with the other targets): only of a shield that is used up. */
@@ -1034,6 +1036,13 @@ export type StepIR =
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26
+  /**
+   * "You may reveal a sorcery card you own from outside the game and put it into your hand" (CR 400.11, 400.11b; outside.ts).
+   * Never more than an offer: the engine cannot know which cards a player owns, so none may always be chosen.
+   */
+  | { op: 'outside'; /** Only what text/grammar/outside.ts OUTSIDE_FIELDS lists. */ filter: ObjectFilter; n: number; to: 'hand' | 'libraryTop' | 'libraryShuffled'; reveal?: true;
+      /** "... or choose a face-up artifact card you own in exile". */
+      orExile?: true }
   | { op: 'search'; who: PlayerRef; /** The player targeted, with who targetPlayer. */ whoRef?: Ref; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /** "Put that card onto the battlefield attached to ~". */
       attachTo?: Ref;
@@ -1091,7 +1100,7 @@ export type StepIR =
    * token copy; keepName: "except its name is ~" (it keeps the name it has by itself). When of
    * names nothing (the search before found no card), nothing happens.
    */
-  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
       /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
       keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */
@@ -1910,7 +1919,7 @@ export type Quantity =
   | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true;
       /** "The mana value of a commander ...", not the greatest: the one chosen as the effect resolves (CR 608.2d), after a chooseValue step with commanders. */ pick?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
-  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
+  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */

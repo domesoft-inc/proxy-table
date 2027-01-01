@@ -212,7 +212,9 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     if (own.includes('"controllerOfSource"') && around.when !== undefined && around.when.ev !== 'dealsDamage' && around.when.ev !== 'dealtDamage') return byHand(step);
     // "One of them" is one of the cards of the event (effects/pick.ts finds them): only an event of cards that move keeps them together.
     // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
-    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
+    // Or one of the targets the instruction just before tapped or untapped.
+    const several = before !== undefined && (before.op === 'tap' || before.op === 'untap') && before.what.t === 'target' && before.what.req.max > 1;
+    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !several && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
     // "Creatures you control attacking that player": the one player the event says was attacked.
     if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !around.when.oneOrMore && !around.when.or)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);

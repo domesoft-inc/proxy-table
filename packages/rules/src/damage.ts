@@ -13,7 +13,7 @@ import type { EffectIR } from './ir.js';
 import { effectText } from './text/explain.js';
 import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
-import { amountShields, covers, fromChosen, plan } from './shields.js';
+import { amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
 import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
@@ -118,7 +118,7 @@ function prevention(state: GameState, lib: CardLibrary, board: readonly Derived[
 
 /** Whether a shield that prevents all damage this turn (CR 615.1) prevents this hit. */
 function shieldCovers(state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit, target: Derived | null, combat: boolean): boolean {
-    if (s.turn !== state.turn.number || (s.combat && !combat)) return false;
+    if (!shieldLasts(state, s) || (s.combat && !combat)) return false;
     if (s.left !== undefined) return false;   // a shield that is used up: shields.ts
     if (!fromChosen(state, s, hit.src)) return false;
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) return false;
@@ -136,7 +136,7 @@ function shieldCovers(state: GameState, board: readonly Derived[], s: Prevention
 /** The shield that deals back what it prevents of this hit, if one does (CR 615.5). */
 function avenger(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Derived | null {
   for (const s of state.shields ?? []) {
-    if (!s.avenge || !s.seats || s.turn !== state.turn.number || (s.combat && !combat)) continue;
+    if (!s.avenge || !s.seats || !shieldLasts(state, s) || (s.combat && !combat)) continue;
     if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
     const on = 'player' in hit.to ? s.seats.includes(hit.to.player) : target !== null && hasType(target, 'planeswalker') && s.seats.includes(target.controller);
     if (on) return s.avenge;
@@ -147,7 +147,7 @@ function avenger(state: GameState, board: readonly Derived[], hit: Hit, target: 
 /** "When damage is prevented this way", of a shield over a player that stops everything (CR 615.13). */
 function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): void {
   for (const s of state.shields ?? []) {
-    if (s.left !== undefined || !s.id || s.turn !== state.turn.number || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
+    if (s.left !== undefined || !s.id || !shieldLasts(state, s) || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
     emit(state, 'public', { k: 'prevented', shield: s.id, to: { player: seat }, n });
     return;   // prevented once, so by one effect
   }

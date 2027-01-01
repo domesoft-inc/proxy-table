@@ -47,7 +47,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { settleItself, settleLoneTarget } from './settleItself.js';
+import { settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -648,7 +648,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
     // ("At the beginning of your upkeep" is about you, whom no card calls "that player".)
     if ([w, ...(w.or ?? [])].every((e) => (NAMES_A_PLAYER.includes(e.ev) && (e.ev !== 'step' || e.whose !== 'your' || conditionNames)) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
-      || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
+      || e.ev === 'becomesTarget' || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
     if (asksThem && body.ifCond && !theirs) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }
@@ -693,7 +693,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
-      case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
@@ -709,8 +710,11 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
+          // "Put target creature card from an opponent's graveyard onto the battlefield under your control. Then that player mills": whose graveyard it was is its owner (CR 404.1).
+          else if (plain && st.prev?.op === 'move' && st.prev.under === 'you' && st.prev.what.t === 'target' && st.prev.what.req.max === 1 && st.prev.what.req.what === 'object' && st.prev.what.req.filter?.zone === 'graveyard' && st.prev.what.req.filter.controller === 'opponent') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
-          else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
+          // (What was put onto the battlefield under your control has you for its controller: whose it was is then left open.)
+          else if (st.prev && aboutTheirs(st.prev) && !(st.prev.op === 'move' && st.prev.under === 'you') && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
           // "Whenever a land an opponent controls enters, that player exiles the top two cards of their library": who controls it.
@@ -971,8 +975,13 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const that = settleThat(numberTargets(settleOwnWords(body)));
-  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(that.body as AbilityBody))), { conditionText, effectText }));
+  const own = settleOwnWords(body);
+  const past = 'effect' in own ? tokenPastMill(own.effect) : undefined;
+  if (past === null) return unread(span.text, span, 'which token "that token" means');
+  const that = settleThat(numberTargets(past ? { ...own, effect: past } as AbilityBody : own));
+  const dealt = settleDealer(that.body as AbilityBody, span.text);
+  if (dealt === null) return unread(span.text, span, 'which of them deals the damage');
+  const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(settleLoneTarget(dealt))), { conditionText, effectText }));
   // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));

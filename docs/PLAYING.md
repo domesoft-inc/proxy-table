@@ -104,9 +104,10 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. The box above the
-keywords narrows them to one card type. "In a rules
-game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+outside your commander's colours. It also says when a card of the deck can bring in a card from outside the
+game, and what our house rule allows then. It is advice only: you can save and play any deck. The box above
+the keywords narrows them to one card type. "In a rules game" counts how many of your cards the rules table
+plays for you, partly, or leaves to you.
 
 **Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
 different art on each token you make.
@@ -676,6 +677,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   question shows the cards as pictures, by type and then name, never in the order they lie. Click the
   ones you want, or press their number, and type in the box above to find a card. A card you cannot
   choose is faded.
+- **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
+  your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
+  the big button. By our house rule it may also be a card outside your commander's colours, or one with the
+  same name as a card in your deck. Cards outside your commander's colours are left out until you tick the
+  box under the pictures. To take nothing, press **Choose none**.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
