@@ -46,6 +46,10 @@ function lastSaid(before: readonly StepIR[], other: boolean): Said {
  * so "it" said first of all is the permanent that says so, and so is the "it" of the toll after it.
  */
 function itselfFirst(body: AbilityBody): AbilityBody {
+  // "Whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature": the enchanted one; on the one that died no counter is put.
+  if (body.kind === 'triggered' && body.when.damagedBy === 'attached' && body.when.ev === 'dies' && body.effect.steps[0]?.op === 'counters' && body.effect.steps[0].on.t === 'it' && body.effect.steps[0].on.noun === 'creature') {
+    return { ...body, effect: { ...body.effect, steps: [{ ...body.effect.steps[0], on: { t: 'enchanted' } }, ...body.effect.steps.slice(1)] } };
+  }
   if (body.kind !== 'activated' && !(body.kind === 'triggered' && body.when.ev === 'step')) return body;
   const [first, second, ...rest] = body.effect.steps;
   // ("At the beginning of enchanted creature's controller's upkeep, ... that creature": the one enchanted, settleThat.ts.)

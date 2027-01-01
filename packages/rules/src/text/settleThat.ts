@@ -182,7 +182,7 @@ function targetOfOffer(body: Body): Body {
 
 export function settleThat(said: Body): Settled {
   const body = targetOfOffer(targetOfIf(said));
-  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; player?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; player?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; subject?: string; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect) return { body, unclear: null };
   // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
   const [first] = b.effect.steps;
@@ -195,6 +195,8 @@ export function settleThat(said: Body): Settled {
   /** "Whenever ~ deals damage, ... that creature": said of what it damaged (TriggerIR.damagedIt). */
   let damagedIt = false;
 
+  /** An event about the creature the source is attached to, with no other creature in what is done. */
+  const attachedActs = b.when !== undefined && !b.when.or && b.when.subject === 'attached' && !/"types":\[[^\]]*"creature"/.test(JSON.stringify(b.effect));
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
     // "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": not one of those attacking.
@@ -225,6 +227,9 @@ export function settleThat(said: Body): Settled {
     // (One of the cards may be a spell by now.)
     if (noun === 'spell' && st.cur !== null && cardsOnly(st.cur)) return plain;
     if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
+    // "Whenever equipped creature attacks, you may return a land you control to its owner's hand. If you do, that creature gets +2/+2": the one of
+    // the event, as long as no creature was spoken of since.
+    if (noun === 'creature' && !each && attachedActs && st.cur !== null && st.cur.ref === null && !st.cur.self && st.seen.length === 0) return { t: 'bound', name: 'it' };
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
     const distinct = (list: Ante[]): Ante[] => list.filter((a, i) => list.findIndex((x) => JSON.stringify(x.ref) === JSON.stringify(a.ref)) === i);

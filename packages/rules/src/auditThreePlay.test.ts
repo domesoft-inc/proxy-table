@@ -404,3 +404,22 @@ it('"target creature gets +3/+3, up to one other target creature gets +2/+2. Tho
   t.cast(0, 'Test Arms', aimAt(['Test First'], ['Test Second'], []));
   expect(['Test First', 'Test Second', 'Test Third'].map((n) => [of(t, n).power, of(t, n).keywords.includes('vigilance')])).toStrictEqual([[5, true], [4, true], [2, false]]);
 });
+
+it('"whenever equipped creature attacks, you may return a land you control to its owner\'s hand. If you do, that creature gets +2/+2": the equipped creature (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(),
+    battlefield: [[bear('Test Smith'), basic('Forest', 'Test Grove'), readCard('Test Slab', 'Artifact — Equipment', '{2}', "Whenever equipped creature attacks, you may return a land you control to its owner's hand. If you do, that creature gets +2/+2 until end of turn.\nEquip {1}")], []],
+  });
+  t.sc.find('Test Slab').attachedTo = { obj: t.sc.id('Test Smith') };
+  fight(t, [['Test Smith', 1]], [], (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+  expect([t.life(1), t.names(t.sc.state.zones.hand[0] ?? [])]).toStrictEqual([36, ['Test Grove']]);
+});
+
+it('"whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature": on the enchanted one (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[bear('Test Host', '3/3'), readCard('Test Thirst', 'Enchantment — Aura', '{B}', 'Enchant creature\nWhenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature.')], [bear('Test Prey', '1/1')]],
+  });
+  t.sc.find('Test Thirst').attachedTo = { obj: t.sc.id('Test Host') };
+  fight(t, [['Test Host', 1]], [['Test Prey', 'Test Host']]);
+  expect(countersOf(t, 'Test Host')).toBe(1);
+});
