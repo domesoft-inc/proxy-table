@@ -127,4 +127,15 @@ describe('what happens at one time', () => {
     t.cast(0, 'Test Call');
     expect([countNamed(t, 'Zombie'), counters(t)]).toStrictEqual([3, 1]);
   });
+  it('"target opponent ... gets a poison counter, then mills": one target, and that player all along (CR 115.1, 608.2c)', () => {
+    const t = playedWhole({ players: 3, battlefield: [[], [], []], hands: [[readCard('Test Web', 'Sorcery', '{B}', 'Target opponent loses 2 life, gets a poison counter, then mills three cards.')], [], []], libraries: [wood(5), wood(5), wood(5)] });
+    const asked: number[] = [];
+    t.cast(0, 'Test Web', (p) => { if (p.body.k !== 'targets') return undefined; asked.push(p.body.reqs.length); return { k: 'targets', chosen: [[{ player: 2 }]] }; });
+    expect([asked, t.life(2), t.sc.state.players[2]?.poison, ...[2, 0].map((seat) => t.sc.state.zones.graveyard[seat as 0]?.length ?? 0)]).toStrictEqual([[1], 38, 1, 3, 1]);
+  });
+  it('"the owner of target permanent shuffles it into their library, then draws": the owner draws (CR 608.2c)', () => {
+    const t = playedWhole({ battlefield: [[], [bear('Test Elk')]], hands: [[readCard('Test Gift', 'Instant', '{W}', 'The owner of target nonland permanent shuffles it into their library, then draws two cards.')], []], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Gift', aimAt(['Test Elk']));
+    expect([t.hand(0).length, t.hand(1).length]).toStrictEqual([0, 2]);
+  });
 });

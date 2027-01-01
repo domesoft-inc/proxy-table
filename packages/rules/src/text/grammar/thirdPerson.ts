@@ -31,6 +31,10 @@ export function carriedSubject(before: StepIR | undefined, verb: Token | undefin
   if (before.op === 'sacrifice' && before.byController) return lex(PLAYER_WORDS.controllerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
   // "Target opponent creates a Treasure token and loses 1 life": whose token it is.
   if (before.op === 'token') return before.under === undefined || before.under === 'you' ? null : lex(PLAYER_WORDS[before.under]).map((tk) => ({ ...tk, from: at, to: at }));
+  // "The owner of target permanent shuffles it into their library, then draws a card": the verb in the third person is the owner's.
+  if (before.op === 'shuffleInto' && before.what.t === 'target') return lex(PLAYER_WORDS.ownerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
+  // "Target opponent loses 2 life, gets a poison counter, then mills six cards": who got it.
+  if (before.op === 'counters' && before.on.t === 'target' && before.on.req.what === 'player') return lex(before.on.req.text).map((tk) => ({ ...tk, from: at, to: at }));
   if (!('who' in before) || before.who === undefined || before.who === 'you' || before.op === 'may' || before.op === 'pay') return null;
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }
