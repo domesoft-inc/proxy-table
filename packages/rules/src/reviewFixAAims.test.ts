@@ -53,3 +53,37 @@ describe("a target of an opponent's choice", () => {
     expect([targets(t, 1).length, countNamed(t, 'Test Bee'), countNamed(t, 'Test Ant')]).toStrictEqual([1, left, 1]);
   });
 });
+
+describe("a target of an opponent's choice that has to go with the one the controller chose (CR 601.2c)", () => {
+  const SAME = "Destroy target artifact and another target creature with the same controller of an opponent's choice.";
+  const cup = readCard('Test Cup', 'Artifact', '{9}', '');
+  const jar = readCard('Test Jar', 'Artifact', '{9}', '');
+  it('what the controller chose is looked at, and the only one that goes with it is taken', () => {
+    const t = playedWhole({ battlefield: [[ant], [cup, bee]], hands: [[spell(SAME)], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell');
+    expect([countNamed(t, 'Test Cup'), countNamed(t, 'Test Bee'), countNamed(t, 'Test Ant')]).toStrictEqual([0, 0, 1]);
+  });
+  it('of several that go with it the opponent chooses, and is offered no other', () => {
+    const t = playedWhole({ battlefield: [[jar, ant], [cup, bee, cow]], hands: [[spell(SAME)], []], libraries: [deck, deck] });
+    let offered: string[] = [];
+    t.cast(0, 'Test Spell', both(by(0, aimAt(['Test Cup'], [])), by(1, (p, at) => {
+      if (p.body.k !== 'targets') return undefined;
+      offered = p.body.legal.flat().map((x) => ('obj' in x ? at.names([x.obj])[0]! : '?')).sort();
+      const answer: Answer = { k: 'targets', chosen: [[], [{ obj: at.sc.id('Test Cow') }]] };
+      expect(validateAnswer(at.sc.state, at.sc.lib, p, answer)).toBe(null);
+      return answer;
+    })));
+    expect(offered).toStrictEqual(['Test Bee', 'Test Cow']);
+    expect(['Test Jar', 'Test Ant', 'Test Cup', 'Test Bee', 'Test Cow'].map((n) => countNamed(t, n))).toStrictEqual([1, 1, 0, 1, 0]);
+  });
+  it('the same where the opponent chooses the first of the two and the controller the second', () => {
+    const t = playedWhole({ battlefield: [[jar, ant], [cup, bee]], hands: [[spell("Destroy target artifact of an opponent's choice and another target creature with the same controller.")], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell', by(0, aimAt([], ['Test Bee'])));
+    expect(['Test Jar', 'Test Ant', 'Test Cup', 'Test Bee'].map((n) => countNamed(t, n))).toStrictEqual([1, 1, 0, 0]);
+  });
+  it('the controller is not offered one that nothing goes with', () => {
+    const t = playedWhole({ battlefield: [[jar], [cup, bee]], hands: [[spell(SAME)], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell');
+    expect([countNamed(t, 'Test Jar'), countNamed(t, 'Test Cup'), countNamed(t, 'Test Bee')]).toStrictEqual([1, 0, 0]);
+  });
+});
