@@ -102,6 +102,21 @@ describe('"if ~ isn\'t a creature"', () => {
   });
 });
 
+describe('"it" after "if ~ isn\'t a creature" and "if ~ is untapped"', () => {
+  it('the enchantment becomes a creature, not the one that entered', () => {
+    const prayers = readCard('Test Prayers', 'Enchantment', '{1}', 'Whenever a creature you control enters, you gain 1 life. If this enchantment isn\'t a creature, it becomes a 3/3 Angel creature with flying in addition to its other types until end of turn.');
+    const t = playedWhole({ hands: [[creature('Test Ox', '{1}', 2, 2)], []], battlefield: [[prayers], []], libraries: [lib(), lib()], life: [20, 20] });
+    t.cast(0, 'Test Ox');
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Prayers')).power, chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox')).power, t.life(0)]).toStrictEqual([3, 2, 21]);
+  });
+  it('"that creature\'s controller" stays theirs', () => {
+    const den = readCard('Test Den', 'Artifact', '{2}', "Whenever a nontoken creature enters, if this artifact is untapped, that creature's controller creates a 1/1 colorless Myr artifact creature token.");
+    const t = playedWhole({ hands: [[creature('Test Ox', '{1}', 2, 2)], []], battlefield: [[], [den]], libraries: [lib(), lib()] });
+    t.cast(0, 'Test Ox');
+    expect(t.sc.find('Myr').controller).toBe(0);
+  });
+});
+
 describe('"becomes the color or colors of your choice"', () => {
   it('takes one color or several', () => {
     const t = playedWhole({ battlefield: [[readCard('Test Prism', 'Artifact', '{1}', '{T}: Target creature becomes the color or colors of your choice until end of turn.')], [creature('Test Ox', '{1}{G}', 2, 2)]], libraries: [lib(), lib()] });

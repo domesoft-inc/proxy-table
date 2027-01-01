@@ -2871,14 +2871,15 @@ export interface ManaSpentIR {
 /** What mana may be spent on (CR 106.6); manual is shown to the player and not enforced. */
 export type SpendRestrictionIR =
   | { k: 'spells'; filter?: ObjectFilter; /** "To cast a spell from your graveyard" (CR 601.2a). */ from?: 'graveyard' | 'exile' | 'hand'; /** "spells you don't own". */ notOwned?: true;
-      /** "to cast kicked spells" (CR 702.33d). */ kicked?: true }
+      /** "to cast kicked spells" (CR 702.33d). */ kicked?: true;
+      /** "to pay a disturb cost" (CR 702.146a). */ disturb?: true; /** "to cast face-down spells" (CR 708.4). */ faceDown?: true; /** "from anywhere other than your hand". */ elsewhere?: true }
   /** "only to cast kicked spells or to activate an ability": any one of these will do. */
   | { k: 'oneOf'; of: SpendRestrictionIR[] }
   /** "This mana can't be spent to cast spells from your hand": on anything but these. */
   | { k: 'notSpells'; filter?: ObjectFilter; from?: 'hand' }
   /** "Only on costs that contain {X}": of a spell with {X} in its mana cost, or an ability with {X} in its activation cost. */
   | { k: 'xCosts' }
-  | { k: 'abilities'; filter?: ObjectFilter; /** "activate an equip ability" (CR 702.6a). */ equip?: true }
+  | { k: 'abilities'; filter?: ObjectFilter; /** "activate an equip ability" (CR 702.6a), "foretell cards", "unlock doors", "turn permanents face up" (CR 116.2), "gain a Class level" (CR 717.2). */ sort?: AbilitySort | 'turnUp' | 'classLevel' }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */
       anyAbility?: true;

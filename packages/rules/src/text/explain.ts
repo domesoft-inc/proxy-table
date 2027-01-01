@@ -657,11 +657,17 @@ function spendSpells(r: Extract<SpendRestrictionIR, { k: 'spells' | 'notSpells' 
   if (r.filter?.anyOf && Object.keys(r.filter).length === 1) return list(r.filter.anyOf.map((f) => filterText({ ...f, zone: 'stack' }, true)), 'or');
   return (r.k === 'spells' && r.kicked ? 'kicked ' : '') + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + from + (r.k === 'spells' && r.notOwned ? " you don't own" : '');
 }
+/** How the sorts of ability and special action a restriction can name are said. */
+const SPEND_SORTS: Readonly<Record<string, string>> = { equip: 'activate equip abilities', powerUp: 'activate power-up abilities', foretell: 'foretell cards', unlock: 'unlock doors', turnUp: 'turn permanents face up', classLevel: 'gain a Class level' };
 /** What the mana may be spent on, after "Spend this mana only to". */
 function spendText(r: SpendRestrictionIR): string {
   if (r.k === 'oneOf') return list(r.of.map(spendText), 'or');
-  if (r.k === 'spells') return 'cast ' + spendSpells(r);
-  if (r.k === 'abilities') return (r.equip ? 'activate equip abilities' : 'activate abilities') + (r.filter ? ' of ' + filterText(r.filter, true) : '');
+  if (r.k === 'spells' && r.disturb) return 'pay disturb costs';
+  if (r.k === 'spells' && r.faceDown) return 'cast face-down spells';
+  if (r.k === 'spells') return 'cast ' + spendSpells(r) + (r.elsewhere ? ' from anywhere other than your hand' : '');
+  const special = r.k === 'abilities' && r.sort !== undefined ? SPEND_SORTS[r.sort] : undefined;
+  if (special !== undefined) return r.k === 'abilities' && r.sort === 'turnUp' && r.filter ? 'turn ' + filterText(r.filter, true) + ' face up' : special;
+  if (r.k === 'abilities') return 'activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
   if (r.k === 'spellsOrAbilities') return 'cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
   return '';
 }
