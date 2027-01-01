@@ -88,7 +88,7 @@ function open(change: (before: Screen) => Screen): void {
 /** Opens the workshop on these files, with the import buttons in its header. */
 function show(screen: Screen): void {
   shown = screen;
-  const { files, imported, work } = screen;
+  const { files, work } = screen;
   const library = memoryDisk(files);
   const workshop = createWorkshop(library, work);
   closeLast = openWorkshop({

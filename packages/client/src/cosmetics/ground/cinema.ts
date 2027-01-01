@@ -1,6 +1,6 @@
 // The big entrances (Epic and up). Each is a staged shot: the table darkens, something arrives,
 // it lands with a flash, shockwave and cracks, and the air stays busy afterwards.
-import { disc, glint, lines, lit, oval, poly, radial, shine, sprite, star, streak, bolt, TAU, type C } from '../art/kit.js';
+import { disc, glint, lines, lit, poly, radial, shine, sprite, star, streak, bolt, TAU, type C } from '../art/kit.js';
 import * as art from '../art/things.js';
 import { hexRgb } from '../auras/layers.js';
 import type { Flavour } from '../packs/themes.js';

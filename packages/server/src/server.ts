@@ -3,7 +3,7 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
 import { DuelHall, type DuelSocket } from './duels.js';
 import { MarbleHall, type MarbleSocket } from './marbles.js';

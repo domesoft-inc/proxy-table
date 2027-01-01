@@ -33,7 +33,7 @@ import { DeckDock } from './deckDock.js';
 import { DeckView } from './deckView.js';
 import { DELETED_FROM, WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, exportFile, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
 import { deckAsCod } from './importDeck.js';
-import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
+import { closePopover, menu, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
 import { sendDialog } from './sendDialog.js';
 import { SampleHand } from './sampleHand.js';

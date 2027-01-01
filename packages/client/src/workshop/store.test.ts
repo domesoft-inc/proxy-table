@@ -121,7 +121,7 @@ describe('the workshop copy', () => {
     work.write = async (path, data) => {
       if (slow && path === COPY) {
         slow = false;
-        for (let i = 0; i < 20; i++) await null;
+        for (let i = 0; i < 20; i++) await Promise.resolve();
       }
       await write(path, data);
     };
