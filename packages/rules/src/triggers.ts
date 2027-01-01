@@ -1121,6 +1121,15 @@ function enteredWith(f: Fact, seq: number, around: Around): Fact[] {
   return out;
 }
 
+/** The step an event happened in: what untaps in the untap step is looked at as the next one begins (CR 502.4). */
+function stepAt(state: GameState, seq: number | undefined): GameState['turn']['step'] {
+  for (let i = state.events.length - 1; i >= 0 && seq !== undefined; i--) {
+    const e = state.events[i] as GameEvent;
+    if (e.seq <= seq && e.e.k === 'step') return e.e.step;
+  }
+  return state.turn.step;
+}
+
 /** The events that trigger an ability: the first and those of its "or" list. */
 function eventsOf(when: TriggerIR): TriggerIR[] {
   return when.or ? [when, ...when.or] : [when];
@@ -1384,7 +1393,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
   // "Whenever you cast a spell this way": only by a permission this ability's source gave.
   if (when.thisWay && (ctx.source === null || fact.via !== ctx.source)) return false;
   if (when.noncombat && fact.combat) return false;
-  if (when.during && !when.during.includes(state.turn.step)) return false;
+  if (when.during && !when.during.includes(when.during.length === 1 && when.during[0] === 'untap' ? stepAt(state, fact.seq) : state.turn.step)) return false;
   if (when.counter !== undefined && fact.counter !== when.counter) return false;
   if (when.last && fact.left !== 0) return false;
   // "When the tenth counter is put on ~": there were fewer before this event, and now there are that many (CR 122.1).
@@ -1622,7 +1631,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
     const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k);
     let n = 0;
-    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += 1;
+    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, { ...f, seq: x.seq }, ctx, lib)) n += 1;
     return n;
   };
 

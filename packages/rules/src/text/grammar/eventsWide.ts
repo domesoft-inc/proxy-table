@@ -209,6 +209,12 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(lit('you discard ~'), lit('you discard this card'))), () => ({ ev: 'discards' as const, whose: 'your' as const, itself: true as const })),
 );
 
+/** "Look at the top five cards ... You may reveal a creature card from among them and put it into your hand": whether the word at k is one of the cards looked at. */
+export const ofThoseSeen = (rest: readonly Token[], k: number, c: Parameters<P<TriggerIR>>[2]): boolean => {
+  const says = (at: number, w: string): boolean => { const x = rest[at]; return x?.k === 'word' && x.w === w; };
+  const among = (at: number): boolean => says(at - 2, 'from') && says(at - 1, 'among') && says(at, 'them') && rest.slice(0, at).some((_, j) => lit('the top')(rest, j, c) !== null);
+  return among(k) || (says(k, 'it') && rest.slice(0, k).some((_, j) => among(j)));
+};
 /** What the group did and how much of it is not known one by one: "it", "that many" and "the result" of several is nobody's. */
 const OF_THE_GROUP: readonly string[] = ['it', 'its', "it's", 'itself', 'them', 'those', 'that', 'result', 'results'];
 const plainGroup = (p: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
@@ -217,7 +223,7 @@ const plainGroup = (p: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
   const many = (k: number): boolean => { const [a, b] = [t[k], t[k + 1]]; return r !== null && countsMoved(r.v) && a?.k === 'word' && a.w === 'that' && b?.k === 'word' && (b.w === 'many' || b.w === 'much'); };
   // "The result" of one or more dice is their total: triggers.ts adds them up.
   const group = r?.v.ev === 'rolls' ? OF_THE_GROUP.filter((w) => w !== 'result') : OF_THE_GROUP;
-  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && group.includes(tk.w) && !many(k)) ? null : r;
+  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && group.includes(tk.w) && !many(k) && !ofThoseSeen(t, k, c)) ? null : r;
 };
 
 /** Every event of this file; triggerEvents.ts takes the longest of all it knows. */
@@ -257,6 +263,6 @@ export function aboutTarget(heard: TriggerIR, rest: readonly Token[]): TriggerIR
   // "Gain control of another target creature. Untap that creature": the ability's own target.
   if (rest.slice(0, at).some((_, k) => said(k) === 'target')) return heard;
   const before = rest.slice(0, at).some((_, k) => [...IT_WORDS, 'they', 'them'].includes(said(k)));
-  const spellToo = rest.some((_, k) => said(k) === 'copy' || (said(k) === 'that' && said(k + 1).startsWith('spell')));
+  const spellToo = rest.some((_, k) => (said(k) === 'copy' && !(said(k + 1) === 'of' && said(k + 2) === 'that' && PERMANENTS.includes(said(k + 3)))) || (said(k) === 'that' && said(k + 1).startsWith('spell')));
   return before || spellToo ? null : { ...w, more: { ...w.more, aboutTarget: true } };
 }

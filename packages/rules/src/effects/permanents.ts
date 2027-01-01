@@ -342,6 +342,7 @@ function attachAny(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): 
 export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   if (step.any) return attachAny(run, step, answers);
+  if (memo.nobody && step.to.t === 'player') return 'next';
   // "Attach any number of target Equipment you control to target creature you control", "attach all Equipment on the battlefield to it": every one of them.
   if (step.pick === undefined && (step.what.t === 'each' || (step.what.t === 'target' && step.what.req.max > 1))) {
     const to = objectsOf(run, step.to)[0];
@@ -369,6 +370,9 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   }
   // "Attach it to target creature you control. That creature gains shroud": the creature is what was spoken of last, also when nothing could be attached to it (CR 608.2c).
   if (step.to.t === 'target' && (step.what.t === 'it' || step.what.t === 'self')) memo.them = objectsOf(run, step.to);
+  // "Attach ~ to target opponent": an Aura that enchants players (CR 303.4k, 701.3).
+  const seat = to === undefined ? playersMeant(run, step.to)[0] : undefined;
+  if (what !== undefined && seat !== undefined && auraMayGoOnPlayer(run, what, chars(state, lib, what).controller, seat)) attachToPlayer(state, lib, what, seat);
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';

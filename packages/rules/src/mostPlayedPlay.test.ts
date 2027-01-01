@@ -781,3 +781,107 @@ it('for each opponent a copy that attacks that opponent (CR 508.4)', () => {
   fight(t, [['Breaker', 1]], []);
   expect([0, 1, 2].map((s) => life(t, s))).toEqual([40, 33, 37]);
 });
+
+it('up to one target card of each opponent cast for nothing (CR 115.1, 608.2g)', () => {
+  const text = "When this creature enters, for each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead.";
+  const t = playedWhole({ players: 3, hands: [[being('Titan', '5/5', text)], [], []], graveyards: [[], [gain('Tonic', 3), gain('Brew', 9)], [gain('Draught', 5)]], battlefield: [[], [], []] } as never);
+  t.cast(0, 'Titan', both(aimAt(['Tonic', 'Draught']), (p) => (p.body.k === 'chooseObjects' && p.body.from.length > 0 ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined), say(true)));
+  expect(life(t, 0)).toBe(48);
+  expect(exiled(t).sort()).toEqual(['Draught', 'Tonic']);
+});
+
+it('an Aura that moves to another opponent at random (CR 303.4k, 701.3)', () => {
+  const text = 'Enchant player\nWhenever enchanted player casts a noncreature spell, roll a d6. This Aura deals damage to that player equal to the result. Then attach this Aura to another one of your opponents chosen at random.';
+  const play = (players: number) => {
+    const t = playedWhole({ players, hands: [[readCard('Hex', 'Enchantment — Aura Curse', '{1}{R}{R}', text)], [gain('Tonic', 1)], [], []].slice(0, players), battlefield: [[], [], [], []].slice(0, players) } as never);
+    t.cast(0, 'Hex', aimAt([1] as never));
+    t.d.act(0, { t: 'pass' });
+    const rolled = t.cast(1, 'Tonic').flatMap((e) => (e.e.k === 'roll' ? [e.e.result] : []));
+    expect(life(t, 1)).toBe(41 - (rolled[0] as number));
+    return (t.sc.state.objects[t.sc.id('Hex')] as GameObject).attachedTo;
+  };
+  expect(play(3)).toEqual({ player: 2 });
+  expect(play(2)).toEqual({ player: 1 });
+});
+
+it('a token that enters attacking the player attacked, a copy of what attacks them (CR 508.4)', () => {
+  const text = "Whenever you attack a player, choose target nontoken creature that's attacking that player. Create a token that's a copy of that creature, except it's 1/1. The token enters tapped and attacking that player. Sacrifice it at the beginning of the next end step.";
+  const t = playedWhole({ players: 3, battlefield: [[thing('Echo', text, 'Enchantment'), being('Ox', '4/4'), being('Elk', '3/3')], [], []] } as never);
+  fight(t, [['Ox', 1], ['Elk', 2]], [], (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: p.body.legal.map((l) => l.slice(0, 1)) } : undefined));
+  expect([1, 2].map((s) => life(t, s))).toEqual([35, 36]);
+  expect(countNamed(t, 'Ox')).toBe(2);
+});
+
+it('a token copy of an Equipment whose equip ability costs less (CR 602.2b, 707.9a)', () => {
+  const text = 'Whenever a nontoken Equipment you control enters, create a token that\'s a copy of it, except it has "This Equipment\'s equip abilities cost {2} less to activate." Sacrifice that token at the beginning of the next upkeep.';
+  const t = playedWhole({ battlefield: [[being('Rose', '3/3', text), being('Ox')], []], hands: [[readCard('Pike', 'Artifact — Equipment', '{1}', 'Equipped creature gets +2/+0.\nEquip {3}')], []], pools: ['GG', ''] } as never);
+  t.cast(0, 'Pike');
+  const may = legalActions(t.sc.state, t.sc.lib, 0).flatMap(({ action: a }) => (a.t === 'activate' ? [t.sc.state.objects[a.obj]?.kind] : []));
+  expect(may).toEqual(['token']);
+});
+
+it('a counter if you control another white permanent than these two', () => {
+  const text = 'Gain control of target creature. Put a lifelink counter on it if you control a white permanent other than that creature or ~.';
+  const white = (name: string) => being(name, '2/2', '', 'Creature — Bird', '{W}');
+  const play = (mine: string[]) => { const t = playedWhole({ battlefield: [mine.map(white), [white('Owl')]], hands: [[spell(text)], []] }); t.cast(0, 'Test Spell', aimAt(['Owl'])); return [of(t, 'Owl').controller, countersOf(t, 'Owl', 'lifelink')]; };
+  expect(play([])).toEqual([0, 0]);
+  expect(play(['Jay'])).toEqual([0, 1]);
+});
+
+it('a copy of the one artifact or creature a spell targets, and of a creature for each flip won', () => {
+  const t = playedWhole({ battlefield: [[thing('Lab', "Whenever you cast a spell that targets only a single artifact or creature you control, create a token that's a copy of that artifact or creature, except it's not legendary.", 'Enchantment'), being('Duke', '2/2', '', 'Legendary Creature — Bear')], []], hands: [[spell('Target creature gets +1/+1 until end of turn.', '{G}')], []] });
+  t.cast(0, 'Test Spell', aimAt(['Duke']));
+  expect(countNamed(t, 'Duke')).toBe(2);
+  const march = "Whenever a nontoken creature you control enters, flip a coin until you lose a flip. For each flip you won, create a token that's a copy of that creature. Those tokens gain haste. Exile them at the beginning of the next end step.";
+  const seen = new Set<number>();
+  for (let seed = 1; seed < 9; seed++) {
+    const u = playedWhole({ seed, battlefield: [[thing('March', march, 'Enchantment')], []], hands: [[being('Ox')], []] } as never);
+    const won = u.cast(0, 'Ox').filter((e) => e.e.k === 'coin' && e.e.won).length;
+    expect(countNamed(u, 'Ox')).toBe(1 + won);
+    until(u, (s) => s.turn.step === 'cleanup' || s.turn.active === 1);
+    expect(countNamed(u, 'Ox')).toBe(1);
+    seen.add(won);
+  }
+  expect(seen.size).toBeGreaterThan(1);
+});
+
+it('what was destroyed that you controlled (CR 608.2h)', () => {
+  const text = 'When this creature enters, for each player, destroy up to one target creature that player controls. If a creature you controlled was destroyed this way, put two +1/+1 counters on this creature.';
+  const play = (aim: string[]) => { const t = playedWhole({ battlefield: [[being('Ox')], [being('Elk')]], hands: [[being('Junker', '2/2', text)], []] }); t.cast(0, 'Junker', aimAt(aim)); return countersOf(t, 'Junker'); };
+  expect([play(['Ox', 'Elk']), play(['Elk'])]).toEqual([2, 0]);
+});
+
+it('what is put into a graveyard comes back at the next end step (CR 603.7c, 614.1a)', () => {
+  const text = "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead. Return it to the battlefield under its owner's control at the beginning of the next end step.";
+  const t = playedWhole({ battlefield: [[being('Ox'), being('Elk')], [being('Cow')]], hands: [[spell(text, '{W}', 'Rescue', 'Instant'), spell('Destroy all creatures.', '{B}', 'Wrath')], []] });
+  t.cast(0, 'Rescue'); t.cast(0, 'Wrath');
+  expect([exiled(t).sort(), names(t, 'graveyard', 1)]).toEqual([['Elk', 'Ox'], ['Cow']]);
+  until(t, (s) => s.turn.step === 'cleanup' || s.turn.active === 1);
+  expect([of(t, 'Ox').zone, of(t, 'Elk').zone, exiled(t)]).toEqual(['battlefield', 'battlefield', []]);
+});
+
+it('permanents untapped together in your untap step (CR 502.3, 603.2c)', () => {
+  const text = 'Whenever you untap one or more permanents during your untap step, put that many time counters on ~.';
+  const down = (name: string) => placed(being(name), { tapped: true } as never);
+  const t = playedWhole({ turn: { step: 'main2', active: 1, number: 2 }, battlefield: [[thing('Calendar', text), down('Ox'), down('Elk'), down('Cow')], [down('Hen')]], hands: [[spell('Untap target creature.', '{G}')], []], libraries: [[being('A'), being('B')], [being('C')]] } as never);
+  until(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+  expect(countersOf(t, 'Calendar', 'time')).toBe(3);
+});
+
+it('two or more attackers at one player, and the one equipped with others (CR 508.1)', () => {
+  const horn = thing('Horn', 'Whenever two or more creatures you control attack a player, you gain 5 life.');
+  const go = (at: number[]) => { const t = playedWhole({ players: 3, battlefield: [[horn, being('Ox'), being('Elk')], [], []] } as never); fight(t, [['Ox', at[0] as number], ['Elk', at[1] as number]], []); return life(t, 0); };
+  expect([go([1, 1]), go([1, 2])]).toEqual([45, 40]);
+  const wand = readCard('Wand', 'Artifact — Equipment', '{2}', 'Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.\nEquip {1}');
+  const t = playedWhole({ battlefield: [[wand, being('Ox'), being('Ghoul', '2/2', '', 'Creature — Zombie'), being('Elk')], []] });
+  const equip = legalActions(t.sc.state, t.sc.lib, 0).flatMap(({ action: a }) => (a.t === 'activate' ? [a.ability] : []))[0] as number;
+  t.activate(0, 'Wand', equip, aimAt(['Ox']));
+  fight(t, [['Ox', 1]], []);
+  expect(['Ox', 'Ghoul', 'Elk'].map((n) => of(t, n).keywords.some((k) => JSON.stringify(k).includes('deathtouch')))).toEqual([true, true, false]);
+});
+
+it('a counter more for each one of a kind, and a return that is asked after (CR 614.1c)', () => {
+  const t = playedWhole({ battlefield: [[being('Hound', '2/2', 'Whenever you cast your first Human creature spell each turn, that creature enters with an additional +1/+1 counter on it for each Dog and/or Wolf you control.', 'Creature — Wolf'), being('Pup', '1/1', '', 'Creature — Dog')], []], hands: [[being('Page', '1/1', '', 'Creature — Human', '{G}'), being('Squire', '1/1', '', 'Creature — Human', '{G}')], []] });
+  t.cast(0, 'Page'); t.cast(0, 'Squire');
+  expect([countersOf(t, 'Page'), countersOf(t, 'Squire')]).toEqual([2, 0]);
+});

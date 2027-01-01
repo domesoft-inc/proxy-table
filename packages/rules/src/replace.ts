@@ -964,7 +964,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; madness?: true; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat }; then?: { by: Applicable; effect: EffectIR }[] } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; madness?: true; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat }; back?: { controller: Seat; source: ObjId | null }; then?: { by: Applicable; effect: EffectIR }[] } | { ask: OrderAsk } {
   // Away from the battlefield only an effect that says "from anywhere" is about the move.
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
@@ -1019,6 +1019,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   let returned = false;
   let token: { spec: TokenSpec; seat: Seat } | undefined;
   let life: { n: number; seat: Seat } | undefined;
+  let back: { controller: Seat; source: ObjId | null } | undefined;
   const then: { by: Applicable; effect: EffectIR }[] = [];
   while (!returned) {
     const cands = all.filter((c) => {
@@ -1048,6 +1049,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
     if (a.k === 'moveInstead' && a.then) then.push({ by: next.one, effect: a.then });
+    if (a.k === 'moveInstead' && a.back) back = { controller: next.one.controller, source: next.one.source };
     if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.pos ? { pos: a.pos } : {}), ...(a.shuffle ? { shuffle: true as const } : {}), ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
@@ -1058,7 +1060,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned, ...(done.some((c) => c.madness) ? { madness: true as const } : {}), ...(token ? { token } : {}), ...(life ? { life } : {}), ...(then.length > 0 ? { then } : {}) };
+  return { req: cur, returned, ...(done.some((c) => c.madness) ? { madness: true as const } : {}), ...(token ? { token } : {}), ...(life ? { life } : {}), ...(back && cur.to === 'exile' ? { back } : {}), ...(then.length > 0 ? { then } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------

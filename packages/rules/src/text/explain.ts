@@ -711,6 +711,7 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const ta = attacking ? (many ? ' that are ' : " that's ") + (tapped ? 'tapped and ' : '') + 'attacking' : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
   const how = (tapped ? 'tapped ' : '') + (tapped && attacking ? 'and ' : '') + (attacking ? 'attacking ' : '');
+  if (spec.copyOf && chanceEach(n)?.n === '1') return tokenText(spec, 1, tapped, attacking) + tail;
   if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1) + (spec.except?.halve ? (spec.except.mods.length > 0 ? ' and' : ', but') + ' with half its power and half its toughness, rounded up each time' : '');
   if (spec.predefined) return (count === 'a' && !tappedWord ? article(spec.predefined).split(' ')[0] : count) + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   if (spec.power === undefined && spec.name && spec.types.length === 0) return count + ' ' + tappedWord + spec.name + ' ' + (many ? 'tokens' : 'token') + ta + tail;
@@ -747,6 +748,8 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
     return 'for ' + (of.t === 'target' ? 'each of ' : '') + refText(of) + ', create ' + tokenText({ ...s.spec, copyOf: { t: 'it' } }, s.n, s.tapped, s.attacking).replace('of it', of.t === 'target' ? 'of that permanent' : 'of that card');
   }
   if (s.every && s.spec.copyOf?.t === 'it') return 'create ' + made.replace('a copy of it', 'a copy of each of them');
+  // What a copy attacks is said after what it is except for.
+  if (s.spec.copyOf && s.attackingWho === 'thatPlayer' && !s.under) return 'create ' + tokenText(s.spec, s.n) + '. The token enters ' + (s.tapped ? 'tapped and ' : '') + 'attacking that player';
   const maker = s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : s.under ? PLAYER_WORDS[s.under] : null;
   const several = s.underRef?.t === 'target' && s.underRef.req.max > 1 ? s.underRef.req.text + ' each create ' : null;
   return (several ?? (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ')) + made + (s.attackingPlayer ? ' defending player' : s.attackingWho === 'thatPlayer' ? ' that player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
@@ -1419,7 +1422,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
     case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : '') + (s.must ? '. The new target must be ' + (s.must === 'player' ? 'a player' : aFilter(s.must)) : ''));
-    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
+    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.another ? ' other than the one ~ is attached to' : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
     case 'look': return one(lookText(s, { filterText, amountText: counted, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
@@ -2164,6 +2167,7 @@ export function conditionText(c: ConditionIR): string {
     case 'controls': {
       const theirs = c.filter.controller === 'opponent';
       // "At least five other Mountains": other than the one the event was about.
+      if (c.filter.notRef?.t === 'it' && c.filter.other && !c.n) { const { notRef: _n, other: _o, ...rest } = c.filter; return 'you control ' + aFilter(rest) + ' other than that permanent or ~'; }
       const named: ObjectFilter = c.filter.notRef?.t === 'it' ? (({ notRef: _n, ...rest }) => ({ ...rest, other: true as const }))(c.filter) : c.filter;
       const f: ObjectFilter = theirs ? (({ controller: _c, ...rest }) => rest)(named) : named;
       const head = theirs ? 'an opponent controls ' : 'you control ';

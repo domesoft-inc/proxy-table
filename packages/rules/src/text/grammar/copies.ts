@@ -398,7 +398,7 @@ const tokenCopy: P<Steps> = map(
     // "a tapped and attacking token that's a copy of another target creature" (CR 508.4).
     map(seq(word('a'), entersHow, lit("token that's a copy of")), ([, how]) => ({ n: 1 as Quantity, how })),
     map(seq(amount, entersHow, lit('tokens that are copies of')), ([n, how]) => ({ n, how })),
-  ), copied, opt(seq(opt(punct(',')), word('except'), copyExceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), entersHow))),
+  ), copied, opt(seq(opt(punct(',')), word('except'), copyExceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), lazy(() => entersSo)))),
   ([, { n, how }, of, except, after]): Steps => [{
     op: 'token', n, ...how, ...(after ? after[2] : {}), ...(except?.[2].enters ? { enters: except[2].enters } : {}),
     spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except?.[2].mods ? { except: { mods: except[2].mods } } : {}) },
@@ -410,6 +410,9 @@ const copyForEachOpponent: P<Steps> = map(
   seq(lit('for each opponent'), punct(','), word('create'), lit("a tapped token that's a copy of"), copied, lit('attacking that (player|opponent)')),
   ([, , , , of]): Steps => [{ op: 'token', n: 1, tapped: true, attacking: true, attackingPlayer: true, eachOpponent: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of } }],
 );
+
+/** "The token enters tapped and attacking that player": the one the event is about. */
+const entersSo: P<{ tapped: true; attacking?: true; attackingWho?: 'thatPlayer' }> = map(seq(entersHow, opt(lit('that (player|opponent)'))), ([how, that]) => (that === undefined ? how : how.attacking ? { ...how, attackingWho: 'thatPlayer' as const } : null));
 
 /** "Create a token that's a copy of a non-Saga token you control": one of yours, chosen as the effect resolves (CR 608.2d), no target. */
 const copyOfOwn: P<Steps> = map(

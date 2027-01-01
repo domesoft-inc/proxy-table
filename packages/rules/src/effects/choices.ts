@@ -447,7 +447,8 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const host = step.another && run.self !== null ? findObject(state, run.self)?.attachedTo : undefined;
+  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !(host && 'player' in host && host.player === s));
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
   const of = step.most;

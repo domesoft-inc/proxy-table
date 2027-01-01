@@ -73,7 +73,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     if (a.k === 'moveInstead' && a.to === 'exile' && m.what === 'self' && m.to === undefined && !a.token) return once + '~ would leave the battlefield, exile it instead of putting it anywhere else';
     const head = once + thing(m.what, w) + ' would die, ';
     // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
-    if (a.k === 'moveInstead') return a.to !== 'exile' ? null : a.token ? head + 'instead exile that card and create ' + w.token(a.token, 1) : head + 'exile it instead';
+    if (a.k === 'moveInstead') return a.to !== 'exile' ? null : a.token ? head + 'instead exile that card and create ' + w.token(a.token, 1) : head + 'exile it instead' + (a.back ? ". Return it to the battlefield under its owner's control at the beginning of the next end step" : '');
     return head + 'instead return it to the battlefield' + (a.tapped ? ' tapped' : '') + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '');
   }
   if (r.event === 'token' && (a.k === 'change' || a.k === 'also')) {
@@ -136,7 +136,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
 export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWords): string {
   const r = s.rep;
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + (s.dur === 'untilEOT' ? ' would die this turn, exile it instead' : ' would leave the battlefield, exile it instead of putting it anywhere else');
-  if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
+  if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead' + (r.apply.k === 'moveInstead' && r.apply.back ? ". Return it to the battlefield under its owner's control at the beginning of the next end step" : '');
   if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return w.many(r.match.what) + ' enter tapped ' + w.dur(s.dur).trim();
   if (r.event === 'enter' && r.apply.k === 'entersWithCounters' && typeof r.match.what === 'object' && typeof r.apply.n === 'number') return 'each ' + w.a(r.match.what).replace(/^an? /, '') + ' enters with ' + (r.apply.n === 1 ? 'an additional ' + r.apply.kind + ' counter' : r.apply.n + ' additional ' + r.apply.kind + ' counters') + ' on it ' + w.dur(s.dur).trim();
   if (r.event === 'damage') {

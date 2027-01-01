@@ -24,7 +24,7 @@ import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedControllerEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
-import { eventsWide, whenInTurn } from './eventsWide.js';
+import { ofThoseSeen, eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { eventsScarce } from './eventsScarce.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -242,6 +242,7 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
+  map(lit('you untap one or more permanents during your untap step'), () => ({ ev: 'untapped' as const, oneOrMore: true as const, filter: { controller: 'you' as const }, turn: 'your' as const, during: ['untap' as const] })),
   // "Another player attacks with two or more creatures": of the players there are, an opponent (CR 102.2).
   map(seq(lit('another player attacks with'), atLeast, filterPhrase), ([, n, f]) => {
     const p = f.plural ? permanent(f.f) : null;
@@ -324,6 +325,8 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
       // "Choose one that hasn't been chosen this turn".
       if (tk.w === 'that' && next?.k === 'word' && next.w === "hasn't") return false;
     }
+    // "Look at the top five cards ... You may reveal a creature card from among them and put it into your hand": the cards looked at.
+    if (ofThoseSeen(rest, k, c)) return false;
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
     // After "exile the top card of ... library", "that card" and "that spell" are the card exiled.

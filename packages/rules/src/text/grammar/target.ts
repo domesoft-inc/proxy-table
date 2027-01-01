@@ -442,6 +442,10 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
 const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, all, f]): Ref | null =>
   ((!f.plural && all === undefined) || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
 
+/** "It and Zombies you control": what was spoken of and every one of those, the same one once. */
+const itAndGroup: P<Ref> = map(seq(lit('it and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, , f]): Ref | null =>
+  (!f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.notRef ? null : { t: 'several', of: [{ t: 'it' }, { t: 'each', filter: sortFilter({ ...f.f, notRef: { t: 'it' } }) }] }));
+
 /** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
 const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {
   // "That player controls" may be read as part of the description.
@@ -482,7 +486,7 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 /** What an instruction acts on. */
 /** "that creature and ~": both at once (CR 608.2c). */
 const itAndSelf: P<Ref> = map(seq(thatRef('creature', 'permanent', 'artifact', 'land'), lit('and ~'), ahead(alt(punct('.', ','), end))), ([it]): Ref => ({ t: 'several', of: [it, { t: 'self' }] }));
-export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
+export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? itAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** "The top creature card of your graveyard" (CR 404.3): of that kind, the one nearest the top. */
 const topOfYard: P<Ref> = map(seq(lit('the top'), filterPhrase, lit('of'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit("defending player's graveyard"), () => 'defendingPlayer' as const))), ([, f, , whose]): Ref | null =>
   (f.plural || (f.f.zone !== undefined && f.f.zone !== 'graveyard') || f.f.controller !== undefined || Object.keys(f.f).length === 0 ? null

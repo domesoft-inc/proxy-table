@@ -2,7 +2,7 @@
 // (CR 603.7, 603.12, 705).
 import { laterDuration } from '../later.js';
 import { makePrompt, pushTask } from '../agenda.js';
-import { chars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
 import type { AbilityOf, ConditionIR, EffectIR, StepIR } from '../ir.js';
@@ -277,6 +277,13 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const { zone: _z, ...f } = cond.filter;
       return matchBody(run.state, f, d, run.you, run.self, filterEnv(run));
     }
+    case 'controls': {
+      // "A white permanent other than that creature or ~": that creature is what this effect spoke of.
+      if (!cond.filter.notRef || !cond.filter.other || cond.n || cond.powers) return inGeneral(run, cond);
+      const { notRef, ...plain } = cond.filter;
+      const out = objectsOf(run, notRef);
+      return allChars(run.state, run.lib, 'battlefield').some((d) => !out.includes(d.id) && matchBody(run.state, { ...plain, controller: plain.controller ?? 'you' }, d, run.you, run.self ?? run.st.source, filterEnv(run)));
+    }
     case 'not': {
       const v = holdsNow(run, cond.cond);
       return v === null ? null : !v;
@@ -353,14 +360,17 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
         fits: (f, id) => matchBody(run.state, f, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run)),
       });
     }
-    default: {
-      const def = run.st.bindings.defender;
-      // The player the event was about, or the one an earlier instruction named. Asked only when the condition
-      // speaks of them: with nobody to be found the engine notes that it is blind.
-      const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
-      const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
-      const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
-    }
+    default: return inGeneral(run, cond);
   }
+}
+
+/** What is true of the game as it is, whatever the effect has done. */
+function inGeneral(run: Run, cond: ConditionIR): boolean | null {
+  const def = run.st.bindings.defender;
+  // The player the event was about, or the one an earlier instruction named. Asked only when the condition
+  // speaks of them: with nobody to be found the engine notes that it is blind.
+  const speaks = JSON.stringify(cond, (k, v: unknown) => (k === 'playersWho' ? undefined : v)).includes('"who":"thatPlayer"');
+  const it = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? derivedOf(run, { t: 'it' }) ?? undefined : undefined;
+  const about = playerOfEvent(run.st.bindings, it) ?? (speaks ? players(run, 'thatPlayer')[0] : undefined);
+  return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) });
 }

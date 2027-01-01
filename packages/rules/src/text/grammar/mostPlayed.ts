@@ -138,7 +138,7 @@ const returnsDown: P<Steps> = map(seq(opt(lit('you may')), lit("return it to the
 /** "The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it" (CR 701.46). */
 const adaptsAgain: P<Steps> = map(seq(lit('the next time'), lazy(() => objectRef), lit('adapts this turn'), punct(','), lit('it adapts as though it had no'), counterKind, lit('counters on it')), ([, what]): Steps => [{ op: 'adaptsFresh', what }]);
 const notesMana: P<Steps> = map(lit('note the type of mana spent to pay this activation cost'), (): Steps => [{ op: 'noteMana' }]);
-export const mostClauses: P<Steps>[] = [adaptsAgain, notesMana,map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
+export const mostClauses: P<Steps>[] = [lazy(() => ontoAnother), adaptsAgain, notesMana,map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
 /**
  * "Each opponent exiles cards from the top of their library until they exile an instant or sorcery card, then shuffles the rest into
  * their library. You may cast up to X instant and/or sorcery spells from among cards exiled this way without paying their mana costs" (CR 608.2g).
@@ -181,4 +181,15 @@ const searchedAndWeighed: P<Steps> = map(seq(lit('search your library for'), wor
     { op: 'shuffle', who: 'you' },
   ];
 });
-export const mostAcross: P<Steps> = alt(searchedAndWeighed, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+/** "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead. Return it to the battlefield under its owner's control at the beginning of the next end step" (CR 614.1a, 603.7). */
+const exiledForNow: P<Steps> = map(seq(word('if'), word('a', 'an'), filterPhrase, lit('would be put into a graveyard from the battlefield this turn'), punct(','), lit('exile it instead'), punct('.'), lit("return it to the battlefield under its owner's control at the beginning of the next end step")), ([, , f]) =>
+  (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'replace', rep: { event: 'zoneChange', match: { what: sortFilter({ ...f.f, zone: 'battlefield' }), from: ['battlefield'], to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', back: true } }, dur: 'untilEOT' }]));
+
+/** "Attach ~ to another one of your opponents chosen at random" (CR 701.3): said after a sentence about the player it is on. */
+const ontoAnother: P<Steps> = map(seq(lit('attach ~ to another'), alt(lit('one of your opponents'), lit('opponent')), lit('chosen at random')), () =>
+  [{ op: 'choosePlayer', from: 'opponent', random: true, another: true }, { op: 'attach', what: { t: 'self' }, to: { t: 'player', p: 'thatPlayer' } }]);
+
+/** "For each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost" (CR 115.1, 608.2g). */
+const castOfEach: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('you may cast up to one target'), filterPhrase, lit('without paying its mana cost'), opt(seq(punct('.'), lit('if a spell cast this way would be put into a graveyard'), punct(','), lit('exile it instead')))), ([, , , f, , exile]): Steps | null =>
+  (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'thatPlayer' ? null : [{ op: 'castNow', what: { t: 'target', i: 0, req: { what: 'object', filter: { ...f.f, controller: 'opponent' }, min: 0, max: 1, onePer: 'opponent', text: 'up to one target ' + (f.f.types ?? ['card']).join(' or ') + (f.f.types ? ' card' : '') + " from that player's graveyard (for each opponent)" } }, any: true, optional: true, free: true, ...(exile ? { exile: true as const } : {}) }]));
+export const mostAcross: P<Steps> = alt(searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
