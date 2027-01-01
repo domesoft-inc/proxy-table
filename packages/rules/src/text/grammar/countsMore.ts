@@ -90,7 +90,7 @@ const thingsDone: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you cycled'), alt(map(lit('a card'), () => 1), map(seq(number, lit('or more cards')), ([n]) => n)), thisTurn), ([, n]) => atLeast({ ev: 'discards', whose: 'your', cycling: true }, n)),
   map(seq(alt(lit('you put'), lit("you've put")), alt(lit('a counter on ~'), lit('one or more counters on ~')), thisTurn), () => atLeast({ ev: 'countersPut', whose: 'your', oneOrMore: true, filter: { nameIsSelf: true } }, 1)),
   map(seq(lit('you faced a dilemma'), thisTurn), () => atLeast({ ev: 'facesDilemma', whose: 'your' }, 1)),
-  // (Before "sacrifice it" the card speaks of the creature: sameWordsTriggers.ts says so, and only then is it read.)
+  // ("Sacrifice it" after this is the creature or the Equipment, and the text does not say which: that is left to the players.)
   map(seq(lit("equipped creature didn't deal combat damage to a creature"), thisTurn, not(seq(punct(','), lit('sacrifice it')))), () => ({ c: 'compare' as const, a: { turnEvents: { ev: 'dealsDamage' as const, subject: 'attached' as const, combat: true as const, victim: { types: ['creature' as const] } } }, cmp: '=' as const, b: 0 })),
 );
 
