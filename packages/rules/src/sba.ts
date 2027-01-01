@@ -24,7 +24,7 @@ import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, protectedByStatic } from './playerRules.js';
+import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, objectCant, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
 import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
@@ -125,6 +125,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
 
 /** Whether the enchant ability of an Aura allows this permanent, by all it says ("Enchant tapped creature": CR 303.4a, 702.5a); without one that was read everything is allowed. */
 export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, host: Derived): boolean {
+  if (host.zone === 'battlefield' && objectCant(state, lib, host.id, 'beEnchanted', aura.id)) return false;
   const enchant = aura.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'enchant' ? [a.ir] : []))[0];
   if (!enchant) return true;
   if (enchant.filter) return matchBody(state, enchant.filter, host, aura.controller, aura.id, { lib });
@@ -133,6 +134,7 @@ export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, ho
 
 /** "~ can be attached only to a legendary creature" (CR 301.5c, 701.3a): what such an Equipment may be attached to. */
 export function attachesOnly(state: GameState, lib: CardLibrary, d: Derived, host: Derived): boolean {
+  if (d.subtypes.includes('Equipment') && objectCant(state, lib, host.id, 'beEquipped')) return false;
   return d.abilities.every((a) => a.ir.kind !== 'static' || a.ir.mods.every((m) => !('rule' in m) || m.rule.k !== 'attachOnly' || matchBody(state, m.rule.to, host, d.controller, d.id, { lib })));
 }
 

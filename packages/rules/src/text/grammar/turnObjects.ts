@@ -57,6 +57,12 @@ export const greatestCast: P<Quantity> = map(seq(opt(word('the')), word('greates
 /** "the number of other spells you've cast this turn", "the total mana value of (other) spells you've cast this turn" (CR 601.2i, 202.3); "other" than the spell that says it, so compile.ts keeps it to instants and sorceries. */
 export const castAmount: P<Quantity> = map(seq(opt(word('the')), alt(map(lit('number of'), () => false), map(lit('total mana value of'), () => true)), opt(word('other')), word('spells'), alt(lit("you've cast"), lit('you have cast')), thisTurn), ([, sum, other]) =>
   (!sum && other === undefined ? null : { turned: 'cast' as const, filter: {}, who: 'you' as const, ...(sum ? { sum: 'manaValue' as const } : {}), ...(other !== undefined ? { butIt: 'self' as const } : {}) }));
+/** "For each other spell cast this turn", "for each instant and sorcery spell you've cast this turn" (CR 601.2i): "other" than the spell the permanent was. */
+export const forEachCast: P<Quantity> = map(seq(lit('for each'), opt(word('other')), filterPhrase, alt(map(alt(lit("you've cast"), lit('you have cast'), lit('you cast')), () => 'you' as const), map(lit('your opponents have cast'), () => 'opponent' as const), map(word('cast'), () => 'anyone' as const)), thisTurn), ([, other, f, who]) => {
+  const { zone, ...rest } = f.f;
+  const q = zone === 'stack' && !f.plural ? kept({ ...f, f: rest }, 'cast', who) : null;
+  return q === null || rest.controller !== undefined || rest.other ? null : { ...q, ...(other !== undefined ? { butIt: 'self' as const } : {}) };
+});
 export const forEachTurned: P<Quantity> = map(seq(lit('for each'), those), ([, r]) => (r.many ? null : plainest(r.q)));
 
 const some: P<{ f: Read; n: number }> = alt<P<{ f: Read; n: number }>[]>(

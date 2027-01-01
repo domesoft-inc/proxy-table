@@ -210,6 +210,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   // "Tap another untapped Rogue you control" (CR 602.1a): not the source.
   map(seq(lit('tap another'), filterPhrase), ([, f]) =>
     (f.plural || f.f.controller !== 'you' ? null : { part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true, tapped: false }) }, n: 1 } })),
+  // "Tap enchanted creature", "sacrifice enchanted creature" (CR 303.4).
+  map(seq(word('tap', 'sacrifice'), lit('enchanted'), word('creature', 'land', 'permanent', 'artifact')), ([how]) => ({ part: { k: how === 'tap' ? 'tapOther' as const : 'sacrifice' as const, what: { t: 'host' as const }, n: 1 } })),
   map(seq(word('tap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, tapped: false }) }, n } })),
 );

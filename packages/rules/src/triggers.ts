@@ -40,7 +40,7 @@ import type { AbilityIR, AbilityOf, CauseEv, Comparison, ConditionIR, Confidence
 import { countsMoved, dataSpan, dealsAny, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
-import { howManyDevoured } from './creatureTypes.js';
+import { howManyDevoured, mostOfOneType } from './creatureTypes.js';
 import type { Binding, Derived, GameState, ManaUnit, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, partOf, happened, happenedLastTurn, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
@@ -301,7 +301,9 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
-  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
+  if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)), q.all);
+  if ('mostHappened' in q) return Math.max(0, ...opponentsOf(state, ctx.controller).map((seat) => happened(state, q.mostHappened, 'you', seat)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
     // "Who were dealt combat damage this turn", "who lost life this turn" is over and done: a player who has left the game
@@ -347,7 +349,12 @@ export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quant
   const all = turnedObjects(state, q.turned).filter((d) => q.who === 'thatPlayer' ? d.controller === ctx.that : whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
   // "Each other instant and sorcery spell you've cast before it": the log has them in the order they were cast.
   const total = (of: readonly { manaValue: number }[]): number => (q.sum ? of.reduce((n, d) => n + d.manaValue, 0) : of.length);
-  if (q.butIt === 'self') return total(all.filter((d) => d.id !== ctx.source));
+  if (q.butIt === 'self') {
+    // Of a permanent as it enters: the spell it was is the last one of that card (CR 400.7d).
+    const card = ctx.source === null ? null : findObject(state, ctx.source)?.card ?? null;
+    const was = q.turned === 'cast' && card !== null && !all.some((d) => d.id === ctx.source) ? all.map((d) => d.card).lastIndexOf(card) : -1;
+    return total(all.filter((d, i) => d.id !== ctx.source && i !== was));
+  }
   if (q.butIt) {
     const at = (log?.asCast ?? []).findIndex((d) => d.id === it);
     return all.filter((d) => d.id !== it && (q.butIt !== 'before' || (log?.asCast ?? []).indexOf(d) < at)).length;

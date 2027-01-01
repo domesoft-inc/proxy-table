@@ -381,6 +381,7 @@ export class PromptDraft {
     }
     const values = req?.equal?.values;
     if (!req?.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+    if (req.equal.stat === 'controller') return 'Those are not all controlled by one player.';
     return req.equal.stat === 'graveyard' ? 'Those are not all in one graveyard.' : 'Those do not have equal ' + STAT_WORDS[req.equal.stat] + '.';
   }
 

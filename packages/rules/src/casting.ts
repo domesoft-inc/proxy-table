@@ -34,7 +34,7 @@ import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, objectCant, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -496,7 +496,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
   if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
   if (ability.special?.k === 'turnUp' && hasRuleOfOwn(state, ruleBoard(state, lib), 'cantTurnUp', d)) return d.name + " can't be turned face up.";
-  if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
+  if (ability.special) return ability.special.k === 'turnUp' ? (objectCant(state, lib, id, 'beTurnedUp') ? 'It cannot be turned face up now.' : null) : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);

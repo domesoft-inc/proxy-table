@@ -1,0 +1,20 @@
+// "As ~ enters, discard your hand", "as ~ enters, sacrifice any number of other creatures. ~ enters with that many
+// +1/+1 counters on it" (CR 614.1c, 614.12): what the text says is done as part of its entering. Here it is done right
+// after the permanent has come, before state-based actions are checked and before any trigger is put on the
+// stack (as enterChoice.ts asks its question): nobody can respond in between, and nothing sees it without it. The
+// instructions never speak of a target. "... or is turned face up": the same as it is turned up (CR 708.11).
+import { runAtOnce } from './atOnce.js';
+import { chars } from './characteristics.js';
+import type { CardLibrary } from './library.js';
+import type { GameState, ObjId } from './state.js';
+import { findObject } from './state.js';
+
+export function deedAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, turnedUp = false): void {
+  const obj = findObject(state, id);
+  if (!obj || obj.zone !== 'battlefield' || obj.status.faceDown) return;
+  const d = chars(state, lib, id);
+  for (const { ir } of d.abilities) {
+    if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'asEnters' || ir.rep.match.what !== 'self' || (turnedUp && !ir.rep.apply.orTurnedUp)) continue;
+    runAtOnce(state, lib, { by: d.controller, source: id, src: d, steps: ir.rep.apply.effect.steps, bindings: { it: { obj: id } }, text: d.name + ': ' + ir.span.text });
+  }
+}

@@ -26,6 +26,7 @@ import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js
 import { turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
 import { eachColor, rareConditions } from './conditionRare.js';
+import { tailHeld } from './tailConditions.js';
 import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 const atLeast: P<[Comparison, number]> = alt(
@@ -106,6 +107,8 @@ const attachedWords: P<Ref> = alt<P<Ref>[]>(
  */
 export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(attachedWords, word('is'), isA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
+  map(seq(attachedWords, alt(lit("isn't"), lit('is not')), isA), ([what, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what, filter } })),
+  map(seq(attachedWords, word('has'), word('a', 'an'), counterKind, onIt), ([what, , , kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(attachedWords, word('has'), hasA), ([what, , filter]) => ({ c: 'is' as const, what, filter })),
   map(seq(attachedWords, lit('attacked this turn')), ([what]) => ({ c: 'attacked' as const, what })),
   map(seq(attachedWords, alt(lit("didn't attack this turn"), lit('did not attack this turn'))), ([what]) => ({ c: 'not' as const, cond: { c: 'attacked' as const, what } })),
@@ -251,6 +254,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
   map(alt(lit('a card left your graveyard this turn'), lit('one or more cards left your graveyard this turn')), () => once('cardLeftGraveyard', 'you')),
+  map(seq(youHave, word('put'), alt(lit('a +1/+1 counter'), lit('one or more +1/+1 counters')), lit('on a creature this turn')), () => once('plusOnCreatures', 'you')),
   map(seq(youHave, word('put'), alt(lit('a counter'), lit('one or more counters')), lit('on a creature this turn')), () => once('counterOnCreature', 'you')),
   map(seq(lit('an opponent has cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(lit('no creatures attacked this turn'), () => ({ c: 'not' as const, cond: once('attack', 'anyone') })),
@@ -308,7 +312,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => largerThanSource), lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
+  lazy(() => tailHeld), lazy(() => largerThanSource), lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),

@@ -15,6 +15,7 @@ import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
 import { findObject, hasType, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, quantity } from './triggers.js';
+import { chosenFor } from './chosen.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
@@ -23,7 +24,7 @@ type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
 
 /** How much more than its power an object counts for when it crews (CR 702.122a). */
 export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
-  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + m.rule.n : n), 0);
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + (m.rule.toughness ? (d.toughness ?? 0) - (d.power ?? 0) : m.rule.n) : n), 0);
 }
 
 /** The rule changes in force, gathered once for a decision. */
@@ -32,6 +33,7 @@ export interface RuleBoard {
   byId: Map<ObjId, Derived>;
   /** Static rule changes whose condition holds, with the permanent they come from. */
   mods: { rule: RuleModIR; src: Derived }[];
+  lib?: CardLibrary;
   /** "~ can't attack unless defending player controls an Island": asked of each player it could attack, for before it attacks nobody is that player (CR 508.1c, 508.5). */
   byDefender: { rule: AffectingRule; src: Derived; cond: ConditionIR; /** Of a rule about others that attack: those of whose defending player it holds now. */ shielded?: ObjId[] }[];
 }
@@ -118,7 +120,7 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   }
   // What is said of other attacking creatures is asked of the player each of them attacks (CR 508.5a).
   for (const m of byDefender) if (m.rule.k === 'cantBeBlocked') m.shielded = shieldedAgainst(state, lib, m);
-  const board = { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender };
+  const board = { all, byId: new Map(all.map((d) => [d.id, d])), mods, byDefender, lib };
   boards.set(all, board);
   return board;
 }
@@ -210,10 +212,10 @@ export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): num
   if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;
+    if (m.rule.k !== 'maxHandSize' || !(m.rule.who === 'chosenPlayer' ? chosenOne(state, m.src.id, seat) : playerMatches(m.rule.who, m.src.controller, seat))) continue;
     if (m.rule.n === null) return null;
     if (m.rule.by !== undefined) size = size === null ? null : Math.max(0, size + m.rule.by);
-    else size = m.rule.n;
+    else size = Math.max(0, quantity(state, lib, m.rule.n, { controller: m.src.controller, source: m.src.id }) ?? 0);
   }
   return size;
 }
@@ -223,6 +225,8 @@ function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
   if (who === 'eachOpponent') return controller !== seat;
   return who === 'eachPlayer';
 }
+/** Of "the chosen player's maximum hand size": chosen as the source entered (CR 607.2d). */
+const chosenOne = (state: GameState, source: ObjId, seat: Seat): boolean => chosenFor(state, source).player === seat;
 
 /** Whether a seat may play the card from exile by a resolved effect ("you may play it this turn"). */
 export function mayPlayFromExile(state: GameState, seat: Seat, id: ObjId): boolean {
@@ -303,6 +307,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
+    if (m.rule.k === 'cantBlockThose' && affects(state, m.rule, m.src, blocker, rb.all) && matchesObjectFilter(state, m.rule.attackers, attacker, m.src.controller, m.src.id, { all: rb.all })) return false;
     if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, rb.all, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").
@@ -384,7 +389,7 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
   let n = 1;
   for (const m of staticRulesOn(state, rb, 'extraBlocks', d)) {
     if (m.rule.n === null) return null;
-    n += m.rule.n;
+    n += m.rule.n * (m.rule.per === undefined || rb.lib === undefined ? 1 : quantity(state, rb.lib, m.rule.per, { controller: m.src.controller, source: m.src.id }) ?? 0);
   }
   for (const e of combatRulesFor(state, rb, 'extraBlocks', d)) {
     if (e.rule.n === null) return null;

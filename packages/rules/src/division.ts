@@ -105,7 +105,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const { atMost: _a, ...open } = req;
       req = n === null ? open : { ...req, text: by === undefined ? req.text : req.text.replace(/\bX or less\b/, () => 'X (' + n + ') or less'), atMost: { ...limit, n, values: valuesOf(limit.stat) } };
     }
-    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
+    if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'controller' ? Object.fromEntries(board.map((c) => [c.id, c.controller])) : req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
     const n = amountNow(req.upTo);
     const { upTo: _u, exactly, ...rest } = req;

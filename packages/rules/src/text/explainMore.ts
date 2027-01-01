@@ -8,7 +8,7 @@ import { KEYWORDS } from '../keywords.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
 /** "artifact ", "legendary ": what the source of an ability is asked to be. */
-const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...(f.supertypes ?? []), ...(f.colorless ? ['colorless'] : []), ...(f.types ?? [])].map((w) => w + ' ').join('');
+const sourceWords = (f: NonNullable<ObjectFilter['fromSource']>): string => [...(f.not?.types.map((x) => 'non' + x) ?? []), ...(f.supertypes ?? []), ...(f.colorless ? ['colorless'] : []), ...(f.types ?? [])].map((w) => w + ' ').join('');
 
 /** The alternatives grammar/filterMore.ts and filter.ts read from one word or from two joined by "or": "historic", "modified", "noncreature or Dragon". */
 export function eitherWord(f: ObjectFilter): string | null {
@@ -32,6 +32,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const either = eitherWord(f);
   if (either !== null) out.push(either);
   if (f.trait?.kicked) out.push('kicked');
+  if (f.trait?.transformed) out.push('transformed');
   if (f.designation) out.push(f.designation);
   if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
   if (f.linkedTo === 'chosen') out.push('chosen');
@@ -55,6 +56,14 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
+  if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
+  if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
+  if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
+  if (trait?.monarchs) out.push('the monarch controls');
+  if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
+  if (trait?.targetsPlayer) out.push('that targets a player');
+  if (trait?.nthCast !== undefined) out.push("that's the " + (['first', 'second', 'third', 'fourth'][trait.nthCast - 1] ?? trait.nthCast + 'th') + ' spell cast this turn');
+  if (trait?.nameless) out.push("that " + (many ? "don't" : "doesn't") + ' have a name');
   if (trait?.base) out.push('with base power and toughness ' + trait.base.join('/'));
   if (trait?.taps) out.push((many ? 'that have' : 'that has') + ' an activated ability with {T} in its cost');
   if (trait?.manaCosts) out.push('with mana cost ' + trait.manaCosts.map((c) => costText({ mana: c, parts: [] })).join(' or '));
@@ -120,6 +129,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.chosenName) out.push('with the chosen name');
   if (f.attackingYou) out.push('attacking you');
   if (f.attackingFoe) out.push('attacking one of your opponents');
+  if (f.ofEnchanted) out.push('enchanted player controls');
   if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');
   if (f.not?.attackedThisTurn) out.push("that didn't attack this turn");

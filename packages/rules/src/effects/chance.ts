@@ -185,6 +185,7 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     const a = answers[0];
     const name = a && a.k === 'chooseType' && a.type.trim() !== '' ? a.type.trim() : fallback;
     rememberName(state, run.obj.id, name);
+    if (step.kept && run.self !== null) rememberName(state, run.self, name);
     if (step.kind) run.memo.nameKind = step.kind;
     say(name);
     return 'next';

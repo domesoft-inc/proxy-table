@@ -15,7 +15,6 @@ describe('reading', () => {
   it.each([
     'Test Rule can\'t attack unless you pay {2} for each +1/+1 counter on it.',
     'Creatures you control can\'t attack unless you pay {2}.',
-    'As Test Rule enters, you may sacrifice any number of lands. It enters with a flying counter on it.',
     'Spells and abilities you control can\'t cause you to sacrifice permanents.',
     'Damage isn\'t removed from players during cleanup steps.',
     'You may cast Test Rule as though it had flash. If you cast it any time a sorcery couldn\'t have been cast, you lose the game.',

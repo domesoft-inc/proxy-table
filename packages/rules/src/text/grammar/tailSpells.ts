@@ -1,0 +1,50 @@
+// Instructions one to five spells print: several creatures that each deal their damage, two targets of one player of whom that player
+// gives up one, all combat phases of a turn skipped, life as much as the target has of something.
+import type { Quantity, Ref, StepIR } from '../../ir.js';
+import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
+import type { P } from './kit.js';
+import { alt, lazy, lit, map, mapAt, opt, punct, seq, word } from './kit.js';
+import { sortFilter } from './filter.js';
+import { target, targetReq } from './target.js';
+import { tokenPhrase } from './token.js';
+
+const theirPower: Quantity = { stat: 'power', of: { t: 'it' } };
+const hits = (from: Ref, to: Ref, more = {}): StepIR => ({ op: 'damage', n: theirPower, from, to, ...more });
+
+/** "Up to two target creatures you control each deal damage equal to their power to another target creature" (CR 120.1, 608.2c): each its own, at the same time. */
+const eachDeals: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  map(seq(lazy(() => targetReq), lit('each deal damage equal to their power to'), lazy(() => target)), ([req, , to]) => (req.what !== 'object' || req.max < 2 ? null : [hits({ t: 'target', i: 0, req }, to)])),
+  map(seq(lazy(() => target), word('and'), lazy(() => target), lit('each deal damage equal to their power to'), lazy(() => target)), ([a, , b, , to]) =>
+    [hits(a, to, { withNext: true }), hits(b, to.t === 'target' ? { ...to, i: SAID_BEFORE } : to)]),
+);
+
+/** "Choose two target creatures controlled by the same player. That player sacrifices one of them. Return the other to its owner's hand" (CR 701.21a): the other is the one of them that is still there. */
+export const oneOfTwo: P<StepIR[]> = map(seq(word('choose'), lazy(() => targetReq), punct('.'), alt(lit('that player'), lit('their controller')), opt(lit('chooses and')), lit('sacrifices one of'), alt(word('them'), lit('those creatures')), opt(lit('of their choice')),
+  opt(map(seq(punct('.'), alt<P<(other: Ref) => StepIR>[]>(
+    map(lit("return the other to its owner's hand"), () => (other) => ({ op: 'returnToHand', what: other })),
+    map(lit('put a -1/-1 counter on the other'), () => (other) => ({ op: 'counters', kind: '-1/-1', n: 1, on: other })),
+  )), ([, then]) => then))), ([, req, , , , , , , then]) => {
+  if (req.what !== 'object' || req.max !== 2 || req.min !== 2 || req.equal?.stat !== 'controller') return null;
+  const both: Ref = { t: 'target', i: 0, req };
+  return [{ op: 'aim', what: both }, { op: 'chooses', who: 'controllerOfIt', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' }, byController: true }, ...(then ? [then({ ...both, i: SAME_AIM })] : [])];
+});
+
+/** "Target player skips all combat phases of their next turn" (CR 500.11, 614.10). */
+const noCombats: P<StepIR[]> = mapAt(seq(lit('target'), word('player', 'opponent'), lit('skips all combat phases of their next turn')), ([, who]) =>
+  [{ op: 'skip', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } }, unit: 'combat', allOfTurn: true }]);
+
+/** "Target player loses life equal to the damage already dealt to that player this turn" (CR 120.3). */
+const asMuchAgain: P<StepIR[]> = map(seq(lit('target'), word('player', 'opponent'), lit('loses life equal to the damage'), opt(word('already')), lit('dealt to'), alt(lit('that player'), word('them')), lit('this turn')), ([, who]) => {
+  const whoRef: Ref = { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } };
+  return [{ op: 'loseLife', who: 'targetPlayer', whoRef, n: { damageTaken: whoRef } }];
+});
+
+/** "Each player creates a 1/1 green Cat creature token for each untapped Forest they control" (CR 101.4, 111.2): each by what is theirs. */
+const eachCreates: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), word('creates'), lazy(() => tokenPhrase), lit('they control')), ([who, , r]) => {
+  const { spec, n: many, ...rest } = r;
+  const n = typeof many === 'object' && 'count' in many && many.of === undefined && many.count.controller === undefined ? { count: sortFilter({ ...many.count, controller: 'thatPlayer' as const }) } : null;
+  return n === null || Object.keys(rest).length > 0 || spec.copyOf ? null
+    : [{ op: 'eachDoes', who, body: { steps: [{ op: 'token', spec, n, under: 'thatPlayer' }] } }];
+});
+
+export const tailSpells: P<StepIR[]>[] = [eachCreates, eachDeals, noCombats, asMuchAgain];
