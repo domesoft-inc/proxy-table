@@ -225,6 +225,10 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
+  // "Plant, Treefolk, or land card", "Equipment, instant, or sorcery card": subtypes and card types in one list, each a whole description (anyOf).
+  if (!sameShape && ns.length > 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === first.zone && n.token === undefined && n.commander === undefined)) {
+    return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), mixed: true, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
+  }
   if (!sameShape) return null;
   // "Dragon creature card or Ugin planeswalker card": each a subtype of its own card type, so the
   // two lists cannot say it; either whole description fits (anyOf).

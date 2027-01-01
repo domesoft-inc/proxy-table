@@ -98,7 +98,8 @@ function manifestDread(run: Run, step: StepOf<'cloak'>, answers: Answer[] | null
   const one = chosenOf(answers ?? [], 0).find((id) => top.includes(id)) ?? top[0];
   const moved = one === undefined ? [] : moveAll(run, [one], 'battlefield', 'effect', { controller: you, faceDown: true });
   for (const id of moved) getObject(state, id).designations = [MANIFESTED];
-  moveAll(run, top.filter((id) => id !== one), 'graveyard', 'effect');
+  const buried = moveAll(run, top.filter((id) => id !== one), 'graveyard', 'effect');
+  emit(state, 'public', { k: 'did', act: 'manifestsDread', seat: you, ...(buried[0] === undefined ? {} : { obj: buried[0] }) });
   emit(state, 'public', { k: 'note', text: 'Seat ' + (you + 1) + ' manifests dread' + (moved.length > 0 ? ': a face-down 2/2 creature.' : '.') });
   memo.them = moved;
   return 'next';

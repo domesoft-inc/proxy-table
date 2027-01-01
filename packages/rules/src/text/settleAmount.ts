@@ -10,7 +10,7 @@ import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
 export function carriesAmount(w: TriggerIR): boolean {
-  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented', 'dealtExcess', 'discovers'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
     // "A spell with mana value equal to the number of doom counters on ~": the number both are (triggers.ts).
     || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=');
 }

@@ -12,7 +12,7 @@ import type { ConditionIR, DoneByEach, PlayerRef, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { player } from './player.js';
 
@@ -32,7 +32,7 @@ const didIt: P<Pick<Who, 'did' | 'act'>> = alt<P<Pick<Who, 'did' | 'act'>>[]>(
   map(alt(word("doesn't", "didn't", "can't"), lit('(does|did) not')), () => ({ did: false })),
 );
 /** "each opponent who controls an artifact": which of them. */
-const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), alt<P<Omit<Who, 'who'>>[]>(map(saidOfPlayer, (cond) => ({ cond })), didIt)), ([who, , rest]) => ({ who, ...rest }));
+const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), longest<P<Omit<Who, 'who'>>[]>(didIt, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
 /** "for each opponent who doesn't, ...". */
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 

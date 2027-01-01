@@ -211,13 +211,15 @@ export type EventBody =
   /** flipped: a flip card's permanent was flipped, which is no transforming (CR 710.4, 701.27). */
   | { k: 'transform'; obj: ObjId; flipped?: true }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned' | 'dealtExcess';
+      /** dealtExcess: it was combat damage; x is how much was excess. */
+      combat?: boolean;
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number;
       /** Explores: the card revealed was a land card, or was none (CR 701.44a). */
       land?: boolean }
   /** A player searched their own library (CR 701.23f), or chose modes for a triggered ability as it was put on the stack (CR 700.17). */
-  | { k: 'did'; act: 'searches' | 'facesDilemma'; seat: Seat }
+  | { k: 'did'; act: 'searches' | 'facesDilemma' | 'discovers' | 'manifestsDread'; seat: Seat; /** The value discovered for. */ n?: number; /** The card manifesting dread put into the graveyard. */ obj?: ObjId }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
   | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */

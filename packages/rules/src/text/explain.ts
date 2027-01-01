@@ -354,6 +354,7 @@ export function quantityText(q: Quantity): string {
   if ('xFrom' in q) return quantityText(q.otherwise) + ' (if X is ' + q.xFrom + ' or more, ' + quantityText(q.then) + ' instead)';
   if ('times' in q && q.times > 1) return (q.times === 2 ? 'twice ' : q.times + ' times ') + quantityText(q.of);
   if ('half' in q) return (q.parts === 3 ? 'a third of ' : 'half ') + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
+  if ('minus' in q && q.greater) return quantityText(q.minus[0]) + ' or ' + quantityText(q.minus[1]) + ', whichever is greater';
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
   if ('minus' in q && q.abs) return 'the difference between ' + quantityText(q.minus[0]) + ' and ' + quantityText(q.minus[1]);
   if ('minus' in q) return quantityText(q.minus[0]) + (isNum(q.minus[1]) && q.minus[1] < 0 ? ' plus ' + (0 - q.minus[1]) : ' minus ' + quantityText(q.minus[1]));
@@ -1097,7 +1098,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (!s.remove) return one((you ? 'you get' : them + ' gets') + ' ' + (s.n === 1 ? 'a' : countText(s.n)) + ' ' + s.kind + ' ' + (s.n === 1 ? 'counter' : 'counters'));
       }
       if (s.samePut) return one('put the same number and kind of counters on ' + refText(s.on));
-      if (s.like) return one('put its counters on ' + refText(s.on));
+      if (s.like) return one('put its ' + (s.kind && s.kind !== '*' ? s.kind + ' ' : '') + 'counters on ' + refText(s.on));
       if (s.remove && s.all) return one('remove all ' + (s.kind === '*' ? '' : s.kind + ' ') + 'counters from ' + refText(s.on));
       if (s.remove) return one('remove ' + (s.n === 1 ? 'a' : amountText(s.n)) + ' ' + s.kind + ' ' + (s.n === 1 ? 'counter' : 'counters') + ' from ' + refText(s.on));
     {

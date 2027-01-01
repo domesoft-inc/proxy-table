@@ -7,7 +7,7 @@ import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
@@ -150,6 +150,18 @@ const spellOrPermanent: P<{ n: { min: number; max: number }; filter: ObjectFilte
   return { v: { n, filter: sortFilter({ ...both, zone: 'stack' }), or: sortFilter({ ...or, ...both }) }, i: r.i };
 };
 
+/**
+ * "creature with the greatest power among creatures your opponents control", "nonland permanent with the lowest mana value":
+ * the one that has it, or any of those tied (ir.ts Trait extreme). Without "among" it is among all of the kind.
+ */
+export const withExtreme: P<{ f: ObjectFilter; plural: boolean }> = map(
+  seq(filterPhrase, lit('with the'), word('greatest', 'highest', 'least', 'lowest'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), opt(map(seq(word('among'), filterPhrase), ([, g]) => g))),
+  ([f, , w, stat, g]) => {
+    const among = g?.f ?? f.f;
+    if ((g !== undefined && !g.plural) || among.other || /"thatPlayer"|"defendingPlayer"|"t":/.test(JSON.stringify(among)) || (f.f.zone ?? among.zone) !== among.zone) return null;
+    return { f: sortFilter({ ...f.f, ...(among.zone ? { zone: among.zone } : {}), trait: { extreme: { stat, ...(w === 'least' || w === 'lowest' ? { least: true as const } : {}), among } } }), plural: f.plural };
+  });
+
 /** Every kind of target phrase; its words are put to it by targetReq. */
 const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   // "Target opponent, creature an opponent controls, or planeswalker an opponent controls": one target of the three (CR 115.1).
@@ -171,6 +183,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
   map(seq(fixed, word('target'), lit('permanent or player')), ([n]) => (n.max === 1 ? { ...req('any', n.min, n.max), permanent: true as const } : null)),
+  map(seq(word('target'), playerNoun, lit('chosen at random')), ([, p]) => req('player', 1, 1, { players: p, byChance: true as const })),
   map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
   // Two zones, one target of either kind (CR 115.2).
   map(spellOrPermanent, ({ n, filter, or }) => req('object', n.min, n.max, { filter, or })),
@@ -187,6 +200,7 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(seq(fixed, word('target'), alt(spellOrAbility, stackKinds)), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(fixed, word('target'), stackItem), ([n, , f]) => req('object', n.min, n.max, { filter: f })),
   map(seq(word('target'), filterPhrase, lit('chosen at random')), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f, byChance: true as const }))),
+  map(seq(word('target'), withExtreme), ([, f]) => (f.plural ? null : req('object', 1, 1, { filter: f.f }))),
   kindsOfTarget,
   map(seq(fixed, word('target'), filterPhrase, lit('that share a (card|permanent) type')), ([n, , f]) => req('object', n.min, n.max, { filter: f.f, share: 'cardType' as const })),
   map(seq(fixed, word('target'), filterPhrase, lit('that share a creature type from your graveyard')), ([n, , f]) =>
@@ -274,6 +288,15 @@ const theyControl: P<Ref> = map(
   ([, f, players]): Ref | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null
     : { t: 'each', filter: f.f, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
 
+const allOrEachOther: P<boolean> = alt(map(lit('all other'), () => true), map(lit('each other'), () => false));
+/** "all other creatures that share a color with it" (CR 105.2): with what is spoken of, and not that one. */
+const othersOfItsColor: P<Ref> = map(seq(allOrEachOther, filterPhrase, lit('that (share|shares) a color with it')), ([all, f]): Ref | null =>
+  (f.plural !== all || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.trait || f.f.notRef || f.f.other ? null : { t: 'each', filter: sortFilter({ ...f.f, notRef: { t: 'it' }, trait: { colorOfIt: true } }) }));
+
+/** "all lands its controller controls": of the player whose the thing spoken of is, or last was (CR 608.2h). */
+const itsControllers: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('its controller controls')), ([how, f]): Ref | null =>
+  (f.plural !== (how === 'all') || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other ? null : { t: 'each', filter: sortFilter({ ...f.f, controller: 'controllerOfIt' }) }));
+
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 /** "each creature that had a +1/+1 counter put on it this way", "each artifact that became a creature this way". */
 const eachThisWay: P<Ref> = map(seq(word('each'), filterPhrase, alt<P<'gotCounter' | 'becameCreature'>[]>(
@@ -354,8 +377,8 @@ const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(wor
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
 /** "~ and Drakes you control each get +1/+1": it and every one of those, ~ itself once (CR 608.2c). */
-const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(lit('other')), filterPhrase, opt(word('each'))), ([, , f]): Ref | null =>
-  (!f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
+const selfAndGroup: P<Ref> = map(seq(lit('~ and'), opt(alt(lit('all other'), word('other', 'all'))), filterPhrase, opt(word('each'))), ([, all, f]): Ref | null =>
+  ((!f.plural && all === undefined) || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { t: 'several', of: [{ t: 'self' }, { t: 'each', filter: sortFilter({ ...f.f, other: true }) }] }));
 
 /** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
 const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {
@@ -395,7 +418,9 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 });
 
 /** What an instruction acts on. */
-export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
+/** "that creature and ~": both at once (CR 608.2c). */
+const itAndSelf: P<Ref> = map(seq(thatRef('creature', 'permanent', 'artifact', 'land'), lit('and ~'), ahead(alt(punct('.', ','), end))), ([it]): Ref => ({ t: 'several', of: [it, { t: 'self' }] }));
+export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,
@@ -413,8 +438,10 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   eachOfTarget,
   oneOfThem,
   lazy(() => votedRef),
-  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
+  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~'), lit('each creature that convoked it')), () => ({ t: 'convoked' as const })),
   eachExcept,
+  itsControllers,
+  othersOfItsColor,
   theyControl,
   eachRef,
   itRef,

@@ -262,6 +262,11 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }];
   }),
+  // "Put this card from your graveyard on top of your library": only from there (CR 400.7).
+  map(seq(lit('put ~ from your graveyard on'), alt(map(lit('top of'), () => 'top' as const), map(lit('the bottom of'), () => 'bottom' as const)), lit('your library')), ([, pos]): Steps => [{ op: 'move', what: { t: 'self' }, to: 'library', pos, from: 'graveyard' }]),
+  // "Put a creature you control on top of its owner's library": one of yours, chosen as this happens (CR 608.2d).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, alt(map(lit("on top of its owner's library"), () => 'top' as const), map(lit("on the bottom of its owner's library"), () => 'bottom' as const))), ([, , f, pos]): Steps | null =>
+    (f.plural || f.f.controller !== 'you' || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'library', pos }])),
   // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
   map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),

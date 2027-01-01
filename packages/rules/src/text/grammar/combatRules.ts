@@ -183,6 +183,7 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
   return alt<P<Steps>[]>(
     // "... can't be blocked by creatures with greater power this combat" ends with the combat (CR 511.3).
     map(seq(lit("can't be blocked"), anyBlockedBy, lit('this combat')), ([, b]) => (lead === undefined ? [step(what, { k: 'cantBeBlockedBy', ...b }, 'untilEOT', true)] : null)),
+    map(lit("can't be blocked this combat"), () => (lead === undefined ? [step(what, { k: 'cantBeBlockedBy', by: { types: ['creature'] } }, 'untilEOT', true)] : null)),
     map(seq(lit("can't be blocked"), opt(duration), anyBlockedBy, opt(duration)), ([, d1, b, d2]) => {
       const dur = one(d1, d2);
       return dur === null ? null : [step(what, { k: 'cantBeBlockedBy', ...b }, dur)];

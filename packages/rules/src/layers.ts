@@ -195,7 +195,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.name !== undefined && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
   // Of what has left the battlefield: whether it was attacking as it left (CR 608.2h).
   if (f.attacking !== undefined && (d.leftAttacking === true || (state.turn.combat?.attackers.some((a) => a.id === d.id) ?? false)) !== f.attacking) return false;
-  if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
+  if (f.blocking !== undefined && (d.leftBlocking === true || (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false)) !== f.blocking) return false;
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
   if (f.plain && d.abilities.length > 0) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;

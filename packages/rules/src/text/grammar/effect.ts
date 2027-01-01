@@ -40,7 +40,7 @@ import { player } from './player.js';
 import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
-import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
+import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target, withExtreme } from './target.js';
 import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
@@ -128,6 +128,7 @@ const draw: P<Steps> = alt(
   // Several players: each says how many (CR 121.1).
   map(seq(who, word('draws'), lit('up to'), count, word('card', 'cards')), ([p, , , n]) => one({ op: 'draw', who: p, n, upTo: true })),
   map(seq(opt(who), word('mill', 'mills'), cards, equalTo), ([p, , , q]) => one({ op: 'mill', who: subjectOr(p), n: q })),
+  map(lit('you and another target player each draw a card'), () => [{ op: 'draw', who: 'you', n: 1 }, { op: 'draw', who: 'targetPlayer', n: 1, whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'another target player' } } }] as Steps),
   // "draw that many cards": the number the trigger, or the instruction before, carried.
   map(seq(opt(who), word('draw', 'draws'), thatMany, cards), ([p, , n]) => one({ op: 'draw', who: subjectOr(p), n })),
 );
@@ -238,6 +239,9 @@ const damage: P<Steps> = longest(
   // "~ deals 3 damage to a random opponent": the generator chooses which (rng.ts), and it is no target.
   map(seq(damageSource, word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to a random opponent')), ([from, , n]): Steps | null =>
     (from.t === 'each' ? null : [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'damage', n, to: { t: 'player', p: 'thatPlayer' }, ...(from.t === 'self' ? {} : { from }) }])),
+  // "~ deals 7 damage to a creature an opponent controls chosen at random": no target; the generator chooses as this happens (CR 608.2d).
+  map(seq(lit('~ deals'), amount, lit('damage to'), word('a', 'an'), filterPhrase, lit('chosen at random')), ([, n, , , f]): Steps | null =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || /"t":/.test(JSON.stringify(n)) ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }, { op: 'damage', n, to: { t: 'it' } }])),
   // "each creature deals damage equal to its power to another creature chosen at random".
   map(seq(damageSource, word('deal', 'deals'), word('damage'), equalTo, word('to'), lit('another creature chosen at random')),
     ([from, , , n]) => (from.t !== 'each' ? null : one({ op: 'damage', n, from, to: { t: 'each', filter: { types: ['creature'] } }, random: true }))),
@@ -247,6 +251,9 @@ const damage: P<Steps> = longest(
   // creature's controller", "1 damage to any target, 2 damage to another target, and 3 damage to a third target": each amount to its own (CR 115.3, 120.1).
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, many(moreDamage, undefined, 1)),
     ([from, , n, , , to, more]): Steps | null => damageInParts(from, [{ n, to }, ...more])),
+  // "~ deals damage equal to its power to you and any target": to you first, and the same to the target (CR 120.1).
+  map(seq(opt(lit('~')), word('deal', 'deals'), alt(map(seq(amount, word('damage')), ([n]) => n), map(seq(word('damage'), equalTo), ([, n]) => n)), lit('to you and'), ahead(seq(opt(word('up', 'to', 'one')), word('any', 'target'))), target), ([, , n, , , to]): Steps =>
+    [{ op: 'damage', n, to: { t: 'player', p: 'you' }, withNext: true }, { op: 'damage', n, to }]),
   // "deals 4 damage to each creature you don't control and each opponent": the same damage to both (CR 120.1).
   // Never with a target in it: "and" between targets may divide or repeat, which is not read.
   map(seq(opt(damageSource), word('deal', 'deals'), amount, word('damage'), word('to'), damageRecipient, word('and'), damageGroup, not(lit('they control'))),
@@ -635,6 +642,13 @@ const poisonLines: P<Steps> = alt<P<Steps>[]>(
     one({ op: 'if', cond: { c: 'compare', a: { x: true }, cmp: '>=', b: n }, then: { steps: [{ op: 'destroy', what: { t: 'each', filter: { types: ['creature'] } }, spareThem: true }] } })),
 );
 
+/** "For each opponent who can't, you gain 4 life", "... put two +1/+1 counters on ~": so many times over, for all of them at once (CR 608.2c). */
+const forEachWhoCannot: P<Steps> = map(seq(lit("for each opponent who can't"), punct(','), lazy(() => clause)), ([, , steps]): Steps | null => {
+  const s = steps.length === 1 ? steps[0] : undefined;
+  const mine = s && (((s.op === 'gainLife' || s.op === 'draw') && s.who === 'you') || (s.op === 'counters' && s.on.t === 'self') || (s.op === 'token' && !s.under && !s.attacking && !s.also));
+  if (!mine || !('n' in s) || typeof s.n !== 'number') return null;
+  return [{ ...s, n: s.n === 1 ? { opponentsWhoCouldNot: true } : { times: s.n, of: { opponentsWhoCouldNot: true } } } as StepIR];
+});
 const handLines: P<Steps> = alt<P<Steps>[]>(
   map(lit("for each opponent who can't, you draw a card"), () => one({ op: 'draw', who: 'you', n: { opponentsWhoCouldNot: true } })),
   // "discards two cards unless they discard a nonland card": the one card is offered first (CR 118.12a).
@@ -738,6 +752,9 @@ const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
   map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest, ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}) }))),
+  // "Choose a creature with the least power": you choose among those tied for it (CR 608.2d).
+  map(seq(opt(word('you')), word('choose'), word('a', 'an'), withExtreme), ([, , , f]) => (f.plural || (f.f.zone === 'hand' || f.f.zone === 'library') ? null : one({ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }))),
+  map(seq(word('destroy'), word('a', 'an'), withExtreme), ([, , f]): Steps | null => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, { op: 'destroy', what: { t: 'it' } }])),
   // "Choose a creature at random", whoever controls it.
   map(seq(opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('at random')), ([, , , f]) =>
     (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : one({ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true, random: true }))),
@@ -1268,6 +1285,7 @@ function withoutThose(r: { v: Steps; i: number }, x: { v: ObjectFilter[] | '~'; 
 }
 LATER.clause = clause;
 const anyClause: P<Steps> = longest<P<Steps>[]>(
+  forEachWhoCannot,
   actionWord, preventAll, movesThisWay, lifeOfTargets, cardsOfTargets, sacrificeOfTargets,
   // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
@@ -1544,6 +1562,10 @@ const manaAndLife: P<CostIR> = map(seq(manaRun, word('and'), lifeCost), ([mana, 
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = alt(map(seq(opt(who), lit('may pay'), alt(manaAndLife, cost, energyCost, lifeCost, xLifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null)),
   // "You may collect evidence 4" (CR 701.59b): not offered where it cannot be paid.
   map(seq(lit('you may'), ahead(lit('collect evidence')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 ? { who: 'you' as const, cost: c } : null)),
+  // "You may put a card an opponent owns from exile into that player's graveyard" (CR 118.12): not offered where there is none.
+  map(seq(lit('you may'), ahead(word('put')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'toGraveyard' && c.parts[0].opponents ? { who: 'you' as const, cost: c } : null)),
+  // "You may remove a counter from ~": of any kind.
+  map(seq(lit('you may'), ahead(lit('remove a counter from ~')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 ? { who: 'you' as const, cost: c } : null)),
   // "You may remove three quest counters from among permanents you control": spread as such a cost is (CR 118.12, 122.1).
   map(seq(lit('you may'), ahead(word('remove')), cost), ([, , c]) => (c.mana === undefined && c.parts.length === 1 && c.parts[0]?.k === 'removeCounters' && c.parts[0].among !== undefined ? { who: 'you' as const, cost: c } : null)));
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */

@@ -1553,7 +1553,7 @@ export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'becomesRenowned' | 'dealtExcess';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1633,6 +1633,12 @@ export interface Trait {
   symbol?: Color;
   /** "That has an Adventure" (CR 716.1): an adventurer card, or a copy of one, wherever it is; it need not have been on one. */
   adventure?: true;
+  /** "That share a color with it": with what the ability speaks of (CR 105.2), as it is or last was. */
+  colorOfIt?: true;
+  /** "With the least power", "with the greatest mana value among creatures your opponents control": one of among, and none of among has less (or more). */
+  extreme?: { stat: 'power' | 'toughness' | 'manaValue'; least?: true; among: ObjectFilter };
+  /** "Created with ~": a token an ability of the source made (GameObject.madeBy). */
+  madeBySource?: true;
   /** "That has an activated ability with {T} in its cost" (CR 602.1a). */
   taps?: true;
   /** "With mana cost {0} or {1}" (CR 202.1): exactly one of these; what has no mana cost has none of them (CR 202.1b). */
@@ -1767,7 +1773,7 @@ export interface ObjectFilter {
   attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
-  attachedTo?: 'self' | 'creature' | /** A creature, or any permanent, "you" control. */ 'yourCreature' | 'yourPermanent' | 'it' | 'that' | 'host';
+  attachedTo?: 'self' | 'creature' | /** A creature, or any permanent, "you" control. */ 'yourCreature' | 'yourPermanent' | 'it' | 'that' | 'host' | 'you';
   /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -1983,7 +1989,7 @@ export type Quantity =
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
-  | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true }
+  | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true; /** "A or B, whichever is greater": the one that is, and no difference. */ greater?: true }
   /** Your starting life total and so much more (CR 103.4). */
   /** "... among creatures you control as you cast ~": worked out once, as the spell is cast, and kept with it (foretell.ts, CR 608.2h). */
   | { asCast: Quantity }
@@ -2286,6 +2292,14 @@ export interface TriggerMore {
   byAbility?: true;
   /** For cast: "using mana produced by ~" (CR 106.3, 601.2h). */
   manaFromSource?: true;
+  /** For tapped: "if it isn't being declared as an attacker" (CR 508.1f). */
+  notDeclared?: true;
+  /** For cast: "with a single target" (CR 115.1). */
+  singleTarget?: true;
+  /** For becomesBlocked: "by two or more creatures" (CR 509.3). */
+  blockers?: [Comparison, number];
+  /** For draws: "your first card during each of your draw steps" (CR 504.1). */
+  drawStepFirst?: true;
   /** For attacks: this many other attackers that fit ("~ and at least two Zombies attack"). */
   withOthers?: [Comparison, number, ObjectFilter];
   /** For attacks: "attacks a battle" (CR 310.5). */
@@ -2380,7 +2394,9 @@ export interface TriggerIR {
     /** searches, shuffles: a player searched, or shuffled, their library (CR 701.23f, 701.24). facesDilemma: a player chose modes for a spell or ability (CR 700.17). paysLife: CR 119.4. */
     | 'searches' | 'shuffles' | 'facesDilemma' | 'paysLife'
     /** fights: CR 701.14, each of the two. evolves: CR 702.100b. becomesRenowned: CR 702.112b. */
-    | 'fights' | 'evolves' | 'becomesRenowned';
+    | 'fights' | 'evolves' | 'becomesRenowned'
+    /** discovers, manifestsDread: CR 701.57, 701.62. dealtExcess: a permanent was dealt excess damage (CR 120.10), once however many sources dealt it. putIntoLibrary: a card reached a library from another zone. */
+    | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */
   looked?: 'scry' | 'surveil';

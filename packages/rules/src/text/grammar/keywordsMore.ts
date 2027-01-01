@@ -241,7 +241,7 @@ const populate: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "Discover 4" (CR 701.57a). */
-const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
+const discover: P<Steps> = map(seq(word('discover'), alt(amount, map(lit('again for the same value'), (): Quantity => ({ bound: 'amount' })))), ([, n]): Steps => [{ op: 'discover', n }]);
 
 /** "A creature card exiled with ~" (CR 607.2a): one of them, chosen as it is done (CR 608.2d). */
 const exiledWithIt: P<Ref> = map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {
