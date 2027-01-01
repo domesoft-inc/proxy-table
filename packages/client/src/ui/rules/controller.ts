@@ -404,7 +404,8 @@ export class RulesController {
   private outsidePick(action: Action, v: number): ClientOut | null {
     if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
     const brought = this.draft?.brought ?? [];
-    return { t: 'rulesOutside', prompt: action.prompt, picks: brought.map((b) => b.ref), cards: outsideCards(brought.map((b) => b.cards)), v };
+    const message = { t: 'rulesOutside' as const, prompt: action.prompt, picks: brought.map((b) => b.ref), v };
+    return { ...message, cards: outsideCards(brought.map((b) => b.cards), message) };
   }
 
   /**
