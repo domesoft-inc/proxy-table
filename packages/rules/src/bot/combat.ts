@@ -93,8 +93,9 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
     if (able.length > 0 && finishes(t, seat, able.map((m) => m.it))) {
       // A creature that must attack and cannot reach them goes where it can.
       for (const m of mine) {
-        const target = at(m.targets, seat) ?? (m.must ? m.all[0] : undefined);
-        if (target && (m.must || swing(m.it) > 0)) attacks.push({ id: m.it.id, target });
+        // ("If a creature attacks, all attack if able": whatever can attack without paying goes too.)
+        const target = at(m.targets, seat) ?? (m.must ? m.all[0] : body.together ? m.targets[0] : undefined);
+        if (target && (m.must || body.together || swing(m.it) > 0)) attacks.push({ id: m.it.id, target });
       }
       return { k: 'attackers', attacks };
     }
