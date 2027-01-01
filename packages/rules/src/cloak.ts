@@ -139,7 +139,7 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, l
 }
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
-export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
+export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null, by?: Seat): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown || objectCant(state, lib, obj.id, 'beTurnedUp')) return;
   // CR 701.40g, 701.58g: an instant or sorcery card is shown and stays as it is.
   // CR 731.2g: so does a merged permanent with such a card anywhere in it.
@@ -160,13 +160,13 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
     if (a.ir.kind === 'static') for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'asTurnedUp') putCounters(state, lib, obj.id, m.rule.kind, m.rule.n, obj.controller);
   }
   deedAfterEntering(state, lib, obj.id, true);
-  emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }) });
+  emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp', ...(x === null ? {} : { x }), ...(by === undefined ? {} : { by }) });
   // CR 702.37b: megamorph's counter goes on as it is turned up.
   if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);
 }
 
 /** CR 712.13, 713.7: a permanent with another face on its other side can't be turned face down. */
-function twoSided(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+export function twoSided(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.melded || obj.tokenDef?.back) return true;
   if (obj.pile?.some((p) => partTurns(state, lib, p))) return true;   // CR 731.2j
   const def = obj.card === null ? undefined : state.cards[obj.card]?.def;
@@ -180,7 +180,7 @@ export function turnFace(run: Run, step: StepOf<'turnFace'>): Out {
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   for (const id of ids) {
     const obj = getObject(state, id);
-    if (step.up) { turnUp(state, lib, obj); continue; }
+    if (step.up) { turnUp(state, lib, obj, false, null, run.you); continue; }
     if (obj.status.faceDown || twoSided(state, lib, obj)) continue;
     emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is turned face down: a 2/2 creature.' });
     obj.status.faceDown = true;

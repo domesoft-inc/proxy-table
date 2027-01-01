@@ -1,12 +1,15 @@
 // The words for the events of grammar/eventsScarce.ts (explainTrigger.ts).
 import type { TriggerIR } from '../ir.js';
 import type { Words } from './explainTrigger.js';
+import { tailEventText } from './explainTail.js';
 
 /** One event in words, or null when it is none of this file's. */
 export function scarceText(w: TriggerIR, h: Words): string | null {
   const f = w.filter ?? {};
   const m = w.more ?? {};
   const [who, s] = w.whose === 'opponent' ? ['an opponent', 's'] : w.whose === 'each' ? ['a player', 's'] : ['you', ''];
+  const tail = tailEventText(w, h);
+  if (tail !== null) return tail;
   const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f.nameIsSelf ? '~' : h.aFilter(f);
   switch (w.ev) {
     case 'cast': {

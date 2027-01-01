@@ -27,6 +27,7 @@ import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { eventsScarce } from './eventsScarce.js';
+import { eventsTail } from './eventsTail.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -333,7 +334,7 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
 };
 const moreEvents = ofGroup(allMore);
 const rareEvents = ofGroup(eventsRare);
-const scarceEvents = ofGroup(eventsScarce);
+const scarceEvents = ofGroup(alt(eventsScarce, eventsTail));
 const withGroup = ofGroup(selfAndGroup);
 
 /**
@@ -453,7 +454,9 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   // (And of ~ itself: whatever happened to it, "it" is ~.)
   const same = (shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled')))
     || events.every((e) => ['enters', 'dies'].includes(e.ev) && !e.or && e.filter?.nameIsSelf === true && Object.keys(e.filter).length === 1);
-  if (!same && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
+  // "Copy that spell or ability": whichever set it off (effects/copies.ts).
+  const either = events.every((e) => e.ev === 'cast' || e.ev === 'activates') && lit('copy that spell or ability')(t, t[at]?.k === 'punct' ? at + 1 : at, c) !== null;
+  if (!same && !either && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
   const [a, b] = events;
   // "you attack or block with three or more creatures": the number is said of both.
   if (events.length === 2 && shared && a && b && a.ev === 'attacks' && a.oneOrMore && !a.attackers && !a.whose && b.ev === 'blocks' && b.attackers) events[0] = { ...a, whose: 'your', attackers: b.attackers };

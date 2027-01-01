@@ -27,6 +27,7 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
   if (tk.w === 'transformed') return { trait: { transformed: true } };   // CR 712.1
+  if (tk.w === 'double-faced') return { trait: { twoFaces: true } };   // CR 712.1
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };

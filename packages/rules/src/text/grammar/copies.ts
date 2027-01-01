@@ -38,6 +38,8 @@ type Steps = StepIR[];
 /** The spell an instruction copies: a target on the stack, the spell the event was about, or the spell itself. */
 const spellRef: P<Ref> = alt<P<Ref>[]>(
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.filter?.zone === 'stack' && r.req.min === 1 && r.req.max === 1 ? r : null)),
+  // Of either event: effects/copies.ts takes the ability where there is one.
+  map(lit('that spell or ability'), () => ({ t: 'it' as const })),
   // (Named: after "you may discard a card. If you do, copy that spell" the last thing spoken of is a card; settleThat.ts.)
   map(alt(lit('that spell'), word('it')), () => ({ t: 'it' as const, noun: 'spell' as const })),
   map(lit('that ability'), () => ({ t: 'bound' as const, name: 'setOff' })),

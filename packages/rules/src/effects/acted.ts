@@ -7,7 +7,7 @@ import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { derivedOf } from './context.js';
 
-export function noteActed(state: GameState, obj: ObjId, act: Exclude<KeywordAct, 'enlists'>, more: { land?: boolean } = {}): void { emit(state, 'public', { k: 'acted', obj, act, ...more }); }
+export function noteActed(state: GameState, obj: ObjId, act: Exclude<KeywordAct, 'enlists'>, more: { land?: boolean; given?: ObjId } = {}): void { emit(state, 'public', { k: 'acted', obj, act, ...more }); }
 
 /** CR 701.23f: the player searched their own library, or the part of it an effect leaves them. */
 export const noteSearch = (state: GameState, seat: Seat): void => { emit(state, 'public', { k: 'did', act: 'searches', seat }); };

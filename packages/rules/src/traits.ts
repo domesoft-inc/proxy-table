@@ -6,15 +6,17 @@ import type { ObjectFilter, Trait } from './ir.js';
 import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
-import type { Derived, GameState, ObjId, Seat } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { attackedLastTurn, happened, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
+import { twoSided } from './cloak.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null): boolean {
+  if (t.twoFaces && !(lib && state.objects[d.id] && twoSided(state, lib, state.objects[d.id] as GameObject))) return false;
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
   if (t.activeHeld && !(d.zone === 'battlefield' && d.controller === state.turn.active && (state.objects[d.id]?.controlSinceTurn ?? state.turn.number) < state.turn.number)) return false;
   if (t.hostHas) {
@@ -43,7 +45,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   }
   if (t.nameless && d.name !== '') return false;
   if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
-  if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
+  if (t.uncast && (state.objects[d.id]?.kind ?? d.kind) !== 'spellCopy') return false;
   if (t.attackingHost) {
     const on = source ? state.objects[source]?.attachedTo : undefined;
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;

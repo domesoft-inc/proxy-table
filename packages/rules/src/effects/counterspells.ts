@@ -255,7 +255,7 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   }));
   const low = step.to === 'bottom' || (step.to === 'either' && answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1);
   removeFromStack(state, lib, id, 'countered', !sent ? 'graveyard' : step.exiles ? 'exile' : step.to === 'bottom' || step.to === 'either' ? 'library' : step.to ?? 'graveyard',
-    { ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
+    { by: run.you, ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;

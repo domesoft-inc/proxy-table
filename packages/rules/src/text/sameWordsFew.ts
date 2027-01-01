@@ -54,4 +54,11 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Cast this spell only if you've cast )another (white|blue|black|red|green) spell this turn\.$/gm, '$1a $2 spell this turn.'],
   [/^As long as (you've discarded a card this turn), you may pay (\{[^.\n]+\}) to cast this spell\.$/gm, "If $1, you may pay $2 rather than pay this spell's mana cost."],
   [/^You can cast spells only during your turn and you can cast no more than (two) spells each turn\.$/gm, "You can cast spells only during your turn.\nYou can't cast more than $1 spells each turn."],
+  [/^(Whenever an? (?:[a-z]+ )?(?:artifact|creature|enchantment|land|permanent)) enters under an opponent's control\b/gm, '$1 an opponent controls enters'],
+  [/\bit's a (land|creature|artifact) or (double-faced) card\b/g, "it's a $1 card or a $2 card"],
+  // ~ is itself a creature with its name (CR 201.2).
+  [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
+  // The power of the creature given up, as it was (CR 608.2h).
+  [/\bIf the exploited creature had (power|toughness) (\d+) or greater\b/g, "If the exploited creature's $1 was $2 or greater"],
+  [/\bif that player had another land enter (?:the battlefield )?under their control this turn\b/g, 'if that player had two or more lands enter under their control this turn'],
 ];
