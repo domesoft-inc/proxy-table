@@ -261,6 +261,8 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
     for (const id of hosts) {
       if (canUnattach(state, lib, id)) unattach(state, getObject(state, id));
     }
+    // "..., then transform it": what was just named, not what the event was about (CR 608.2c).
+    run.memo.them = [...hosts];
     return 'next';
   }
   for (const id of state.zones.battlefield) {

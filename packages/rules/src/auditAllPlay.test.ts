@@ -267,3 +267,15 @@ describe('"return this card to the battlefield transformed under your control at
     }
   });
 });
+
+describe('"When equipped creature deals combat damage to a player, unattach ~, then transform it" (CR 608.2c, 701.27)', () => {
+  it('transforms the Equipment', () => {
+    const demon = written('Test Fiend', 'Legendary Creature — Demon', '', 'Flying', { pt: '13/13' });
+    const blade = written('Test Binder', 'Legendary Artifact — Equipment', '{7}', 'Equipped creature gets +1/+0.\nWhen equipped creature deals combat damage to a player, unattach ~, then transform it.\nEquip {1}', { back: demon });
+    const t = playTable({ libraries: libraries(), battlefield: [[blade, bear('Test Bearer')], []] });
+    t.activate(0, 'Test Binder', 3, aimAt(['Test Bearer']));
+    fight(t, [['Test Bearer', 1]], []);
+    const now = t.sc.state.objects[t.sc.id('Test Fiend')]!;
+    expect([t.life(1), now.attachedTo, now.face, chars(t.sc.state, t.sc.lib, now.id).power, byHand(t)]).toEqual([37, null, 'back', 13, 0]);
+  });
+});
