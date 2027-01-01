@@ -76,3 +76,27 @@ describe('an additional cost that may be declined (CR 601.2b, 118.8)', () => {
     expect([t.life(0), t.hand(0).length]).toEqual([20, 3]);
   });
 });
+
+describe('a table of results', () => {
+  it('reads ranges by their ends, however far they go, and no row twice', () => {
+    const rows = (a: string, b: string) => conf('Roll a d20 and add the number of cards in your hand.\n' + a + ' | Draw a card.\n' + b + ' | Draw two cards.');
+    expect(rows('1—999999999', '1000000000+')).toEqual(['understood']);
+    expect(rows('1—999999999', '999999999+')).toEqual(['none']);
+    expect(rows('5—900', '1—5')).toEqual(['none']);
+  });
+  it('one row is carried out, whatever is chosen in it (CR 608.2c)', () => {
+    const t = playedWhole({ hands: [[spell('Choose a permanent type. Choose a number between 1 and 2. Destroy all permanents of the chosen type.')], []],
+      battlefield: [[], [being('Ant'), readCard('Cog', 'Artifact', '{1}', '')]] });
+    t.cast(0, 'Test Spell', both(option(0), number(2)));
+    expect(there(t)).toEqual(['Ant']);
+  });
+  it('one row is carried out, whatever is rolled in it (CR 706.3)', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 25; seed++) {
+      const t = playedWhole({ seed, hands: [[spell('Roll a d20.\n1—10 | You gain 100 life. Roll a d20.\n11—20 | You gain 1 life.')], []], life: [20, 20] });
+      t.cast(0, 'Test Spell');
+      seen.add(String(t.life(0)));
+    }
+    expect([...seen].sort()).toEqual(['120', '21']);
+  });
+});
