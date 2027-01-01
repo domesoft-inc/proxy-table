@@ -123,7 +123,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     return 'next';
   }
   // "At end of combat, sacrifice it and it deals 5 damage to you": gone before then, it deals the damage all the same, as it last was (CR 603.7c, 608.2h).
-  const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) ?? (step.from.t === 'it' && memo.them.length === 0 ? derivedOf(run, { t: 'bound', name: 'it' }) : null) : sourceDerived(run);
+  const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) ?? (step.from.t === 'it' && memo.them.length === 0 && run.st.bindings.it !== undefined && !lostTarget(run, step.from) ? derivedOf(run, { t: 'bound', name: 'it' }) : null) : sourceDerived(run);
   // "~ deals damage equal to its power" with nothing spoken of before: "its" is the source dealing it.
   // With several sources each deals what its own power comes to (CR 608.2h): the amount is worked out for each.
   // "When this creature enters, target creature you control deals damage equal to its power": the target's, not that of what entered.
