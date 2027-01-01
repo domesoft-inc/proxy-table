@@ -2937,6 +2937,8 @@ export interface EventFilter {
   effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
+  /** Trigger doubling, in place of source: what the source of this effect is attached to ("equipped creature", CR 301.5). */
+  sourceHost?: true;
   /** Trigger doubling, besides source: "of a colorless spell you control or ...", "or an emblem you own". */
   sourceSpell?: ObjectFilter;
   sourceEmblem?: true;

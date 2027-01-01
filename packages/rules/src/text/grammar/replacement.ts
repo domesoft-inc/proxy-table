@@ -20,7 +20,7 @@
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -285,7 +285,11 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, attachedDeals, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
+const oneReplacement: P<Rep[]> = alt<P<Rep[]>[]>(map(moreFirst, (r) => [r]), preventsAll, map(alt<P<Rep>[]>(roomsAgain, damageReplacements, diesForLife, wouldDie, ownLeaves, fromAnywhere, ownFromAnywhere, ownIntoLibrary, yardForExile, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, takesCounters, wouldDeal, attachedDeals, preventSome, doubleAll, preventForCounters, preventForItsCounters, preventForOwnCounters, drawnBesides, drawnByYou, lifeGained, gainIsLoss, toEnchanted, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain, noTrigger, moreReplacements, lazy(() => insteadDo)), (r) => [r]));
+/** "As long as ~ is equipped, if ..., ...": off while that is not so (CR 611.3a, 614.1). */
+const heldReplacement: P<Rep[]> = map(seq(lit('as long as'), condition, comma, ahead(word('if')), oneReplacement), ([, cond, , , reps]): Rep[] | null =>
+  (reps.some((r) => r.unless !== undefined || r.event === 'enter') ? null : reps.map((r) => ({ ...r, unless: { c: 'not' as const, cond } }))));
+export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(oneReplacement, heldReplacement);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 
