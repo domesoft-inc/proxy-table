@@ -42,13 +42,6 @@ describe('mana of one origin', () => {
 });
 
 describe('no more counters than a number', () => {
-  it('up to X, and no more than there is room for', () => {
-    const text = "{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep.";
-    const t = table([placed(beast(text), { counters: { '+1/+0': 2 } }), ...[1, 2, 3].map((n) => forest('Forest' + n))]);
-    for (let i = 0; i < 900 && !(t.sc.state.turn.active === 0 && t.sc.state.turn.step === 'upkeep' && t.sc.state.turn.number > 1); i++) { if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) t.settle(); else if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority); }
-    t.activate(0, 'Test Beast', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 3 } : undefined));
-    expect(t.sc.find('Test Beast').counters['+1/+0']).toBe(4);
-  });
   it('by its own rule, also where they are doubled', () => {
     const mind = beast('This creature enters with three dream counters on it.\n{0}: Put a dream counter on this creature.\n{0}: Put two +1/+1 counters on this creature.\nThis creature can\'t have more than four dream counters on it.');
     const twice = readCard('Test Spring', 'Enchantment', '{1}', 'If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.');

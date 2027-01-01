@@ -133,16 +133,16 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
   }
   if (step.of === 'number' && step.values === undefined) {
     const min = step.min ?? 0;
-    const max = step.toX ? run.st.x ?? 0 : step.max ?? min;
+    const max = step.max ?? min;
     if (max < min) return MANUAL('Choose a number (the engine could not tell from which).');
     if (!answers && max > min) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a number',
-        body: { k: 'chooseNumber', min, max, text: 'Choose a number from ' + min + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: step.toX ? max : min },
+        body: { k: 'chooseNumber', min, max, text: 'Choose a number from ' + min + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: min },
       }));
     }
     const a = answers?.[0];
-    const n = a && a.k === 'chooseNumber' ? Math.max(min, Math.min(max, Math.floor(a.n))) : step.toX ? max : min;
+    const n = a && a.k === 'chooseNumber' ? Math.max(min, Math.min(max, Math.floor(a.n))) : min;
     run.st.bindings.chosenValue = { n };
     run.st.bindings.amount = { n };
     say(String(n));

@@ -346,10 +346,10 @@ export function countersForbidden(state: GameState, lib: CardLibrary, on: Target
     && (f.rule.counterKind === undefined || f.rule.counterKind === kind) && affects(state, f, f.rule, d));
 }
 
-/** How many more counters of that kind a permanent can have by what it says itself ("can't have more than seven dream counters on it", CR 101.2); most: and by what the effect says. */
-export function counterRoom(d: Derived, kind: string, has: number, most = Infinity): number {
+/** How many more counters of that kind a permanent can have by what it says itself ("can't have more than seven dream counters on it", CR 101.2). */
+export function counterRoom(d: Derived, kind: string, has: number): number {
   const caps = d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'counterCap' && m.rule.kind === kind ? [m.rule.n] : [])) : []));
-  return Math.max(0, Math.min(most, ...caps) - has);
+  return Math.max(0, Math.min(Infinity, ...caps) - has);
 }
 
 /**

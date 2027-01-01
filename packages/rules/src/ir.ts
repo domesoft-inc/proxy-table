@@ -849,8 +849,6 @@ export type StepIR =
   /** "If <condition>, ... Otherwise, ..." inside an effect (CR 608.2c). */
   | { op: 'if'; cond: ConditionIR; then: EffectIR; otherwise?: EffectIR }
   | { op: 'counters'; kind: string; n: Quantity; on: Ref; remove?: true;
-      /** "This ability can't cause the total number of them to be greater than four": no more are put than that leaves room for (CR 101.2). */
-      most?: number;
       /** With remove: every counter of the kind, whatever n says; kind '*' is every kind ("remove all counters"). */
       all?: true;
       /** "your choice of a flying, lifelink, or indestructible counter": the controller chooses the kind among these as the instruction runs (CR 608.2d); kind is the first of them. */
@@ -1026,7 +1024,7 @@ export type StepIR =
    */
   /** creatureType: "Choose a creature type. Destroy all creatures that aren't of the chosen type" of a spell (CR 608.2d): the spell itself remembers it (chosen.ts), for ObjectFilter.chosenType. */
   /** cardName: "Choose a nonland card name" (CR 201.4) of a spell, for ObjectFilter.chosenName; kind: what the card named must be (CR 201.4a). */
-  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; /** "Up to X": max is the X of the ability (CR 107.3a). */ toX?: true; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType' | 'cardName' | 'color'; kind?: ObjectFilter; /** On cardName only, as a permanent enters: the permanent keeps the name (CR 607.2d). */ kept?: true; min?: number; max?: number; values?: number[]; /** Among the mana values of your commanders on the battlefield or in the command zone. */ commanders?: true; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** "Each player's life total becomes the number of creatures they control": gained or lost, the difference (CR 119.5). */
