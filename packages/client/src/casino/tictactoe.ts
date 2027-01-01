@@ -31,8 +31,11 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
     clearTimeout(thinking);
     socket?.close();
     socket = null;
+    bare();
+  }
+  /** The table that was left, or went, is no longer there to join. */
+  function bare(): void {
     delete machine?.press;
-    // The table that was left is no longer there to join.
     machine?.show({ seat: 0, board: '.........', line: [] });
   }
 
@@ -269,6 +272,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
           if (msg.text === 'That table is gone.' && sitting) {
             sitting = null;
             table = null;
+            bare();
             body.replaceChildren(lobby, button('st-btn', 'Cancel', menu));
             say({ a: 'list' });
           }

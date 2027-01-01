@@ -156,7 +156,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     }
     /** Chips that are paid for and not yet told to the table: what it says you have is too little. */
     let bought = false;
+    /** From the click until the table has those chips: one purchase at a time. */
+    let buying = false;
     async function buyIn(): Promise<void> {
+      if (buying) return;
+      buying = true;
       const amount = buy;
       const came = await inTurn(() => {
         // Not before its turn: what the table said until then still counts.
@@ -167,7 +171,10 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       // You got up meanwhile: closing has paid them back.
       if (closed) return;
       bought = false;
-      if (!came.ok) return s.tell(came.reason ?? 'That did not go through.');
+      if (!came.ok) {
+        buying = false;
+        return s.tell(came.reason ?? 'That did not go through.');
+      }
       if (table) s.play({ do: 'more', chips: amount });
       else open();
     }
@@ -189,7 +196,10 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         station, game: set.kind,
         ...(game.cash ? { chips: () => Math.max(1, profile().pokerChips?.chips ?? 1) } : {}),
         together: (on) => void (together = on),
-        lost: () => s.tell('The connection dropped. Sitting back down…'),
+        lost() {
+          buying = false;
+          s.tell('The connection dropped. Sitting back down…');
+        },
         heard(msg) {
           asked = false;
           if (closed) {
@@ -197,6 +207,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
             return leaving?.();
           }
           if (msg.t === 'tableError') {
+            buying = false;
             deny();
             return s.tell(msg.text);
           }
@@ -209,6 +220,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       const before = state;
       const was = { ...s };
       state = msg;
+      if ((seat()?.chips ?? 1) > 0) buying = false;
       Object.assign(s, {
         v: msg.view, seat: msg.seat, phase: msg.phase, turn: msg.turn, chairs: msg.chairs, winners: msg.winners, n: msg.chairs.length,
         mine: msg.seat !== null && msg.phase === 'playing' && msg.turn.includes(msg.seat),
