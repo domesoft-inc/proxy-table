@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { decide, newMemory } from './bot/index.js';
 import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
-import { zoneList } from './state.js';
+import { stamp, zoneList } from './state.js';
 import type { ObjId, Seat } from './state.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
@@ -92,12 +92,16 @@ describe('"each creature that had a +1/+1 counter put on it this way"', () => {
 
 it('a mana cost of {0} can be paid, and no mana cost cannot (CR 118.6, 202.1b)', () => {
   const flux = thing('Flux', 'Enchant creature\nEnchanted creature has "At the beginning of your upkeep, sacrifice this creature unless you pay its mana cost."', 'Enchantment — Aura');
-  const after = (cost: string): string => {
-    const t = playedWhole({ battlefield: [[being('Husk', '', '2/2', cost), placed(flux, { attachedTo: 'Husk' })], []], libraries: [deck(), deck()] });
+  const after = (cost: string, renamed = false): string => {
+    const t = playedWhole({ battlefield: [[being('Husk', '', '2/2', cost), placed(flux, { attachedTo: 'Husk' }), ...(renamed ? [thing('Plain Name', '', 'Artifact', cost === '' ? '{0}' : '{5}')] : [])], []], libraries: [deck(), deck()] });
+    const husk = t.sc.find('Husk').card;
+    if (renamed) t.sc.state.effects.push({ id: 'named', source: null, controller: 0, affected: { locked: [t.sc.id('Husk')] }, layer: '3', modify: { k: 'setName', name: 'Plain Name' }, duration: 'permanent', createdTurn: 1, timestamp: stamp(t.sc.state), cda: false, origin: 'resolved' });
     advance(t, (s) => s.turn.active === 0 && s.turn.number > 3 && s.turn.step === 'draw', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'modes' ? { k: 'modes', modes: [0] } : undefined));
-    return t.sc.find('Husk').zone;
+    return t.sc.state.zones.battlefield.some((id) => t.sc.state.objects[id]?.card === husk) ? 'battlefield' : 'graveyard';
   };
   expect([after('{0}'), after(''), after('{9}')]).toEqual(['battlefield', 'graveyard', 'graveyard']);
+  // A name that an effect gives says nothing of the cost, nor does another card of that name (CR 201.2, 613.1c).
+  expect([after('{0}', true), after('', true)]).toEqual(['battlefield', 'graveyard']);
 });
 
 it('an artifact its opponents cannot have sacrificed stays, and the card comes back all the same (CR 101.2)', () => {

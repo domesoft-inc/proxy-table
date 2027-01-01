@@ -39,7 +39,11 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 }
 
 /** "Except it has no mana cost" (CR 707.9b, 702.129a). */
-const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => (spec.except?.noManaCost ? { ...v, manaCost: [] } : v);
+const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => {
+  if (!spec.except?.noManaCost) return v;
+  const { zeroCost: _z, ...rest } = v;
+  return { ...rest, manaCost: [] };
+};
 
 /**
  * The id "it" had on the battlefield, when it is what has left there since this spell or ability was made

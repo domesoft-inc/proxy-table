@@ -44,7 +44,7 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
         v.abilities = v.abilities.filter((a) => !definesPT(a));
         break;
       case 'setColors': v.colors = [...m.colors]; break;
-      case 'noManaCost': v.manaCost = []; break;
+      case 'noManaCost': v.manaCost = []; delete v.zeroCost; break;
       case 'addColors': v.colors = add(v.colors, m.colors); break;
       case 'addAbilities': if (m.ifType && !v.types.includes(m.ifType)) break; if (m.unlessHas && v.abilities.some((a) => a.kind === 'keyword' && a.kw === m.unlessHas)) break; v.abilities = [...v.abilities, ...(clone(m.abilities) as AbilityIR[])]; break;
       default: return null;
