@@ -127,6 +127,8 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       let told = 0;
       let ended: { score: number; stars: number; prize: number; best: boolean } | null = null;
       let gone = false;
+      /** A result is on its way to the profile. */
+      let settling = false;
 
       const meter = make('b', 'cs-arcade-score');
       const clock = make('b', 'cs-arcade-clock');
@@ -181,18 +183,17 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
         const score = Math.round(s.score);
         const before = profile().casinoStats?.[game]?.best ?? 0;
         const stars = arcadeStars(game, score);
-        ended = { score, stars, prize: arcadePays(game, stars), best: score > before };
+        settling = true;
         if (stars > 1) jingle(stars > 2);
         else if (stars) blip();
         else womp();
         last = s;
         void act({ k: 'arcadeEnd', game, run, score }).then((came) => {
+          settling = false;
           if (gone) return;
           // Only what was really paid is said to be won.
-          if (!came.ok) {
-            ended = { score, stars: 0, prize: 0, best: false };
-            why.textContent = came.reason ?? 'That did not go through.';
-          }
+          ended = came.ok ? { score, stars, prize: arcadePays(game, stars), best: score > before } : { score, stars: 0, prize: 0, best: false };
+          if (!came.ok) why.textContent = came.reason ?? 'That did not go through.';
           menu();
           host.purse();
         });
@@ -200,7 +201,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       /** The end of the last round, left on show. */
       let last: S | null = null;
       const off = onProfile(() => {
-        if (!mine) menu();
+        if (!mine && !settling) menu();
       });
       menu();
       host.show({ ...(short(sample) as object) });
