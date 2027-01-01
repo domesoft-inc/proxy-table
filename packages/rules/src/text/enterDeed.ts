@@ -29,7 +29,7 @@ function formsOf(said: string): string[] | null {
 const NAMED = /^As (?:~|it) enters, look at an opponent's hand, then choose any card name\.?$/i;
 
 /** What the words are in the trigger's own: the modes as well when it is a choice of forms. */
-export function asWhenItEnters(whole: string): { text: string; modes: string[]; orTurnedUp: boolean; named?: true; at?: 'transforms' | 'turnedUp' } | null {
+export function asWhenItEnters(whole: string): { text: string; modes: string[]; orTurnedUp: boolean; named?: true; at?: 'transforms' | 'turnedUp'; /** The text says "other" itself. */ others?: true } | null {
   // "..., then choose any card name" (CR 201.4): asked after the rest, and the permanent keeps it.
   const named = NAMED.exec(whole);
   if (named) return { text: 'When ~ enters, choose an opponent. Look at that player\'s hand.', modes: [], orTurnedUp: false, named: true };
@@ -45,15 +45,15 @@ export function asWhenItEnters(whole: string): { text: string; modes: string[]; 
   const said = m[3] as string;
   const forms = formsOf(said);
   if (forms) return { text: 'When ~ enters, choose one —', modes: forms, orTurnedUp, ...at };
-  const told = said
-    // What is given up for it is never the permanent itself, which is not there yet (CR 614.12).
+  // What is given up for it is never the permanent itself, which is not there yet (CR 614.12). One that transforms or is turned face up is.
+  const told = (m[2] !== undefined ? said : said
     .replace(/\b(choose any number of )(?=(?:(?:artifacts|creatures|enchantments|lands|permanents)\b(?:, and |, | and )?)+\. Remove\b)/gi, '$1other ')
-    .replace(/\b(sacrifice (?:any number of|all|an?)|return an?|exile an?) (?=(?:non[a-z]+ )?(?:permanents?|creatures?|lands?|artifacts?|enchantments?)\b(?! cards?\b))/g, '$1 other ').replace(/\ban? other /g, 'another ')
+    .replace(/\b(sacrifice (?:any number of|all|an?)|return an?|exile an?) (?=(?:non[a-z]+ )?(?:permanents?|creatures?|lands?|artifacts?|enchantments?)\b(?! cards?\b))/g, '$1 other ').replace(/\ban? other /g, 'another '))
     .replace(/(?<![\w~])(?:~|it) enters with (that many|an?|two|three|four|X) (\S+ counters?) on it\b/gi, 'put $1 $2 on ~')
     .replace(/(?<![\w~])(?:~|it) enters with a number of (\S+ counters) on it equal to\b/gi, 'put a number of $1 on ~ equal to')
     .replace(/(?<=\bIf you don't, )(?:~|it) enters tapped\b/gi, 'tap ~')
     .replace(/(^|\. )([a-z])/g, (_all: string, dot: string, ch: string) => dot + (dot === '' ? ch : ch.toUpperCase()));
-  return { text: 'When ~ enters, ' + told, modes: [], orTurnedUp, ...at };
+  return { text: 'When ~ enters, ' + told, modes: [], orTurnedUp, ...at, ...(/\b(?:an)?other\b/i.test(said) ? { others: true as const } : {}) };
 }
 
 /** What a player gives up or chooses among the permanents is never the one that is entering (CR 614.13a). */
@@ -68,11 +68,12 @@ function besidesItself<T>(x: T): T {
 }
 
 /** The replacement the trigger's instructions stand for; null for what only an ability on the stack could do. */
-export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean, named?: true, at?: 'transforms' | 'turnedUp'): AbilityIR | null {
+export function deedOf(read: readonly AbilityIR[], span: AbilityIR['span'], orTurnedUp: boolean, named?: true, at?: 'transforms' | 'turnedUp', others?: true): AbilityIR | null {
   const [said] = read;
   const a = named && said?.kind === 'triggered' ? { ...said, effect: { steps: [...said.effect.steps, { op: 'chooseValue' as const, of: 'cardName' as const, kept: true as const }] } } : said;
   if (read.length !== 1 || a?.kind !== 'triggered' || a.conf !== 'understood' || !isAutomatic(a) || (a.optional && a.effect.steps[0]?.op !== 'may') || a.when.ev !== 'enters' || a.when.filter?.nameIsSelf !== true || a.when.or) return null;
   if (/"t":"target"|"op":"(?:delayed|whenYouDo)"|"whenYouDo":\{/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'abilities' ? undefined : v)))) return null;
-  const effect = besidesItself(a.effect);
-  return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: effect }] } : effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}), ...(at ? { at } : {}) } } };
+  const effect = at ? a.effect : besidesItself(a.effect);
+  const besides = orTurnedUp && !others && JSON.stringify(effect, (k, v: unknown) => (k === 'abilities' ? undefined : v)).includes('"other":true');
+  return { kind: 'replacement', conf: 'understood', span, rep: { event: 'enter', match: { what: 'self' }, apply: { k: 'asEnters', effect: a.ifCond ? { steps: [{ op: 'if', cond: a.ifCond, then: effect }] } : effect, ...(orTurnedUp ? { orTurnedUp: true as const } : {}), ...(at ? { at } : {}), ...(besides ? { besides: true as const } : {}) } } };
 }

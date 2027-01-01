@@ -1607,7 +1607,7 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   // The same of life paid as it enters.
   if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters === c.d.id) return false;
   // And of whatever else is done as it enters, but for the counters it enters with (CR 122.6).
-  if (e.asEnters === c.d.id && !(e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === c.d.id)) return false;
+  if (e.asEnters?.includes(c.d.id) && !(e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === c.d.id)) return false;
   if (c.left?.asEnters !== undefined && ((e.e.k === 'zone' && e.e.to === 'battlefield' && (e.e.new === c.left.asEnters || e.e.batch === c.left.entry)) || (e.e.k === 'created' && e.e.obj === c.left.asEnters))) return false;
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;
@@ -2223,7 +2223,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (shared) {
     // "... of an opponent's choice": one question after the other (aims.ts).
     if (later()) return;
-    const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+    const asked = nextAim(state, lib, obj, namedReqs(state, lib, obj, reqs), legal, first);
     if (asked === 'none') zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
     else if (asked !== null) ask(state, asked, again('targets'));
     else {

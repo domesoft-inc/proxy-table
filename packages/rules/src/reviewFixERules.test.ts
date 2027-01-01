@@ -91,6 +91,8 @@ it('life lost before a player had speed does not raise it (CR 702.179d)', () => 
     return t.sc.state.players[0]!.speed;
   };
   expect(cast('Each opponent loses 1 life. You may put a creature card from your hand onto the battlefield.')).toBe(1);
+  // Nor does life lost after it entered but before the instructions are over: having speed comes of a state-based action (CR 702.179a, 704.5aa, 704.3).
+  expect(cast('You may put a creature card from your hand onto the battlefield. Each opponent loses 1 life.')).toBe(1);
   const t = playedWhole({ hands: [[racer, readCard('Test Sting', 'Sorcery', '{1}', 'Each opponent loses 1 life.')], []] });
   t.cast(0, 'Test Racer');
   t.cast(0, 'Test Sting');

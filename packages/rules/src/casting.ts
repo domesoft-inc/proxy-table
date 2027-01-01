@@ -988,7 +988,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       if (shared) {
         // "... of an opponent's choice": one question after the other (aims.ts).
-        const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+        const asked = nextAim(state, lib, obj, namedReqs(state, lib, obj, reqs), legal, first);
         if (asked === null) return next('divide');
         if (asked === 'none') endCast(state, 'cancelled');
         else ask(state, asked, { ...t, stage: 1 });

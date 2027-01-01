@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { decide, newMemory } from './bot/index.js';
 import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
-import { zoneList } from './state.js';
+import { stamp, zoneList } from './state.js';
 import type { ObjId, Seat } from './state.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
@@ -92,12 +92,16 @@ describe('"each creature that had a +1/+1 counter put on it this way"', () => {
 
 it('a mana cost of {0} can be paid, and no mana cost cannot (CR 118.6, 202.1b)', () => {
   const flux = thing('Flux', 'Enchant creature\nEnchanted creature has "At the beginning of your upkeep, sacrifice this creature unless you pay its mana cost."', 'Enchantment — Aura');
-  const after = (cost: string): string => {
-    const t = playedWhole({ battlefield: [[being('Husk', '', '2/2', cost), placed(flux, { attachedTo: 'Husk' })], []], libraries: [deck(), deck()] });
+  const after = (cost: string, renamed = false): string => {
+    const t = playedWhole({ battlefield: [[being('Husk', '', '2/2', cost), placed(flux, { attachedTo: 'Husk' }), ...(renamed ? [thing('Plain Name', '', 'Artifact', cost === '' ? '{0}' : '{5}')] : [])], []], libraries: [deck(), deck()] });
+    const husk = t.sc.find('Husk').card;
+    if (renamed) t.sc.state.effects.push({ id: 'named', source: null, controller: 0, affected: { locked: [t.sc.id('Husk')] }, layer: '3', modify: { k: 'setName', name: 'Plain Name' }, duration: 'permanent', createdTurn: 1, timestamp: stamp(t.sc.state), cda: false, origin: 'resolved' });
     advance(t, (s) => s.turn.active === 0 && s.turn.number > 3 && s.turn.step === 'draw', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'modes' ? { k: 'modes', modes: [0] } : undefined));
-    return t.sc.find('Husk').zone;
+    return t.sc.state.zones.battlefield.some((id) => t.sc.state.objects[id]?.card === husk) ? 'battlefield' : 'graveyard';
   };
   expect([after('{0}'), after(''), after('{9}')]).toEqual(['battlefield', 'graveyard', 'graveyard']);
+  // A name that an effect gives says nothing of the cost, nor does another card of that name (CR 201.2, 613.1c).
+  expect([after('{0}', true), after('', true)]).toEqual(['battlefield', 'graveyard']);
 });
 
 it('an artifact its opponents cannot have sacrificed stays, and the card comes back all the same (CR 101.2)', () => {
@@ -124,6 +128,18 @@ it('the card an opponent chose is shuffled into the library (CR 701.24a)', () =>
   const events = t.cast(0, 'Test Spell', (p, x) => (p.body.k !== 'chooseObjects' ? undefined : p.seat === 1 ? pick('Ant')(p, x) : p.body.from.length === 2 ? pick('Ant', 'Bee')(p, x) : undefined));
   const chosen = events.filter(({ e }) => e.k === 'zone' && e.to === 'library').at(-1)?.seq ?? 0;
   expect([t.sc.find('Ant').zone, shuffles(events.filter((x) => x.seq > chosen), 0)]).toEqual(['library', 1]);
+  // Said once, done once (CR 701.24a).
+  expect(shuffles(events, 0)).toBe(1);
+  expect(t.sc.find('Bee').zone).toBe('exile');
+});
+
+it('the same with nothing found, or nobody allowed to search: shuffled once, and nothing is asked of anybody by hand', () => {
+  const words = 'Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs. Exile Test Spell.';
+  for (const more of [[], [thing('Lock', "Players can't search libraries.")]]) {
+    const t = playedWhole({ hands: [[readCard('Test Spell', 'Sorcery', '{0}', words)], []], battlefield: [more, []], libraries: [more.length === 0 ? deck() : [being('Ant'), ...deck()], deck()] });
+    const events = t.cast(0, 'Test Spell');
+    expect([shuffles(events, 0), t.asked.some((p) => p.body.k === 'resolveByHand')]).toEqual([1, false]);
+  }
 });
 
 describe('put on top or on the bottom by their owner', () => {

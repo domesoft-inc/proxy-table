@@ -358,7 +358,7 @@ export function faceOf(def: CardDef, face: 'front' | 'back'): FaceDef {
 
 export function faceValues(face: FaceDef): CopiableValues {
   return {
-    name: face.name, manaCost: face.manaCost, colors: face.colors, supertypes: face.supertypes, types: face.types,
+    name: face.name, manaCost: face.manaCost, ...(face.manaCost.length === 0 && !face.noManaCost ? { zeroCost: true as const } : {}), colors: face.colors, supertypes: face.supertypes, types: face.types,
     subtypes: face.subtypes, power: face.power, toughness: face.toughness, loyalty: face.loyalty, abilities: face.abilities,
     ...(face.inset ? { inset: face.inset } : {}),
     ...(face.lower ? { lower: face.lower } : {}),

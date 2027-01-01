@@ -36,7 +36,7 @@ import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
+import { drew, draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig, wheel } from './effects/cards.js';
 import { friendOrFoe, side } from './effects/friendOrFoe.js';
 import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
@@ -128,9 +128,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   const id = typeof memo.obj === 'string' ? memo.obj : null;
   const obj = id === null ? undefined : findObject(state, id);
   let answers: Answer[] | null = null;
+  let answeredBy: readonly number[] = [];
   if (typeof memo.asked === 'number') {
     // An open question of ours: its answers, unless a fix asked for it to be put again.
-    if (state.pending && t.stage >= memo.asked) answers = takeAnswers(state).answers;
+    if (state.pending && t.stage >= memo.asked) { const taken = takeAnswers(state); answers = taken.answers; answeredBy = taken.prompts.map((p) => p.seat); }
     memo.asked = null;
   }
   if (!obj || obj.zone !== 'stack' || obj.stack === null) {
@@ -160,7 +161,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   }
   const st = obj.stack;
   const run: Run = {
-    state, lib, t, memo, obj, st, you: obj.controller,
+    state, lib, t, memo, obj, st, you: obj.controller, answeredBy,
     self: ownObject(state, obj.id, st, memo.card),
   };
   for (;;) {
@@ -191,7 +192,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // Whatever this instruction did, this spell or ability's card did it.
     const source = run.st.kind === 'spell' ? run.obj.id : run.st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
-    if (run.st.asEnters !== undefined) for (const ev of eventsSince(state, before)) ev.asEnters = run.st.asEnters;
+    if (run.st.asEnters !== undefined) for (const ev of eventsSince(state, before)) ev.asEnters = [...new Set([...(ev.asEnters ?? []), run.st.asEnters, ...(run.st.asAlso ?? [])])];
     if (out === 'asked') return;
     if (FINDS.has(step.op) && run.blind === null) memo.none = memo.them.length === 0;
     if (watched) {
@@ -375,6 +376,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   ownerTucks,
   friendOrFoe, side,
   redirect,
+  _drew: drew,
   _shuffleLibraries: shuffleLibraries, _gotCounters: gotCounters,
   becomeCopy,
   encore, _encoreToken: encoreToken,

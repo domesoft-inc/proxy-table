@@ -60,3 +60,25 @@ describe('"nonland permanent without a fate counter on it"', () => {
     expect([t.sc.find('Test Elk').zone, t.sc.find('Test Elk').counters['fate'] ?? 0, t.sc.find('Test Ox').zone, t.sc.find('Forest').zone]).toEqual(['battlefield', 0, 'graveyard', 'battlefield']);
   });
 });
+
+describe('the last counter leaves and another comes in the same resolution (CR 611.2b)', () => {
+  const again = readCard('Test Again', 'Instant', '{W}', 'Remove all counters from target creature, then put a pledge counter on it.');
+  it('what lasted as long as the counter is over, for that creature alone', () => {
+    const mark = readCard('Test Mark', 'Sorcery', '{U}', "Put a pledge counter on target creature you don't control. You gain control of that creature for as long as it has a pledge counter on it.");
+    const t = playTable({ hands: [[mark, again], []], battlefield: [[], [creature('Test Elk', '{1}', 2, 2)]] });
+    t.cast(0, 'Test Mark');
+    expect(of(t, 'Test Elk').controller).toBe(0);
+    t.cast(0, 'Test Again');
+    noHands(t);
+    expect([of(t, 'Test Elk').controller, t.sc.find('Test Elk').counters['pledge'], t.sc.state.effects]).toEqual([1, 1, []]);
+  });
+  it('one of several counters leaving ends nothing', () => {
+    const mark = readCard('Test Mark', 'Sorcery', '{U}', "Put two pledge counters on target creature you don't control. You gain control of that creature for as long as it has a pledge counter on it.");
+    const less = readCard('Test Less', 'Instant', '{W}', 'Remove a counter from target permanent.');
+    const t = playTable({ hands: [[mark, less], []], battlefield: [[], [creature('Test Elk', '{1}', 2, 2)]] });
+    t.cast(0, 'Test Mark');
+    t.cast(0, 'Test Less');
+    noHands(t);
+    expect([of(t, 'Test Elk').controller, t.sc.find('Test Elk').counters['pledge']]).toEqual([0, 1]);
+  });
+});

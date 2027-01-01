@@ -9,6 +9,7 @@ import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
 import type { GameState, ObjId } from './state.js';
 import { findObject } from './state.js';
+import { withItself } from './withItself.js';
 
 export function deedAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, at: 'enters' | 'turnedUp' | 'transforms' = 'enters'): void {
   const obj = findObject(state, id);
@@ -16,6 +17,7 @@ export function deedAfterEntering(state: GameState, lib: CardLibrary, id: ObjId,
   const d = chars(state, lib, id);
   for (const { ir } of d.abilities) {
     if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'asEnters' || ir.rep.match.what !== 'self' || ((ir.rep.apply.at ?? 'enters') !== at && !(at === 'turnedUp' && ir.rep.apply.orTurnedUp))) continue;
-    runAtOnce(state, lib, { by: d.controller, source: id, src: d, steps: ir.rep.apply.effect.steps, bindings: { it: { obj: id } }, ...(obj.announcedX === undefined ? {} : { x: obj.announcedX }), ...(at === 'enters' ? { entering: true as const } : {}), text: d.name + ': ' + ir.span.text });
+    const { effect, besides } = ir.rep.apply;
+    runAtOnce(state, lib, { by: d.controller, source: id, src: d, steps: (besides && at !== 'enters' ? withItself(effect) : effect).steps, bindings: { it: { obj: id } }, ...(obj.announcedX === undefined ? {} : { x: obj.announcedX }), ...(at === 'enters' ? { entering: true as const } : {}), text: d.name + ': ' + ir.span.text });
   }
 }

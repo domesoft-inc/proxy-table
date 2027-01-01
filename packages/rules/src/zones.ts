@@ -22,7 +22,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import type { Applicable, AlsoIs } from './replace.js';
-import { describeEffect, takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { describeEffect, mostOfOneDraw, takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -410,11 +410,12 @@ function moveOne(
   memo: MoveMemo | null, queueAt: { index: number } | null, batchNo: number = state.eventSeq,
 ): MoveResult {
   const obj = findObject(state, req.obj);
-  if (!obj || req.face !== 'back' || req.to !== 'battlefield' || obj.face === 'back' || obj.zone === 'battlefield') return moveAsItIs(state, lib, req, lki, batch, memo, queueAt, batchNo);
+  if (!obj || req.to !== 'battlefield' || obj.face === 'back' || obj.zone === 'battlefield') return moveAsItIs(state, lib, req, lki, batch, memo, queueAt, batchNo);
   // A card that enters with its back face up: everything about how it enters is asked of that face (CR 614.12, 712.14a). Where it was it is its front face (CR 712.8a).
-  const last = lki ?? lastKnown(state, lib, obj.id);
-  obj.face = 'back';
+  const last = req.face === 'back' ? lki ?? lastKnown(state, lib, obj.id) : lki;
+  if (req.face === 'back') obj.face = 'back';
   const moved = moveAsItIs(state, lib, req, last, batch, memo, queueAt, batchNo);
+  // One that did not enter after all, or not yet, shows its front face still: also one that night turned over on its way (CR 702.145b).
   const stayed = findObject(state, req.obj);
   if (stayed && stayed.zone !== 'battlefield') stayed.face = 'front';
   return moved;
@@ -442,6 +443,7 @@ function moveAsItIs(
   }
   // CR 702.145b: at night a card with daybound enters with its back face up, and everything about how it enters is asked of that face.
   if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix' && !req.faceDown && entersAtNight(state, lib, obj)) {
+    lki ??= lastKnown(state, lib, obj.id);   // (Where it was it is its front face: moveOne.)
     obj.face = 'back';
     req = { ...req, face: 'back' };
   }
@@ -972,7 +974,8 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
   let count = n;
   let asked = 0;
   let left = count > 0 ? drawingEffects(state, lib, seat, used).filter((c) => c.rep.apply.k === 'eachDrawsOne' || (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number')) : [];
-  const most = left.reduce((sum, c) => sum + (c.rep.apply.k === 'change' ? Number(c.rep.apply.by) : 0), count);
+  // The most cards this can take from the library: as many as all of them together make, and what each single card may become after that.
+  const most = (): number => left.reduce((sum, c) => sum + (c.rep.apply.k === 'change' ? Math.max(0, Number(c.rep.apply.by)) : 0), count) * mostOfOneDraw(state, lib, seat, used);
   const applied: Applicable[] = [];
   const others: Seat[] = [];
   while (left.length > 0) {
@@ -981,7 +984,7 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
     // Sharing first and adding then gives the most cards.
     let next = shares[0] ?? more[0];
     if (!next) break;
-    if (shares.length > 1 || (shares.length > 0 && more.length > 0 && !(zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' })))) {
+    if (shares.length > 1 || (shares.length > 0 && more.length > 0 && !(zoneList(state, 'library', seat).length >= most() && moreIsBetter(state, lib, seat, { k: 'draw' })))) {
       const offered = [...shares, ...more];
       const pick = picks[asked];
       if (pick === undefined) {
@@ -1000,10 +1003,12 @@ function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number,
     else { count = 1; others.push(next.controller); }
   }
   for (const c of applied) markUsed(state, c);
-  const drawn = drawCards(state, lib, seat, count, [], 0, false, used);
+  // CR 614.5: what one of these draws becomes instead is not changed by them again.
+  const had = [...used, ...applied.map((c) => c.key)];
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, had);
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
-  for (const other of others) if (isPlaying(state, other)) drawTogether(state, lib, other, 1, [...used, ...applied.map((c) => c.key)], []);
+  for (const other of others) if (isPlaying(state, other)) drawTogether(state, lib, other, 1, had, []);
   return drawn;
 }
 

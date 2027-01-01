@@ -140,6 +140,12 @@ export function assignUnits(req: Requirement, units: readonly Unit[]): number[] 
   for (let k = 0; k < (req.need[ANY] ?? 0); k++) slots.push('any');
   const generic = req.need[GEN] ?? 0;
   if (slots.length + generic > units.length) return null;
+  // Nothing but generic mana: any units that may pay it do, and there is nothing to match.
+  if (slots.length === 0) {
+    const first: number[] = [];
+    for (let u = 0; u < units.length && first.length < generic; u++) if (!notGeneric(units[u] as Unit)) first.push(u);
+    return first.length === generic ? first : null;
+  }
   const fits = (slot: Slot, u: Unit): boolean => (slot === 'snow' ? u.snow : slot === 'any' ? true : slot === 'generic' ? !notGeneric(u) : TYPE_IX[u.type] === slot);
   const owner = new Array<number>(units.length).fill(-1);
   // What can pay for nothing generic goes first to what asks for its type.

@@ -314,13 +314,19 @@ describe('the question panel', () => {
 
   it('a choice that must reach a total is not sent below it', () => {
     const least = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 1, max: 2, text: 'Exile cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
-    const p = panel(prompt(least, { k: 'chooseObjects', objs: [] }));
-    p.root.button('Dawn Recruit (2)').click();
-    expect(p.root.textContent).toContain('Total 2 of at least 4');
-    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 2: 4 or more is needed.');
-    p.root.button('Grave Whisperer (3)').click();
-    p.primary();
-    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['a1', 'b1'] });
+    // The picks begin as the suggestion: one is taken out of them, and put back last.
+    const suggested = { k: 'chooseObjects' as const, objs: ['b1', 'a1'] };
+    const below = panel(prompt(least, suggested));
+    below.root.button('Grave Whisperer (3)').click();
+    expect(below.root.textContent).toContain('Total 2 of at least 4');
+    expect(below.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 2: 4 or more is needed.');
+    below.primary();
+    expect(below.answer()).toEqual(suggested);
+    const reached = panel(prompt(least, suggested));
+    reached.root.button('Grave Whisperer (3)').click();
+    reached.root.button('Grave Whisperer (3)').click();
+    reached.primary();
+    expect(reached.answer()).toEqual({ k: 'chooseObjects', objs: ['a1', 'b1'] });
   });
 
   it('a choice with a limit on the total names each with what it counts for, and is not sent above the limit', () => {
@@ -330,6 +336,8 @@ describe('the question panel', () => {
     expect(p.root.textContent).toContain('Total 2 of at most 4');
     p.root.button('Grave Whisperer (3)').click();
     expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 5: no more than 4.');
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: [] });
     p.root.button('Dawn Recruit (2)').click();
     p.primary();
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1'] });
@@ -337,13 +345,19 @@ describe('the question panel', () => {
 
   it('a choice that must reach a total (collect evidence) is not sent below it', () => {
     const need = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
-    const p = panel(prompt(need, { k: 'chooseObjects', objs: [] }));
-    p.root.button('Grave Whisperer (3)').click();
-    expect(p.root.textContent).toContain('Total 3 of at least 4');
-    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 3: 4 or more is needed.');
-    p.root.button('Dawn Recruit (2)').click();
-    p.primary();
-    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1', 'a1'] });
+    // The picks begin as the suggestion: one is taken out of them, and put back last.
+    const suggested = { k: 'chooseObjects' as const, objs: ['a1', 'b1'] };
+    const below = panel(prompt(need, suggested));
+    below.root.button('Dawn Recruit (2)').click();
+    expect(below.root.textContent).toContain('Total 3 of at least 4');
+    expect(below.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 3: 4 or more is needed.');
+    below.primary();
+    expect(below.answer()).toEqual(suggested);
+    const reached = panel(prompt(need, suggested));
+    reached.root.button('Dawn Recruit (2)').click();
+    reached.root.button('Dawn Recruit (2)').click();
+    reached.primary();
+    expect(reached.answer()).toEqual({ k: 'chooseObjects', objs: ['b1', 'a1'] });
   });
 
   it('targets with a limit on their total are not sent above it', () => {
@@ -352,6 +366,8 @@ describe('the question panel', () => {
     p.root.button('Dawn Recruit').click();
     p.root.button('Grave Whisperer').click();
     expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toContain('Total power 4: no more than 3');
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'targets', chosen: [[]] });
   });
 
   it('crewing a Vehicle: each creature is named with its power, the total is shown, and too little power is not sent', () => {

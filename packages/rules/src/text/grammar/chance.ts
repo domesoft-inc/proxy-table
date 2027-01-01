@@ -186,9 +186,8 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
   const aims = steps.flatMap((s) => (s.op === 'aim' && s.what.t === 'target' ? [s.what] : []));
   const aim = aims.length === 1 ? aims[0] : undefined;
   const rows: ParseCtx = aim === undefined ? c : { ...c, aimed: { ref: aim, many: aim.req.max > 1 } };
-  if (low) steps.push({ op: 'if', cond: { c: 'compare', a: { bound: ROLLED }, cmp: '<=', b: low.upTo }, then: { steps: low.steps } });
   const taken: [number, number][] = [];
-  const found: { cond: ConditionIR; then: EffectIR }[] = [];
+  const found: { cond: ConditionIR; then: EffectIR }[] = low ? [{ cond: { c: 'compare', a: { bound: ROLLED }, cmp: '<=', b: low.upTo }, then: { steps: low.steps } }] : [];
   for (const [k, m] of marks.entries()) {
     // With something added to the roll, "15+" has no end, and it may start past what the die shows.
     const hi = m.to ?? Math.max(sides, open ? m.from : 0);

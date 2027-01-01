@@ -22,8 +22,8 @@ export interface GameEvent {
   e: EventBody;
   /** The card that made it happen (the source of a resolving effect or of damage); the log names it. */
   source?: ObjId;
-  /** Done as this permanent entered: it was not there yet to see it (CR 603.6d, 614.12). */
-  asEnters?: ObjId;
+  /** Done as these permanents entered, one as part of another's entering: none of them was there yet to see it (CR 603.6d, 614.12). */
+  asEnters?: ObjId[];
   /** What the log says of the moment itself, which may be gone by the time the line is written. */
   was?: EventDetail;
 }
@@ -312,6 +312,7 @@ export function emit(state: GameState, vis: Visibility, body: EventBody): GameEv
   const was = detailOf(state, body);
   if (was) event.was = was;
   if (body.k === 'untap') endTiedTo(state, body.obj);
+  if (body.k === 'counters' && body.delta < 0 && 'obj' in body.on) endWithCounter(state, body.on.obj, body.kind);
   state.eventSeq += 1;
   state.events.push(event);
   trimEvents(state);
@@ -329,6 +330,29 @@ function endTiedTo(state: GameState, id: ObjId): void {
   if (!state.ruleEffects.every(goesOn)) state.ruleEffects = state.ruleEffects.filter(goesOn);
   if (state.combatRules && !state.combatRules.every(goesOn)) {
     const left = state.combatRules.filter(goesOn);
+    if (left.length > 0) state.combatRules = left; else delete state.combatRules;
+  }
+}
+
+/**
+ * What lasts "for as long as it has a flood counter on it" is over for that object the moment the last one leaves it, and
+ * another counter, even in the same resolution, does not bring it back (CR 611.2b). For the others it is said of it goes on.
+ */
+function endWithCounter(state: GameState, id: ObjId, kind: string): void {
+  if ((state.objects[id]?.counters[kind] ?? 0) > 0) return;
+  if (state.effects.some((e) => e.whileCounter === kind && 'locked' in e.affected && e.affected.locked.includes(id))) {
+    state.effects = state.effects.flatMap((e) => {
+      if (e.whileCounter !== kind || !('locked' in e.affected) || !e.affected.locked.includes(id)) return [e];
+      const locked = e.affected.locked.filter((x) => x !== id);
+      return locked.length > 0 ? [{ ...e, affected: { locked } }] : [];
+    });
+  }
+  if (state.combatRules?.some((e) => e.whileCounter === kind && e.objs.includes(id))) {
+    const left = state.combatRules.flatMap((e) => {
+      if (e.whileCounter !== kind || !e.objs.includes(id)) return [e];
+      const objs = e.objs.filter((x) => x !== id);
+      return objs.length > 0 || e.match !== undefined ? [{ ...e, objs }] : [];
+    });
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
 }

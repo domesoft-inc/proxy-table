@@ -15,7 +15,7 @@ import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
-import { emit } from '../events.js';
+import { emit, eventsSince } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { cantBeMadeToSacrifice, cantWin, drawCards, keepsTheirHand, searchedCards, searchForbidden } from '../playerRules.js';
@@ -26,7 +26,7 @@ import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import { narrow } from './casts.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, speakingOf, topOf, whole } from './context.js';
+import { chosenBy, durationOf, sourceOver, tiedDur, derivedOf, filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, objectsOf, players, playersOfRef, quantity, showTo, sourceDerived, speakingOf, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, noteHere, resultLog, setAside } from './results.js';
 import { eachKindText } from '../text/explain.js';
 import { tuck } from './tuck.js';
@@ -50,7 +50,7 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
         body: { k: 'chooseObjects', from: [...ids], min: 0, max: ids.length, text: 'Discard any number of cards, then draw that many.' }, default: { k: 'chooseObjects', objs: [] },
       })), 'parallel');
     }
-    held = held.map(([seat, ids]) => { const k = asked.findIndex(([s]) => s === seat); return [seat, k < 0 ? [] : ids.filter((id) => chosenOf(answers, k).includes(id))] as const; });
+    held = held.map(([seat, ids]) => { const chose = chosenBy(run, answers, seat) ?? []; return [seat, ids.filter((id) => chose.includes(id))] as const; });
   }
   if (step.away === 'bottom') {
     // CR 401.4: whose library it is says in which order they lie; asked of each before any is moved (CR 101.4).
@@ -62,8 +62,7 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
       })));
     }
     for (const [seat, ids] of held) {
-      const k = asked.findIndex(([s]) => s === seat);
-      const first = k < 0 ? [] : [...new Set(chosenOf(answers, k))].filter((id) => ids.includes(id));
+      const first = [...new Set(chosenBy(run, answers, seat) ?? [])].filter((id) => ids.includes(id));
       tuck(run, [...first, ...ids.filter((id) => !first.includes(id))], 'bottom');
     }
   } else if (step.away === 'shuffle') {
@@ -110,20 +109,33 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
       })), 'sequential');
     }
     began(run, 'drew');
-    seats.forEach((seat, i) => {
-      const a = answers[i];
+    seats.forEach((seat) => {
+      const a = answers[run.answeredBy?.indexOf(seat) ?? -1];
       drawCards(state, lib, seat, a?.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
       winInstead(run, seat);
     });
     return 'next';
   }
   began(run, 'drew');
+  const since = state.eventSeq;
   const drawn: ObjId[] = [];
-  for (const seat of players(run, step.who, step.whoRef)) {
+  const seats = players(run, step.who, step.whoRef);
+  for (const seat of seats) {
     drawn.push(...drawCards(state, lib, seat, n));   // as far as the rules in force allow (CR 121.3)
     winInstead(run, seat);
   }
-  if (step.op === 'draw' && step.note) run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
+  if (step.op !== 'draw' || !step.note) return 'next';
+  // Some of it waits for an answer (the order of two effects, CR 616.1; a commander's owner, CR 903.9b): what was drawn is known after that.
+  if (state.pending) return [{ op: '_drew', seats, since }];
+  run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
+  return 'next';
+}
+
+/** The cards an instruction had these players draw, where the draw had to wait for answers: each really drawn since then that is still in hand. */
+export function drew(run: Run, step: StepOf<'_drew'>): Out {
+  const { state } = run;
+  run.memo.them = eventsSince(state, step.since).flatMap(({ e }) =>
+    (e.k === 'zone' && e.cause === 'draw' && e.to === 'hand' && e.new !== null && step.seats.includes(e.seat) && findObject(state, e.new)?.zone === 'hand' ? [e.new] : []));
   return 'next';
 }
 
@@ -434,7 +446,8 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const begun = memo.searching === true;
   const shuffles = (): void => {
     memo.searching = goesOn;
-    if (goesOn) return;
+    // (Of cards that stay where they are, the instructions after it say when to shuffle, found or not: StepIR search hold.)
+    if (goesOn || step.hold) return;
     zones.shuffleLibrary(state, lib, seat);
     dropShuffle(run, seat);
   };

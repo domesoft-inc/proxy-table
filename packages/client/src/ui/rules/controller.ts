@@ -382,10 +382,12 @@ export class RulesController {
     if (this.spectator) return this.say('Spectators can only watch.');
     this.refusal = null;
     this.notice = null;
+    const picked = this.outsidePick(action, view.v);
+    if (picked === 'tooLarge') return this.say('The cards you chose have too much text to send at once. Choose fewer of them.');
     // Noted before the send: the answer may come back at once, with the card already moved.
     const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
     if (fix) this.sentFixes.push(fix);
-    const sent = this.link.send(this.outsidePick(action, view.v) ?? { t: 'rules', action, v: view.v });
+    const sent = this.link.send(picked ?? { t: 'rules', action, v: view.v });
     if (!sent && fix) {
       this.fixes = this.fixes.filter((f) => f !== fix);
       this.sentFixes = this.sentFixes.filter((f) => f !== fix);
@@ -401,10 +403,12 @@ export class RulesController {
   }
 
   /** The message for an answer that brings in cards from outside the game: the room needs their data with it. */
-  private outsidePick(action: Action, v: number): ClientOut | null {
+  private outsidePick(action: Action, v: number): ClientOut | 'tooLarge' | null {
     if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
     const brought = this.draft?.brought ?? [];
-    return { t: 'rulesOutside', prompt: action.prompt, picks: brought.map((b) => b.ref), cards: outsideCards(brought.map((b) => b.cards)), v };
+    const message = { t: 'rulesOutside' as const, prompt: action.prompt, picks: brought.map((b) => b.ref), v };
+    const cards = outsideCards(brought.map((b) => b.cards), message);
+    return cards === null ? 'tooLarge' : { ...message, cards };
   }
 
   /**

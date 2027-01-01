@@ -27,12 +27,17 @@ export interface AtOnce {
   x?: number;
   /** The source is still entering as this is done, and sees nothing of it (CR 603.6d, 614.12; enterDeed.ts). */
   entering?: true;
+  /** What was entering already when this came up: worked out by runAtOnce. */
+  also?: ObjId[];
   text: string;
 }
 
 /** Carries the instructions out now, or once the open question is answered. What they ask is left on the agenda, above the task that goes on after. */
 export function runAtOnce(state: GameState, lib: CardLibrary, a: AtOnce): void {
   if (a.steps.length === 0) return;
+  // Put onto the battlefield by what another permanent does as it enters: that one sees nothing of this either.
+  const outer = a.entering && a.also === undefined ? state.objects[state.zones.stack[state.zones.stack.length - 1] ?? '']?.stack : undefined;
+  if (outer?.asEnters !== undefined) a = { ...a, also: [outer.asEnters, ...(outer.asAlso ?? [])] };
   if (state.pending) {
     const t: Task = { k: 'custom', module: 'zones', name: AT_ONCE, stage: 0, memo: { a: clone(a) as unknown as Json } };
     state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
@@ -46,7 +51,7 @@ export function runAtOnce(state: GameState, lib: CardLibrary, a: AtOnce): void {
   if (!st) return;
   st.atOnce = 'part';
   if (a.x !== undefined) st.x = a.x;
-  if (a.entering && a.source !== null) st.asEnters = a.source;
+  if (a.entering && a.source !== null) { st.asEnters = a.source; if (a.also) st.asAlso = [...a.also]; }
   if (a.without) st.without = [...a.without];
   const depth = state.agenda.length;
   effectsRunner(state, lib, { k: 'resolveTop', phase: 'effects', step: 0, stage: 0, memo: { obj: id } } as TaskOf<'resolveTop'>);

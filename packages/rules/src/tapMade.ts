@@ -48,14 +48,19 @@ export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: 
   const plain = { made: [...made], given: [...given] };
   const rules = made.length === 0 ? [] : inForce(state, lib, d, field);
   if (rules.length === 0) return [plain];
+  // Which of them do the same: of those one after the other comes to the same as the other after the one, so only how many are left of each counts.
+  const does = rules.map(({ make, one, times, atLeast }) => JSON.stringify([make, one, times, atLeast]));
+  const kinds = does.map((w) => does.indexOf(w));
   const ends = new Map<string, Made>();
   const seen = new Set<string>();
   const go = (now: Made, left: readonly number[]): void => {
     const key = now.made.join() + '/' + now.given.join();
-    if (seen.has(key + '/' + left.join())) return;
-    seen.add(key + '/' + left.join());
+    const open = left.map((i) => kinds[i] as number);
+    const at = key + '/' + [...open].sort((a, b) => a - b).join();
+    if (seen.has(at)) return;
+    seen.add(at);
     let last = true;
-    for (const i of left) for (const next of changed(rules[i] as TapMade, now)) { last = false; go(next, left.filter((j) => j !== i)); }
+    for (const i of left.filter((_, k) => open.indexOf(open[k] as number) === k)) for (const next of changed(rules[i] as TapMade, now)) { last = false; go(next, left.filter((j) => j !== i)); }
     if (last) ends.set(key, now);
   };
   go(plain, rules.map((_, i) => i));
