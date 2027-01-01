@@ -11,7 +11,7 @@ import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { cantBecomeMonarch } from './playerRules.js';
 import type { Derived, GameState, ObjId, PendingTrigger, Seat } from './state.js';
-import { hasType, isPlaying, makeMoveRequest } from './state.js';
+import { attackersLastTurn, hasType, isPlaying, makeMoveRequest } from './state.js';
 import { moveObjects } from './zones.js';
 
 /** What the stack shows for the two rule-given abilities; the log then says why a card was drawn. */
@@ -25,7 +25,8 @@ export function monarchOf(state: GameState): Seat | null {
 }
 
 /** Whether a player has the most life or is tied for it, or is the monarch (CR 702.105a, 726.1). */
-export function playerIs(state: GameState, seat: Seat, as: 'mostLife' | 'monarch' | 'initiative'): boolean {
+export function playerIs(state: GameState, seat: Seat, as: 'mostLife' | 'monarch' | 'initiative' | 'attackedYouLast', you?: Seat): boolean {
+  if (as === 'attackedYouLast') return you !== undefined && attackersLastTurn(state, you).includes(seat);
   if (as === 'initiative') return initiativeOf(state) === seat;
   if (as === 'monarch') return monarchOf(state) === seat;
   const life = (p: Seat): number => state.players[p]?.life ?? 0;

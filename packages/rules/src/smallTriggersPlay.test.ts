@@ -57,8 +57,10 @@ describe('"unless you pay its mana cost"', () => {
     const spec = thing('Whenever you cast a spell, sacrifice Test Idol unless you pay its mana cost.', '2GG');
     expect(JSON.stringify(spec.extra)).toContain('"mana":[{"kind":"generic","n":2},{"kind":"color","c":"G"},{"kind":"color","c":"G"}]');
   });
-  it('is not the cost of the Aura that gives the ability', () => {
-    expect(readings(written('Test Leak', 'Enchantment — Aura', '{U}', 'Enchant artifact\nEnchanted artifact has "At the beginning of your upkeep, sacrifice this artifact unless you pay its mana cost."'))).toStrictEqual(['understood', 'none']);
+  it('of an ability an Aura gives it is that of what has the ability, not of the Aura', () => {
+    const spec = read(written('Test Leak', 'Enchantment — Aura', '{U}', 'Enchant artifact\nEnchanted artifact has "At the beginning of your upkeep, sacrifice this artifact unless you pay its mana cost."'));
+    expect(JSON.stringify(spec.extra)).toContain('"ownMana":true');
+    expect(JSON.stringify(spec.extra)).not.toContain('"c":"U"');
   });
   it('is left alone with an X in it, or with no cost', () => {
     for (const cost of ['{X}{G}', '']) {

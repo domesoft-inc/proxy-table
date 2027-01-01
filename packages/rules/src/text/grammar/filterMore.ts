@@ -27,6 +27,8 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
   if (tk.w === 'transformed') return { trait: { transformed: true } };   // CR 712.1
+  if (tk.w === 'double-faced') return { trait: { twoFaces: true } };   // CR 712.1
+  if (tk.w === 'foretold') return { trait: { foretold: true } };   // CR 702.143a
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };
@@ -134,6 +136,7 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
   map(seq(alt(lit("that wasn't cast"), lit("that weren't cast")), not(word('from'))), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
+  map(lit('without mana abilities'), (): Part => ({ not: { trait: { makesMana: true } } })),
   map(seq(lit('with an activated ability'), opt(lit("that isn't a mana ability"))), ([, notMana]): Part => ({ trait: { activates: notMana ? 'notMana' : 'any' } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
@@ -207,8 +210,10 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with power of the chosen quality": after "choose odd or even" (clash.ts).
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
   map(seq(lit('with power'), alt<P<Comparison>[]>(than, map(lit('equal to'), (): Comparison => '=')), lazy(() => chanceAmount)), ([, cmp, n]): Part => ({ powerIs: { cmp, n } })),
+  // The creature given up, as it was (CR 608.2h).
+  map(seq(word('with'), word('power', 'toughness'), than, lit("the exploited creature's"), word('power', 'toughness')), ([, of, cmp, , by]): Part | null => (of !== by ? null : { powerIs: { cmp, n: { bound: of === 'power' ? 'exploitedPower' : 'exploitedToughness' }, ...(of === 'toughness' ? { of } : {}) } })),
   // "with power less than or equal to the number of Islands you control"; the power of another object is powerVs.
-  map(seq(word('with'), word('power', 'toughness'), than, (t, i, c) => LATER.quantity?.(t, i, c) ?? null), ([, of, cmp, n]): Part | null => (typeof n === 'number' || /"bound":|"stat":|"t":"(?:target|it)"|"x":true/.test(JSON.stringify(n)) ? null : { powerIs: { cmp, n, ...(of === 'toughness' ? { of: 'toughness' as const } : {}) } })),
+  map(seq(word('with'), word('power', 'toughness'), than, (t, i, c) => number(t, i, c) ?? LATER.quantity?.(t, i, c) ?? null), ([, of, cmp, n]): Part | null => (typeof n === 'number' ? { [of]: [cmp, n] } : /"bound":|"stat":|"t":"(?:target|it)"|"x":true/.test(JSON.stringify(n)) ? null : { powerIs: { cmp, n, ...(of === 'toughness' ? { of: 'toughness' as const } : {}) } })),
   map(seq(lit('with total power and toughness'), number, word('or'), word('less', 'greater')), ([, n, , w]): Part => ({ powerIs: { cmp: w === 'less' ? '<=' : '>=', n, of: 'total' } })),
   // "with toughness X or less": the X announced, or the "where X is ..." after it (CR 107.3a, 107.3i).
   map(seq(word('with'), word('power', 'toughness'), word('x'), word('or'), word('less', 'greater')), ([, of, , , more]): Part => ({ powerIs: { cmp: more === 'less' ? '<=' : '>=', n: { x: true }, ...(of === 'toughness' ? { of } : {}) } })),

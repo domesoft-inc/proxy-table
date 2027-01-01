@@ -48,6 +48,9 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
     } else if (s.op === 'token' && s.under === undefined && typeof s.n === 'number' && !s.attacking && !s.also && !s.every && !/"t":"|"bound":|"who"/.test(JSON.stringify(s))) {
       // "Its controller may create a 1/1 ... token" (CR 111.2).
       out.push({ ...s, under: who });
+    } else if (s.op === 'move' && who === 'thatPlayer' && s.to === 'battlefield' && s.what.t === 'it' && steps.length === 1 && Object.keys(s).length === 3) {
+      // "That player may put it onto the battlefield", of a card just turned up.
+      out.push({ ...s, under: 'thatPlayer' });
     } else if (s.op === 'counters' && typeof s.n === 'number' && (s.on.t === 'self' || (s.on.t === 'target' && s.on.req.chosenBy === 'thatPlayer'))) {
       // "That player may put a +1/+1 counter on ~", "... on target creature of their choice".
       out.push(s.on.t === 'target' && who !== 'thatPlayer' ? null : s);

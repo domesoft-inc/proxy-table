@@ -468,7 +468,7 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   const cause: MoveCause = how === 'countered' ? 'countered' : how === 'fix' ? 'fix' : 'effect';
   // CR 702.34a: a spell cast with flashback is exiled when it would leave the stack for anywhere.
   const goes = how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : how !== 'fix' && to === 'graveyard' && bottomInstead(obj) ? 'library' : to;
-  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, goes === 'library' && to === 'graveyard' ? { pos: 'bottom' } : goes === to ? more : {}));
+  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, { ...(goes === 'library' && to === 'graveyard' ? { pos: 'bottom' as const } : goes === to ? more : {}), ...(more.by === undefined ? {} : { by: more.by }) }));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
 

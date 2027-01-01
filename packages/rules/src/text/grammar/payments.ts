@@ -53,7 +53,8 @@ const oneMayHave: P<Pay> = (t, i, c) => {
 };
 
 /** "~ deal 4 damage to them", after "has" or "have": to the player who agrees to it (pay, named). */
-const dealThem: P<StepIR> = map(seq(lit('~ deal'), number, lit('damage to them')), ([, n]): StepIR => ({ op: 'damage', n, to: { t: 'player', p: 'thatPlayer' } }));
+const dealThem: P<StepIR> = alt(map(seq(lit('~ deal'), number, lit('damage to them')), ([, n]): StepIR => ({ op: 'damage', n, to: { t: 'player', p: 'thatPlayer' } })),
+  map(lit("~ deal damage to them equal to ~ 's power"), (): StepIR => ({ op: 'damage', n: { stat: 'power', of: { t: 'self' } }, to: { t: 'player', p: 'thatPlayer' } })));
 /** "Target opponent may have ~ deal 4 damage to them": "If that player doesn't, ..." follows. */
 const oneMayBurn: P<Pay> = map(seq(alt(map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('may have'), dealThem), ([who, , hurt]): Pay => ({ op: 'pay', who, cost: { parts: [] }, named: true, then: { steps: [hurt] } }));
 /** "... unless its controller has ~ deal 6 damage to them" (CR 118.12a, 120.1): not a payment, so it can be chosen at any life total. */

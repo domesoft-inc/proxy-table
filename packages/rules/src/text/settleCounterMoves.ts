@@ -29,6 +29,8 @@ export function counterMovesFit(body: object): boolean {
     // "Put ~'s counters on that creature", after ~ was sacrificed to pay for the ability (CR 122.8, 608.2h).
     const ownOnly = !words.includes('"like":{"t":"it"');
     if (ownOnly && 'cost' in body && soldItself(body.cost as CostIR)) return amongFits(body, words);
+    // "Whenever a creature you control enters, put the same number of each kind of counter on that creature": ~ is there itself.
+    if (ownOnly && when && !when.or && !when.oneOrMore && when.ev === 'enters' && words.includes('"on":{"t":"it"')) return amongFits(body, words);
     if (!when || ![when, ...(when.or ?? [])].every((w) => GONE.includes(w.ev) && !w.oneOrMore)) return false;
   }
   if (words.includes('"wore":')) {

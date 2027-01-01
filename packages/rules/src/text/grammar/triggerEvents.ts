@@ -27,6 +27,7 @@ import { eventsMore, selfOrHost } from './eventsMore.js';
 import { ofThoseSeen, eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { eventsScarce } from './eventsScarce.js';
+import { eventsTail } from './eventsTail.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { auraEvents } from './eventsAuras.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
@@ -333,6 +334,8 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
     if (ofThoseSeen(rest, k, c)) return false;
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
+    // "Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand": the cards looked at.
+    if ((tk.w === 'them' || tk.w === 'it') && rest.slice(0, k).some((_, j) => seq(lit('look at the top'), number, lit('cards of your library'))(rest, j, c) !== null)) return false;
     // After "exile the top card of ... library", "that card" and "that spell" are the card exiled.
     const about = tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && (next.w === 'card' || next.w === 'spell'));
     return !(about && rest.slice(0, k).some((_, j) => lit('the top card of')(rest, j, c) !== null));
@@ -341,7 +344,7 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
 };
 const moreEvents = ofGroup(allMore);
 const rareEvents = ofGroup(eventsRare);
-const scarceEvents = ofGroup(eventsScarce);
+const scarceEvents = ofGroup(alt(eventsScarce, eventsTail));
 const withGroup = ofGroup(selfAndGroup);
 
 /**
@@ -461,7 +464,9 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   // (And of ~ itself: whatever happened to it, "it" is ~.)
   const same = (shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled')))
     || events.every((e) => ['enters', 'dies'].includes(e.ev) && !e.or && e.filter?.nameIsSelf === true && Object.keys(e.filter).length === 1);
-  if (!same && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
+  // "Copy that spell or ability": whichever set it off (effects/copies.ts).
+  const either = events.every((e) => e.ev === 'cast' || e.ev === 'activates') && lit('copy that spell or ability')(t, t[at]?.k === 'punct' ? at + 1 : at, c) !== null;
+  if (!same && !either && withoutSearch(t.slice(at)).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
   const [a, b] = events;
   // "you attack or block with three or more creatures": the number is said of both.
   if (events.length === 2 && shared && a && b && a.ev === 'attacks' && a.oneOrMore && !a.attackers && !a.whose && b.ev === 'blocks' && b.attackers) events[0] = { ...a, whose: 'your', attackers: b.attackers };

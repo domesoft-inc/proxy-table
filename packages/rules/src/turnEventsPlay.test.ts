@@ -33,13 +33,17 @@ describe('the events of a turn are counted', () => {
     toNextTurn(t);
     expect(t.hand(0)).toHaveLength(drawn);
   });
-  it.each([[true, 1], [false, 0]] as const)('the equipped creature fought a creature: %s; it is that creature that is sacrificed', (fought, left) => {
-    const axe = written('Test Axe', 'Artifact — Equipment', '{1}', 'Equipped creature gets +3/+0.\nAt the beginning of your end step, if equipped creature didn\'t deal combat damage to a creature this turn, sacrifice it.\nEquip {1}');
+  it.each([[true, 1], [false, 0]] as const)('the equipped creature fought a creature: %s; it is sacrificed if the card names it', (fought, left) => {
+    const axe = written('Test Axe', 'Artifact — Equipment', '{1}', 'Equipped creature gets +3/+0.\nAt the beginning of your end step, if equipped creature didn\'t deal combat damage to a creature this turn, sacrifice equipped creature.\nEquip {1}');
     const t = table([axe, creature('Test Ox', '{1}', 2, 9)], [ox('Test Elk')]);
     t.activate(0, 'Test Axe', chars(t.sc.state, t.sc.lib, t.sc.id('Test Axe')).abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Test Ox']));
     fight(t, [['Test Ox', 1]], fought ? [['Test Elk', 'Test Ox']] : []);
     toNextTurn(t);
     expect([countNamed(t, 'Test Ox'), countNamed(t, 'Test Axe')]).toEqual([left, 1]);
+  });
+  it('"sacrifice it" could be the creature or the Equipment: left to the players', () => {
+    const axe = written('Test Axe', 'Artifact — Equipment', '{1}', 'At the beginning of your end step, if equipped creature didn\'t deal combat damage to a creature this turn, sacrifice it.\nEquip {1}');
+    expect(readings(axe)[0]).not.toBe('understood');
   });
   it('damage for each Zubera that died this turn, itself too', () => {
     const zu = (n: number): CardSpec => written('Test Zu ' + n, 'Creature — Zubera Spirit', '{1}', 'When Test Zu ' + n + ' dies, it deals damage to any target equal to the number of Zubera that died this turn.', { pt: '1/1' });
