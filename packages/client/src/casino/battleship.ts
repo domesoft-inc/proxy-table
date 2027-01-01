@@ -346,7 +346,8 @@ const screen: DuelGameScreen = {
         target.draw({ shots: seaNow.outgoing, sunk: seaNow.theirs, ...(table.phase === 'over' ? { ships: seaNow.theirs } : {}) }, myTurn);
         const hits = seaNow.incoming.map((cell) => ({ cell, hit: holds(seaNow.mine, cell) }));
         own.draw({ ships: seaNow.mine, sunk: sunkShips(seaNow.mine, seaNow.incoming), shots: hits }, false);
-        foes.draw(seaNow.theirs);
+        // A finished game shows every ship, sunk or not: only the sunk ones count here.
+        foes.draw(sunkShips(seaNow.theirs, seaNow.outgoing.map((s) => s.cell)));
         const seen = `${table.match}:${seaNow.incoming.length}:${seaNow.outgoing.length}`;
         if (seen !== last && table.phase === 'playing') {
           last = seen;
