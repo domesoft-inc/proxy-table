@@ -396,6 +396,60 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     expectInvariants(t.sc.state, t.sc.lib);
   });
 
+  it.each([
+    ['an ability', '{0}: Up to fifty target creatures each get +1/+1 until end of turn.'],
+    ['a trigger', '{0}: You gain 1 life.\nWhenever you gain life, up to fifty target creatures each get +1/+1 until end of turn.'],
+  ])('a stack gives as many targets as may be chosen (%s)', (_name, text) => {
+    const [swarm, single] = [true, false].map((many) => {
+      const t = table([kiln, device(text)]);
+      t.crowd(80, many);
+      t.use('Device', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: p.body.legal.map((l, i) => l.slice(0, (p.body as { reqs: { max: number }[] }).reqs[i]!.max)) } : undefined));
+      expectInvariants(t.sc.state, t.sc.lib);
+      return t.sum();
+    });
+    expect(single!.sizes['Frog 2/2']).toBe(50);
+    expect(swarm).toEqual(single);
+  });
+
+  it('counts only tokens that have to block as standing in for a stack that has to', () => {
+    // A stack of Frogs that have to block, and a hundred single ones that only may.
+    const t = table([kiln, creature('Ox', '{1}', 6, 6)]);
+    t.crowd(101, false);
+    for (const o of t.frogs()) { o.owner = 1; o.controller = 1; }
+    const flock = t.frogs()[0]!;
+    setMany(flock, 130);   // (More than topUp takes out of it at rest.)
+    flock.tokenDef!.values.abilities = device('This creature blocks each combat if able.').extra;
+    stamp(t.sc.state);
+    const until = (k: string): Prompt => {
+      for (let i = 0; i < 40 && t.sc.state.pending?.prompts[0]?.body.k !== k; i++) if (!t.answer()) t.d.pass(t.sc.state.turn.priority!);
+      return t.sc.state.pending!.prompts[0]!;
+    };
+    t.d.act(0, { t: 'answer', prompt: until('attackers').id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Ox'), target: { player: 1 } }] } });
+    const ask = until('blockers');
+    expect(t.d.refuse(1, { t: 'answer', prompt: ask.id, answer: { k: 'blockers', blocks: [] } })).toContain('blocks this combat if able');
+    t.answer();
+    expect(t.sc.state.turn.combat!.blockers.length).toBeGreaterThanOrEqual(100);
+  });
+
+  it.each([
+    ['from among', 'Remove a +1/+1 counter from among creatures you control, Remove a +1/+1 counter from a creature you control: You gain 1 life.', 2],
+    ['the other order', 'Remove a +1/+1 counter from a creature you control, Remove a +1/+1 counter from among creatures you control: You gain 1 life.', 2],
+    ['two off one each', 'Remove a +1/+1 counter from a creature you control, Remove a +1/+1 counter from a creature you control: You gain 1 life.', 2],
+    ['too few', 'Remove two +1/+1 counters from among creatures you control, Remove a +1/+1 counter from a creature you control: You gain 1 life.', 2],
+    ['just enough', 'Remove two +1/+1 counters from among creatures you control, Remove a +1/+1 counter from a creature you control: You gain 1 life.', 3],
+  ])('two parts of a cost that each take counters (%s)', (name, text, n) => {
+    for (const many of [true, false]) {
+      const t = table([kiln, device(text)]);
+      t.crowd(n, many, 1);
+      const offered = viewFor(t.sc.state, t.sc.lib, 0).myActions.some((h) => h.action.t === 'activate' && h.obj === t.sc.id('Device'));
+      expect([many, offered]).toEqual([many, name !== 'too few']);
+      if (!offered) continue;
+      t.use('Device');
+      expect([many, t.sum()]).toEqual([many, { sizes: { 'Frog 1/1': n }, life: [401, 4000] }]);
+      expectInvariants(t.sc.state, t.sc.lib);
+    }
+  });
+
   it('tokens with a keyword that speaks of the others stay apart', () => {
     const speaks = ABILITY_KEYWORDS.filter((kw) => {
       const d = { types: [], subtypes: [], keywords: [kw], abilities: [{ ir: { kind: 'keyword', kw, n: 1, cost: { mana: [], parts: [] }, conf: 'understood', span: { line: 0, from: 0, to: 0, text: kw } }, origin: { k: 'printed' } }] };

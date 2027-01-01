@@ -11,8 +11,8 @@ import { clone } from './clone.js';
 import { freshId } from './freshIds.js';
 import type { AbilityIR } from './ir.js';
 import { newId } from './rng.js';
-import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId } from './state.js';
-import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, tally } from './state.js';
+import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId, Target } from './state.js';
+import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, readTurnLog, tally, turnLog } from './state.js';
 
 /** The most tokens a table holds, all swarms together: 2^31 - 1. */
 export const MAX_SWARM = 2_147_483_647;
@@ -127,6 +127,19 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
   state.zones.battlefield.splice(state.zones.battlefield.indexOf(id) + 1, 0, to);
   speakAlso(state, id, to);
   for (const part of [state.combatRules, state.shields, state.turn.log]) nameBeside(part, id, to, rest);
+  // "Once each turn" of a replacement effect (replace.ts): each of them had its own, and so many of those are used.
+  const used = state.usedReplacements;
+  if (used) for (const key of new Set(used.keys.filter((k) => k.startsWith(id + '#')))) {
+    let kept = 0;
+    used.keys = used.keys.map((k) => (k === key && ++kept > n ? to + key.slice(id.length) : k));
+  }
+  // Attacks that were said and wait for an answer (exert, enlist, a cost): all of them still attack (combat.ts).
+  for (const t of state.agenda) if (t.k === 'declareAttackers' && 'memo' in t) {
+    const { attacks, exert, exclude } = t.memo as { attacks?: { id: ObjId }[]; exert?: ObjId[]; exclude?: ObjId[] };
+    const at = attacks?.findIndex((a) => a.id === id) ?? -1;
+    if (attacks && at >= 0) attacks.splice(at + 1, 0, { ...clone(attacks[at] as { id: ObjId }), id: to });
+    for (const list of [exert, exclude]) if (list?.includes(id)) list.push(to);
+  }
   const combat = state.turn.combat;
   if (combat) {
     // Attacking, blocked or not, the same as before; who blocks it blocks the one that kept the id.
@@ -141,6 +154,11 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
   }
   return to;
 }
+
+/** "Do this only once each turn": whether it was done as often as there are of the one the ability is of (turnFacts.ts counts it). */
+export const doneForAll = (state: GameState, key: string, source: ObjId | null, was: { many?: number } | null = null): boolean =>
+  (readTurnLog(state)?.counts?.[key] ?? 0) >= howMany((source === null ? undefined : findObject(state, source)) ?? was);
+export function noteDone(state: GameState, key: string): void { const counts = (turnLog(state).counts ??= {}); counts[key] = (counts[key] ?? 0) + 1; }
 
 /** From here on the id is one permanent: the others of its swarm go on under another. */
 export function single(state: GameState, id: ObjId): void {
@@ -301,6 +319,27 @@ export function gather(state: GameState, mana: MakesMana = () => false): void {
   }
   // (What the turn remembers of those that entered stays as it is: it counts the same, one by one.)
   if (gone.size > 0) state.zones.battlefield = state.zones.battlefield.filter((id) => !gone.has(id));
+}
+
+/**
+ * Before targets are chosen (CR 601.2c, 603.3d): takes as many out of each swarm among what is legal as could be chosen, less those like it that stand
+ * alone and that nothing targets yet. Several triggers at once each take some, with no rest between them for topUp. true: what is legal has changed.
+ */
+export function loosenTargets(state: GameState, reqs: readonly { max: number }[], legal: readonly (readonly Target[])[]): boolean {
+  const want = Math.min(CROWD, reqs.reduce((n, r) => n + r.max, 0));
+  const ids = [...new Set(legal.flatMap((list) => list.flatMap((t) => ('obj' in t ? [t.obj] : []))))];
+  const swarms = ids.filter((id) => findObject(state, id)?.zone === 'battlefield' && howMany(findObject(state, id)) > 1);
+  if (want < 2 || swarms.length === 0) return false;
+  const entered = new Set(state.turn.log?.entered ?? []);
+  const counted = countedOf(state);
+  const aimed = new Set(state.zones.stack.flatMap((s) => (state.objects[s]?.stack?.targets ?? []).flat().flatMap((t) => ('obj' in t ? [t.obj] : []))));
+  const look = (id: ObjId): string => lookOf(state, state.objects[id] as GameObject, entered, counted);
+  const free = new Map<string, number>();
+  for (const id of ids) if (!swarms.includes(id) && !aimed.has(id) && findObject(state, id)?.kind === 'token') free.set(look(id), (free.get(look(id)) ?? 0) + 1);
+  let any = false;
+  // (What is left of it can be chosen too, and is one more.)
+  for (const id of swarms) any = loosen(state, [id], Math.min(want - (free.get(look(id)) ?? 0) - 1, MAX_BATTLEFIELD - state.zones.battlefield.length), CROWD) || any;
+  return any;
 }
 
 /**

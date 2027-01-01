@@ -17,7 +17,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { freshId, idTaken } from './freshIds.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, limitedLeaving, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -27,13 +27,14 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
+import { canSwarm, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, setMany, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
 import { statedToken } from './tokenDefs.js';
 import {
   ANNOUNCED_X,
-  HIDDEN_ZONES, cardOf, findObject, getObject, isPlaying, makeMoveRequest, makeObject, makeStackData, objectsIn,
+  HIDDEN_ZONES, cardOf, findObject, getObject, howMany, isPlaying, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
 } from './state.js';
 import type { CardLibrary } from './library.js';
@@ -210,6 +211,8 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     });
     if (onBattlefield) {
       created.status.tapped = req.tapped;
+      // A swarm that returns instead of dying comes back whole (swarm.ts).
+      if (old.many !== undefined) created.many = old.many;
       if (req.face) created.face = req.face;
       if (req.door !== undefined) created.unlocked = [req.door];
       if (req.effect) state.effects.push({ ...clone(req.effect), id: freshId(state), timestamp: stamp(state), affected: { locked: [created.id] } });
@@ -304,7 +307,12 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
   // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed.
   const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
   for (const c of plan.applied) markUsed(state, c);
-  for (const g of plan.groups) createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+  for (const g of plan.groups) {
+    const made = createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+    // Of more than that one stands for the rest (swarm.ts).
+    const last = findObject(state, made.at(-1) ?? '');
+    if (last && g.n > made.length && canSwarm(last)) setMany(last, Math.min(g.n - made.length + 1, MAX_SWARM));
+  }
   for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
 }
 
@@ -355,9 +363,9 @@ function moveOne(
   }
   const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
-  if (leaving.life && !lifeLocked(state, lib, leaving.life.seat, 'gain')) gainLife(state, lib, leaving.life.seat, leaving.life.n);
+  if (leaving.life && !lifeLocked(state, lib, leaving.life.seat, 'gain')) for (let k = 0; k < Math.min(howMany(obj), MAX_SWARM_TRIGGERS); k++) gainLife(state, lib, leaving.life.seat, leaving.life.n);
   const instead = leaving.token;
-  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
+  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, howMany(obj));
   req = entering.req;
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
@@ -495,7 +503,20 @@ function runLoyalty(state: GameState, lib: CardLibrary, t: Task): void {
 export const moveObject: ZonesModule['moveObject'] = (state, lib, request) =>
   moveOne(state, lib, request, null, new Set([request.obj]), null, null);
 
-export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) => {
+/**
+ * "Once each turn, if a creature you control would die, ... instead" saves one of a swarm, not all of it (swarm.ts): as many
+ * as it may still save leave one by one. Returns the moves of those taken out, by the move they belong to.
+ */
+function apartForLimits(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[]): { of: number; req: MoveRequest }[] {
+  if (!requests.some((r) => r.to !== 'battlefield' && howMany(findObject(state, r.obj)) > 1)) return [];
+  const uses = Math.min(limitedLeaving(state, lib), MAX_SWARM_TRIGGERS);
+  if (uses <= 0) return [];
+  return requests.flatMap((req, of) => (howMany(findObject(state, req.obj)) < 2 ? [] : withParts(state, [req.obj], () => { loosen(state, [req.obj], uses); }).slice(1).map((obj) => ({ of, req: { ...req, obj } }))));
+}
+
+export const moveObjects: ZonesModule['moveObjects'] = (state, lib, asked) => {
+  const more = apartForLimits(state, lib, asked);
+  const requests = more.length === 0 ? asked : [...asked, ...more.map((m) => m.req)];
   // CR 704.3, 800.4a: simultaneous moves see every object as it was before any of them moved.
   const lkis = requests.map((r) => (findObject(state, r.obj) ? lastKnown(state, lib, r.obj) : null));
   const batch = new Set(requests.map((r) => r.obj));
@@ -504,12 +525,17 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests) =>
   const there = requests.length > 1 ? leavingEffects(state, lib, batch) : [];
   // One batch number for the whole call (events.ts): the seq its first event gets.
   const batchNo = state.eventSeq;
-  return requests.map((req, i) => {
+  const results = requests.map((req, i) => {
     // Deferred commanders queue in request order beneath whatever waits for answers.
     if (queueAt.index < 0 && state.pending) queueAt.index = state.agenda.length - 1;
     const result = moveOne(state, lib, there.length > 0 && req.to !== 'battlefield' ? { ...req, wereThere: there } : req, lkis[i] ?? null, batch, null, state.pending ? queueAt : null, batchNo);
     return result;
   });
+  more.forEach(({ of }, k) => {
+    const [into, made] = [results[of], results[asked.length + k]];
+    if (into?.k === 'moved' && made?.k === 'moved' && made.obj !== null) into.also = [...(into.also ?? []), made.obj];
+  });
+  return results.slice(0, asked.length);
 };
 
 // ---------------------------------------------------------------------------------------------

@@ -88,6 +88,8 @@ export interface Applicable {
   controller: Seat;
   name: string;
   rep: ReplacementIR;
+  /** The effect as one of a swarm has it, where rep is what all of them make of it (byAll). */
+  raw?: ReplacementIR;
   /** A self-replacement effect: before the others (CR 614.15, 616.1a). */
   self: boolean;
   /** A stored effect's objects and sources, fixed as it began (CR 611.2c). */
@@ -100,7 +102,8 @@ export interface Picker { picks: readonly number[]; used: number }
 /** A decision the picks do not answer yet: who decides, between what. */
 export interface OrderAsk { seat: Seat; options: string[] }
 
-const usedThisTurn = (state: GameState, key: string): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.includes(key);
+/** many: each of a swarm has the effect, and may use it (swarm.ts). */
+const usedThisTurn = (state: GameState, key: string, many: number): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.filter((k) => k === key).length >= many;
 
 /** Notes that a "once each turn" effect applied (ReplacementIR limit). */
 export function markUsed(state: GameState, c: Applicable): void {
@@ -113,8 +116,7 @@ export function markUsed(state: GameState, c: Applicable): void {
  * What a replacement effect comes to when each of a swarm (swarm.ts) has it: each applies once (CR 614.5), which is one change of
  * the amount as large as all of them one after the other. One about the permanent itself is its own only.
  */
-function byAll(rep: ReplacementIR, src: Derived): ReplacementIR {
-  const many = howMany(src);
+function byAll(rep: ReplacementIR, src: Derived, many = howMany(src)): ReplacementIR {
   const a = rep.apply;
   if (many === 1 || rep.match.what === 'self' || rep.match.source === 'self') return rep;
   if (a.k === 'also' && typeof a.n === 'number') return { ...rep, apply: { ...a, n: a.n * many } };
@@ -124,6 +126,26 @@ function byAll(rep: ReplacementIR, src: Derived): ReplacementIR {
   const all = most(times ** many);
   return { ...rep, apply: { ...a, times: all, by: most((a.by ?? 0) * (times === 1 ? many : (all - 1) / (times - 1))) } };
 }
+
+/**
+ * The effect as those of a swarm beside one of it have it, for what happens to that one (of: or is done by it): "another creature you control"
+ * is any of the others. null where the swarm is not what it is about, or the effect does not say "another".
+ */
+function ofTheOthers(c: Applicable, id: ObjId, of: 'what' | 'source'): Applicable | null {
+  const f = c.raw?.match[of];
+  if (!c.raw || !c.src || c.source !== id || typeof f !== 'object' || f.other !== true) return null;
+  const { other: _other, ...any } = f;
+  return { ...c, rep: byAll({ ...c.raw, match: { ...c.raw.match, [of]: any } }, c.src, howMany(c.src) - 1) };
+}
+/** Those that apply, also of a swarm's own to one of it. */
+const withOthers = (all: readonly Applicable[], ids: { what?: ObjId | undefined; source?: ObjId }, fits: (c: Applicable) => boolean): Applicable[] => all.flatMap((c) => {
+  if (fits(c)) return [c];
+  for (const of of ['what', 'source'] as const) {
+    const less = ids[of] === undefined ? null : ofTheOthers(c, ids[of], of);
+    if (less && fits(less)) return [less];
+  }
+  return [];
+});
 
 /**
  * Every replacement effect in force that watches this kind of event: the replacement abilities of
@@ -137,9 +159,9 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== event || ir.conf !== 'understood') return;
       const key = src.id + '#' + i;
-      if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key)) return;
+      if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key, howMany(src))) return;
       if (excused(state, lib, ir.rep, src.controller, src.id)) return;
-      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: event === 'triggerFires' ? ir.rep : byAll(ir.rep, src), self: false });
+      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: event === 'triggerFires' ? ir.rep : byAll(ir.rep, src), self: false, ...(howMany(src) > 1 ? { raw: ir.rep } : {}) });
     });
   }
   for (const e of state.replacements) {
@@ -157,6 +179,10 @@ export function leavingEffects(state: GameState, lib: CardLibrary, ids: Readonly
   return effectsOn(state, lib, 'zoneChange').flatMap((c) => (c.src !== null && c.source !== null && ids.has(c.source) && c.src.zone === 'battlefield'
     ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep }] : []));
 }
+
+/** How often effects that apply only once each turn may still change where something goes: so many of a swarm are moved by themselves (zones.ts). */
+export const limitedLeaving = (state: GameState, lib: CardLibrary): number => effectsOn(state, lib, 'zoneChange')
+  .reduce((n, c) => n + (c.rep.limit === 'oncePerTurn' ? howMany(c.src ?? {}) - (state.usedReplacements?.turn === state.turn.number ? state.usedReplacements.keys.filter((k) => k === c.key).length : 0) : 0), 0);
 
 /** What a replacement effect does, in a few words, for the question about the order. */
 function outcomeWords(rep: ReplacementIR): string {
@@ -267,7 +293,7 @@ export function amountPlan(cands: readonly Applicable[], n: number, p: Picker): 
 
 /** The effects on counters of this kind about to be put on this permanent (CR 122.6, 614.1a). */
 export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[], by?: Seat): Applicable[] {
-  return effectsOn(state, lib, 'counters', board).filter((c) => {
+  return withOthers(effectsOn(state, lib, 'counters', board), { what: on.id }, (c) => {
     const m = c.rep.match;
     if (c.rep.apply.k !== 'change' || (m.counter !== undefined && m.counter !== kind)) return false;
     // Counters a permanent enters with are its controller's doing (CR 122.6a).
@@ -473,7 +499,10 @@ export function tokenPlan(
     } else if (a.k === 'also') {
       // "those tokens plus that many ...": as many as the tokens this effect applies to.
       const many = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount' ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
-      const more = make(a.token, many);
+      let more = make(a.token, many);
+      // Each of a swarm has it: one after the other, and where what was added is such a token too the next adds as many for it.
+      const each = howMany(c.src ?? {});
+      if (more && typeof a.n !== 'number' && each > 1) more = { ...more, n: Math.min(Number.MAX_SAFE_INTEGER, fits(c, more) ? more.n * (2 ** each - 1) : more.n * each) };
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');
     }
@@ -558,7 +587,7 @@ export function damagePlan(
   hits.forEach((hit, i) => {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     if (hit.n <= 0 || ('obj' in hit.to && !target)) return;
-    let left = all.filter((c) => damageFits(state, lib, c, hit, target, combat));
+    let left = withOthers(all, { what: target?.id, source: hit.src.id }, (c) => damageFits(state, lib, c, hit, target, combat));
     if (left.length === 0) return;
     const seat = 'player' in hit.to ? hit.to.player : (target as Derived).controller;
     const whom = 'player' in hit.to ? 'you' : (target as Derived).name;
@@ -832,7 +861,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       rep: { event: 'zoneChange', match: { what: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } },
     });
   }
-  const all = effects.filter((c) => {
+  const all = withOthers(effects, { what: me.id }, (c) => {
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return obj.kind === 'card' || obj.kind === 'token';

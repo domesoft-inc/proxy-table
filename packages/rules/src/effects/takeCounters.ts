@@ -4,7 +4,8 @@ import { makePrompt } from '../agenda.js';
 import { chars, controllerOf } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { findObject, getObject, playerOf } from '../state.js';
+import { findObject, getObject, howMany, playerOf } from '../state.js';
+import { separate, withParts } from '../swarm.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, objectsOf } from './context.js';
 import { changeCounters } from './counters.js';
@@ -18,7 +19,7 @@ export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: An
   const on = objectsOf(run, step.from).filter((id) => findObject(state, id)?.zone === 'battlefield');
   const done = step.asked ?? [];
   if (step.asked === undefined && !answers) began(run, 'countersRemoved');
-  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k)).map(([kind, n]) => ({ id, kind, n })))
+  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k)).map(([kind, n]) => ({ id, kind, n: n * howMany(getObject(state, id)) })))   // (Each of a swarm has as many.)
     .sort((a, b) => on.indexOf(a.id) - on.indexOf(b.id) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   memo.them = on;
   if (piles.length === 0 || step.n === 0) return 'next';
@@ -36,7 +37,7 @@ export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: An
       spare -= want;
       return makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'removing counters',
-        body: { k: 'chooseNumber', min: least(most(p)), max: most(p), text: 'Remove how many ' + p.kind + ' counters from ' + (chars(state, lib, p.id).name || 'the face-down permanent') + '?' },
+        body: { k: 'chooseNumber', min: least(most(p)), max: most(p), text: 'Remove how many ' + p.kind + ' counters from ' + (chars(state, lib, p.id).name || 'the face-down permanent') + (howMany(findObject(state, p.id)) > 1 ? ' (a stack of ' + howMany(findObject(state, p.id)) + ')' : '') + '?' },
         default: { k: 'chooseNumber', n: Math.max(least(most(p)), want) },
       });
     }));
@@ -46,7 +47,19 @@ export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: An
     const a = answers[i];
     const n = Math.max(least(most(p)), Math.min(most(p), a?.k === 'chooseNumber' ? Math.floor(a.n) : 0));
     if (n <= 0) return;
-    changeCounters(state, { obj: p.id }, p.kind, -n, run.you);
+    // Of a swarm, as many lose all they have as that makes, and one more the rest.
+    memo.them = withParts(state, (memo.them as ObjId[] | undefined) ?? on, () => {
+      let left = n;
+      for (let at: ObjId | null = p.id; at !== null && left > 0;) {
+        const each = getObject(state, at).counters[p.kind] ?? 0;
+        if (each <= 0) break;
+        const next = separate(state, at, Math.max(1, Math.floor(left / each)));
+        const off = Math.min(left, each);
+        changeCounters(state, { obj: at }, p.kind, -off, run.you);
+        left -= off * howMany(findObject(state, at));
+        at = next;
+      }
+    });
     taken += n;
   });
   resultLog(run).countersRemoved += taken;

@@ -15,7 +15,7 @@ import { VILLAINOUS_TITLE } from '../promptTitles.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
-import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, readTurnLog, tally, turnLog, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
@@ -28,7 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
-import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
+import { doneForAll, loosen, MAX_SWARM_TRIGGERS, noteDone, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -332,7 +332,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source,
   // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
-  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (onceKey !== null && doneForAll(state, onceKey, run.st.source, run.st.sourceLki)) return 'next';
   if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
   // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
   const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
@@ -372,7 +372,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
     return 'next';
   }
-  if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+  if (onceKey !== null) noteDone(state, onceKey);
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.

@@ -60,7 +60,7 @@ import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
-import { single } from './swarm.js';
+import { loosenTargets, single } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -837,8 +837,9 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         st.targets = takeAnswer(state, 'targets').chosen;
         return next('divide');
       }
-      const reqs = announcedReqs(state, lib, obj);
+      let reqs = announcedReqs(state, lib, obj);
       if (reqs.length === 0) return next('divide');
+      if (loosenTargets(state, reqs, reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req))))) reqs = announcedReqs(state, lib, obj);
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
       const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));

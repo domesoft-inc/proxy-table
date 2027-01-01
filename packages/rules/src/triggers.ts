@@ -43,7 +43,7 @@ import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, howMany, MAX_BATTLEFIELD, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
 import type { Share } from './swarm.js';
-import { addShares, forEach, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
+import { addShares, doneForAll, forEach, loosenTargets, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -969,9 +969,11 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
 const OF_ITSELF = /"t":"(self|bound)"|"bound":/;
 const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
 /** Speaks of one of them at all, if only to read it: what it says as the ability resolves may have changed for one and not for another (CR 608.2h). */
-const READS_ITSELF = /"t":"(self|bound)"|"op":"damage"|"other":true/;   // ("Each other creature": other than that one of them.)
+const READS_ITSELF = /"t":"(self|bound)"|"op":"damage"|"other":true|"once":true|"k":"resolved"|"unchosen/;   // ("Each other creature": other than that one of them. And what the turn counts for each by itself: "do this only once", "the second time this ability has resolved".)
 const READS_SUBJECT = /"t":"(it|bound)"/;
 const THAT_MUCH = /"bound":"amount"/;
+/** "Another creature" as "a creature": for one of a swarm every other one of it is another. */
+const anyOfThem = (when: TriggerIR): TriggerIR => { const { other: _other, ...filter } = when.filter ?? {}; return { ...when, filter }; };
 /** What instructions do, without what they only read: an amount ("equal to its power"), what deals the damage, what is copied. */
 const doing = (v: unknown): string => JSON.stringify(v, function (this: { op?: unknown }, k, x: unknown) {
   return (k === 'n' && typeof x === 'object') || (k === 'from' && this.op === 'damage') || k === 'copyOf' || k === 'like' ? undefined : x;
@@ -1480,8 +1482,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);
-          const which = all.findIndex((w) => triggerMatches(state, w, fact, ctx, lib));
-          const when = all[which];
+          const fit = all.findIndex((w) => triggerMatches(state, w, fact, ctx, lib));
+          // "Another creature", and it happened to the swarm that has the ability (swarm.ts): to each of them it did to all the others.
+          // "This creature or another creature": both, so each of them has one for every one of them, as with "a creature".
+          const toItself = fact.subject?.id === c.d.id && sizeOf(c.d) > 1;
+          const other = toItself && (fit < 0 || (!all[fit]?.filter?.other && (!all[fit]?.filter || all[fit].filter.nameIsSelf === true))) ? all.findIndex((w) => w.filter?.other === true && triggerMatches(state, anyOfThem(w), fact, ctx, lib)) : -1;
+          const among = fit < 0 && other >= 0;
+          const which = other >= 0 ? other : fit;
+          const when = other >= 0 && all[which] ? anyOfThem(all[which]) : all[which];
           if (!when) return;
           if (all.length > 1) {
             const key = c.d.id + '/' + index + '/' + e.seq;
@@ -1526,7 +1534,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (lefts.every((n) => n <= 0)) return;
           // "Do this only once each turn": done already this turn, it does not trigger (CR 603.2h; effects/choices.ts and counterspells.ts note it).
           const offer = ir.effect.steps.length === 1 ? ir.effect.steps[0] : undefined;
-          if ((offer?.op === 'may' || offer?.op === 'pay') && offer.once && readTurnLog(state)?.counts?.[c.d.id + ':' + index + ':done']) return;
+          if ((offer?.op === 'may' || offer?.op === 'pay') && offer.once && doneForAll(state, c.d.id + ':' + index + ':done', c.d.id)) return;
           // "while ...": part of the event, so asked now and not again (CR 603.2).
           if (when.while && condition(state, lib, when.while, { ...ctx, it: fact.subject }) !== true) return;
           // CR 603.4: an intervening "if" is checked now; one the engine cannot read triggers and is confirmed later.
@@ -1600,7 +1608,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const source = c.d.id;
           const subject = fact.subject;
           // Each of a swarm (swarm.ts) has the ability, and is an event: each has triggers of its own (CR 603.2c).
-          const own = subject?.id === source && (!when.filter || when.filter.nameIsSelf === true);
+          const own = !among && subject?.id === source && (!when.filter || when.filter.nameIsSelf === true);
           // Of a swarm that dealt damage only those that dealt some are events, each with what it dealt itself.
           const dealt = e.e.k === 'damage' && fact.ev === 'dealsDamage' && !whole && subject && sizeOf(subject) > 1 ? sharesDealt(e, atOnce !== null) : null;
           // Those that have used up their limit are out.
@@ -1608,7 +1616,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const acting = own && some ? onlyThose(dealt ?? [[1, sizeOf(c.d)]], lefts.map((n, i) => [n > 0, i < (parts.get(source)?.ids.length ?? 1) ? 1 : Infinity] as const)) : dealt;
           const dealers = acting?.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) ?? null;
           const has = own ? dealers ?? sizeOf(c.d) : sizeOf(c.d);
-          const about = own || whole || limited || !subject ? 1 : dealers ?? sizeOf(subject);
+          // (An ability that triggered is one ability of one of them: each has its own event.)
+          const about = own || whole || limited || !subject || fact.ev === 'attackTriggers' ? 1 : (dealers ?? sizeOf(subject)) - (among && (dealers === null || dealers === sizeOf(subject)) ? 1 : 0);
           const perEvent = whole || each1 || limited ? 1 : fact.times;
           const each = Math.min(perEvent * about, left);
           if (dealers === 0) return;
@@ -1624,13 +1633,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const ofSource = toSource || READS_ITSELF.test(reads) || (own && (READS_SUBJECT.test(reads) || (dealers !== null && dealers < sizeOf(c.d) && (limited !== undefined || several !== null))));
           const ofSubject = toSubject || READS_SUBJECT.test(reads);
           const sources = few && sizeOf(c.d) > 1 && ofSource ? apart(source, own && tokens ? farthest + 1 : has) : null;
-          const subjects = few && !own && !whole && subject && ofSubject && sizeOf(subject) > 1 ? apart(subject.id, tokens ? farthest + 1 : Math.ceil(each / perEvent)) : null;
+          const subjects = few && !own && !whole && subject && ofSubject && sizeOf(subject) > 1 ? apart(subject.id, tokens ? farthest + 1 : Math.ceil(each / perEvent) + (among ? 1 : 0)) : null;
+          // Among themselves: which of them has the ability, and which other one it happened to.
+          const pairs = few && among && !whole ? Array.from({ length: has }, (_, i) => (tokens ?? Array.from({ length: sizeOf(c.d) }, (_x, at) => ({ at, n: undefined }))).filter((x) => x.at !== i).flatMap((x) => Array.from({ length: perEvent }, () => ({ by: i, ...x }))).slice(0, each)).flat() : null;
           // Allowed for only some of a great many: what it does to "it" is done to those, and the others go on by themselves.
           if (swarms && !few && !own && !whole && subject && toSubject && !parts.has(subject.id)) {
             const allowed = limited ? 1 : Math.ceil(left / Math.max(1, perEvent));
             if (allowed < howMany(subject)) separate(state, subject.id, allowed);
           }
-          const swarm = swarms && !few ? swarmTimes(effect, has, about, own, dealt !== null && THAT_MUCH.test(JSON.stringify(effect)), perEvent, left) : { times: has * each, more: 0, rest: null, many: has * each };
+          const swarm = pairs ? { times: pairs.length, more: 0, rest: null, many: pairs.length } : swarms && !few ? swarmTimes(effect, has, about, own, dealt !== null && THAT_MUCH.test(JSON.stringify(effect)), perEvent, left) : { times: has * each, more: 0, rest: null, many: has * each };
           const times = swarm.times + (wholeByHand ? 0 : swarm.more);
           if (times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
           // What each of them has used up, also of those told apart before.
@@ -1642,8 +1653,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
           for (let i = 0; i < times; i++) {
             const event = Math.floor(i / has / perEvent);
-            const token = few ? tokens?.[own ? i % has : event] : undefined;
-            const by = sources?.[own && token ? token.at : i % has] ?? source;
+            const pair = pairs?.[i];
+            const token = pair ?? (few ? tokens?.[own ? i % has : event] : undefined);
+            const by = sources?.[pair ? pair.by : own && token ? token.at : i % has] ?? source;
             const it = own ? by : subjects?.[token?.at ?? event] ?? null;
             const queued = state.pendingTriggers.length;
             const part = i < swarm.times || swarm.rest === null ? effect : swarm.rest;
@@ -1836,8 +1848,9 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     divide();
     return;
   }
-  const reqs = announcedReqs(state, lib, obj);
+  let reqs = announcedReqs(state, lib, obj);
   if (reqs.length === 0) return;
+  if (loosenTargets(state, reqs, reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req))))) reqs = announcedReqs(state, lib, obj);
   const legal = reqs.map((req) => {
     const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
     if (!req.byChance || all.length < 2) return all;

@@ -454,15 +454,17 @@ const spreads = (part: CostPart): boolean => part.k === 'removeCounters' && (par
 /** One counter of a choice: the permanent it comes off and its kind. */
 const counterKey = (id: ObjId, kind: string): string => id + '|' + kind;
 const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice(0, key.indexOf('|')), kind: key.slice(key.indexOf('|') + 1) });
+/** each: of a swarm, what every one of it has (swarm.ts); has: all of them, or that of one where they come off one. */
+interface CounterSource { id: ObjId; kind: string; has: number; each?: number }
 /** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
-function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; kind: string; has: number }[] {
-  const kinds = (id: ObjId): { id: ObjId; kind: string; has: number }[] => Object.entries(getObject(state, id).counters)
+function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): CounterSource[] {
+  const kinds = (id: ObjId): CounterSource[] => Object.entries(getObject(state, id).counters)
     .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind)).map(([kind, has]) => ({ id, kind, has }));
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
   return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
     // From among them: each of a swarm has as many (swarm.ts); off one of them: what that one has.
-    .flatMap((d) => kinds(d.id).map((c) => (part.one === undefined ? { ...c, has: c.has * howMany(d) } : c)));
+    .flatMap((d) => kinds(d.id).map((c) => (part.one === undefined ? { ...c, has: c.has * howMany(d), ...(howMany(d) > 1 ? { each: c.has } : {}) } : c)));
 }
 /** The permanents that hold n of them by themselves. */
 const holders = (from: readonly { id: ObjId; has: number }[], n: number): ObjId[] => [...new Set(from.map((c) => c.id))].filter((id) => sumOf(from.filter((c) => c.id === id)) >= n);
@@ -471,16 +473,32 @@ const enoughOf = (part: RemovePart, from: readonly { id: ObjId; has: number }[],
 const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) => n + c.has, 0);
 
 /** What one part of a cost takes off, and where from; one: all of it off one permanent. */
-interface Removal { from: { id: ObjId; kind: string; has: number }[]; n: number; one: boolean }
+interface Removal { from: CounterSource[]; n: number; one: boolean }
 /**
  * Whether the counters suffice for every part at once (CR 601.2h): one counter pays for one of them.
  * Enough for any of the parts together, among the counters those parts could take, is enough for all.
  */
-function enoughTogether(all: readonly Removal[]): boolean {
+const enoughTogether = (all: readonly Removal[], sizeOf: (id: ObjId) => number): boolean => (all.length > 1 ? enoughApart(splitUp(all, sizeOf)) : all.every((r) => !r.one || r.n === 0 ? sumOf(r.from) >= r.n : holders(r.from, r.n).length > 0));
+/**
+ * The same parts with each swarm as single tokens, one for each part that takes all of it off one, and the others
+ * together: the parts then mean the same token by the same name. What names one permanent means the first.
+ */
+function splitUp(all: readonly Removal[], sizeOf: (id: ObjId) => number): Removal[] {
+  const ones = all.filter((r) => r.one && r.n > 0).length + 1;
+  return all.map((r) => ({ ...r, from: r.from.flatMap((c): CounterSource[] => {
+    const size = sizeOf(c.id);
+    if (size === 1 || (c.each === undefined && !r.one)) return [c];
+    const each = c.each ?? c.has;
+    const apart = Math.min(size, ones);
+    const singles = Array.from({ length: apart }, (_, i): CounterSource => ({ id: i === 0 ? c.id : c.id + '#' + i, kind: c.kind, has: each }));
+    return r.one || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: each * (size - apart) }];
+  }) }));
+}
+function enoughApart(all: readonly Removal[]): boolean {
   const single = all.findIndex((r) => r.one && r.n > 0);
   if (single >= 0) {
     const r = all[single] as Removal;
-    return holders(r.from, r.n).some((id) => enoughTogether(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
+    return holders(r.from, r.n).some((id) => enoughApart(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
   }
   for (let set = 1; set < 2 ** all.length; set++) {
     const some = all.filter((_r, i) => (set >> i) % 2 === 1);
@@ -490,11 +508,40 @@ function enoughTogether(all: readonly Removal[]): boolean {
   return true;
 }
 
+const sizes = (state: GameState) => (id: ObjId): number => howMany(findObject(state, id));
+
+/** What each part of a cost takes off, where the engine can say how much (CR 118.3). */
+function removalsOf(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, x: number | null): { i: number; r: Removal }[] {
+  return cost.parts.flatMap((part, i) => (part.k === 'removeCounters' ? [{ i, r: { from: spreads(part) ? counterSources(state, lib, seat, part, source) : fromSelf(state, part, source), n: quantity(part.n, x, { state, lib, seat }) ?? 0, one: part.one === true } }] : []));
+}
+/** The counters of a part that takes one kind off the source itself. */
+function fromSelf(state: GameState, part: RemovePart, source: ObjId | null): CounterSource[] {
+  const has = source === null ? 0 : findObject(state, source)?.counters[part.kind] ?? 0;
+  return source === null || has === 0 ? [] : [{ id: source, kind: part.kind, has }];
+}
+
+/** A way to take every removal of a cost, no counter twice: the parts with the least to choose from go first. By part, one share for each source. */
+function suggestRemovals(all: readonly { i: number; r: Removal }[]): Map<number, number[]> {
+  const used = new Map<string, number>();
+  return new Map([...all].sort((a, b) => sumOf(a.r.from) - sumOf(b.r.from)).map(({ i, r }) => {
+    let left = r.n;
+    return [i, r.from.map((c) => {
+      const key = counterKey(c.id, c.kind);
+      const take = Math.max(0, Math.min(left, c.has - (used.get(key) ?? 0)));
+      left -= take;
+      used.set(key, (used.get(key) ?? 0) + take);
+      return take;
+    })];
+  }));
+}
+
 /** The question how the removal is spread: one share for each permanent that has such counters, no more than it has. */
-function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number): Prompt {
+function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number, suggested?: number[]): Prompt {
   const from = counterSources(state, lib, ctx.seat, part, ctx.source);
   let left = n;
-  const amounts = from.map((c) => { const take = Math.min(left, c.has); left -= take; return take; });
+  const first = from.map((c) => { const take = Math.min(left, c.has); left -= take; return take; });
+  // (Where no way is found to pay all of it, each part is suggested by itself.)
+  const amounts = suggested && suggested.length === from.length && suggested.reduce((a, b) => a + b, 0) === n ? suggested : first;
   return makePrompt(state, {
     seat: ctx.seat, title: 'removing ' + (part.kind === '*' ? '' : part.kind + ' ') + 'counters to pay a cost', for: ctx.obj,
     body: { k: 'divide', total: n, among: from.map((c) => ({ obj: c.id })), min: 0, most: from.map((c) => c.has), ...(part.kind === '*' ? { of: from.map((c) => c.kind + ' counters') } : {}) }, default: { k: 'divide', amounts },
@@ -826,18 +873,13 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   }
   let life = 0;
   let mill = 0;
-  const removals: Removal[] = [];
   for (const part of cost.parts) {
     if (part.k === 'unread') return false;
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
-    else if (part.k === 'removeCounters' && spreads(part)) {
-      removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
-    } else if (part.k === 'removeCounters') {
-      const obj = source === null ? undefined : findObject(state, source);
-      if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
-      removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
+    else if (part.k === 'removeCounters') {
+      if (!spreads(part) && (source === null || !findObject(state, source))) return false;
     } else if (part.k === 'putCounters') {
       if (!canPutOn(state, lib, source, part.kind)) return false;
     } else if (part.k === 'mill') {
@@ -849,7 +891,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       if (suggestCrew(state, lib, apiece(state, candidatesFor(state, lib, seat, part, source), part.totalPower), part.totalPower) === null) return false;
     } else if (sized(state, candidatesFor(state, lib, seat, part, source)) < (part.what.t === 'self' ? 1 : n)) return false;
   }
-  if (!enoughTogether(removals)) return false;
+  if (!enoughTogether(removalsOf(state, lib, seat, cost, source, x ?? 0).map((c) => c.r), sizes(state))) return false;
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
   if (several.length > 1) {
     const all = several.reduce((sum, c) => sum + c.n, 0);
@@ -1078,7 +1120,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     // "Remove X counters from a creature you control": which one first, when there is more than one that has them.
     const whose = spread.find((c) => c.part.one === true && c.n > 0);
     if (whose && doable && enough) {
-      const on = holders(counterSources(state, lib, ctx.seat, whose.part, ctx.source), whose.n);
+      const all = removalsOf(state, lib, ctx.seat, t.cost, ctx.source, ctx.x);
+      const able = holders(counterSources(state, lib, ctx.seat, whose.part, ctx.source), whose.n);
+      // Only one that leaves enough for what else the cost takes off (CR 118.3), where there is such a one.
+      const leaves = all.length < 2 ? able : able.filter((id) => enoughTogether(all.map(({ i, r }) => (i === whose.i ? { from: r.from.filter((c) => c.id === id), n: r.n, one: false } : r)), sizes(state)));
+      const on = leaves.length > 0 ? leaves : able;
       if (on.length > 1) {
         ask(state, makePrompt(state, {
           seat: ctx.seat, title: 'choosing what the counters come off', for: ctx.obj,
@@ -1086,6 +1132,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
         }), { ...t, stage: 1, memo: { oneOf: whose.i } });
         return;
       }
+      single(state, on[0] as ObjId);
       pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
@@ -1105,6 +1152,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {
         const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+        const suggested = suggestRemovals(openSpread.length > 0 ? removalsOf(state, lib, ctx.seat, t.cost, ctx.source, ctx.x) : []);
         const prompts: Prompt[] = openChoose.map((c) => {
           const from = left(c.part);
           const need = crewOf(c);
@@ -1122,7 +1170,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
             default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n - lotOf) },
           });
         });
-        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
+        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n, suggested.get(c.i))));
         ask(state, prompts, { ...t, stage: 1, memo: { ...(lot.length > 0 ? { lot, lotOf } : {}), choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
         return;
       }

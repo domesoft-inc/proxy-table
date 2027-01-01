@@ -16,7 +16,8 @@ import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
+import { findObject, getObject, isPlaying, zoneList } from '../state.js';
+import { doneForAll, noteDone } from '../swarm.js';
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
@@ -240,9 +241,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const { state, memo } = run;
   const seats = players(run, step.who, step.whoRef);
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
-  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (onceKey !== null && doneForAll(state, onceKey, run.st.source, run.st.sourceLki)) return 'next';
   const paid = (): Out => {
-    if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+    if (onceKey !== null) noteDone(state, onceKey);
     return step.then?.steps ?? 'next';
   };
   let cost = step.cost;
@@ -337,7 +338,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   }
   const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
   if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refused;
-  if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
+  if (step.once) noteDone(state, (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done');
   run.st.x = x;
   return step.then?.steps ?? 'next';
 }

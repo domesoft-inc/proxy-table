@@ -461,7 +461,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     if (able.length > 0) {
       ask(state, makePrompt(state, {
         seat: state.turn.active, title: 'choosing which attackers to exert',
-        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." + exertGains(state, lib, able) },
+        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, whole: true, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." + (able.some((id) => howMany(findObject(state, id)) > 1) ? ' A stack is exerted whole.' : '') + exertGains(state, lib, able) },
         default: { k: 'chooseObjects', objs: [] },
       }), { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json } });
       return;
@@ -822,7 +822,9 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
   // An attacker with menace takes two blockers, so that many for each.
   const rb = ruleBoard(state, lib, Object.values(b));
   many[0] = (many[0] ?? 0) * Math.max(1, ...(groups[0] ?? []).map((id) => fewestBlockers(state, rb, at(b, id) as Derived)));
-  const must = new Set(blockRequirements(state, b, rb, options, true).map((r) => r.blocker));
+  // What each has to do (CR 509.1c): of a stack that has to block, only what has to do the same stands in for one.
+  const must = new Map<ObjId, Set<ObjId | null>>();
+  for (const r of [true, false].flatMap((swarms) => blockRequirements(state, b, rb, options, swarms))) must.set(r.blocker, (must.get(r.blocker) ?? new Set()).add(r.attacker));
   groups.forEach((ids, side) => {
     // What it can block, or be blocked by: one that can do less is no stand-in for one of them.
     const meets = (id: ObjId): ObjId[] => (side === 1 ? options.find((o) => o.id === id)?.canBlock ?? [] : options.flatMap((o) => (o.canBlock.includes(id) ? [o.id] : [])));
@@ -830,8 +832,13 @@ function loosenForBlocks(state: GameState, lib: CardLibrary, seat: Seat): void {
     for (const id of ids) {
       if (howMany(at(b, id)) < 2) continue;
       const met = meets(id);
-      const alone = ids.filter((x) => { if (howMany(at(b, x)) > 1 || like(x) !== like(id)) return false; const its = new Set(meets(x)); return met.every((y) => its.has(y)); }).length;
-      const forced = side === 1 && must.has(id);
+      const forced = side === 1 ? must.get(id) : undefined;
+      const alone = ids.filter((x) => {
+        if (howMany(at(b, x)) > 1 || like(x) !== like(id)) return false;
+        const its = new Set(meets(x));
+        const has = must.get(x);
+        return met.every((y) => its.has(y)) && [...(forced ?? [])].every((y) => has?.has(y));
+      }).length;
       loosen(state, [id], Math.min(forced ? MAX_SWARM_TRIGGERS : many[1 - side] ?? 0, MAX_SWARM_TRIGGERS) - alone);
       if (forced && howMany(at(b, id)) > MAX_SWARM_TRIGGERS - alone) emit(state, 'public', { k: 'note', text: nameOf(b, id) + ': ' + MAX_SWARM_TRIGGERS + ' of these have to block. Whether the others of the stack do is up to their controller.' });
     }
