@@ -43,6 +43,7 @@ import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret, showInHand } from './hidden.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
+import { chosenOf as chosenAsEntered } from './chosen.js';
 
 // ---------------------------------------------------------------------------------------------
 // The total cost (CR 601.2f)
@@ -62,6 +63,19 @@ function split(symbols: readonly CostSymbol[], x: number): { generic: number; re
     else rest.push(clone(s));
   }
   return { generic, rest };
+}
+
+/**
+ * The generic mana of a total cost as symbols, once all that changes it has been counted: what "Spend only black mana on X"
+ * speaks of is then paid with black mana alone. A color that was never chosen pays for nothing.
+ */
+function genericOf(state: GameState, generic: number, x: number, only: CostIR['only'], source: ObjId | null): CostSymbol[] {
+  const pips = only === undefined ? 0 : only.part === 'all' ? generic : Math.min(generic, x);
+  const from = source === null ? undefined : findObject(state, source);
+  const chosen = only?.chosenColor && from ? chosenAsEntered(from).color : undefined;
+  const colors = only?.chosenColor ? (chosen === undefined ? [] : [chosen]) : only?.colors ?? [];
+  const one: CostSymbol = colors.length === 1 && colors[0] !== undefined ? { kind: 'color', c: colors[0] } : { kind: 'hybrid', options: [...colors] };
+  return [...(generic > pips ? [{ kind: 'generic', n: generic - pips } as CostSymbol] : []), ...Array.from({ length: pips }, () => clone(one))];
 }
 
 /** Takes one colored or colorless mana off the cost; when the cost has none of that type, generic mana instead (CR 118.7a-d). */
@@ -230,6 +244,12 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, own: AbilityOf<'activated'>): CostIR {
+  const cost = withoutOnly(state, lib, seat, source, own);
+  if (cost.only?.part !== 'all' || !cost.mana) return cost;
+  const sum = split(cost.mana, 0);
+  return { ...cost, mana: [...genericOf(state, sum.generic, 0, cost.only, source), ...sum.rest] };
+}
+function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, own: AbilityOf<'activated'>): CostIR {
   const nothing = nothingInstead(state, lib, seat, own);
   const ir = nothing ? { ...own, cost: nothing.cost } : own;
   const all = abilitiesLess(state, lib, seat, source, ir, null);
@@ -424,7 +444,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
           if (m.rule.forFlash && timelyAnyway(state, lib, obj.controller, d)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = (sd.either === 1 ? m.rule.or : sd.either === 2 ? m.rule.orToo : undefined) ?? m.rule.cost;
-          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
+          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.only ? { only: extra.only } : {}), ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
         }
       }
     }
@@ -471,7 +491,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   sum.generic += all.more;
   if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
-  const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
+  const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
   return total;
@@ -960,6 +980,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       if (part.what.t === 'self') continue;
       // A card in hand is shown to all while what it pays for is on the stack; a permanent beheld is seen anyway (CR 701.4a, 701.20a).
       const shown = objs.filter((id) => getObject(state, id).zone === 'hand');
+      if (shown.length > 0) paid.revealed = [...paid.revealed ?? [], ...shown.map((id) => clone(chars(state, lib, id)))];
       for (const id of shown) showInHand(state, id, 'all', state.casting?.obj);
       if (shown.length > 0) emit(state, 'public', { k: 'reveal', to: 'all', objs: shown });
       continue;

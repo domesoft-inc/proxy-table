@@ -291,6 +291,11 @@ export interface CostIR {
    * artifact or creature may be tapped instead. Once some have been tapped, what is left of it.
    */
   waterbend?: CostSymbol[];
+  /**
+   * "Spend only black mana on X" (part x), "Spend only mana of the chosen color to activate this ability" (part all): which
+   * mana pays for the X, or for all that is generic (CR 107.3, 601.2f). Of an additionalCost with nothing else in it: of the spell's own cost.
+   */
+  only?: { part: 'x' | 'all'; colors?: Color[]; chosenColor?: true };
   /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
   free?: true;
 }

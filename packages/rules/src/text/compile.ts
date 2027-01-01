@@ -1137,7 +1137,7 @@ function paidUnsaid(a: AbilityIR, costs: readonly CostIR[]): boolean {
   if (a.kind !== 'spell') return false;
   const said: unknown[] = [];
   JSON.stringify(a.effect, (k, v: unknown) => { if (k === 'abilities') return undefined; if (typeof v === 'object' && v !== null && (v as { paid?: unknown }).paid === true) said.push((v as { result?: unknown }).result ?? (v as { of?: unknown }).of); return v; });
-  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
+  const as: Record<string, string> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal' };
   return said.some((of) => !costs.some((c) => c.parts.some((p) => p.k === as[String(of)] && 'n' in p && p.n === 1)));
 }
 
@@ -1152,6 +1152,13 @@ const strayLki = (steps: readonly StepIR[]): boolean => {
 /** The text with every quoted ability blanked out, each other character where it was. */
 const outsideQuotes = (text: string): string => text.replace(/"[^"]*"/g, (quoted) => ' '.repeat(quoted.length));
 
+const ONLY_MANA = /\s*Spend only (?:mana of (the chosen color) to activate this ability|(white|blue|black|red|green)(?: and\/or (white|blue|black|red|green))? mana on X)\./;
+/** Which mana pays, by those words. */
+function onlyMana(m: RegExpExecArray): CostIR['only'] {
+  if (m[1] !== undefined) return { part: 'all', chosenColor: true };
+  const colors = [m[2], m[3]].flatMap((w) => (w === undefined ? [] : [({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[w as 'white']]));
+  return { part: 'x', colors };
+}
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
   // "X can't be 0.": the least X that may be announced.
   // (Said inside a quoted ability it is of that one, which is read by itself: CR 113.3.)
@@ -1160,6 +1167,15 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const text = printed.slice(0, zero.index) + printed.slice(zero.index + zero[0].length);
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
+  }
+  // "Spend only black mana on X.", "Spend only mana of the chosen color to activate this ability.": said of the cost (CR 601.2f).
+  const spend = ONLY_MANA.exec(outsideQuotes(printed));
+  if (spend) {
+    const text = printed.slice(0, spend.index) + printed.slice(spend.index + spend[0].length);
+    const body = readActivated(text, lex(text), colon, c, modes);
+    const only = onlyMana(spend);
+    const symbols = body?.kind === 'activated' ? body.cost.mana ?? [] : [];
+    return body && body.kind === 'activated' && !body.mana && only && symbols.some((s) => s.kind === (only.part === 'x' ? 'x' : 'generic')) ? { ...body, cost: { ...body.cost, only } } : null;
   }
   const said = LESS_TO_ACTIVATE.exec(printed);
   const less = said ? abilityLess(said[2] as string, said[3] ?? ', ' + (said[4] as string), said[5] as string, c) : null;

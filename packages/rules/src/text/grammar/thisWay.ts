@@ -362,7 +362,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 }
 
 /** The kind of payment that does the same to something as an instruction would. */
-const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile' };
+const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal' };
 
 /** The event that is the same deed. */
 const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };

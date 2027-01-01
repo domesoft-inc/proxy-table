@@ -453,6 +453,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** The cards revealed from a hand as a cost, as they were then (CR 608.2h): all have seen them. */
+  revealed?: Derived[];
   /** What a cost exiled for the permanent the spell becomes to speak of, as it is in exile (CR 607.2a). */
   linked?: ObjId[];
   /** What the source itself became, where the cost moved it to a public zone: the ability finds it there (CR 400.7j). */

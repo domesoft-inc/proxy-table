@@ -349,6 +349,7 @@ export function quantityText(q: Quantity): string {
   if ('cards' in q) return 'the number of cards in ' + (q.of === 'you' ? 'your ' : q.of === 'thatPlayer' ? "that player's " : PLAYER_WORDS[q.of] + "'s ") + q.cards;
   if ('result' in q && q.mostOfOne) return 'the greatest number of cards a player discarded this way';
   if ('result' in q && q.types) return 'the number of card types among ' + resultNoun(q.result, q.filter, true) + ' this way';
+  if ('result' in q && q.by !== undefined && q.paid && q.result === 'revealed') return "the revealed card's " + (q.by === 'manaValue' ? 'mana value' : q.by);
   if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('timesAttacked' in q) return 'the number of times it has attacked this turn';
@@ -1834,6 +1835,9 @@ function apartFromWaterbend(c: CostIR): { plain: CostSymbol[]; bend: CostSymbol[
   return { plain, bend };
 }
 
+/** " Spend only black mana on X." */
+const onlyText = (o: NonNullable<CostIR['only']>): string => (o.chosenColor ? ' Spend only mana of the chosen color to activate this ability.' : ' Spend only ' + (o.colors ?? []).map((c) => COLOR_NAMES[c]).join(' and/or ') + ' mana on X.');
+
 export function costText(c: CostIR): string {
   const parts: string[] = [];
   // "{2}, Waterbend {3}": only that part of the mana may be paid by tapping (CR 701.67a).
@@ -2494,7 +2498,8 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'attachOnly': return '~ can be attached only to ' + aFilter(r.to);
     case 'asTurnedUp': return 'As ~ is turned face up, put ' + r.n + ' ' + r.kind + ' counters on it';
     case 'cantBeCountered': return "~ can't be countered";
-    case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + [r.or, r.orToo].map((c) => (c ? (c.parts.length === 0 ? ' or pay ' : ' or ') + costText(c).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '')).join('');
+    case 'additionalCost': if (r.cost.only && r.cost.parts.length === 0 && !r.cost.mana) return onlyText(r.cost.only).slice(1, -1);
+      return 'As an additional cost to cast ~, ' + (r.optional ? (r.cost.parts.length === 0 && r.cost.mana ? 'you may pay ' : 'you may ') : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + [r.or, r.orToo].map((c) => (c ? (c.parts.length === 0 ? ' or pay ' : ' or ') + costText(c).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '')).join('');
     case 'activateLess': return (r.first ? 'The first activated ability you activate' : 'Activated abilities you activate') + (r.yourTurn ? ' during your turn' : '') + (r.first ? ' that targets ' : ' that target ') + aFilter(r.targets) + (r.first ? ' costs {' : ' cost {') + r.n + '} less to activate';
     case 'abilitiesLess': return abilitiesLessText(r);
     case 'keywordLess': return r.kw.charAt(0).toUpperCase() + r.kw.slice(1) + ' costs' + (r.who === 'you' ? ' you pay' : r.who === 'opponents' ? ' your opponents pay' : '') + ' cost {' + (isNum(r.n) ? r.n : 'X') + '} ' + (r.more ? 'more' : 'less') + (isNum(r.n) ? '' : ', where X is ' + quantityText(r.n));
@@ -2802,7 +2807,7 @@ function abilityText(a: AbilityIR): string {
     case 'spell': return (a.way ? 'When cast for its ' + a.way + ' cost: ' : '') + effectText(a.effect);
     case 'activated': {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
-      let out = (a.exhaust ? 'Exhaust — ' : a.powerUp ? 'Power-up — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');
+      let out = (a.exhaust ? 'Exhaust — ' : a.powerUp ? 'Power-up — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '') + (a.cost.only ? onlyText(a.cost.only) : '');
       if (a.less) {
         out += activateLessText(a.less);
       }

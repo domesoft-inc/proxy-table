@@ -184,7 +184,8 @@ function settled(run: Run, item: ResultItem): ResultItem {
  */
 export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
-  if (paid) {
+  if (paid && of === 'revealed') items = (run.st.paid.revealed ?? []).map((lki) => ({ of, was: lki.id, lki, now: lki.id, to: 'hand' as const, at: 0 }));
+  else if (paid) {
     const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : null;
     if (ids === null) return null;
     items = [];
