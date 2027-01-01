@@ -34,16 +34,20 @@ import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
-  const n = whole(quantity(run, step.n));
+  const total = quantity(run, step.n);
+  // "Double your life total", below zero: twice as far below it (CR 107.1b, 701.10d).
+  const below = step.op === 'gainLife' && step.doubles === true && total !== null && total < 0;
+  const n = below ? -total : whole(total);
   if (n === null) return MANUAL('Change the life totals (the engine could not work out the amount).');
   // After the amount is worked out: "you gain life equal to the life gained this way" speaks of the instruction before.
-  began(run, step.op === 'gainLife' ? 'lifeGained' : 'lifeLost');
+  const gains = step.op === 'gainLife' && !below;
+  began(run, gains ? 'lifeGained' : 'lifeLost');
   if (n === 0) return 'next';
   const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
   // "You gain life rather than lose life from radiation" (CR 729.1a).
   const heals = step.op === 'loseLife' && step.radiation === true && ruleBoard(state, run.lib).mods.some((m) => m.rule.k === 'radHeals' && m.src.controller === run.you);
   if (heals) began(run, 'lifeGained');
-  return changeLives(run, step.op === 'gainLife' || heals, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
+  return changeLives(run, gains || heals, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
 }
 
 /** "For each creature, its controller loses 1 life": what it comes to for each player, changed at once (effects/loop.ts). */

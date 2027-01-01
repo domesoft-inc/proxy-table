@@ -5,7 +5,7 @@ import { wholeHand } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { cantBeMadeToSacrifice, countersForbidden, drawsAllowed, lifeLocked } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
-import { findObject, hasType, zoneList } from '../state.js';
+import { findObject, hasType, opponentsOf, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
@@ -124,6 +124,8 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     return seat !== null && zoneList(state, 'library', seat).length === 0;
   }
   if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
+  // What is done for a player of your choice, once or several times, where it can be done for none (CR 118.3, 119.7).
+  if (s.op === 'process') return s.body.steps[0]?.op === 'choosePlayer' && s.body.steps[0].able !== undefined && s.body.steps[0].from === 'opponent' && opponentsOf(state, run.you).every((p) => lifeLocked(state, lib, p, 'gain'));
   // The top no cards of a library.
   if (s.op === 'dig') return s.who === 'you' && (openAmount(s.n) || openStat(run, s.n)) && (whole(quantity(run, s.n)) ?? 1) <= 0;
   // CR 122.5: no counter to move, or nowhere to move it.

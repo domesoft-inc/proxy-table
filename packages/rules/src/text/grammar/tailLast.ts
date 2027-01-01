@@ -38,7 +38,7 @@ const exilesSome: P<StepIR[]> = map(seq(lit('that player exiles'), number, filte
 const attackerLoses: P<StepIR[]> = map(seq(opt(word('the')), lit('attacking player loses that much life')), (): StepIR[] => [{ op: 'if', cond: { c: 'yourTurn' }, then: { steps: [{ op: 'loseLife', who: 'you', n: { bound: 'amount' } }] }, otherwise: { steps: [{ op: 'loseLife', who: 'controllerOfSource', n: { bound: 'amount' } }] } }]);
 
 /** "Double its controller's life total" (CR 119.10). */
-const doublesTheirs: P<StepIR[]> = map(lit("double its controller's life total"), (): StepIR[] => [{ op: 'gainLife', who: 'controllerOfIt', n: { lifeOf: 'controllerOfIt' } }]);
+const doublesTheirs: P<StepIR[]> = map(lit("double its controller's life total"), (): StepIR[] => [{ op: 'gainLife', who: 'controllerOfIt', n: { lifeOf: 'controllerOfIt' }, doubles: true }]);
 
 /** "Sacrifice ~ unless you pay its mana cost" (CR 118.12a, 202.1) in an ability given to something (sameWordsFew.ts; a card's own cost is written out, sameWords.ts): what it has printed or been given as its mana cost then. */
 const ownCost: P<StepIR[]> = map(lit('sacrifice ~ unless you pay its own mana cost'), (): StepIR[] => [{ op: 'pay', who: 'you', cost: { parts: [] }, ownMana: true, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }]);

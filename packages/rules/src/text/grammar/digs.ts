@@ -82,7 +82,7 @@ export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
 type To = 'hand' | 'battlefield' | 'graveyard' | 'library' | 'exile';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
-interface Take { /** Several on top of the library, "in any order". */ ordered?: true; take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true | 'thatPlayer'; shown?: true; must?: true;
+interface Take { /** "You may put two of them": two or none (CR 608.2d). */ whole?: true; /** Several on top of the library, "in any order". */ ordered?: true; take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true | 'thatPlayer'; shown?: true; must?: true;
   /** "with mana value X or less from among them, where X is ...": said after what is taken (CR 107.3c). */
   x?: Quantity }
 
@@ -112,7 +112,7 @@ const some: P<Take> = map(
     map(seq(lit('up to'), one, ofThose), ([, n]) => ({ n, upTo: true })),
     map(seq(one, opt(ofThose), not(filterPhrase)), ([n]) => ({ n, upTo: false })),
   ), to),
-  ([mayTake, , { n, upTo }, t]): Take => ({ take: n, ...(mayTake || upTo ? { filter: {} } : {}), ...t }),
+  ([mayTake, , { n, upTo }, t]): Take => ({ take: n, ...(mayTake || upTo ? { filter: {} } : {}), ...(mayTake && !upTo && n !== 1 && n !== 'every' ? { whole: true as const } : {}), ...t }),
 );
 
 type Kinds = Pick<Take, 'take' | 'filter' | 'oneOf'>;
@@ -159,7 +159,7 @@ function made(h: Head, t: Take, r: Rest): Dig | null {
   const { shuffle: _s, ...where } = r;
   return {
     op: 'dig', who: 'you', n: h.n, take: t.take === 'any' || t.take === 'every' ? h.n : t.take, to: t.to, ...where, ...(t.filter ? { filter: t.filter } : {}), ...(t.oneOf ? { oneOf: t.oneOf } : {}), ...(t.tapped ? { tapped: true as const } : {}), ...(t.attacking ? { attacking: t.attacking } : {}),
-    ...(h.reveal ? { reveal: true as const } : t.shown ? { revealTaken: true as const } : {}), ...(t.must ? { must: true as const } : {}),
+    ...(h.reveal ? { reveal: true as const } : t.shown ? { revealTaken: true as const } : {}), ...(t.must ? { must: true as const } : {}), ...(t.whole ? { whole: true as const } : {}),
   };
 }
 

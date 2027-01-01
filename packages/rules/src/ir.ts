@@ -529,7 +529,7 @@ export type StepIR =
       random?: true;
       /** On discard only, "that player discards that card": these cards, chosen before (n is not used). */
       what?: Ref }
-  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
+  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** "Double your life total": a total below zero loses that much instead (CR 107.1b, 701.10d). */ doubles?: true; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */
@@ -655,6 +655,8 @@ export type StepIR =
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
       must?: true;
+      /** "You may put two of them": take cards (as many as there are, with fewer) or none (CR 608.2d). */
+      whole?: true;
       /** The cards taken enter the battlefield with these counters on them (CR 614.1c). */
       counters?: Record<string, number>;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
@@ -1375,7 +1377,7 @@ export type StepIR =
   | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
-  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** Nobody is asked: the player this ability targets is the chosen player of the permanent from then on (CR 607.2d). */ same?: true; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** Only those this can be done for, where it is a cost to do it (CR 119.7). */ able?: 'gainLife'; /** Nobody is asked: the player this ability targets is the chosen player of the permanent from then on (CR 607.2d). */ same?: true; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
       /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
