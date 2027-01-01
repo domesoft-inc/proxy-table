@@ -226,6 +226,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     const { zone: _z, ...victim } = v.f;
     return { ev: 'dealsDamage' as const, filter: f, ...(combat ? { combat: true as const } : {}), victim: sortFilter(victim) };
   }),
+  // "Whenever a creature deals combat damage to ~": a planeswalker, a battle or a creature (CR 120.1).
+  map(seq(subject, lit('deals'), opt(word('combat')), lit('damage to ~')), ([filter, , combat]) => ({ ev: 'dealsDamage' as const, filter, ...(combat ? { combat: true as const } : {}), victim: SELF })),
   map(seq(subject, lit('deals combat damage to an opponent')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const, combat: true as const })),
   map(seq(subject, lit('deals combat damage')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, combat: true as const })),
   map(seq(subject, lit('deals damage to a player')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'each' as const })),

@@ -690,6 +690,8 @@ interface Fact {
 }
 
 /** What the event tells a delayed trigger: not who "it" is when that was said before (TriggerIR keepsIt). */
+/** "Whenever a creature deals combat damage to ~, destroy that creature": what was dealt the damage is named already, so that creature is the one that dealt it. */
+const ofTheDealer = (w: TriggerIR): boolean => w.ev === 'dealsDamage' && ((w.victim?.trait?.isHost === true && w.victim.types?.includes('planeswalker') === true) || (w.victim?.nameIsSelf === true && w.filter?.nameIsSelf !== true));
 const heardOf = (when: TriggerIR, b: Fact['bindings']): Fact['bindings'] => { const all = clone(b); if (when.keepsIt) delete all.it; return all; };
 
 /** What factsOf needs beyond the event itself. */
@@ -1961,7 +1963,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing && !when.oneOrMore ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}), /* "Whenever a creature deals damage to enchanted planeswalker, destroy that creature": the one that dealt it. */ ...(when.victim?.trait?.isHost && when.victim.types?.includes('planeswalker') && fact.subject ? { bindings: { ...fact.bindings, it: { obj: fact.subject.id } } } : {}) }, ir),
+                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing && !when.oneOrMore ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}), /* "Whenever a creature deals damage to enchanted planeswalker, destroy that creature": the one that dealt it. */ ...(ofTheDealer(when) && fact.subject ? { bindings: { ...fact.bindings, it: { obj: fact.subject.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 // "That permanent or player": what the damage was dealt to, whichever it is (CR 120.1).
@@ -2013,7 +2015,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = (dt.source === null ? null : find(dt.source)) ?? dt.spell ?? null;
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(fits.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(fits, fact, ctx) } } : {}), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...(atOnce ?? heardOf(dt.when, fact.bindings)), ...(ofTheDealer(fits) && fact.subject ? { it: { obj: fact.subject.id } } : {}), ...(fits.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(fits, fact, ctx) } } : {}), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         }, causedBy(fits, fact, e, ctx), lent);
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

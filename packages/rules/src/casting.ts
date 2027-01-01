@@ -40,11 +40,11 @@ import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
 import { activationLimitProblem, asksHowOften, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
+import { extraLandDrops, ruleBoard, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, task, turnLog,
+  permanentsOf, playerOf, sameTarget, readTurnLog, task, turnLog,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
@@ -474,6 +474,15 @@ const loyaltyTimes = (state: GameState, lib: CardLibrary, d: Derived): number =>
   return (rules.some((r) => r.k === 'loyaltyTwice') ? 2 : 1) + rules.filter((r) => r.k === 'loyaltyAgain').length;
 };
 
+/** Whether an ability that may be activated once has no use left (CR 702.177a, 702.193): each rule that gives one more counts. */
+function usedUp(state: GameState, lib: CardLibrary, seat: Seat, ability: AbilityOf<'activated'>, times: number): boolean {
+  if (times === 0) return false;
+  const sort = ability.exhaust ? 'exhaust' : ability.powerUp ? 'powerUp' : null;
+  const more = sort === null ? [] : ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'onceMore' && m.rule.sort === sort && m.src.controller === seat ? [m.rule] : []));
+  if (sort === 'exhaust' && more.some((r) => r.fresh) && (readTurnLog(state)?.sorts?.exhaust?.[seat] ?? 0) === 0) return false;
+  return times > more.filter((r) => !r.fresh).length;
+}
+
 /** Whether the permanent says its loyalty abilities may be activated any time its controller could cast an instant, and what that asks holds (CR 606.3). */
 function loyaltyAnyTime(state: GameState, lib: CardLibrary, d: Derived): boolean {
   return loyaltyRules(state, lib, d).some((r) => r.k === 'loyaltyAnyTime') || d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
@@ -523,7 +532,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   } else if (ability.limit === 'oncePerTurn' && obj.usedAbilities.includes(index)) {
     return 'That ability can be activated only once each turn.';
   }
-  if ((ability.exhaust || ability.powerUp || ability.onlyOnce) && obj.exhausted?.includes(index)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
+  if ((ability.exhaust || ability.powerUp || ability.onlyOnce) && usedUp(state, lib, seat, ability, (obj.exhausted ?? []).filter((i) => i === index).length)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
   // CR 602.5b: "Activate only during combat", "only twice each turn".
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;

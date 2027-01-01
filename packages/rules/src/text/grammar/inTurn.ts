@@ -39,7 +39,9 @@ const didToSome: P<Omit<Who, 'who'>> = map(seq(opt(word("didn't")), word('discar
   if ((no !== undefined) !== (verb === 'discard') || f.plural !== n > 1 || rest.controller !== undefined || Object.keys(rest).length === 0) return null;
   return { cond: { c: 'compare', a: { result: 'discarded', filter: sortFilter({ ...rest, controller: 'thatPlayer' }) }, cmp: no ? '<' : '>=', b: n } };
 });
-const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), longest<P<Omit<Who, 'who'>>[]>(didIt, didToSome, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest }));
+/** "Each player dealt damage this way" (CR 120.3): by the instruction before (thisWay.ts holds it to one that deals damage). */
+const dealtToThem: P<Who> = map(seq(everyone, opt(lit('who (is|was|were)')), lit('dealt damage this way')), ([who]) => ({ who, cond: { c: 'dealtThisWay', who: 'thatPlayer', n: ['>=', 1] } }));
+const whoOfThem: P<Who> = alt(dealtToThem, map(seq(everyone, word('who', 'that'), longest<P<Omit<Who, 'who'>>[]>(didIt, didToSome, map(saidOfPlayer, (cond) => ({ cond })))), ([who, , rest]) => ({ who, ...rest })));
 /** "for each opponent who doesn't, ...". */
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 

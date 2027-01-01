@@ -258,6 +258,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = [], poo
  * at the start of a clause with a verb right after it is the card (CR 201.5); a type would have "a", "each" or a number before it.
  */
 const ACTS = /(^|[.:;,—•]\s+|\b(?:and|then)\s+)(\p{Lu}[\p{L}'-]+)(?= (?:deals|gains|gets|becomes|enters|attacks|dies|fights)\b)/gmu;
+/** "Deals combat damage to Orrin": a planeswalker type is never dealt damage without "a" before it. */
+const HURT = /\bdamage to (\p{Lu}[\p{L}'-]+)(?=[,.])/gu;
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
 function absorbNameWords(s: string, words: readonly string[]): string {
@@ -369,7 +371,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
-  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit));
+  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit)).replace(HURT, (hit: string, word: string) => (word === names.typed ? 'damage to ~' : hit));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);

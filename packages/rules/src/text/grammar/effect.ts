@@ -534,6 +534,8 @@ const pump: P<Steps> = longest(
   // "Whenever you cast a Dragon creature spell ..., it gains "When this creature dies, exile it."": the spell, and the permanent it becomes (CR 400.7a).
   // "It gains haste and "When ~ dies, ..."": a keyword with it, for good.
   map(seq(word('it'), word('gains'), granted), ([, , abilities]) => (abilities.length > 1 && abilities.some((a) => a.kind !== 'keyword') ? one({ op: 'grant', what: { t: 'it' }, abilities, dur: 'permanent' }) : null)),
+  // "It gains riot": of a spell, for the permanent it becomes (CR 702.136, 400.7a).
+  map(seq(lit('it gains riot'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('riot')], dur: 'permanent' })),
   map(seq(word('it'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'it' }, abilities, dur: 'permanent' })),
 );
 

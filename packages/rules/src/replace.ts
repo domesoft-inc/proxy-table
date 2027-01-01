@@ -860,13 +860,13 @@ export function enteringChanges(
       if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || (ir.inYard === true) !== (src.zone === 'graveyard')) continue;
       const what = ir.rep.match.what;
       if (what === undefined || what === 'self') continue;
-      if (!matchBody(state, what, as, src.controller, src.id)) continue;
+      if (!matchBody(state, what, as, src.controller, src.id, { lib })) continue;
       applyOne(ir.rep, src.id, src.controller);
     }
   }
   // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
   for (const e of state.replacements) {
-    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || e.apply.k === 'entersWithCounters') && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
+    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || e.apply.k === 'entersWithCounters') && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null, { lib })) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
   }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
@@ -917,9 +917,9 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (ir.kind !== 'replacement' || ir.inYard || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
       const { match: { what }, apply } = ir.rep;
       if (what === undefined || what === 'self') continue;
-      if (!matchBody(state, what, now, src.controller, src.id) || excused(state, lib, ir.rep, src.controller, src.id)) continue;
+      if (!matchBody(state, what, now, src.controller, src.id, { lib }) || excused(state, lib, ir.rep, src.controller, src.id)) continue;
       if (apply.k === 'entersUntapped') stays = true;
-      if (matchBody(state, what, before, src.controller, src.id)) continue;
+      if (matchBody(state, what, before, src.controller, src.id, { lib })) continue;
       if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
       else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, ofSource(state, lib, apply.n, src.id), null, now.controller, now.id) });

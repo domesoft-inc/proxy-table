@@ -30,7 +30,7 @@ const when = (reps: readonly ReplacementIR[], cond: ConditionIR): ReplacementIR[
   if (words.includes('"spentFrom"')) return null;
   const spent = words.includes('"spent"');
   const fits = reps.every((r) => r.unless === undefined && r.unlessReveal === undefined && r.unlessPayLife === undefined && !r.escaped && !r.optional && r.apply.k !== 'chooseAsEnters' && r.apply.k !== 'entersPrepared' && r.apply.k !== 'entersUnder'
-    && (r.event !== 'enter' ? !cast && !spent : r.match.what === 'self' ? !words.includes('"t":"self"') : !cast && !spent));
+    && (r.event !== 'enter' ? !cast && !spent : r.match.what === 'self' ? !words.includes('"t":"self"') : (!cast || (typeof r.match.what === 'object' && r.match.what.controller === 'you')) && !spent));
   return fits ? reps.map((r) => ({ ...r, unless: cond.c === 'not' ? cond.cond : { c: 'not', cond } })) : null;
 };
 

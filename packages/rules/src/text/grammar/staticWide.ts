@@ -1,6 +1,7 @@
 // Static abilities that speak of everybody or of a whole kind of thing: land drops and hand sizes of each player,
 // limits on what untaps, "nonbasic lands are Mountains", "the same is true for creature spells you control",
 // abilities used as though their creatures had haste (CR 302.6, 305.2, 305.7, 402.2, 502.3, 613.1d).
+import { sweepStatics } from './staticSweep.js';
 import type { ObjectFilter, RuleModIR, StaticIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import { asLongAs, whileFirst } from './condition.js';
@@ -121,4 +122,4 @@ const flashEverywhere: P<StaticRead> = map(
   seq(lit("creature cards you own that aren't on the battlefield have flash")),
   (): StaticRead => ({ mods: [{ rule: { k: 'flashFor', spells: { types: ['creature'], owner: 'you' }, who: 'eachPlayer' } }] }));
 
-export const wideStatics: P<StaticRead>[] = [...auraStatics, ...tailStatics, ...rareStatics, colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, yourUntapLimit, neverAimed, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];
+export const wideStatics: P<StaticRead>[] = [...sweepStatics, ...auraStatics, ...tailStatics, ...rareStatics, colorsEverywhere, landsEverywhere, flashEverywhere, handSize, noHandSize, eachLandDrop, untapLimit, yourUntapLimit, neverAimed, asHasty, attackYouLimit, combatLimit, limitWhile, attackOnce, namedOff, landsAre, kindsEverywhere];

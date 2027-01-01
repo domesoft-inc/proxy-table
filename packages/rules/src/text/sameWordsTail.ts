@@ -74,7 +74,7 @@ export const SAME_TAIL: readonly Pair[] = [
   // Players kept from casting, and sentences that say two things (CR 601.3, 604.1).
   [/^([A-Z][a-z]* spells with (?:mana value \d+ or (?:greater|less)|\{X\} in their mana costs)) can't be cast\./gm, (_all: string, what: string) => "Players can't cast " + what.charAt(0).toLowerCase() + what.slice(1) + '.'],
   [/^Instant, sorcery, and (\w+) spells you control can't be countered\./gm, "Instant and sorcery spells you control can't be countered.\n$1 spells you control can't be countered."],
-  [/^All lands have ("[^"\n]+") and lose all other abilities\./gm, 'All lands lose all abilities and have $1.'],
+  [/^((?:[A-Z][\w' ]+ — )?)All lands have ("[^"\n]+") and lose all other abilities\./gm, '$1All lands lose all abilities and have $2.'],
   [/^([A-Z][a-z]+ your opponents control) can't block, and they can't attack you or planeswalkers you control\./gm, "$1 can't block.\n$1 can't attack you or planeswalkers you control."],
   [/^As long as you control enchanted creature, it ([^.\n]+)\. Otherwise, it ([^.\n]+)\./gm, "As long as enchanted creature is a creature you control, enchanted creature $1.\nAs long as enchanted creature isn't a creature you control, enchanted creature $2."],
   [/^(Creatures you control) also get ([^.\n]+)\.$/gm, '$1 get $2.'],

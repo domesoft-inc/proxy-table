@@ -7,4 +7,9 @@ export const SAME_SWEEP: readonly Pair[] = [
   [/^(As [^\n,.]+ enters, choose a basic land type at random\.) (?=[^\n.]+ has landwalk of the chosen type\.$)/gm, '$1\n'],
   // The turn of the upkeep it waits for (CR 603.7): what begins then ends with that turn.
   [/(\bAt the beginning of your next upkeep, choose a basic land type)\. ((?:~|This creature) gains [^\n.]+ until )the end of that turn\./g, '$1, then $2end of turn.'],
+  // Two halves, each while its own condition holds (CR 604.3a, 611.3a).
+  [/^(As long as (?:~|this creature) isn't attacking, )its( power and toughness are each equal to [^\n.]+\.) (As long as (?:~|this creature) is attacking, )its( power and toughness are each equal to [^\n.]+\.)$/gm, "$1~'s$2\n$3~'s$4"],
+  [/^(During your turn, ~'s power and toughness are each equal to [^\n.]+\.) (During turns other than yours, ~) ?'s power and toughness are each (\d+)\.$/gm, '$1\n$2 has base power and toughness $3/$3.'],
+  // Said of each of them as it enters (CR 614.1c): "you didn't cast it" is the same of one that enters under your control.
+  [/^(Each [^\n.]*creature you control) that wasn't cast from your hand (enters with [^\n.]+ on it)\.$/gm, "$1 $2 if you didn't cast it from your hand."],
 ];

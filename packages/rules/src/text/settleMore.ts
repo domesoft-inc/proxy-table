@@ -466,9 +466,11 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       }
       // What counters are put on, what would die, what would enter: judged with the whole matcher (replace.ts matchBody).
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {
-        const { what, ...match } = (rep.match ?? {}) as Rec;
+        const { what: said, ...match } = (rep.match ?? {}) as Rec;
+        // (That a card has an Adventure is printed on it: replace.ts looks at the library.)
+        const what = rep.event === 'enter' && isRec(said) && JSON.stringify(said.trait) === '{"adventure":true}' ? { ...said, trait: undefined } : said;
         const { unless, ...other } = rep as { unless?: unknown };
-        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(what).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf', 'attached') && only({ unless }, ...ASKED) ? body : null;
+        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(said).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf', 'attached') && only({ unless }, ...ASKED) ? body : null;
       }
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;

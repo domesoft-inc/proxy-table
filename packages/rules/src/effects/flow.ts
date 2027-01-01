@@ -348,7 +348,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     }
     case 'dealtThisWay': {
       if (cond.who === 'object') return dealtLike(run, cond.filter);
-      const seats = cond.who === 'you' ? [run.you] : cond.who === 'anOpponent' ? players(run, 'eachOpponent') : players(run, 'eachPlayer');
+      const seats = cond.who === 'you' ? [run.you] : cond.who === 'thatPlayer' ? players(run, 'thatPlayer') : cond.who === 'anOpponent' ? players(run, 'eachOpponent') : players(run, 'eachPlayer');
       const most = mostDealtTo(run, seats);
       const [cmp, n] = cond.n;
       // "an opponent was dealt 4 or more": true of one of them; the other comparisons are not written on cards.

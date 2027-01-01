@@ -2444,7 +2444,7 @@ export type ConditionIR =
       /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
-  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you' | 'object'; n: [Comparison, number];
+  | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you' | 'thatPlayer' | 'object'; n: [Comparison, number];
       /** With who 'object', "if a Dinosaur is dealt damage this way": a permanent like this was, by that instruction. */
       filter?: ObjectFilter }
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */
@@ -3287,6 +3287,11 @@ export type RuleModIR =
   | { k: 'loyaltyTwice'; self?: true }
   /** "For each planeswalker you control, you may activate one of its loyalty abilities once this turn as though none of them had been": one time more for each of these in force (CR 606.3). */
   | { k: 'loyaltyAgain' }
+  /**
+   * "Each power-up ability of permanents you control can be activated an additional time" (CR 702.193): once more for each of these in force.
+   * fresh: "as long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated" (CR 702.177).
+   */
+  | { k: 'onceMore'; sort: 'exhaust' | 'powerUp'; fresh?: true }
   /** "~ can be attached only to a creature with power 3 or greater": asked as it is attached and ever after (CR 704.5n; sba.ts attachesOnly). */
   | { k: 'attachOnly'; to: ObjectFilter }
   /** "As ~ is turned face up, put five +1/+1 counters on it" (CR 708.11; cloak.ts turnUp). */

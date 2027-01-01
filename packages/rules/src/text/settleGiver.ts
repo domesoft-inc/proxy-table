@@ -11,7 +11,8 @@ const OWN = /\bthis (?:creature|permanent|land|artifact|enchantment|planeswalker
 /** The words of the quoted abilities of a line that name the card itself, or null when none does. */
 function namedIn(raw: string, name: string): string | null {
   const short = name.split(',')[0] as string;
-  const said = [...raw.matchAll(GIVEN)].map((m) => m[1] as string).filter((q) => q.includes(name) || (short.length > 2 && q.includes(short)));
+  // ("The number of permanents named Ember Rod": a name, never the one card, CR 201.2.)
+  const said = [...raw.matchAll(GIVEN)].map((m) => (m[1] as string).split('permanents named ' + name).join('permanents of that name')).filter((q) => q.includes(name) || (short.length > 2 && q.includes(short)));
   return said.length === 0 ? null : said.map((q) => q.split(name).join('≈').split(short).join('≈')).join('\n');
 }
 

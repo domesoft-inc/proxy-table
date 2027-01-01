@@ -1027,7 +1027,7 @@ export interface TurnLog {
   /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
   aimedAbilities?: { seat: Seat; at: Derived[] }[];
   /** How many equip and cycling abilities each seat activated, abilities of artifacts on the battlefield (mana abilities too), and cards it foretold (costs.ts noteSort). */
-  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell' | 'powerUp' | 'ofArtifact', number[]>>;
+  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell' | 'powerUp' | 'exhaust' | 'ofArtifact', number[]>>;
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];

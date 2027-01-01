@@ -466,10 +466,11 @@ const notCreatureWhile: P<StaticRead> = map(seq(whileFirst, lit("~ isn't a creat
 
 /** "~'s power and toughness are each equal to ...": a characteristic-defining ability (CR 604.3, 613.4a). */
 const definedSize: P<StaticRead> = map(
-  seq(alt(map(lit("~ 's power and toughness are each"), () => 'both' as const), map(lit("~ 's power is"), () => 'power' as const), map(lit("~ 's toughness is"), () => 'toughness' as const)), equalTo),
+  // ("During your turn, ~'s power and toughness are each ...": only under a condition it defines nothing, and sets them on the battlefield alone, CR 604.3a, 613.4b.)
+  seq(opt(lazy(() => whileFirst)), alt(map(lit("~ 's power and toughness are each"), () => 'both' as const), map(lit("~ 's power is"), () => 'power' as const), map(lit("~ 's toughness is"), () => 'toughness' as const)), equalTo),
   // ("The number of fade counters on it": on the card itself, the only thing named.)
-  ([which, said]) => { const q = JSON.parse(JSON.stringify(said).replaceAll('"countersOn":{"t":"it"}', '"countersOn":{"t":"self"}')) as Quantity; return (staticAmount(q)
-    ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }] }
+  ([cond, which, said]) => { const q = JSON.parse(JSON.stringify(said).replaceAll('"countersOn":{"t":"it"}', '"countersOn":{"t":"self"}')) as Quantity; return (staticAmount(cond ? ofItsDefender({ t: 'self' }, q) : q)
+    ? { mods: [{ layer: cond ? '7b' as const : '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }], ...(cond ? { cond } : {}) }
     : null); });
 
 /** "~'s power is equal to the number of creature cards in all graveyards and its toughness is equal to that number plus 1" (CR 604.3). */
@@ -628,6 +629,10 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(lit("you may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"), () => ({ mods: [rule({ k: 'loyaltyAnyTime', yours: true })] })),
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), lit('you may activate'), opt(word('the')), lit('loyalty abilities of'), alt(map(lit('planeswalkers you control'), () => false), map(lit('~'), () => true)), lit('twice (each|this) turn rather than only once')),
     ([held, , , , self]) => ({ mods: [rule({ k: 'loyaltyTwice', ...(self ? { self: true as const } : {}) })], ...(held !== undefined ? { cond: held[1] } : {}) })),
+  // An ability that is activated only once, once more (CR 702.177, 702.193; casting.ts usedUp).
+  map(seq(word('each'), word('exhaust', 'power-up'), lit('ability of permanents you control can be activated an additional time')), ([, w]) => ({ mods: [rule({ k: 'onceMore', sort: w === 'exhaust' ? 'exhaust' : 'powerUp' })] })),
+  map(seq(opt(seq(lit('during your turn'), punct(','))), lit("as long as you haven't activated an exhaust ability this turn"), punct(','), lit("you may activate exhaust abilities as though they haven't been activated")), ([yours]) =>
+    ({ mods: [rule({ k: 'onceMore', sort: 'exhaust', fresh: true })], ...(yours ? { cond: { c: 'yourTurn' as const } } : {}) })),
   // What an Equipment may be attached to (CR 704.5n).
   map(seq(lit('~ can be attached only to a'), lazy(() => filterPhrase)), ([, f]) => (f.plural || !f.f.types?.includes('creature') || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'attachOnly', to: f.f })] })),
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),

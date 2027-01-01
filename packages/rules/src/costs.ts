@@ -323,10 +323,10 @@ function equipLess(state: GameState, lib: CardLibrary, seat: Seat, ir: AbilityOf
 }
 
 /** The sorts of ability of which a card may ask whether it is the first of the turn (TurnLog.sorts). */
-export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | 'powerUp' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : isOfSort(ir, 'powerUp') ? 'powerUp' : null);
+export const countedSort = (ir: AbilityOf<'activated'>): 'equip' | 'cycling' | 'powerUp' | 'exhaust' | null => (isOfSort(ir, 'equip') ? 'equip' : isOfSort(ir, 'cycling') ? 'cycling' : isOfSort(ir, 'powerUp') ? 'powerUp' : isOfSort(ir, 'exhaust') ? 'exhaust' : null);
 
 /** Counts an ability activated, or a card foretold, for "the first each turn". */
-export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell' | 'powerUp' | 'ofArtifact'): void {
+export function noteSort(state: GameState, seat: Seat, sort: 'equip' | 'cycling' | 'foretell' | 'powerUp' | 'exhaust' | 'ofArtifact'): void {
   const mine = ((turnLog(state).sorts ??= {})[sort] ??= Array.from({ length: state.seats }, () => 0));
   mine[seat] = (mine[seat] ?? 0) + 1;
 }

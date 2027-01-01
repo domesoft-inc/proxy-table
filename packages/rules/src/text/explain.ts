@@ -2242,7 +2242,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.of === 'entered') return 'you put ' + (more !== null ? more + resultNoun(c.of, c.filter, true) : article(resultNoun(c.of, c.filter, false))).replace(' put onto', ' onto') + tail;
       return more !== null ? more + resultNoun(c.of, c.filter, true).replace(/ (\S+)$/, ' were $1') + tail : article(resultNoun(c.of, c.filter, false)).replace(/ (\S+)$/, ' was $1') + tail;
     }
-    case 'dealtThisWay': return (c.who === 'object' ? (c.filter ? aFilter(c.filter).replace(/ card$/, ' permanent') : 'a permanent') + ' was' : c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + (c.n[1] === 1 ? '' : c.n[1] + ' or more ') + 'damage this way';
+    case 'dealtThisWay': return (c.who === 'object' ? (c.filter ? aFilter(c.filter).replace(/ card$/, ' permanent') : 'a permanent') + ' was' : c.who === 'you' ? 'you were' : c.who === 'thatPlayer' ? 'that player was' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + (c.n[1] === 1 ? '' : c.n[1] + ' or more ') + 'damage this way';
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked' + (c.by === undefined ? '' : ' with its ' + c.by + ' kicker');
     case 'playerChosen': return 'a player was chosen this way';
@@ -2791,6 +2791,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'cantBeAttacked': return "can't be attacked";
     case 'loyaltyTwice': return 'You may activate the loyalty abilities of ' + (r.self ? '~' : 'planeswalkers you control') + ' twice each turn';
     case 'loyaltyAgain': return 'For each planeswalker you control, you may activate one of its loyalty abilities once more';
+    case 'onceMore': return r.fresh ? "As long as you haven't activated an exhaust ability this turn, you may activate exhaust abilities as though they haven't been activated" : 'Each ' + (r.sort === 'powerUp' ? 'power-up' : r.sort) + ' ability of permanents you control can be activated an additional time';
     case 'loyaltyAnyTime': if (r.yours) return "You may activate loyalty abilities of planeswalkers you control on any player's turn any time you could cast an instant"; return "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant";
     case 'counterCap': return "~ can't have more than " + r.n + ' ' + r.kind + ' counters on it';
     case 'paidWithManaOf': return r.made === 'nothing' ? "no mana can be spent to cast ~" : 'spend only mana produced by ' + MADE_BY[r.made] + ' to cast ~';
