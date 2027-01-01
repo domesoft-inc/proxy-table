@@ -43,3 +43,10 @@ it('exiling the battlefield, graveyards and hands is one thing that happens (CR 
   expect([moved.length, new Set(moved).size]).toStrictEqual([6, 1]);
   expect([t.life(0), t.names(t.sc.state.zones.battlefield), t.hand(1)]).toStrictEqual([41, ['Well'], []]);
 });
+
+it.each([true, false])('the name of what was exiled holds for hand and graveyard, one in hand or not (%s)', (held) => {
+  const words = 'Exile target creature an opponent controls with mana value 2 or less and all other creatures that player controls with the same name as that creature. Then that player reveals their hand and exiles all cards with that name from their hand and graveyard.';
+  const t = playedWhole({ battlefield: [[], [ant]], graveyards: [[], [ant]], hands: [[spell(words)], held ? [ant, basic('Forest')] : [basic('Forest')]] });
+  t.cast(0, 'Test Spell', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.battlefield[0] as string }]] } : undefined));
+  expect([t.names(t.sc.state.zones.exile), t.names(t.hand(1))]).toStrictEqual([held ? ['Ant', 'Ant', 'Ant'] : ['Ant', 'Ant'], ['Forest']]);
+});

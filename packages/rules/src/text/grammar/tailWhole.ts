@@ -112,7 +112,7 @@ const nameInHand: P<Steps> = map(seq(word('exile'), lazy(() => target), dot, lit
 const nameEverywhere: P<Steps> = map(seq(word('exile'), lazy(() => target), lit('and all other creatures that player controls with the same name as that creature'), dot, lit('that player reveals their hand and exiles all cards with that name from their hand and graveyard')), ([, what]): Steps | null => {
   if (what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 || what.req.min !== 1 || what.req.filter?.zone !== undefined) return null;
   const all = (zone: 'hand' | 'graveyard'): Ref => ({ t: 'each', filter: { zone, controller: 'thatPlayer', sharesNameWith: GONE } });
-  return [{ op: 'exile', what: { ...what, alike: { types: ['creature'] }, theirs: true } }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'look', who: 'thatPlayer', zone: 'hand', n: 0, reveal: true }, { op: 'exile', what: all('hand') }, { op: 'exile', what: all('graveyard') }] } }];
+  return [{ op: 'exile', what: { ...what, alike: { types: ['creature'] }, theirs: true } }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'look', who: 'thatPlayer', zone: 'hand', n: 0, reveal: true }, { op: 'exile', what: { t: 'several', of: [all('hand'), all('graveyard')] } }] } }];
 });
 
 // --- hands shown ---
