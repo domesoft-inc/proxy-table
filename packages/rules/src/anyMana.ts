@@ -39,6 +39,7 @@ export function asPaid(state: GameState, lib: CardLibrary, seat: Seat, target: P
   let color = false;
   for (const { rule, src } of ruleBoard(state, lib).mods) {
     if (rule.k !== 'anyMana' || (rule.who === 'you' && src.controller !== seat)) continue;
+    if (rule.own && (target?.kind !== 'ability' || target.d?.id !== src.id)) continue;
     if (rule.only && !maySpend({ type: 'C', snow: false, source: null, restriction: restrictionWith(rule.only, chosenFor(state, src.id)) }, target)) continue;
     if (!rule.color) return payableWith({ cost: 'normal', label: '', anyMana: true }, symbols);
     color = true;

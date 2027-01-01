@@ -286,6 +286,8 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
  * A cost. mana uses the shared CostSymbol list ({X} included, CR 107.3); tap and untap are the
  * {T} and {Q} symbols (CR 107.5, 107.6); parts are everything else, paid in any order (CR 601.2h).
  */
+/** What made the mana a cost takes (state.ts ManaUnit keeps it). */
+export type MadeOnly = 'creature' | 'basicLand' | 'treasure';
 export interface CostIR {
   mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[];
   /**
@@ -298,6 +300,8 @@ export interface CostIR {
    * mana pays for the X, or for all that is generic (CR 107.3, 601.2f). Of an additionalCost with nothing else in it: of the spell's own cost.
    */
   only?: { part: 'x' | 'all'; colors?: Color[]; chosenColor?: true };
+  /** Of an alternative cost, "Spend only mana produced by Treasures to cast it this way" (CR 106.6, 118.9). */
+  madeOnly?: MadeOnly;
   /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
   free?: true;
 }
@@ -1607,6 +1611,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'chosenPlayer'
   /** "enchanted player": the player the source, an Aura, is attached to (CR 303.4b, 303.4m); nobody when it is attached to none. */
   | 'enchantedPlayer'
+  /** "Enchanted creature's controller", "enchanted permanent's owner": of what the source, an Aura, is attached to, or last was (CR 303.4, 608.2h). */
+  | 'hostController' | 'hostOwner'
   /** "The player to your right/left": the one before or after you in turn order among those still playing (CR 103.1). */
   | 'playerToRight' | 'playerToLeft'
   /** "the monarch" (CR 726.1); nobody while there is none. */
@@ -1904,6 +1910,12 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** "For each creature that convoked it" (CR 702.51c): of the spell, as its permanent enters. */
+  | { convokers: true }
+  /** "For each counter among players and permanents" (CR 122.1): every counter there is on either. */
+  | { allCounters: true }
+  /** "For each land your opponents control that could produce {C}" (CR 106.7): worked out by couldProduce.ts. */
+  | { landsMaking: 'C'; whose: 'opponents' }
   /** What the source devoured as it entered (CR 702.82b-c), of a kind: "for each creature it devoured". */
   | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
@@ -1997,6 +2009,8 @@ export type Quantity =
    */
   | { ofEach: 'counters'; kind: string; now?: Record<string, number> }
   | { ofEach: 'colors' }
+  /** "For each point of bushido it has" (CR 702.45b): the numbers of its bushido abilities together. */
+  | { ofEach: 'bushido' }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
@@ -2240,7 +2254,7 @@ export type ConditionIR =
    * and aPlayer hold when cond holds for one of them, eachOpponent and eachPlayer when for all.
    * thatPlayer: the one player the triggering event was about ("if that player controls more lands than you").
    */
-  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer' | /** "Attacking player", as creatures block (CR 506.2). */ 'activePlayer'; cond: ConditionIR }
+  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer' | /** "Attacking player", as creatures block (CR 506.2). */ 'activePlayer' | /** The controller of what the source is attached to (CR 301.5, 303.4). */ 'attachedController'; cond: ConditionIR }
   /** "if it isn't that player's turn" (with not), inside a 'forPlayer' condition: the player looked at is the active one. */
   | { c: 'theirTurn' }
   /** "If the player is your opponent", inside a 'forPlayer' condition: the player looked at is not the controller (CR 102.2). */
@@ -2718,11 +2732,14 @@ export type RuleModIR =
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
    * source ("Creatures can't attack you unless their controller pays {1} for each of those creatures").
-   * Only mana is paid by the engine; a cost with other parts is left to the players.
+   * The engine pays mana, life, and permanents sacrificed, returned or tapped (rules.ts payableByEngine);
+   * a cost with other parts is left to the players.
    */
   | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR;
-      /** 'yours': for attacking that player or a planeswalker they control. */
-      defender?: 'you' | 'yours';
+      /** 'yours': for attacking that player or a planeswalker they control; 'walkers': only for a planeswalker of theirs. */
+      defender?: 'you' | 'yours' | 'walkers';
+      /** On blockCost only, "can't block creatures with power 3 or greater unless ...": paid when it blocks one of these. */
+      whom?: { filter: ObjectFilter } | Ref;
       /** "pays {X}, where X is the number of counters on that creature": the {X} of cost is that many for each creature. */
       perCounters?: true | string;
       /** "pays {X} for each of those creatures, where X is the number of enchantments you control": what each {X} of cost is now (rules.ts works it out). */
@@ -2744,7 +2761,7 @@ export type RuleModIR =
   /** "... can't cause you to discard cards" (CR 101.2, 701.9). */
   | { k: 'cantCauseDiscard' }
   /** "Players can't pay life or sacrifice creatures to cast spells or activate abilities" (CR 118.3, 601.2h, 602.2b): mana abilities too; effects, special actions and costs to attack or block are not touched. */
-  | { k: 'payBan'; sacrifice: ObjectFilter }
+  | { k: 'payBan'; /** Absent where only life is meant. */ sacrifice?: ObjectFilter; /** "... or to activate abilities that aren't mana abilities" (CR 605.1). */ notMana?: true }
   /** "If an opponent would search a library, that player searches the top four cards of that library instead" (CR 701.23, 614.1a): a player who searches sees and finds only those; what is shuffled after stays the whole library. */
   | { k: 'searchTop'; n: number }
   /** "Spells and abilities your opponents control can't cause their controller to search their library" (CR 701.23, 101.2). */
@@ -2940,7 +2957,11 @@ export type RuleModIR =
    */
   | { k: 'tapBonus'; on: 'enchanted' | 'yours' /** "Whenever a player taps a land for mana, that player adds ...": any land, for whoever taps it. */ | 'each'
       /** "Whenever you tap a permanent for {C}": any permanent of the source's controller whose mana has {C} in it. */
-      | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor';
+      | 'yoursForC'; add: (Color | 'C')[] | 'produced' | 'anyColor'
+      /** "An additional two mana in any combination of colors" (CR 106.1a). */
+      | 'anyTwo';
+      /** "An additional {G} for each Elf on the battlefield": add that often, counted as the land is tapped (CR 605.3b, 608.2h). */
+      each?: ObjectFilter;
       /** "Whenever you tap a Swamp for mana": only lands of this type. */
       of?: string;
       /** "Whenever you tap a creature for mana", "a snow land": any permanent like this, land or not. */
@@ -2984,7 +3005,7 @@ export type RuleModIR =
    * loyalty, 606; ninjutsu, 702.49; power-up, 702.193). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
-  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
+  | { k: 'abilitiesLess'; n: Quantity; /** 'self': the abilities of what says it alone. */ sources?: ObjectFilter | 'holder' | 'self'; notMana?: true; floor?: true; more?: true;
     sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true;
     /** "The first activated ability of an artifact you activate each turn": sources are artifacts, and none was activated yet (TurnLog.sorts). */ first?: true }
   /**
@@ -3024,6 +3045,11 @@ export type RuleModIR =
   | { k: 'cantBeCountered' }
   /** "This spell can't be copied" (CR 707.10, 101.2): asked as the copy would be made (effects/copies.ts). */
   | { k: 'cantBeCopied' }
+  /** "Spend only mana produced by creatures to cast ~" (CR 106.3, 106.6, 601.2h): what made each mana is kept on it (state.ts ManaUnit), and mana.ts maySpend asks it. */
+  /** 'nothing': "You can't spend mana to cast ~" (only what stands in for mana pays, such as convoke and delve, CR 601.2h). */
+  | { k: 'paidWithManaOf'; made: MadeOnly | 'nothing' }
+  /** "~ can't have more than seven dream counters on it" (CR 101.2, 122.1): of itself; replaceTasks.ts puts no more, and it enters with no more. */
+  | { k: 'counterCap'; kind: string; n: number }
   /** "You may activate loyalty abilities of ~ on any player's turn any time you could cast an instant" (CR 606.3): of the source alone; still one each turn (casting.ts activateProblem). */
   /** Of ~; yours: of every planeswalker its controller has (CR 606.3). */
   | { k: 'loyaltyAnyTime'; yours?: true }
@@ -3074,7 +3100,7 @@ export type RuleModIR =
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
    */
   /** "You may spend mana as though it were mana of any color" (color), "you can spend mana of any type to cast creature spells" (CR 609.4b, anyMana.ts); only: what it may be spent on that way. */
-  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
+  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR; /** "To activate ~'s abilities": only for those of the source itself. */ own?: true }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
@@ -3120,7 +3146,11 @@ export type CombatRuleIR =
   | { k: 'maxBlockers'; n: number }
   | { k: 'minBlockers'; n: number }
   /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
-  | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef }
+  | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef;
+      /** "attack ~ if able": the source itself, a planeswalker, and no player; 'any': "attacks if able", whoever it attacks. */
+      what?: 'source' | 'any';
+      /** "During target player's next turn": only in the next turn of that player, which is also when it ends. */
+      inNextTurnOf?: PlayerRef }
   | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true;
       /** "During their next turn": only in the next turn of that player, which is also when it ends. */
       inNextTurnOf?: PlayerRef };
@@ -3402,6 +3432,8 @@ export interface TargetReq {
   /** "that share a creature type" among these targets; with shareWithPrevious, "that shares a card type with it", the one before (CR 601.2c). 'owner': cards of the player targeted before ("target cards from their graveyard"). */
   share?: 'creatureType' | 'cardType' | 'owner' | /** "Another target creature with the same controller" (CR 109.4). */ 'controller';
   shareWithPrevious?: true;
+  /** With share 'controller' and shareWithPrevious: "target creature that player controls", after a target that is a player or a planeswalker: when it changes hands only this target is illegal (CR 601.2c, 608.2b). */
+  theirs?: true;
   /** With share, filled in as the targets are asked for: the types each permanent has. */
   kinds?: Record<string, string[]>;
   /** With upTo, "X target creatures": exactly that many, not fewer (CR 601.2c). */

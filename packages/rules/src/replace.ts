@@ -24,6 +24,7 @@ import { emblemChars } from './emblems.js';
 import type { AbilityIR, CauseEv, ConditionIR, EffectIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
+import type { FilterEnv } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, partOf, zoneList } from './state.js';
@@ -33,7 +34,7 @@ import { seatWord } from './turnOrder.js';
 import { condition, quantity } from './triggers.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
-import { enteringCountersForbidden } from './playerRules.js';
+import { counterRoom, enteringCountersForbidden } from './playerRules.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
@@ -53,6 +54,7 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
   if ('half' in q) return partOf(q, anyAmount(state, lib, q.half, obj, you, self));
   if ('minus' in q) { const [a, b] = [anyAmount(state, lib, q.minus[0], obj, you, self), anyAmount(state, lib, q.minus[1], obj, you, self)]; return q.greater ? Math.max(a, b) : q.abs ? Math.abs(a - b) : a - b; }
+  if ('convokers' in q) return obj?.stack?.convoked?.length ?? 0;
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   // "For each mana from a Treasure spent to cast it" (CR 106.4).
@@ -287,7 +289,7 @@ export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, 
     // Counters a permanent enters with are its controller's doing (CR 122.6a).
     if (m.by !== undefined && (m.by === 'you') !== ((by ?? on.controller) === c.controller)) return false;
     if (m.what === undefined) return m.by !== undefined;
-    return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source);
+    return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source, { lib });
   });
 }
 
@@ -558,14 +560,14 @@ export interface DamagePlan {
 }
 
 /** Whether this is a source of damage such as f says; "a spell" is one on the stack only (CR 112.1). */
-export const sourceFits = (state: GameState, f: ObjectFilter, src: Derived, you: Seat, by: ObjId | null): boolean => (f.zone !== 'stack' || src.zone === 'stack') && matchBody(state, f, src, you, by);
+export const sourceFits = (state: GameState, f: ObjectFilter, src: Derived, you: Seat, by: ObjId | null, env?: FilterEnv): boolean => (f.zone !== 'stack' || src.zone === 'stack') && matchBody(state, f, src, you, by, env);
 
 function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: ReplHit, target: Derived | null, combat: boolean): boolean {
   const m = c.rep.match;
   if (c.rep.apply.k !== 'change') return false;
   if (m.combat !== undefined && m.combat !== combat) return false;
   if (c.sources) { if (!c.sources.includes(hit.src.id)) return false; }
-  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !sourceFits(state, m.source, hit.src, c.controller, c.source))) return false;
+  else if (m.source !== undefined && (m.source === 'self' ? c.source !== hit.src.id : !sourceFits(state, m.source, hit.src, c.controller, c.source, { lib }))) return false;
   if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) return false;
   if (m.player !== undefined || m.attachedController) {
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
@@ -860,7 +862,7 @@ export function enteringChanges(
   for (const [kind, n] of Object.entries(out.counters)) {
     const plan = amountPlan(counterEffects(state, lib, as, kind, board), n, { picks: [], used: 0 }, () => moreIsBetter(state, lib, controller, { k: 'counters', kind, on: 'permanent' }));
     if (plan.ask) out.later.push({ kind, n });
-    else out.counters[kind] = plan.n;
+    else out.counters[kind] = Math.min(plan.n, counterRoom(as, kind, 0));
   }
   // What a rule says can't be put on it, it enters without (CR 614.17, 122.6).
   if (Object.keys(out.counters).length > 0) {
@@ -1005,7 +1007,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
     if (m.what === undefined) return false;
-    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source);
+    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib });
   });
   if (all.length === 0) return { req, returned: false };
   const p: Picker = { picks: req.replPicks ?? [], used: 0 };

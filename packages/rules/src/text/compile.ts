@@ -295,7 +295,8 @@ export function inventedKeywordName(text: string): { name: string; param?: strin
   if (!m || NOT_A_KEYWORD.test(m[1] as string)) return null;
   // "Suspend- {2}": a hyphen typed after the name is no part of it.
   const name = (m[1] as string).toLowerCase().replace(/-+$/, '');
-  if (KEYWORD_NAMES.includes(name)) return null;
+  // (An instruction with a reader of its own, whatever its reminder text says: grammar/token.ts.)
+  if (KEYWORD_NAMES.includes(name) || name === 'empower jace') return null;
   return m[2] !== undefined ? { name, param: m[2] } : { name };
 }
 
@@ -451,6 +452,12 @@ function numberEffect(effect: EffectIR): EffectIR {
   };
   // "... that shares a card type with it" after another target: "it" is that target (TargetReq.shareWithPrevious). With none before it, "it" is what the event was about.
   const sharing = (req: TargetReq): TargetReq => {
+    // "Target creature that player controls" after a target player: theirs, whoever an event was about.
+    const last = before.at(-1);
+    if (req.what === 'object' && req.filter?.controller === 'thatPlayer' && !req.share && !req.onePer && (last?.what === 'player' || last?.what === 'any') && last.max === 1) {
+      const { controller: _c, ...filter } = req.filter;
+      return { ...req, filter, share: 'controller', shareWithPrevious: true, theirs: true };
+    }
     if (req.what !== 'object' || req.filter?.sharesTypeWith?.t !== 'it' || before.at(-1)?.what !== 'object') return req;
     const { sharesTypeWith: _s, cardTypes, notRef, ...filter } = req.filter;
     return { ...req, filter: { ...filter, ...(notRef && notRef.t !== 'it' ? { notRef } : {}) }, ...(notRef?.t === 'it' ? { apart: true as const } : {}), share: cardTypes ? 'cardType' : 'creatureType', shareWithPrevious: true };
@@ -944,7 +951,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
-  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods.filter((m) => !('rule' in m && m.rule.k === 'castOnlyIf'))).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   const told = settleInTurn(aimed);
   if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.
@@ -1657,7 +1664,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     return { bodies: [cond && !either ? { ...body, ifCond: cond[0] } : body], loose };
   }
   // A land that taps for more (CR 605.1b): no trigger on the stack, so it is read as a rule.
-  const bonus = tapBonus(text) ?? tapBonusOf(text, c);
+  const bonus = tapBonus(text, c) ?? tapBonusOf(text, c);
   if (bonus) return { bodies: [{ kind: 'static', mods: [{ rule: bonus }] }] };
   // Activated (CR 602).
   const colon = colonAt(toks);
@@ -1776,10 +1783,17 @@ function tapBonusOf(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonu
   return { k: 'tapBonus', on: yours ? 'yours' : 'each', add: chosen || m[7] === undefined ? 'produced' : symbolsOf(m[7]), filter, ...(chosen ? { chosenColor: true as const } : {}) };
 }
 
-function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
-  const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
-  if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
-  if (/^Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color\.?$/i.test(text)) return { k: 'tapBonus', on: 'enchanted', add: 'anyColor' };
+function tapBonus(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus' }> | null {
+  // (The land it says may be the one kind it can enchant: "enchanted Forest".)
+  const aura = /^Whenever enchanted (land|Plains|Island|Swamp|Mountain|Forest) is tapped for mana, its controller adds an additional (?:((?:\{[WUBRGC]\})+)(?: for each ([^.]+?) on the battlefield)?|one mana of (any|the chosen) color|(two mana in any combination of colors))\.?$/i.exec(text);
+  if (aura) {
+    const [, land, symbols, each, one, two] = aura as unknown as (string | undefined)[];
+    const kind = land as string;
+    const of = /^land$/i.test(kind) ? {} : { of: kind.charAt(0).toUpperCase() + kind.slice(1).toLowerCase() };
+    if (each === undefined) return { k: 'tapBonus', on: 'enchanted', ...of, add: two ? 'anyTwo' : one?.toLowerCase() === 'any' ? 'anyColor' : one ? [] : symbolsOf(symbols as string), ...(one && one.toLowerCase() !== 'any' ? { chosenColor: true as const } : {}) };
+    const f = parseAll(filterPhrase, lex(each), c);
+    return f && !f.plural && f.f.zone === undefined && Object.keys(f.f).every((k) => TAPPED_FIELDS.includes(k)) ? { k: 'tapBonus', on: 'enchanted', ...of, add: symbolsOf(symbols as string), each: f.f } : null;
+  }
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };

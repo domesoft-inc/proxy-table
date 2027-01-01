@@ -377,7 +377,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
     const you = m.src.controller;
     const held = findObject(state, m.src.id)?.attachedTo;
     const holder = held && 'obj' in held ? held.obj : null;
-    if (r.sources === 'holder' ? source === null || holder !== source
+    if (r.sources === 'self' ? source !== m.src.id : r.sources === 'holder' ? source === null || holder !== source
       : r.sources ? at === null || (!r.sources.chosenName && at.zone !== (r.sources.zone ?? 'battlefield')) || !matchesObjectFilter(state, r.sources.chosenName ? { ...r.sources, zone: at.zone } : r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
     if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
     if (r.first && (readTurnLog(state)?.sorts?.ofArtifact?.[seat] ?? 0) > 0) continue;
@@ -1443,8 +1443,10 @@ function finish(state: GameState, ctx: PayContext, paid: PaidRecord): void {
   sd.paid = paid;
 }
 
-/** The planner's proposal for a cost to attack or block (CR 508.1h, 509.1e): mana only, for nothing on the stack. */
+/** The planner's proposal for the mana of a cost to attack or block (CR 508.1h, 509.1e), for nothing on the stack; null too when the life it asks is not there (CR 119.4). */
 export function planDeclarationPayment(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, exclude: readonly ObjId[] = []): PaymentPlan | null {
+  const life = lifeOfParts(cost, null, { state, lib, seat });
+  if (life > 0 && !canPayLife(state, lib, seat, life)) return null;
   return planPaymentWith(state, lib, seat, freed(cost), { x: null, forObj: null }, { exclude: [...exclude] });
 }
 

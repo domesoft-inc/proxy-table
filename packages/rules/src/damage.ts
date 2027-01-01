@@ -66,7 +66,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || ir.conf !== 'understood') continue;
       const m = ir.rep.match;
       if (m.combat !== undefined && m.combat !== combat) continue;
-      if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !sourceFits(state, m.source, hit.src, src.controller, src.id))) continue;
+      if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !sourceFits(state, m.source, hit.src, src.controller, src.id, { lib }))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
       if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
       if (m.sideOf !== undefined && ('player' in hit.to ? hit.to.player : target?.controller) !== m.sideOf) continue;

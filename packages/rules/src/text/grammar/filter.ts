@@ -419,6 +419,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // CR 701.60b, 702.171b, 702.112b.
   map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
+  // "Enchanted creature or enchantment creature": a creature of either kind (CR 303.4).
+  map(seq(word('enchanted'), word('creature', 'creatures'), word('or', 'and'), word('enchantment'), ahead(word('creature', 'creatures'))), () => ({ more: { anyOf: [{ attached: 'enchanted' as const }, { types: ['enchantment' as const] }] } })),
   map(seq(word('attacking'), punct(','), lit('blocking'), opt(punct(',')), lit('or tapped')), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }, { tapped: true as const }] } })),
   map(lit('blocking or blocked'), () => ({ more: { anyOf: [{ blocking: true as const }, { attacking: true as const, blocked: true as const }] } })),
   map(lit('attacking or tapped'), () => ({ more: { anyOf: [{ attacking: true as const }, { tapped: true as const }] } })),

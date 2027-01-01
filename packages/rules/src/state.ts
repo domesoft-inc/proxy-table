@@ -644,6 +644,9 @@ export interface ManaUnit {
   artifact?: true;
   /** It was a Treasure as it made the mana, kept for the same reason. */
   treasure?: true;
+  /** It was a creature, or a basic land, as it made the mana ("spend only mana produced by creatures"). */
+  creature?: true;
+  basicLand?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   /** Mana a player keeps: true until the turn ends, 'combat' until the combat phase ends (CR 500.5). */
@@ -1448,6 +1451,8 @@ export interface CombatRuleEffect {
   combat?: true;
   /** With rule mustAttackYou: the player to attack, when it is not controller. */
   whom?: Seat;
+  /** With rule mustAttackYou about its source: that permanent. */
+  attacked?: ObjId;
   /** Only in the next turn of this player, after the one it was made in ("during their next turn"). */
   inTurnOf?: Seat;
 }
