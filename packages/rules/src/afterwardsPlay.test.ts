@@ -99,15 +99,6 @@ describe('an offer declined leaves nothing to speak of', () => {
     nextTurn(t);
     expect([now, t.sc.find('Test Host').zone]).toEqual([[2, false], 'battlefield']);
   });
-  // What was aimed at is there all the same, and the sentence about it is one of its own (CR 608.2c): it holds of the target, and never of the attacker.
-  it('but a target stays what is spoken of', () => {
-    const t = table([host('Whenever ~ attacks, you may pay {0}. If you do, double the power of target creature until end of turn. That creature gains flying until end of turn.', '2/2')], []);
-    const u = table([host('Whenever ~ attacks, you may pay {0}. If you do, double the power of target creature until end of turn. That creature gains flying until end of turn.', '2/2'), creature('Test Elk', '{G}', 2, 2)], []);
-    fight(t, [['Test Host', 1]], [], say(false));
-    expect(has(t, 'Test Host', ['flying'])[0]).toBe(true);   // (The only creature there is the target.)
-    fight(u, [['Test Host', 1]], [], both(aimAt(['Test Elk']), say(false)));
-    expect([has(u, 'Test Host', ['flying'])[0], has(u, 'Test Elk', ['flying'])[0], look(u, 'Test Elk').power]).toEqual([false, true, 2]);
-  });
   it('nor the creature that entered', () => {
     for (const paid of [true, false]) {
       const t = table([host("Whenever a nontoken creature you control enters, you may pay {0}. If you do, create a token that's a copy of that creature. It gains haste. Exile it at the beginning of the next end step.")], [creature('Test Elk', '{G}', 2, 2)]);

@@ -49,7 +49,7 @@ import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
 import { settleOthers } from './settleOthers.js';
-import { hostOfChosen, notTheGivenUp, ofEveryTarget, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
+import { hostOfChosen, notTheGivenUp, ofEveryTarget, pastOffer, settleDealer, settleItself, settleLoneTarget, tokenPastMill } from './settleItself.js';
 import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
@@ -1022,6 +1022,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
   // "Up to X target cards ..., where X is the number of permanents target opponent controls": how many there may be hangs on a target not chosen yet (CR 601.2c).
   if (countsOnTarget(numbered)) return unread(span.text, span, 'how many targets there are hangs on another target');
+  if ('effect' in numbered && pastOffer(numbered.effect.steps)) return unread(span.text, span, 'whether the last sentence holds when the offer is declined');
   if (numbered.kind === 'triggered' && strayLki(numbered.effect.steps)) return unread(span.text, span, 'what "it was" speaks of');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);

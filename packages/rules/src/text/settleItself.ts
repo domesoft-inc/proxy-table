@@ -150,18 +150,19 @@ function declined(e: EffectIR): EffectIR {
 const KEEPING: ReadonlySet<StepIR['op']> = new Set(['pump', 'tap', 'untap', 'control', 'grant']);
 
 /**
- * "You may pay {2}. If you do, double target creature's power. That creature must be blocked this combat if able": a sentence of its own,
- * which holds of the target whether or not the offer was taken (CR 608.2c). Only where what was offered leaves the target where it is.
+ * "You may pay {2}. If you do, double target creature's power. That creature must be blocked this combat if able": whether the last sentence
+ * holds of the target when the offer was declined too, the text does not say, and nothing in the rules settles it (CR 118.12, 608.2c): not read.
+ * "Tap target creature. It doesn't untap during ..." goes with the tapping, and so with the offer.
  */
-function pastOffer(e: EffectIR): EffectIR {
-  return { ...e, steps: e.steps.map((s, i): StepIR => {
-    const offer = e.steps[i - 1];
+export function pastOffer(steps: readonly StepIR[]): boolean {
+  return steps.some((s, i) => {
+    const offer = steps[i - 1];
     const did = offer?.op === 'may' && !offer.ifYouDo && !offer.ifYouDont ? offer.body.steps : offer?.op === 'pay' && !offer.otherwise ? offer.then?.steps ?? [] : [];
     const aim = (did[0] as unknown as Rec | undefined)?.['what'] as Ref | undefined;
     const ref = (s as unknown as Rec)['what'] as Ref | undefined;
-    if (aim?.t !== 'target' || ref?.t !== 'it' || ref.itself || !did.every((d, n) => KEEPING.has(d.op) && (n === 0 || ((d as unknown as Rec)['what'] as Ref | undefined)?.t === 'it'))) return s;
-    return { ...s, what: aim } as StepIR;
-  }) };
+    if (aim?.t !== 'target' || ref?.t !== 'it' || ref.itself) return false;
+    return did.every((d, n) => KEEPING.has(d.op) && (n === 0 || ((d as unknown as Rec)['what'] as Ref | undefined)?.t === 'it')) && !(did[did.length - 1]?.op === 'tap' && JSON.stringify(s).includes('ntap'));
+  });
 }
 
 /** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
@@ -294,7 +295,7 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
     else if (s.op !== 'choosePlayer' && s.op !== 'draw' && s.op !== 'gainLife' && s.op !== 'loseLife') lone = null;
     return out;
   });
-  return { ...body, effect: pastOffer(declined({ ...body.effect, steps })) };
+  return { ...body, effect: declined({ ...body.effect, steps }) };
 }
 
 /** "... deals 2 damage to target creature. It deals ..." (never "that creature deals"). */
