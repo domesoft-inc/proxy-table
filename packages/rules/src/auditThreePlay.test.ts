@@ -519,3 +519,13 @@ it('"exile it. If a card is exiled this way, create a token. It gains "when this
   fight(t, [['Bat', 1]]);
   expect([t.life(1), t.names(t.sc.state.zones.battlefield).sort(), t.sc.find('Test Guest').status.tapped]).toStrictEqual([39, ['Test Baron', 'Test Bog', 'Test Guest'], true]);
 });
+
+it('"choose up to one target card in your graveyard. You may pay an amount of {E} equal to that card\'s mana value. If you do, return it": with none chosen nothing is asked (CR 608.2b)', () => {
+  const after = (aim: string[]): [string[], string[]] => {
+    const words = "Choose up to one target artifact or creature card in your graveyard. You get {E}{E}. Then you may pay an amount of {E} equal to that card's mana value. If you do, return it to the battlefield.";
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Jolt', 'Sorcery', '{W}', words)], []], battlefield: [[], []], graveyards: [[bear('Test Cub')], []] });
+    t.cast(0, 'Test Jolt', (p) => (p.body.k === 'targets' ? aimAt(aim)(p, t) : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    return [t.names(t.sc.state.zones.battlefield), t.asked.filter((p) => p.body.k === 'resolveByHand').map((p) => p.body.k)];
+  };
+  expect([after([]), after(['Test Cub'])]).toStrictEqual([[[], []], [['Test Cub'], []]]);
+});
