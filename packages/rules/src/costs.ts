@@ -22,7 +22,7 @@ import {
   manaSources,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
-import { ruleBoard } from './rules.js';
+import { ruleBoard, withOneBoard } from './rules.js';
 import type { CostChanges, Repeated } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
@@ -31,7 +31,7 @@ import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, MAX_POOL, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
-import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, single } from './swarm.js';
+import { loosenShared, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -449,7 +449,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
   const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source);
-  return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
+  return withOneBoard(state, lib, () => ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter)));
 }
 
 /** These, a swarm as often as it has tokens to choose from (swarm.ts), up to n: so many are taken out of it before the question (runTask). */
@@ -771,7 +771,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (symbols.some((s) => s.kind === 'x') && x === null) return refuse('Announce X first.');
 
   // 1. Everything is checked before anything happens (CR 118.3, 601.2h).
-  const parts = checkParts(state, lib, seat, cost, source, choices.chosen, x);
+  const parts = withOneBoard(state, lib, () => checkParts(state, lib, seat, cost, source, choices.chosen, x));
   if (!parts.ok) return parts;
   let sourceObj: ReturnType<typeof findObject> = undefined;
   if (cost.tap || cost.untap) {
@@ -928,6 +928,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
   if (several.length > 1) {
     const all = several.reduce((sum, c) => sum + c.n, 0);
+    // More than can be asked for one by one (runTask): the players settle it.
+    if (all > MAX_BATTLEFIELD) return false;
     const each = (ids: readonly ObjId[]): ObjId[] => { const seen = new Map<ObjId, number>(); return apiece(state, ids, all).map((id) => { const k = seen.get(id) ?? 0; seen.set(id, k + 1); return k === 0 ? id : id + '#' + k; }); };
     if (apart(several.map((c) => ({ from: each(candidatesFor(state, lib, seat, c.part, source)), n: c.n }))) === null) return false;
   }
@@ -1142,8 +1144,8 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     const inLots = one !== undefined && choose.length === 1 && crewOf(one) === undefined && one.n > MAX_SWARM_TRIGGERS;
     const lot = inLots ? readyToChoose(state, candidatesFor(state, lib, ctx.seat, one.part, ctx.source), one.n) : [];
     const lotOf = sized(state, lot);
-    if (wanted > 1 && !inLots) loosen(state, [...new Set(choose.flatMap((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)))], wanted, MAX_BATTLEFIELD);
-    const doable = choose.every((c) => {
+    if (wanted > 1 && !inLots) loosenShared(state, choose.map((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)), wanted);
+    const doable = (choose.length < 2 || wanted <= MAX_BATTLEFIELD) && choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
       const need = crewOf(c);
       return need === undefined ? sized(state, from) >= c.n : suggestCrew(state, lib, from, need) !== null;

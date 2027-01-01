@@ -900,6 +900,30 @@ describe('what a stack was divided for', () => {
     expect(ways([], [{ s: G, times: 5000 }, { s: { kind: 'generic', n: 1 }, times: 5000 }], { colored: [{ s: G, times: 4998 }] })).toEqual([3]);
   });
 
+  it.each([
+    ['Sacrifice 300 creatures, Discard a card: You gain 1 life.', 300],
+    ['{0}: Tap up to 300 creatures you control.', 300],
+    ['{0}: Tap all creatures. Return up to 300 creatures tapped this way to their owners\' hands.', 300],
+  ])('many stacks together give what a choice needs, and do not fill the table: %s', (text, n) => {
+    for (const sizes of [Array<number>(20).fill(5000), [3, 9, 5000], [200, 200, 200, 200]]) {
+      const t = table([kiln, device(text)]);
+      t.sc.state.zones.library[0]!.splice(0, 5).forEach((id) => { t.sc.state.objects[id]!.zone = 'hand'; t.sc.state.zones.hand[0]!.push(id); });
+      t.crowd(sizes.length, false);
+      t.frogs().forEach((o, i) => { setMany(o, sizes[i]!); o.counters = { '+1/+1': i + 1 }; });
+      const all = tally(t.frogs());
+      let asked = 0;
+      t.use('Device', (p) => {
+        if (p.body.k !== 'chooseObjects' || p.body.max < 2) return undefined;
+        asked = p.body.max;
+        expect(t.sc.state.zones.battlefield.length).toBeLessThan(2000);
+        return { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) };
+      });
+      expect(asked).toBe(n);
+      const tapped = t.frogs().filter((o) => o.status.tapped);
+      expect(text.startsWith('{0}: Tap up') ? tally(tapped) : all - tally(t.frogs())).toBe(n);
+    }
+  });
+
   it('eight parts that each take a counter off one of a stack are worked out at once', () => {
     const t = table([kiln]);
     t.crowd(8, true);

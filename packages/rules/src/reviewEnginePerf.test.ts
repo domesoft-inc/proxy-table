@@ -10,6 +10,8 @@ import { ruleBoard, withOneBoard } from './rules.js';
 import { bindingsRead } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
 import type { EffectIR } from './ir.js';
+import type { Action } from './actions.js';
+import { beforeAction } from './loops.js';
 import { activateForbidden } from './playerRules.js';
 import { playTable, written } from './testing/play.js';
 import { token, tokenDefOf } from './testing/scenario.js';
@@ -202,5 +204,23 @@ describe('showing the table', () => {
     // Sharing changes the work and never what a seat is shown.
     expect(withOneBoard(together.state, sc.lib, () => show(together.state))).toStrictEqual(alone);
     expect(together.lookups()).toBeLessThan(apart.lookups());
+  });
+});
+
+describe('remembering an action for loops', () => {
+  it('the table is read once for all the objects it names, not once for each and everything like it', () => {
+    const lookups = (n: number): number => {
+      const t = playTable({ battlefield: [Array.from({ length: n }, () => token('Test Frog', 1, 1)), []] });
+      const ids = [...t.sc.state.zones.battlefield];
+      ids.slice(0, 3).forEach((id, i) => { t.sc.state.objects[id]!.counters = { charge: i === 2 ? 2 : 1 }; });
+      const counted = countingLookups(t.sc.state);
+      const entry = beforeAction(counted.state, 0, { t: 'activate', obj: ids[0], ability: 0, taps: ids } as unknown as Action);
+      if (entry === null || entry === 'break') throw new Error('it is not remembered');
+      // Which of those that look alike each is: two with one counter, one with two, and the rest.
+      expect((entry.act as unknown as { taps: { $n: number }[] }).taps.map((r) => r.$n)).toStrictEqual([0, 1, 0, ...Array.from({ length: n - 3 }, (_, i) => i)]);
+      return counted.lookups();
+    };
+    // Twice as many took about eight times as many lookups.
+    expect(lookups(40)).toBeLessThan(lookups(20) * 2.5);
   });
 });

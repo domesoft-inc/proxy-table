@@ -207,6 +207,38 @@ export function loosen(state: GameState, ids: readonly ObjId[], n: number, most 
 }
 
 /**
+ * The same where there may be many swarms, and n may be large: the swarms share MAX_BATTLEFIELD between them, so that a question
+ * never fills the table. Where a swarm is too small for its share the others give more, until each of these lists has n to
+ * choose from, or all it stands for: then there are also enough for several choices of n together, whatever they have in common.
+ */
+export function loosenShared(state: GameState, lists: readonly (readonly ObjId[])[], n: number): void {
+  const want = Math.min(n, MAX_BATTLEFIELD);
+  /** Of each swarm: the part that is still together, and how many were taken out of it. */
+  const swarms = new Map(lists.flat().filter((id) => howMany(findObject(state, id)) > 1).map((id) => [id, { rest: id, out: 0 }]));
+  const take = (s: { rest: ObjId; out: number }, k: number): void => {
+    for (let i = 0; i < k; i++) {
+      const rest = separate(state, s.rest, 1);
+      if (rest === null) return;
+      s.rest = rest;
+      s.out += 1;
+    }
+  };
+  const share = Math.min(want, Math.max(1, Math.floor(MAX_BATTLEFIELD / Math.max(1, swarms.size))));
+  for (const s of swarms.values()) take(s, share);
+  const left = (s: { rest: ObjId }): number => howMany(findObject(state, s.rest)) - 1;
+  for (const list of lists) {
+    const its = list.flatMap((id) => swarms.get(id) ?? []).sort((a, b) => left(b) - left(a));
+    let short = want - list.length - its.reduce((sum, s) => sum + s.out, 0);
+    for (const s of its) {
+      if (short <= 0) break;
+      const k = Math.min(short, left(s));
+      take(s, k);
+      short -= k;
+    }
+  }
+}
+
+/**
  * Makes ready the permanents a player must choose n of. Up to MAX_SWARM_TRIGGERS of them are chosen one
  * by one, so that many are taken out of each swarm. Of more than that the rest is not asked about: it
  * comes off the biggest swarms, whose tokens are all alike. Returns those parts, which are chosen already.
@@ -225,7 +257,7 @@ export function readyToChoose(state: GameState, ids: readonly ObjId[], n: number
     if (rest !== null) left.push(rest);
     over -= Math.min(over, many ?? 1);
   }
-  loosen(state, left, Math.min(n, MAX_SWARM_TRIGGERS));
+  loosenShared(state, [left], Math.min(n, MAX_SWARM_TRIGGERS));
   return lots;
 }
 

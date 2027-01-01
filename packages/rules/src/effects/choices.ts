@@ -28,7 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
-import { doneForAll, loosen, MAX_SWARM_TRIGGERS, noteDone, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
+import { doneForAll, loosen, loosenShared, MAX_SWARM_TRIGGERS, noteDone, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -571,7 +571,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
   if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
     const divide = (): void => {
-      if (step.upTo) loosen(state, from, shownOf(n), MAX_BATTLEFIELD);
+      if (step.upTo) loosenShared(state, [from], shownOf(n));
       else if (!step.random) lot = readyToChoose(state, from, n);
     };
     // "Choose one of them": what comes off one of them is one of them too.
@@ -731,7 +731,7 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
     if (n <= 0 || all.length === 0 || (!step.upTo && size(all) <= n)) { picked.push(n <= 0 ? [] : all); continue; }
     let lot: ObjId[] = [];
-    if (step.upTo && !yard) loosen(state, all, shownOf(n), MAX_BATTLEFIELD);
+    if (step.upTo && !yard) loosenShared(state, [all], shownOf(n));
     else if (!yard && !step.random) lot = readyToChoose(state, all, n);
     const from = options(seat).filter((id) => !lot.includes(id));
     const asked = n - size(lot);

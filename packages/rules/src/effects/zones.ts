@@ -25,7 +25,7 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { loosen, readyToChoose, refill, withParts } from '../swarm.js';
+import { loosenShared, readyToChoose, refill, shownOf, withParts } from '../swarm.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -258,7 +258,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (!answers && !step.pick.random) {
       const upTo = step.pick.upTo === true;
       const all = ids;
-      ids = withParts(state, all, () => { if (upTo) loosen(state, all, n); else lot = readyToChoose(state, all, n); });
+      ids = withParts(state, all, () => { if (upTo) loosenShared(state, [all], shownOf(n)); else lot = readyToChoose(state, all, n); });
     } else if (held?.lot) lot = refill(state, held.lot, held.lotOf ?? 0, ids, chosenOf(answers, 0));
     const from = ids;
     const lotOf = size(lot);

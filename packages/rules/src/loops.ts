@@ -29,7 +29,7 @@ import { printedName } from './library.js';
 import { describe } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
-import { attachmentsOf, howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
+import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
 import { canSwarm, countedOf, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
@@ -95,25 +95,52 @@ const stackRoles = (state: GameState): string => state.zones.stack.map((id) => r
 interface Ref { $id: ObjId; $role: string; $n: number; $look: string; $at: number }
 const isRef = (v: unknown): v is Ref => typeof v === 'object' && v !== null && Object.hasOwn(v, '$role');
 
-const alike = (state: GameState, r: string): ObjId[] => Object.values(state.objects).filter((o) => role(state, o) === r).map((o) => o.id);
+/** What looks like what on a table, which stays as it is meanwhile: each is worked out once, however many objects an action names. */
+interface Likes { alike: (r: string) => readonly ObjId[]; look: (id: ObjId) => string; /** Which of those that look alike it is. */ place: (id: ObjId, r: string) => number }
 
-/** What tells two objects of one role apart: how big a token was made, and what has happened to it. */
-function lookOf(state: GameState, id: ObjId): string {
-  const o = state.objects[id] as GameObject;
-  if (o.zone !== 'battlefield') return '';
-  return hashString(JSON.stringify([o.tokenDef?.values ?? null, Object.entries(o.counters).filter(([, n]) => n !== 0).sort(), o.damage, attachmentsOf(state, { obj: id }).length, spokenOf(state, id)]));
+function likesOf(state: GameState): Likes {
+  const roles = new Map<string, ObjId[]>();
+  const attached = new Map<ObjId, number>();
+  const looks = new Map<ObjId, string>();
+  const places = new Map<ObjId, number>();
+  const placed = new Set<string>();
+  const alike = (r: string): readonly ObjId[] => {
+    if (roles.size === 0) for (const o of Object.values(state.objects)) { const its = role(state, o); const list = roles.get(its); if (list) list.push(o.id); else roles.set(its, [o.id]); }
+    return roles.get(r) ?? [];
+  };
+  let counted = false;
+  /** What tells two objects of one role apart: how big a token was made, and what has happened to it. */
+  const look = (id: ObjId): string => {
+    const known = looks.get(id);
+    if (known !== undefined) return known;
+    if (!counted) for (const x of state.zones.battlefield) { const to = state.objects[x]?.attachedTo; if (to && 'obj' in to) attached.set(to.obj, (attached.get(to.obj) ?? 0) + 1); }
+    counted = true;
+    const o = state.objects[id] as GameObject;
+    const its = o.zone !== 'battlefield' ? ''
+      : hashString(JSON.stringify([o.tokenDef?.values ?? null, Object.entries(o.counters).filter(([, n]) => n !== 0).sort(), o.damage, attached.get(id) ?? 0, spokenOf(state, id)]));
+    looks.set(id, its);
+    return its;
+  };
+  const place = (id: ObjId, r: string): number => {
+    if (!placed.has(r)) {
+      placed.add(r);
+      const next = new Map<string, number>();
+      for (const x of alike(r)) { const n = next.get(look(x)) ?? 0; places.set(x, n); next.set(look(x), n + 1); }
+    }
+    return places.get(id) ?? -1;
+  };
+  return { alike, look, place };
 }
 
-function toRefs(state: GameState, v: unknown): Json {
+function toRefs(state: GameState, v: unknown, likes = likesOf(state)): Json {
   if (typeof v === 'string') {
     const obj = Object.hasOwn(state.objects, v) ? state.objects[v] : undefined;
     if (!obj) return v;
     const r = role(state, obj);
-    const look = lookOf(state, v);
-    return { $id: v, $role: r, $n: alike(state, r).filter((x) => lookOf(state, x) === look).indexOf(v), $look: look, $at: state.nextTimestamp };
+    return { $id: v, $role: r, $n: likes.place(v, r), $look: likes.look(v), $at: state.nextTimestamp };
   }
-  if (Array.isArray(v)) return v.map((x) => toRefs(state, x));
-  if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toRefs(state, x)]));
+  if (Array.isArray(v)) return v.map((x) => toRefs(state, x, likes));
+  if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toRefs(state, x, likes)]));
   return v as Json;
 }
 
@@ -122,21 +149,21 @@ function toRefs(state: GameState, v: unknown): Json {
  * one the loop itself made since. Never another that only has the same name: a creature with counters on it is
  * not fodder because the last plain one is gone. Then the id stays as it was, and the action is refused.
  */
-function fromRefs(state: GameState, v: Json, used: Set<ObjId>): unknown {
+function fromRefs(state: GameState, v: Json, used: Set<ObjId>, likes = likesOf(state)): unknown {
   if (isRef(v)) {
     const same = Object.hasOwn(state.objects, v.$id) ? state.objects[v.$id] : undefined;
     let id = same && role(state, same) === v.$role ? same.id : undefined;
     if (id === undefined) {
-      const free = alike(state, v.$role).filter((x) => !used.has(x));
-      const same = free.filter((x) => lookOf(state, x) === v.$look);
+      const free = likes.alike(v.$role).filter((x) => !used.has(x));
+      const same = free.filter((x) => likes.look(x) === v.$look);
       const all = same.length > 0 ? same : free.filter((x) => (state.objects[x] as GameObject).timestamp >= v.$at);
       id = all[Math.min(v.$n, all.length - 1)] ?? v.$id;
     }
     used.add(id);
     return id;
   }
-  if (Array.isArray(v)) return v.map((x) => fromRefs(state, x, used));
-  if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromRefs(state, x as Json, used)]));
+  if (Array.isArray(v)) return v.map((x) => fromRefs(state, x, used, likes));
+  if (typeof v === 'object' && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromRefs(state, x as Json, used, likes)]));
   return v;
 }
 
