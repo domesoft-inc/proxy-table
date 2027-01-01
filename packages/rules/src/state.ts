@@ -558,6 +558,8 @@ export interface StackData {
   atOnce?: true | 'part';
   /** What this does is part of this permanent's entering, which does not see it (CR 603.6d, 614.12; enterDeed.ts). */
   asEnters?: ObjId;
+  /** The permanents as part of whose entering that one enters (atOnce.ts). */
+  asAlso?: ObjId[];
   /** The effects on draws that do not apply to what this draws (CR 614.5; atOnce.ts). */
   without?: string[];
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
