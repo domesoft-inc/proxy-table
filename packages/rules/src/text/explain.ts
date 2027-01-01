@@ -177,7 +177,7 @@ export function filterText(f: ObjectFilter, many = false): string {
   // "A card named A or B": what is looked for by either name.
   if (Object.keys(f).join() === 'anyOf' && f.anyOf?.every((g) => Object.keys(g).join() === 'name')) return (many ? 'cards' : 'card') + ' named ' + list(f.anyOf.map((g) => g.name ?? ''), 'or');
   // "Creatures you control that are Zombies or tokens": two sorts of things, one of them tokens (grammar/filter.ts twoSorts).
-  if (f.anyOf?.length === 2 && f.anyOf.some((g) => g.token === true && Object.keys(g).length === 1)) {
+  if (f.anyOf?.length === 2 && Object.keys(f).length > 1 && f.anyOf.some((g) => g.token === true && Object.keys(g).length === 1)) {
     const { anyOf, ...rest } = f;
     const said = anyOf.map((g) => (g.token ? (many ? 'tokens' : 'a token') : many ? filterText(g, true) : aFilter(g)));
     return filterText(rest, many) + (many ? ' that are ' : " that's ") + list(said, 'or');

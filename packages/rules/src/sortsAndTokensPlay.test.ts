@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
 import { playedWhole, readCard, readings, written } from './testing/play.js';
+import { explainAbility } from './text/explain.js';
 
 const being = (name: string, type: string, text = '', pt = '1/1') => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
 const size = (t: PlayTable, name: string): (number | null)[] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
@@ -54,4 +55,9 @@ describe('a discount for the turn of X', () => {
 
 it.each(['Creatures you control that are Zombies and tokens get +1/+1.', 'Creatures you control that are tokens and/or have flying get +1/+1.'])('left by hand: %s', (text) => {
   expect(readings(written('Test Odd', 'Enchantment', '{1}', text))).not.toContain('understood');
+});
+
+it('a creature or a token with nothing else said of them keeps its plain words', () => {
+  const said = written('Test Willow', 'Creature — Treefolk', '{3}', 'Whenever Test Willow attacks, you may sacrifice another creature or a token. When you do, draw a card.', { pt: '3/3' }).extra.map((a) => explainAbility(a)).join(' ');
+  expect(said).toContain('sacrifice another creature or a token.');
 });
