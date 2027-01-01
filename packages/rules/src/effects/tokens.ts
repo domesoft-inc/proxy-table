@@ -6,10 +6,10 @@ import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import type { Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
-import { defByName, faceValues, findDef, printedValues } from '../library.js';
+import { defByName, faceOf, faceValues, findDef, hasBack, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
-import { copiableValuesOf } from '../copyValues.js';
+import { copiableValuesOf, otherFace } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
 import { makePrompt } from '../agenda.js';
@@ -59,6 +59,11 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
+    // The exceptions are about each face (CR 707.8a, 707.9).
+    const sides = ({ back, up }: Pick<TokenDef, 'back' | 'up'>): Pick<TokenDef, 'back' | 'up'> => {
+      const made = back && (spec.except ? withExceptions(back, spec.except.mods) : (clone(back) as CopiableValues));
+      return made ? { back: costless(spec, made), ...(up ? { up } : {}) } : {};
+    };
     // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
     // A target that left is still the object chosen, as it last was (CR 608.2h).
     const chosen = spec.copyOf.t === 'target' ? announcedTargets(run, spec.copyOf.i)[0] : undefined;
@@ -85,16 +90,16 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
         const face = printed?.faces[0];
         if (!printed || !face) return null;
         const copy = spec.except ? withExceptions(faceValues(face), spec.except.mods) : (clone(faceValues(face)) as CopiableValues);
-        return copy === null ? null : { values: costless(spec, copy), def: printed.key };
+        return copy === null ? null : { values: costless(spec, copy), def: printed.key, ...(hasBack(printed) ? sides({ back: faceValues(faceOf(printed, 'back')) as CopiableValues }) : {}) };
       }
       const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
-      return made === null ? null : { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: was.def };
+      return made === null ? null : { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: was.def, ...sides(was) };
     }
     if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null, ...(o.tokenDef?.back && !o.copyOf ? { back: clone(o.tokenDef.back) as CopiableValues } : {}) };   // CR 707.8a: both faces are copied
+    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null, ...sides(otherFace(state, lib, o)) };   // CR 707.8a: both faces are copied
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.

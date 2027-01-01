@@ -15,7 +15,7 @@ import { BESTOWED, unattach, isBestowed } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { copiableValuesOf, isCopying } from './copyValues.js';
+import { copiableValuesOf, isCopying, otherFace } from './copyValues.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
@@ -334,9 +334,9 @@ const MAX_LEFT_VALUES = 24;
  * A permanent is about to leave the battlefield: its copiable values are kept by the id it has
  * there, so that a copy of it made afterwards is of what it last was (CR 608.2h, 707.2).
  */
-function rememberValues(state: GameState, obj: GameObject, values: CopiableValues): void {
+function rememberValues(state: GameState, lib: CardLibrary, obj: GameObject, values: CopiableValues): void {
   const left: Record<ObjId, TokenDef> = { ...(state.leftValues ?? {}) };
-  left[obj.id] = { values: clone(values) as CopiableValues, def: obj.tokenDef ? obj.tokenDef.def : obj.card !== null ? state.cards[obj.card]?.def ?? null : null };
+  left[obj.id] = { values: clone(values) as CopiableValues, def: obj.tokenDef ? obj.tokenDef.def : obj.card !== null ? state.cards[obj.card]?.def ?? null : null, ...otherFace(state, lib, obj) };
   const keys = Object.keys(left);
   // Not what an ability on the stack came from, which may still make a copy of it however many left with it.
   const sources = new Set(zoneList(state, 'stack').map((id) => findObject(state, id)?.stack?.source));
@@ -462,7 +462,7 @@ function moveOne(
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
-  if (was !== null) rememberValues(state, obj, was);
+  if (was !== null) rememberValues(state, lib, obj, was);
   const last = lki ?? lastKnown(state, lib, obj.id);
   // CR 608.2h: an ability whose source leaves remembers it as it was then, not as it was when activated.
   if (obj.zone === 'battlefield' && req.to !== 'battlefield') {
@@ -702,6 +702,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
+    if (def.up) obj.face = def.up;   // CR 707.8a
     if (opts.door !== undefined) obj.unlocked = [opts.door];
     if (cast?.times !== undefined && cast.times > 0) obj.paidTimes = cast.times;
     if (cast?.timesEach !== undefined) obj.paidEach = clone(cast.timesEach);
@@ -771,12 +772,13 @@ export const createStackAbility: ZonesModule['createStackAbility'] = (state, lib
  * cast, so no 'cast' event: a 'created' event says it came to be. It ceases to exist anywhere
  * else (ceasesToExist; CR 707.10a). copies.ts says what the values and the stack data are.
  */
-export function createSpellCopy(state: GameState, init: { values: CopiableValues; face: 'front' | 'back'; controller: Seat; stack: StackData }): ObjId {
+export function createSpellCopy(state: GameState, init: { values: CopiableValues; back?: CopiableValues; face: 'front' | 'back'; controller: Seat; stack: StackData }): ObjId {
   const obj = makeObject({
     id: freshId(state), kind: 'spellCopy', owner: init.controller, controller: init.controller, zone: 'stack',
     timestamp: stamp(state), controlSinceTurn: state.turn.number,
   });
   obj.copyOf = clone(init.values);
+  if (init.back) obj.copyBack = clone(init.back);
   obj.face = init.face;
   obj.stack = clone(init.stack);
   state.objects[obj.id] = obj;

@@ -18,13 +18,14 @@ import { makePrompt } from './agenda.js';
 import { isLegalTarget, isPermanentSpell, namedReqs, targetCandidates } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { otherFace } from './copyValues.js';
 import { announcedReqs } from './division.js';
 import { emit } from './events.js';
 import type { AbilityIR, TargetReq } from './ir.js';
 import { withExceptions } from './exceptions.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, hasBack, isRoom, printedValues } from './library.js';
+import { findDef, isRoom, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -43,10 +44,6 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
   if (orig.kind !== 'card' && orig.kind !== 'spellCopy') return 'that is not a spell';
   if (orig.status.faceDown) return 'the spell is face down';
   if (printedValues(state, lib, orig) === null) return 'the game cannot tell what the spell is';
-  // CR 707.10g: the copy of a double-faced permanent spell has both faces, and so has the token it becomes.
-  const card = cardOf(state, orig);
-  const def = card ? findDef(lib, card.def) : undefined;
-  if (def && hasBack(def) && isPermanentSpell(findObject(state, orig.id) ? chars(state, lib, orig.id) : printedValues(state, lib, orig) as CopiableValues)) return 'the spell is a double-faced permanent card';
   return null;
 }
 
@@ -79,7 +76,8 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
   delete stack.castCopy;
   delete stack.uncounterable;
   delete stack.enterWith;   // Said of the spell itself, not one of its decisions (CR 707.10).
-  return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
+  const { back } = otherFace(state, lib, orig);
+  return zones.createSpellCopy(state, { values, ...(back ? { back: except ? withExceptions(back, except) ?? back : back } : {}), face: orig.face, controller, stack });
 }
 
 const same = (a: Target, b: Target): boolean => ('obj' in a ? 'obj' in b && a.obj === b.obj : 'player' in b && a.player === b.player);
@@ -141,7 +139,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   if (obj.kind !== 'spellCopy' || obj.copyOf === null || obj.stack === null) return false;
   const d = chars(state, lib, obj.id);
   if (!isPermanentSpell(d)) return false;
-  const def: TokenDef = { values: clone(printedValues(state, lib, obj) ?? obj.copyOf), def: obj.stack.copy?.def ?? null };
+  const def: TokenDef = { values: clone(printedValues(state, lib, obj) ?? obj.copyOf), def: obj.stack.copy?.def ?? null, ...otherFace(state, lib, obj) };
   // CR 709.5e, 608.3f: the copy of a Room spell is a Room with both doors, the one of the half that was cast unlocked.
   const card = def.def === null ? undefined : findDef(lib, def.def);
   const door: 0 | 1 | null = card && isRoom(card) ? (obj.face === 'back' ? 1 : 0) : null;

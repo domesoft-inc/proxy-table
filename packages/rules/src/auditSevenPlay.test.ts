@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, fight, pick, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readCard, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
@@ -101,4 +101,40 @@ it('"exile target creature. Create a token with "When this token dies, return th
   expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Test Prey']);
   t.cast(0, 'Test Kill', aimAt(['Elf']));
   expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Prey']);
+});
+
+const turner = (): CardSpec => readCard('Test Lever', 'Artifact', '{1}', '{0}: Transform target permanent.');
+const shown = (t: ReturnType<typeof playedWhole>, kind: 'card' | 'token'): [string, number, string | null][] => t.sc.state.zones.battlefield
+  .filter((id) => t.sc.state.objects[id]?.kind === kind).map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.types.includes('creature')).map((d) => [d.name, d.manaValue, d.power + '/' + d.toughness]);
+const moth = (): CardSpec => written('Test Grub', 'Creature — Insect', '{2}{G}', 'Vigilance', { pt: '1/1', back: written('Test Moth', 'Creature — Insect', '', 'Flying', { pt: '4/4' }) });
+
+it('a token that is a copy of a double-faced permanent has both faces, the same one up, and transforms (CR 707.8a, 202.3b)', () => {
+  const copy = readCard('Test Mirror', 'Sorcery', '{U}', "Create a token that's a copy of target creature.");
+  for (const turned of [false, true]) {
+    const t = playedWhole({ libraries: libraries(), hands: [[copy], []], battlefield: [[moth(), turner()], []] });
+    if (turned) t.activate(0, 'Test Lever', 0, aimAt(['Test Grub']));
+    const grub: [string, number, string] = ['Test Grub', 3, '1/1'];
+    const wings: [string, number, string] = ['Test Moth', 3, '4/4'];
+    t.cast(0, 'Test Mirror');
+    expect([shown(t, 'card'), shown(t, 'token')]).toStrictEqual(turned ? [[wings], [wings]] : [[grub], [grub]]);
+    const token = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.kind === 'token') ?? '';
+    t.activate(0, 'Test Lever', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: token }]] } : undefined));
+    expect([shown(t, 'card'), shown(t, 'token')]).toStrictEqual(turned ? [[wings], [grub]] : [[grub], [wings]]);
+  }
+});
+
+it('the copy of a double-faced permanent spell becomes a double-faced token (CR 707.10g)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[moth(), readCard('Test Twin', 'Instant', '{U}', 'Copy target creature spell you control.')], []], battlefield: [[turner()], []] });
+  t.put(0, 'Test Grub');
+  t.cast(0, 'Test Twin');
+  expect([shown(t, 'card'), shown(t, 'token')]).toStrictEqual([[['Test Grub', 3, '1/1']], [['Test Grub', 3, '1/1']]]);
+  const token = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.kind === 'token') ?? '';
+  t.activate(0, 'Test Lever', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: token }]] } : undefined));
+  expect(shown(t, 'token')).toStrictEqual([['Test Moth', 3, '4/4']]);
+});
+
+it('a permanent whose other face is a sorcery does not transform (CR 701.27e)', () => {
+  const t = playedWhole({ libraries: libraries(), battlefield: [[written('Test Sage', 'Creature — Elf', '{G}', 'Vigilance', { pt: '1/1', back: written('Test Lesson', 'Sorcery', '{2}{G}', 'Draw two cards.') }), turner()], []] });
+  t.activate(0, 'Test Lever', 0, aimAt(['Test Sage']));
+  expect(shown(t, 'card')).toStrictEqual([['Test Sage', 1, '1/1']]);
 });

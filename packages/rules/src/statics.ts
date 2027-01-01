@@ -764,7 +764,7 @@ function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonl
   if (room !== undefined) return doors(findDef(lib, room));
   const up = (values: { abilities: readonly AbilityIR[]; lower?: LowerHalf }): readonly AbilityIR[] => (o.status.flipped && values.lower ? values.lower : values).abilities;   // CR 710.2
   if (o.copyOf) return up(o.copyOf);
-  if (o.tokenDef) return up((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values);
+  if (o.tokenDef) return up(o.tokenDef.values);
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
   if (def && isRoom(def)) return doors(def);

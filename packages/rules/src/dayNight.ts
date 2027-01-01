@@ -21,10 +21,13 @@ export type DayNight = 'day' | 'night';
 
 /** Whether the permanent has another face to show: a double-faced card, or a token with two faces. */
 function twoFaced(state: GameState, lib: CardLibrary, o: GameObject): boolean {
-  if (o.tokenDef) return o.tokenDef.back !== undefined;
+  if (o.tokenDef) return o.tokenDef.back !== undefined && !isSpellFace(o.tokenDef.back.types);
   const card = cardOf(state, o);
-  return !!card && hasBack(getDef(lib, card.def));
+  const def = card && getDef(lib, card.def);
+  return !!def && hasBack(def) && !isSpellFace(faceOf(def, o.face === 'back' ? 'front' : 'back').types);
 }
+/** CR 701.27e: a permanent does not turn into an instant or a sorcery. */
+const isSpellFace = (types: readonly string[]): boolean => types.includes('instant') || types.includes('sorcery');
 
 /** CR 701.27: turns a two-faced permanent over; anything else stays as it is. In a merged permanent every part with two faces turns (CR 731.2i). */
 export function showOtherFace(state: GameState, lib: CardLibrary, id: ObjId): void {
@@ -41,7 +44,7 @@ export function showOtherFace(state: GameState, lib: CardLibrary, id: ObjId): vo
   emit(state, 'public', { k: 'transform', obj: id });
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
   // counters, and its controller is asked rather than have it die at once (CR 704.5i).
-  if (o.card !== null) loyaltyAfterTransform(state, lib, id);
+  if (top) loyaltyAfterTransform(state, lib, id);
 }
 
 /** CR 702.145b, 702.145e: a permanent with either ability transforms only by it. */

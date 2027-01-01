@@ -160,6 +160,8 @@ export interface TokenDef {
   values: CopiableValues;
   /** The other face of a double-faced token (CR 111.10i, 701.27); turning it over puts each in the other's place. */
   back?: CopiableValues;
+  /** With back: values are those of its back face, which is up (CR 707.8a). */
+  up?: 'back';
   def: DefKey | null;
 }
 
@@ -321,6 +323,8 @@ export interface GameObject {
   zone: ZoneName;
   /** Which face is up (CR 712). */
   face: 'front' | 'back';
+  /** Of the copy of a double-faced permanent spell: its face that is not up (CR 707.10g). */
+  copyBack?: CopiableValues;
   /** A split card on the stack, or looked at as it would be cast: only the half that face names (CR 709.3b). Absent on anything else. */
   half?: true;
   /** Layer 1 (CR 707.2): set when the object is a copy. null: values come from the def or tokenDef. */

@@ -8,7 +8,7 @@
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
 import { unattach } from './bestow.js';
-import { copiableValuesOf, isCopying } from './copyValues.js';
+import { copiableValuesOf, isCopying, otherFace } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
@@ -627,7 +627,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       const obj = findObject(state, op.obj) as GameObject;
       const values = copiableValuesOf(state, lib, obj);
       // CR 707.2: a token that became a copy of something is copied as that; its own entry then no longer names it.
-      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
+      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null, ...otherFace(state, lib, obj) }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
       return;
     }
     case 'transform': {
