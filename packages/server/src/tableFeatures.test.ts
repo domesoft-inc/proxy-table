@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Room } from './rooms.js';
 import { handleSeated } from './seated.js';
-import { act, namedDeck, registry, sit, spectate } from './testkit.js';
+import { act, drop, namedDeck, registry, sit, spectate } from './testkit.js';
 
 type Got = { got: unknown[] };
 const all = (p: Got, t: string): any[] => (p.got as any[]).filter((m) => m.t === t);
@@ -95,6 +95,17 @@ describe('the time each player has taken', () => {
   });
 });
 
+describe('a player coming back to an empty room', () => {
+  it('is told the clocks are running again', () => {
+    const t = started();
+    t.room.removeSpectator(t.watcher as never);
+    drop(t.room, t.ann);
+    drop(t.room, t.bob);
+    const back = sit(t.room, 'Ann', t.ann.seatKey);
+    expect(last(back, 'clocks').running).toEqual([t.seat]);
+  });
+});
+
 describe('pinging a card in a rules game', () => {
   it('tells everyone which card, and writes it in the log', () => {
     const { reg } = rulesRegistry();
@@ -117,12 +128,23 @@ describe('pinging a card in a rules game', () => {
 });
 
 describe('splitting a pile', () => {
-  const mine = { seat: 0, fanned: ['a', 'b'], stacked: ['c'] };
   it('shows to the other players, to watchers and to whoever comes later', () => {
     const t = started();
     expect(all(t.watcher, 'piles')).toHaveLength(0);
-    say(t.room, t.ann, { t: 'piles', fanned: ['a', 'b'], stacked: ['c'] });
-    for (const p of [t.bob, t.watcher, spectate(t.room)]) expect(last(p, 'piles').seats).toEqual([mine]);
+    const [a, b, c] = [play(t), play(t), play(t)];
+    say(t.room, t.ann, { t: 'piles', fanned: [a, b], stacked: [c] });
+    for (const p of [t.bob, t.watcher, spectate(t.room)]) expect(last(p, 'piles').seats).toEqual([{ seat: 0, fanned: [a, b], stacked: [c] }]);
+  });
+
+  it('forgets cards that have left the battlefield, and comes after the view it arranges', () => {
+    const t = started();
+    const iid = play(t);
+    say(t.room, t.ann, { t: 'piles', fanned: [iid], stacked: [] });
+    const late = spectate(t.room);
+    const order = (late.got as any[]).map((m) => m.t);
+    expect(order.indexOf('piles')).toBeGreaterThan(order.indexOf('state'));
+    act(t.room, t.ann, { t: 'move', iid, to: 'graveyard' });
+    expect(last(spectate(t.room), 'piles').seats).toEqual([{ seat: 0, fanned: [], stacked: [] }]);
   });
 
   it('takes only a list of card ids', () => {

@@ -624,6 +624,7 @@ export class Room {
     this.grace.sync(this.game.seatStatus(), this.game.started);
     if (this.game.started) this.startedAt ??= this.now();
     this.syncPlayerClocks();
+    this.prunePiles();
     const info = this.info();
     for (const [seat, peer] of this.peers) {
       if (peer === skip) continue;
@@ -791,6 +792,17 @@ export class Room {
     this.broadcast();
   }
 
+  /** Cards that have left the battlefield leave the arrangements, or whoever comes later is sent them. */
+  private prunePiles(): void {
+    const here = (id: string) => this.game.boardName(id) !== null;
+    for (const [seat, { fanned, stacked }] of this.pilesOf) {
+      const kept = { fanned: fanned.filter(here), stacked: stacked.filter(here) };
+      if (kept.fanned.length === fanned.length && kept.stacked.length === stacked.length) continue;
+      this.pilesOf.set(seat, kept);
+      this.pilesVersion += 1;
+    }
+  }
+
   private sendPiles(peer: Peer): void {
     if (this.pilesVersion === 0 || this.pilesSent.get(peer) === this.pilesVersion) return;
     this.pilesSent.set(peer, this.pilesVersion);
@@ -839,11 +851,14 @@ export class Room {
    * message costs nobody a full update: the sender gets its error, everyone else nothing.
    */
   sendState(seat: number | null, peer: Peer, info = this.info()): void {
+    // Before they are sent: the one who just arrived may be who starts them running again.
+    this.syncPlayerClocks();
     this.sendIfChanged(peer, info.msg, info.json);
     this.sendClocks(peer);
-    this.sendPiles(peer);
     this.sendIfChanged(peer, { t: 'state', view: seat === null ? this.game.spectatorView() : this.game.viewFor(seat) });
     for (const msg of this.game.standing(seat)) this.sendIfChanged(peer, msg);
+    // Last: it arranges the cards of the view above.
+    this.sendPiles(peer);
   }
 
   private sendIfChanged(peer: Peer, msg: AnyServerMsg, text?: string): void {
