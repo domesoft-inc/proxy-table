@@ -299,3 +299,25 @@ describe('"tap up to one target creature. You gain life equal to that creature\'
     }
   });
 });
+
+describe('"Kicker {X}" (CR 702.33a, 107.3a, 107.3m)', () => {
+  it('X is announced when it is kicked, paid, and known as the creature enters', () => {
+    const elder = readCard('Test Elder', 'Creature — Treefolk', '{2}{G}', 'Kicker {X}\nWhen ~ enters, if it was kicked, create X 1/1 green Saproling creature tokens.', '2/2');
+    for (const yes of [true, false]) {
+      const t = playTable({ libraries: libraries(), hands: [[elder], []] });
+      t.cast(0, 'Test Elder', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : say(yes)(p, t)));
+      const pay = t.asked.find((p) => p.body.k === 'pay')?.body;
+      const generic = pay?.k === 'pay' ? (pay.cost.mana ?? []).reduce((n, m) => n + (m.kind === 'generic' ? m.n : 0), 0) : 0;
+      expect([t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Saproling').length, generic, byHand(t)]).toEqual(yes ? [2, 4, 0] : [0, 2, 0]);
+    }
+  });
+});
+
+describe('"Whenever a creature deals combat damage to you, that creature\'s controller gains control of ~" (CR 608.2c)', () => {
+  it('goes to the attacker', () => {
+    const zone = readCard('Test Front', 'Land', '', "Whenever a creature deals combat damage to you, that creature's controller gains control of this land.\n{T}: Add {C}.");
+    const t = playTable({ libraries: libraries(), battlefield: [[bear('Test Raider')], [zone]] });
+    fight(t, [['Test Raider', 1]], []);
+    expect([of(t, 'Test Front').controller, byHand(t)]).toEqual([0, 0]);
+  });
+});
