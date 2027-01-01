@@ -92,13 +92,21 @@ describe('an offer declined leaves nothing to speak of', () => {
     'Whenever ~ attacks, you may discard a card. If you do, create a 1/1 white Soldier creature token. That token gains flying until end of turn.',
     'Whenever ~ attacks, you may discard a card. If you do, create a 1/1 white Soldier creature token. It gains flying and haste.',
     'Whenever ~ attacks, you may discard a card. If you do, create a 1/1 white Soldier creature token. Put a +1/+1 counter on that token.',
-    'Whenever ~ attacks, you may pay {0}. If you do, double the power of target creature until end of turn. That creature gains flying until end of turn.',
   ])('%s', (text) => {
     const t = table([host(text, '2/2'), basic('Forest', 'L')], [creature('Test Elk', '{G}', 2, 2)]);
     fight(t, [['Test Host', 1]], [], say(false));
     const now = t.sc.find('Test Host').zone === 'battlefield' ? [look(t, 'Test Host').power, has(t, 'Test Host', ['flying'])[0]] : null;
     nextTurn(t);
     expect([now, t.sc.find('Test Host').zone]).toEqual([[2, false], 'battlefield']);
+  });
+  // What was aimed at is there all the same, and the sentence about it is one of its own (CR 608.2c): it holds of the target, and never of the attacker.
+  it('but a target stays what is spoken of', () => {
+    const t = table([host('Whenever ~ attacks, you may pay {0}. If you do, double the power of target creature until end of turn. That creature gains flying until end of turn.', '2/2')], []);
+    const u = table([host('Whenever ~ attacks, you may pay {0}. If you do, double the power of target creature until end of turn. That creature gains flying until end of turn.', '2/2'), creature('Test Elk', '{G}', 2, 2)], []);
+    fight(t, [['Test Host', 1]], [], say(false));
+    expect(has(t, 'Test Host', ['flying'])[0]).toBe(true);   // (The only creature there is the target.)
+    fight(u, [['Test Host', 1]], [], both(aimAt(['Test Elk']), say(false)));
+    expect([has(u, 'Test Host', ['flying'])[0], has(u, 'Test Elk', ['flying'])[0], look(u, 'Test Elk').power]).toEqual([false, true, 2]);
   });
   it('nor the creature that entered', () => {
     for (const paid of [true, false]) {

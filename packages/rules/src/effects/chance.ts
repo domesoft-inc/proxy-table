@@ -47,7 +47,7 @@ function rolled(run: Run, sides: number, n: number, by = 0, best = false): numbe
     emit(state, 'public', { k: 'note', text: 'The die shows ' + kept.join(', ') + '; ' + (by > 0 ? by + ' is added.' : -by + ' is subtracted.') });
     for (const [k, x] of kept.entries()) kept[k] = x + by;
   }
-  for (const result of kept) emit(state, 'public', { k: 'roll', seat: run.you, sides, result });
+  for (const result of kept) emit(state, 'public', { k: 'roll', seat: run.you, sides, result, ...(by !== 0 ? { natural: result - by } : {}) });
   return kept;
 }
 
