@@ -159,13 +159,14 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
 
 /**
  * The zone-change effects of permanents that are about to leave together, and of what is attached to one of them, for the
- * moves of the others (MoveRequest wereThere). on: what the effect's source was attached to before the event (CR 614.4).
+ * moves of the others (MoveRequest wereThere). on, onPlayer: what the effect's source was attached to before the event (CR 614.4).
  */
 export function leavingEffects(state: GameState, lib: CardLibrary, ids: ReadonlySet<ObjId>): NonNullable<MoveRequest['wereThere']> {
   return effectsOn(state, lib, 'zoneChange').flatMap((c) => {
     if (c.src === null || c.source === null || c.src.zone !== 'battlefield') return [];
     const on = c.src.attachedTo !== null && 'obj' in c.src.attachedTo ? c.src.attachedTo.obj : null;
-    return ids.has(c.source) || (on !== null && ids.has(on)) ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep, ...(on !== null ? { on } : {}) }] : [];
+    const onPlayer = enchantedPlayer(state, c.source);
+    return ids.has(c.source) || (on !== null && ids.has(on)) ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep, ...(on !== null ? { on } : {}), ...(onPlayer !== null ? { onPlayer } : {}) }] : [];
   });
 }
 
@@ -1032,6 +1033,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   const inForce = effectsOn(state, lib, 'zoneChange');
   const wasOn = new Map((req.wereThere ?? []).flatMap((w) => (w.on === undefined ? [] : [[w.key, w.on] as const])));
+  const wasOnPlayer = new Map((req.wereThere ?? []).flatMap((w) => (w.onPlayer === undefined ? [] : [[w.key, w.onPlayer] as const])));
   // Of what leaves in the same event and was moved before this one: as it was before the event, it was there (CR 614.4).
   for (const w of req.wereThere ?? []) if (!inForce.some((c) => c.key === w.key)) inForce.push({ ...w, src: null, self: false });
   // "If ~ would be put into a graveyard from anywhere": of the card alone, wherever it is (CR 113.6); on the battlefield it is in force already.
@@ -1068,13 +1070,13 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.discardedBy && (obj.zone !== 'hand' || req.cause !== 'discard' || req.by === undefined || (req.by === obj.owner && m.discardedBy !== 'effect'))) return false;
     if (m.anywhere === 'self') return c.source === me.id;
     if (m.anywhere === 'yours' || m.anywhere === 'yoursAll') return (obj.kind === 'card' || (m.anywhere === 'yoursAll' && obj.kind === 'token')) && c.controller !== null && obj.owner === c.controller;
-    if (m.anywhere === 'enchanted') return obj.kind === 'card' && obj.owner === enchantedPlayer(state, c.source);
+    if (m.anywhere === 'enchanted') return obj.kind === 'card' && obj.owner === (wasOnPlayer.get(c.key) ?? enchantedPlayer(state, c.source));
     if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller && (m.what === undefined || (m.what !== 'self' && matchBody(state, m.what, me, c.controller, c.source, { lib })));
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
     if (m.what === undefined) return false;
-    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib, ...(wasOn.has(c.key) ? { host: wasOn.get(c.key) as ObjId } : {}) });
+    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib, ...(wasOn.has(c.key) ? { host: wasOn.get(c.key) as ObjId } : {}), ...(wasOnPlayer.has(c.key) ? { enchanted: wasOnPlayer.get(c.key) as Seat } : {}) });
   });
   if (all.length === 0) return { req, returned: false };
   const p: Picker = { picks: req.replPicks ?? [], used: 0 };

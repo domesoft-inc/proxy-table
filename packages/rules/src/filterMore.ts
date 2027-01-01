@@ -42,6 +42,8 @@ export interface FilterEnv {
   goaded?: (d: Derived) => boolean;
   /** What the source was attached to, where the event that asks has just taken it away (CR 614.4). */
   host?: ObjId;
+  /** The player the source was attached to, in the same case. */
+  enchanted?: Seat;
   /** "That player", for the effect that asks. */
   that?: () => Seat | undefined;
 }
@@ -107,6 +109,9 @@ export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'c
 /** The most of these any one opponent of a player controls. */
 export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false, fewest = false): number =>
   (fewest ? Math.min : Math.max)(...(fewest ? [] : [0]), ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
+
+/** The player an Aura is on; of one that has left, the player it was on (CR 608.2h, 614.4). */
+const enchantedBy = (state: GameState, source: ObjId | null, env: FilterEnv | undefined): Seat | null => env?.enchanted ?? enchantedPlayer(state, source, env?.look?.({ t: 'self' }));
 
 /** What a source is attached to. */
 const hostId = (state: GameState, source: ObjId | null): ObjId | null => { const on = source === null ? null : state.objects[source]?.attachedTo; return on && 'obj' in on ? on.obj : null; };
@@ -191,7 +196,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const made = state.objects[d.id]?.madeBy ?? d.madeBy;
     if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source, f.trait.attackingHost ? enchantedBy(state, source, env) : null)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
@@ -303,7 +308,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!self || self.name === '' || self.name !== d.name) return false;
   }
   if (f.fromSource && !cameFrom(state, f.fromSource, d, source, env)) return false;
-  if (f.ofEnchanted && enchantedPlayer(state, source) !== d.controller) return false;
+  if (f.ofEnchanted && enchantedBy(state, source, env) !== d.controller) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.faceDown !== undefined && d.faceDown !== f.faceDown) return false;
   if (f.goaded && env?.goaded) { if (!env.goaded(d)) return false; }
