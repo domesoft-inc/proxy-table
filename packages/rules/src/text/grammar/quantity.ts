@@ -31,6 +31,7 @@ const playersWho: P<Quantity> = map(
 
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
+  // "five times X damage"
   map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
   map(word('x'), () => ({ x: true as const })),
@@ -186,6 +187,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
+  map(lit('the highest life total among all players'), () => ({ opponentsLife: 'highest' as const, all: true as const })),
+  map(lit('the lowest life total among all players'), () => ({ opponentsLife: 'lowest' as const, all: true as const })),
   // Cards known to be there by everyone, whatever they are (CR 402.3, 406.3).
   // Face down cards there have no mana value (CR 406.3a, 708.2).
   map(lit('the greatest mana value among cards in exile'), () => ({ total: 'manaValue' as const, of: { zone: 'exile' as const, faceDown: false }, greatest: true as const })),

@@ -980,8 +980,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
   aimedAbilities?: { seat: Seat; at: Derived[] }[];
-  /** How many equip and cycling abilities each seat activated, and cards it foretold (costs.ts noteSort). */
-  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell', number[]>>;
+  /** How many equip and cycling abilities each seat activated, abilities of artifacts on the battlefield (mana abilities too), and cards it foretold (costs.ts noteSort). */
+  sorts?: Partial<Record<'equip' | 'cycling' | 'foretell' | 'ofArtifact', number[]>>;
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
@@ -2040,6 +2040,11 @@ export function livingSeats(state: GameState): Seat[] {
 /** Seats still in the game other than this one, in turn order after it. */
 export function opponentsOf(state: GameState, seat: Seat): Seat[] {
   return apnapOrder(state, seat).filter((s) => s !== seat);
+}
+/** The highest or lowest life total among the players still in the game, or among this one's opponents (CR 119.1). */
+export function lifeAmong(state: GameState, you: Seat, q: { opponentsLife: 'highest' | 'lowest'; all?: true }): number {
+  const lives = (q.all ? livingSeats(state) : opponentsOf(state, you)).map((s) => state.players[s]?.life ?? 0);
+  return lives.length === 0 ? 0 : q.opponentsLife === 'highest' ? Math.max(...lives) : Math.min(...lives);
 }
 /** The next seat in turn order that is still in the game (CR 101.4, 800.4k); from itself if alone. */
 export function nextSeat(state: GameState, from: Seat): Seat {

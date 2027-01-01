@@ -28,6 +28,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     const event = 'If ' + (m.source === undefined ? '' : sourceText(m.source, w) + ' would deal ') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + (m.source === undefined ? ' would be dealt' : '') + damageTo(r, w);
     return event + (a.k === 'change' ? ', instead ' : ', prevent that damage and ') + does + (a.k === 'prevent' && a.ofPrevented ? ' (as many as the damage prevented this way)' : '');
   }
+  if (r.event === 'lose' && a.k === 'instead') return 'If you would lose the game, instead ' + a.effect.steps.map((s) => low(effect({ steps: [s] }))).join(' and ');
   if (r.event === 'draw' && a.k === 'instead') {
     const whom = m.player === 'you' ? 'you' : m.player === 'eachOpponent' ? 'an opponent' : 'a player';
     const first = a.effect.steps[0];
@@ -44,6 +45,8 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   }
   if (r.event === 'token' && a.k === 'change' && a.times === 3) return 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, three times that many of those tokens are created instead';
   if (r.event === 'triggerFires' && m.ward && m.source !== undefined && m.source !== 'self') return 'Ward abilities of ' + w.many(m.source) + " don't trigger";
+  if (r.event === 'triggerFires' && m.sourceHost) return 'If a triggered ability of the creature ~ is attached to triggers, that ability triggers an additional time';
+  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && !m.cause && !m.sourceSpell && typeof m.source === 'object' && m.source.anyOf?.length === 2 && m.source.anyOf[0]?.nameIsSelf && m.source.anyOf[1]?.attachedTo === 'self') return 'If a triggered ability of ~ or ' + thing(m.source.anyOf[1]) + ' triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.sourceSpell && m.source !== undefined) return 'If a triggered ability of ' + thing({ ...m.sourceSpell, zone: 'stack' }) + ' or ' + thing(m.source) + ' triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife' || m.cause.ev === 'turnedFaceUp')) {
     const who = m.cause.ev === 'turnedFaceUp' ? 'turning a face-down permanent face up' : m.cause.ev === 'youGainLife' ? 'you gaining life' : thing(m.cause.what) + ' ' + (m.cause.orEv ? HAPPENED[m.cause.ev] + ' or ' + HAPPENED[m.cause.orEv] : HAPPENED[m.cause.ev]);

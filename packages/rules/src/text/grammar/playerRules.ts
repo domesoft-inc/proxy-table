@@ -246,8 +246,8 @@ function countable(q: Quantity): boolean {
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('ofSpell' in q || 'playerCounters' in q) return true;
   if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commanderCasts' in q || 'startingLife' in q || 'commandersValue' in q) return true;
-  // "Where X is ~'s power": of the permanent that says so, as it is now.
-  if ('stat' in q) return q.of.t === 'self';
+  // "Where X is ~'s power", "equipped creature's power": of the permanent that says so, or that it is attached to, as it is now.
+  if ('stat' in q) return q.of.t === 'self' || q.of.t === 'equipped' || q.of.t === 'enchanted';
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
@@ -282,7 +282,7 @@ const casters: P<Group> = alt<P<Group>[]>(
 );
 const withoutZone = (f: ObjectFilter): ObjectFilter => { const s = { ...f }; delete s.zone; return sortFilter(s); };
 /** Spells a limit for the turn can count (playerRules.ts castThisTurn): by what they were as they were cast. */
-const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown'].includes(k))
+const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown', 'xCost'].includes(k))
   && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
@@ -323,10 +323,10 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "... that target you or a permanent you control".
   map(seq(castSpells, lit('that target you or a permanent you control')), ([s]) => ({ ...s, targetsYours: true as const })),
   map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
-  // "The first spell you cast each turn", "your first spell (you cast) each turn".
-  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
+  // "The first spell you cast each turn", "your first spell (you cast) each turn", "the first spell you cast with {X} in its mana cost each turn".
+  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(seq(lit('you cast'), opt(lit('with {X} in its mana cost')))), lit('each turn')), ([, nth, f, by]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
-    const s = withoutZone(f.f);
+    const s = withoutZone({ ...f.f, ...(by?.[1] !== undefined ? { xCost: true as const } : {}) });
     return nthCountable(s) ? { spells: s, who: 'you' as const, nth } : null;
   }),
   // "The first noncreature spell each opponent casts each turn": of each of them for themself.
@@ -513,6 +513,8 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(many(map(seq(lit('the next'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : withoutZone(f.f))), word('and'), 1), lit('you cast this turn'),
     alt(map(lit('(has|have) undaunted'), (): Pick<Change, 'delta' | 'reduce' | 'per' | 'life'> => ({ delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { players: 'opponents' } })), map(seq(word('cost', 'costs'), change), ([, ch]) => ch))), ([list, , ch]): StepIR[] | null =>
     (ch.life !== undefined ? null : list.map((spells) => ruleStep('you', { k: 'costChange', spells, who: 'you', ...ch, next: true }, 'untilEOT')))),
+  // "{X} less to cast, where X is ...": what X is is said after the comma and put in by effect.ts (defineX).
+  map(seq(theirSpells, thisTurn, word('cost', 'costs'), howMuch, word('less', 'more'), lit('to cast')), ([s, , , amount, dir]) => (amount.x !== 'x' ? null : costStep(s, { delta: amount.delta, reduce: dir === 'less', per: { x: true } }))),
   map(seq(theirSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),
   map(seq(theirSpells, word('cost', 'costs'), change, thisTurn), ([s, , ch]) => costStep(s, ch)),
   map(seq(thisTurn, punct(','), theirSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),

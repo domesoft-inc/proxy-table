@@ -130,6 +130,24 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(you may behold an? (\w+)\.[^]*?)If an? \2 was beheld\b/g, "$1If this spell's additional cost was paid"],
   [/\b(behold an? \w+\.[^]*?\bequal to )the power of the creature you chose or the card you revealed\b/g, "$1the beheld card's power"],
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
+  // "Spells you cast this turn that are white and/or blue": the colors said first.
+  [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
+  // "Its base power and toughness become 4/2": it has them from then on, or for as long as is said (CR 613.4b).
+  [/\b(you may have )([^.,\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/g, '$1$2 have base power and toughness $3'],
+  [/(^|[.,:] )([^.,:\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/gm, '$1$2 has base power and toughness $3'],
+  // "It's still a land" of a land a sentence with "may" turned into a creature (CR 205.1b).
+  [/\b(you may have target land you control become an? \d+\/\d+ [^.,\n"]*?creature(?: with [a-z ]+?)?)( until end of turn)\. It's still a land\./g, '$1 in addition to its other types$2.'],
+  // "A token that's all colors" (CR 105.2).
+  [/\b([Cc]reate (?:an?|X|[a-z]+) (?:tapped )?\d+\/\d+ )([^.,\n"]*?\bcreature tokens?\b[^.,\n"]*?) that(?:'s| are) all colors\b/g, '$1white, blue, black, red, and green $2'],
+  // "... token named Cloud Sprite. It has flying and "..."": what it has, said in its own sentence (CR 111.3).
+  [/\b([Cc]reates? an? [^.\n"]*? creature token named [^.,\n"]+)\. It has ((?:[a-z][a-z ,]* )?"[^"\n]+")(?=\s*(?:$|[A-Z(]))/gm, '$1 with $2.'],
+  // A creature deals no combat damage to itself (CR 510.1): "another" says nothing here.
+  [/^If another creature would deal combat damage to equipped creature, it deals double that damage to equipped creature instead\.$/gm, 'If a creature would deal combat damage to equipped creature, it deals double that damage instead.'],
+  // One who may not pay did not create that token either: the two cases said apart (CR 608.2c).
+  [/\byou may pay ((?:\{[^{}]+\})+) if (~|this [a-z]+) is attached to a creature you control\. If you do, create a token that's a copy of that creature\. If you didn't create a token this way, ([^.\n"]+)\./g,
+    "$3 if $2 isn't attached to a creature you control. If $2 is attached to a creature you control, you may pay $1. If you do, create a token that's a copy of enchanted creature. If you don't, $3."],
+  // Which of them, and how many, is all one to a cost (CR 601.2f).
+  [/^(Spells your opponents cast that target )one or more commanders you control( cost \{\d+\} more to cast\.)/gm, '$1a commander you control$2'],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.

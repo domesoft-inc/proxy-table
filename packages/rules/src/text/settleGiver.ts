@@ -49,6 +49,14 @@ function given(a: Given, said: string): Given | null {
   return steps === null ? null : { ...a, cost: { ...a.cost, parts }, effect: { ...a.effect, steps: [...steps] } };
 }
 
+/** "Whenever this creature attacks, you may sacrifice Ember Rod. When you do, this creature deals ...": only what is sacrificed is the giver. */
+function sacrificed(a: Extract<AbilityIR, { kind: 'triggered' }>, said: string): AbilityIR | null {
+  const may = a.effect.steps[0];
+  const body = may?.op === 'may' && may.who === 'you' && may.body.steps.length === 1 ? may.body.steps[0] : undefined;
+  if (said.split('≈').length !== 2 || !/, you may sacrifice ≈\. (?:When|If) you do, /.test(said) || may?.op !== 'may' || body?.op !== 'sacrifice' || body.what.t !== 'self') return null;
+  return { ...a, effect: { ...a.effect, steps: [{ ...may, body: { steps: [{ ...body, what: GIVER }] } }, ...a.effect.steps.slice(1)] } };
+}
+
 const MAKES = /\bcreates?\b[^"]*\btokens?\b[^"]*"/i;
 const COUNTERS_ON_SELF = '{"countersOn":{"t":"self"}';
 /**
@@ -78,7 +86,7 @@ export function ofGiver(a: AbilityIR, raw: string, name: string): AbilityIR | nu
     if (!('modify' in m) || m.modify.k !== 'addAbilities' || ('t' in m.affected && m.affected.t === 'self')) return m;
     const abilities = m.modify.abilities.map((x) => {
       if (x.kind === 'keyword') return x;
-      const meant = x.kind === 'activated' ? given(x, said) : null;
+      const meant = x.kind === 'activated' ? given(x, said) : x.kind === 'triggered' ? sacrificed(x, said) : null;
       if (meant === null) ok = false;
       return meant ?? x;
     });

@@ -154,7 +154,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
     else if (p.wonByDraw && !cantWin(state, lib, p.seat)) {
       // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
-      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', won: true, rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');
@@ -310,7 +310,13 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   const pairs = state.zones.battlefield.flatMap((id) => { const o = findObject(state, id); return o?.paired ? [o] : []; });
   const ended = pairs.filter((o) => { const d = characteristics.chars(state, lib, o.id); return d.controller !== o.paired?.seat || !d.types.includes('creature') || partnerOf(state, o.id) === null; });
   for (const o of ended) { const mate = findObject(state, o.paired?.with ?? ''); if (mate?.paired?.with === o.id) delete mate.paired; delete o.paired; }
-  const found = findSBAs(state, lib);
+  let found = findSBAs(state, lib);
+  // Nor does a creature die whose size counts what has just entered ("+X/+X, where X is the number of creatures that entered this turn").
+  if (found.moves.some((m) => m.rule === '704.5f' || m.rule === '704.5g') && eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'zone' && e.e.to === 'battlefield')
+    && characteristics.allChars(state, lib, 'battlefield').some((d) => d.abilities.some((x) => x.ir.kind === 'static' && JSON.stringify(x.ir.mods).includes('"turned":')))) {
+    syncTurnLog(state, lib);
+    found = findSBAs(state, lib);
+  }
   // What stands in for destruction by damage: a regeneration shield, an Aura with umbra armor (CR 701.19a, 702.89a).
   const destroyed = found.moves.filter((m) => m.rule === '704.5g' || m.rule === '704.5h');
   let saved = false;
@@ -363,13 +369,15 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
     emit(state, 'public', { k: 'attach', obj: id, to: null, ...(from !== undefined ? { from } : {}) });
   }
   clearFlags();
+  // What stands in for losing may be on a permanent that leaves in this very check (CR 704.3, 614.1).
+  const before = found.losers.length > 0 && found.moves.length > 0 ? characteristics.allChars(state, lib, 'battlefield') : undefined;
   for (const id of found.protect) chooseProtector(state, lib, id);
   if (found.moves.length > 0) {
     const requests: MoveRequest[] = found.moves.map((m) =>
       makeMoveRequest(m.obj, m.to, m.cause, { commanderChoiceMade: m.to === 'command' }));
     zones.moveObjects(state, lib, requests);
   }
-  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers);
+  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers, before);
 
   if (state.result === null) {
     const choices: Task[] = found.legend

@@ -77,8 +77,8 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
-export function excused(state: GameState, lib: CardLibrary, rep: ReplacementIR, controller: Seat, source: ObjId | null): boolean {
-  return rep.unless !== undefined && condition(state, lib, rep.unless, { controller, source }) === true;
+export function excused(state: GameState, lib: CardLibrary, rep: ReplacementIR, controller: Seat, source: ObjId | null, lki: Derived | null = null): boolean {
+  return rep.unless !== undefined && condition(state, lib, rep.unless, { controller, source, ...(lki ? { lki } : {}) }) === true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -132,7 +132,8 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
       if (ir.kind !== 'replacement' || ir.rep.event !== event || ir.conf !== 'understood') return;
       const key = src.id + '#' + i;
       if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key)) return;
-      if (excused(state, lib, ir.rep, src.controller, src.id)) return;
+      // One that has just left is asked as it last was (CR 608.2h).
+      if (excused(state, lib, ir.rep, src.controller, src.id, findObject(state, src.id) ? null : src)) return;
       out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: ir.rep, self: false });
     });
   }
@@ -375,6 +376,15 @@ export function revealsAtRandom(state: GameState, lib: CardLibrary, seat: Seat):
 }
 
 /** The effects on this player's scry (CR 701.22, 614.1a): more cards looked at, or something else in its place. */
+/**
+ * What happens in the place of this player losing the game (CR 104.3, 614.1a): one effect, and where there are several one
+ * that is spent by it or ends with the turn before one of a permanent. board: the permanents as they were before the loss.
+ */
+export function insteadOfLosing(state: GameState, lib: CardLibrary, seat: Seat, board?: readonly Derived[]): Applicable | undefined {
+  const all = effectsOn(state, lib, 'lose', board).filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
+  return all.find((c) => state.replacements.some((e) => e.id === c.key)) ?? all[0];
+}
+
 export const scryEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'scry').filter((c) => (c.rep.apply.k === 'instead' || c.rep.apply.k === 'change') && seatFits(state, lib, c, seat));
 
 /** How many more cards this player looks at as they surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
@@ -405,11 +415,15 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     const cause = c.rep.match.cause;
     if (cause && ![cause.ev, ...(cause.orEv ? [cause.orEv] : [])].some((ev) => causes?.(ev, c.controller).some((d) => matchBody(state, cause.what, d, c.controller, c.source)))) return false;
     const s = c.rep.match.source;
-    if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || s === undefined) return false;
+    const host = c.rep.match.sourceHost === true;
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || (s === undefined && !host)) return false;
     // "When you cast this spell, ..." is an ability of a spell (CR 603.8a, 112.1); an emblem is no permanent (CR 114.5).
     if (source.kind === 'emblem') return c.rep.match.sourceEmblem === true && source.controller === c.controller;
     if (source.zone === 'stack') return c.rep.match.sourceSpell !== undefined && matchBody(state, c.rep.match.sourceSpell, source, c.controller, c.source);
-    return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
+    // An ability of the equipped creature, not one of the Equipment (CR 301.5, 603.2d).
+    // One that has just died is looked at as it was, with what it wore (CR 603.10a).
+    if (host) return (c.src?.attachedTo != null && 'obj' in c.src.attachedTo && c.src.attachedTo.obj === source.id) || (source.wore ?? []).some((w) => w.id === c.source);
+    return s === 'self' ? c.source === source.id : s !== undefined && matchBody(state, s, source, c.controller, c.source);
   }).length;
 }
 

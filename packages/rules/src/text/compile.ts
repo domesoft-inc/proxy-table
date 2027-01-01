@@ -907,7 +907,10 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (unsettled.kind === 'triggered' && JSON.stringify(unsettled).includes('"bound":"timesPaid"') && !((unsettled.when.ev === 'enters' || unsettled.when.ev === 'cast') && unsettled.when.filter?.nameIsSelf === true)) return unread(span.text, span, 'how often what was kicked');
   // "The amount of life you gained": of the event that says so, and of no other (CR 603.2, 608.2h).
   const life = /\b(?:amount of|each 1) life you (gained|lost)\b(?! this turn)/i.exec(span.text)?.[1];
-  if (life !== undefined && !(unsettled.kind === 'triggered' && unsettled.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && unsettled.when.whose === 'your' && !unsettled.when.or)) return unread(span.text, span, 'which life was ' + life);
+  const ofThatLife = (x: AbilityBody): boolean => x.kind === 'triggered' && x.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && x.when.whose === 'your' && !x.when.or;
+  // (Said inside an ability something is given: of that ability's own event.)
+  const handed = unsettled.kind === 'static' && !/\blife you (?:gained|lost)\b/i.test(span.text.replace(/"[^"]*"/g, '')) ? unsettled.mods.flatMap((m) => ('modify' in m && m.modify.k === 'addAbilities' ? m.modify.abilities : [])) : [];
+  if (life !== undefined && !ofThatLife(unsettled) && !(handed.length > 0 && handed.every(ofThatLife))) return unread(span.text, span, 'which life was ' + life);
   // "Whenever you cast a spell ..., ~ deals that much damage": how much only an equal mana value or a count of targets says (triggers.ts castBindings).
   if (unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.aimed && unsettled.when.filter?.manaValueVs?.cmp !== '='
     && /"(?:n|p|t)":\{"bound":"amount"\}/.test(JSON.stringify({ ...unsettled.effect.steps[0], body: null, ifYouDo: null, then: null, otherwise: null, cost: null }))) return unread(span.text, span, 'how much "that much" is');
@@ -943,7 +946,9 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
 
 /** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
 function turnedAsItHappens(ir: AbilityIR): boolean {
-  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond));
+  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && (ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond))
+    // A size by what entered this turn (grammar/staticMore.ts staticAmount keeps it to the types they had).
+    || ir.mods.every((m) => 'modify' in m && m.modify.k === 'addPT' && !JSON.stringify(m.affected).includes('"turned":')));
   if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'entersWithCounters') return false;
   const { apply, ...rest } = ir.rep;
   return !JSON.stringify(rest).includes('"turned":') && turnedIsPrinted({ c: 'compare', a: apply.n, cmp: '>=', b: 0 });
@@ -1592,12 +1597,12 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
     // times over, so each choice of it is a mode of its own with targets of its own, in printed order.
-    const repeats = /^choose (two|three)\. you may choose the same mode more than once\.?$/i.exec(text);
+    const repeats = /^choose (two|three|four|five)\. you may choose the same mode more than once\.?$/i.exec(text);
     if (repeats && modes.length > 0) {
-      const times = repeats[1]?.toLowerCase() === 'two' ? 2 : 3;
+      const times = ({ two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[(repeats[1] as string).toLowerCase()] as number;
       const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
-      const step = modalStep('choose ' + repeats[1], each, c);
-      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, repeat: times } : step] } }] };
+      const step = modalStep('choose three', each, c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, min: times, max: times, repeat: times } : step] } }] };
     }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };

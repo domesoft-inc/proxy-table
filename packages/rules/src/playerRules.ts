@@ -14,7 +14,7 @@
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
-import { allChars, chars } from './characteristics.js';
+import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { clone } from './clone.js';
@@ -513,18 +513,18 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   const ctx = { controller, source };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';
-    const found = allChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));
+    const found = countedChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));
     // "Differently named lands you control": each name once (CR 201.2a).
     return q.distinct ? new Set(found.map((d) => d.name.toLowerCase()).filter((n) => n !== '')).size : found.length;
   }
   if ('total' in q) {
     // "Among creatures you control and creature cards in your graveyard": of both groups.
-    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => allChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
+    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => countedChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
       .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
-  if ('colorsAmong' in q) return new Set(allChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
+  if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
     return src ? src.counters[q.kind] ?? 0 : null;

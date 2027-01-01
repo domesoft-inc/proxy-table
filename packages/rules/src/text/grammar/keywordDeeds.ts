@@ -25,6 +25,11 @@ const theirDread: P<Steps> = map(seq(alt(map(lit('its controller'), () => 'contr
 
 /** "Turn target creature with a morph ability face down", "turn ~ face down": only what lies on the battlefield (CR 708.2a, 708.8). */
 const turnFace: P<Steps> = map(seq(word('turn'), objectRef, word('face'), word('up', 'down')), ([, what, , way]): Steps | null => (what.t === 'it' || !onBoard(what) ? null : [{ op: 'turnFace', what, up: way === 'up' }]));
+/** "Turn a permanent you control face up": one of yours that is face down, chosen as it is done (CR 608.2d, 708.8). */
+const turnOneUp: P<Steps> = map(seq(lit('turn a'), opt(lit('face-down')), word('creature', 'permanent'), lit('you control face up')), ([, , kind]): Steps => [
+  { op: 'chooses', who: 'you', filter: { ...(kind === 'creature' ? { types: ['creature'] } : {}), faceDown: true }, n: 1 },
+  { op: 'turnFace', what: { t: 'it' }, up: true },
+]);
 const peek: P<Steps> = map(seq(lit('look at'), objectRef), ([, what]): Steps | null => (what.t === 'target' && onBoard(what) && what.req.filter?.faceDown === true ? [{ op: 'peek', what }] : null));
 
 const suspect: P<Steps> = map(seq(word('suspect'), objectRef), ([, what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected' }] : null));
@@ -33,4 +38,4 @@ const suspectNoMore: P<Steps> = alt<P<Steps>[]>(
   map(seq(objectRef, word('is', 'are'), lit('no longer suspected')), ([what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected', off: true }] : null)),
 );
 
-export const actionClauses: P<Steps>[] = [bolster, manifestDread, theirDread, turnFace, peek, suspect, suspectNoMore];
+export const actionClauses: P<Steps>[] = [bolster, manifestDread, theirDread, turnFace, turnOneUp, peek, suspect, suspectNoMore];

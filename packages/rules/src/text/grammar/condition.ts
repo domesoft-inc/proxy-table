@@ -109,7 +109,9 @@ export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(attachedWords, lit('attacked this turn')), ([what]) => ({ c: 'attacked' as const, what })),
   map(seq(attachedWords, alt(lit("didn't attack this turn"), lit('did not attack this turn'))), ([what]) => ({ c: 'not' as const, cond: { c: 'attacked' as const, what } })),
   map(seq(lit('~ is'), word('equipped', 'attached'), word('to'), word('a', 'an'), filterPhrase), ([, how, , , f]) =>
-    (f.plural || f.f.controller !== undefined ? null : { c: 'is' as const, what: { t: how === 'equipped' ? 'equipped' as const : 'enchanted' as const }, filter: withoutZone(f.f) })),
+    (f.plural || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { c: 'is' as const, what: { t: how === 'equipped' ? 'equipped' as const : 'enchanted' as const }, filter: withoutZone(f.f) })),
+  map(seq(lit("~ isn't attached to"), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { c: 'not' as const, cond: { c: 'is' as const, what: { t: 'enchanted' as const }, filter: withoutZone(f.f) } })),
 );
 
 /** "~ is tapped", "~ has flying", "~ has three or more charge counters on it". */

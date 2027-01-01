@@ -27,7 +27,7 @@ import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
-import { LIFE_BARRED, reducedActivation } from './costs.js';
+import { LIFE_BARRED, noteSource, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { exert } from './exert.js';
@@ -610,6 +610,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
   const spending = info.mana ? poolFor(state, lib, seat, info.mana, d, info.life) : null;
+  noteSource(state, seat, d);
   if (spending) { const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spending.units.includes(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }

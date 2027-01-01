@@ -374,6 +374,11 @@ export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues
   return { ...(withExceptions(doors, kept.except) ?? doors), except: kept.except };
 }
 
+/** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
+export const NO_VALUES: CopiableValues = {
+  name: '', manaCost: [], colors: [], supertypes: [], types: [], subtypes: [], power: null, toughness: null, loyalty: null, abilities: [],
+};
+
 /**
  * The copiable values of an object before any layer (CR 707.2): its copy values if it is a
  * copy, else its token definition, else the face of its card that is up. null for an ability

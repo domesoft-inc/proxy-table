@@ -58,6 +58,10 @@ const abilityCostChange: P<{ mods: StaticIR[] }> = map(seq(
   return { mods: [{ rule: { k: 'abilitiesLess', n: q ?? (n as number), ...rest, ...whose, ...(all ? { everyone: true as const } : {}), ...(more ? { more: true as const } : {}), ...(notMana ? { notMana: true as const } : {}), ...(floor !== undefined ? { floor: true as const } : {}) } }] };
 });
 
+/** "The first activated ability of an artifact you activate each turn costs {2} less to activate" (CR 601.2f, 602.2b). */
+const firstOfArtifact: P<{ mods: StaticIR[] }> = map(seq(lit('the first activated ability of an artifact you activate each turn costs'), lazy(() => some), lit('less to activate')), ([, n]) =>
+  ({ mods: [{ rule: { k: 'abilitiesLess', n, sources: { types: ['artifact'] }, who: 'you', first: true } }] }));
+
 /** "You pay", "your opponents pay"; nothing said: whoever pays. */
 const payer: P<'you' | 'opponents'> = alt(map(lit('you pay'), () => 'you' as const), map(lit('your opponents pay'), () => 'opponents' as const));
 
@@ -82,4 +86,4 @@ const keywordCosts: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt<P<{ mods: 
     ({ mods: [{ rule: { k: 'anyTime' as const, sort: 'equip' as const } }], ...(yours ? { cond: { c: 'yourTurn' as const } } : {}) })),
 );
 
-export const abilitiesCost: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt(abilityCostChange, keywordCosts);
+export const abilitiesCost: P<{ mods: StaticIR[]; cond?: ConditionIR }> = alt(abilityCostChange, firstOfArtifact, keywordCosts);

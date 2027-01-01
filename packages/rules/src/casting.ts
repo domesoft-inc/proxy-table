@@ -1016,6 +1016,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       } else {
         const sort = st.ability?.kind === 'activated' ? costs.countedSort(st.ability) : null;
         if (sort !== null) costs.noteSort(state, seat, sort);
+        costs.noteSource(state, seat, st.sourceLki);
         const source = st.source === null ? undefined : findObject(state, st.source);
         const limited = st.ability?.kind === 'activated' && (st.ability.limit === 'oncePerTurn' || st.ability.loyalty !== undefined);
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.

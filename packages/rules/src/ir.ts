@@ -1423,7 +1423,7 @@ export type Ref =
   /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
   | { t: 'giver'; id?: string }
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
-  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' } // the i-th target requirement of the ability
+  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' | 'manaValue'; /** With alike: only those the target's controller controls ("all other creatures its controller controls"). */ theirs?: true } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
@@ -1866,8 +1866,8 @@ export type Quantity =
    * permanents of a description its caster controls.
    */
   | { ofSpell: 'named' } | { ofSpell: 'exiledTypes' } | { ofSpell: 'casters'; filter: ObjectFilter }
-  /** "The highest life total among your opponents" (CR 119.1). */
-  | { opponentsLife: 'highest' }
+  /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
+  | { opponentsLife: 'highest' | 'lowest'; all?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**
@@ -2759,7 +2759,8 @@ export type RuleModIR =
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
   | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
-    sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true }
+    sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true;
+    /** "The first activated ability of an artifact you activate each turn": sources are artifacts, and none was activated yet (TurnLog.sorts). */ first?: true }
   /**
    * "Flashback costs you pay cost {2} less" (CR 118.7, 601.2f): the cost of that keyword, as such a spell is cast; the rest of what it costs stands.
    * more: that much more. who: only those that player pays; absent, whoever does.
@@ -2942,7 +2943,9 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
   /** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a): change with times. */
   | 'proliferate'
   /** "Look at an additional two cards each time you surveil" (CR 701.25a), "if a creature you control would explore, instead it explores, then it explores again" (CR 701.44a): change with by or times, or instead. */
-  | 'surveil' | 'explore';
+  | 'surveil' | 'explore'
+  /** "If you would lose the game, instead ..." (CR 104.3, 614.1a): by a rule or an effect, never by conceding (CR 104.3a). */
+  | 'lose';
 
 /** Which events of that kind it applies to. Every field given must hold. */
 /** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */
@@ -2979,6 +2982,8 @@ export interface EventFilter {
   effect?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
+  /** Trigger doubling, in place of source: what the source of this effect is attached to ("equipped creature", CR 301.5). */
+  sourceHost?: true;
   /** Trigger doubling, besides source: "of a colorless spell you control or ...", "or an emblem you own". */
   sourceSpell?: ObjectFilter;
   sourceEmblem?: true;
@@ -3280,6 +3285,7 @@ export const BASIC_LAND_MANA: Readonly<Record<string, Color>> = {
 export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
   'cave', 'desert', 'forest', 'gate', 'island', 'lair', 'locus', 'mine', 'mountain', 'plains', 'power-plant', 'sphere', 'swamp', 'tower', 'town', "urza's",
 ]);
+const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine']);
 /**
  * The subtypes that are not creature types (CR 205.3g-k: artifact, enchantment, land and battle
  * types), lower case: what stays when only the creature types are replaced. A subtype a homemade
@@ -3288,10 +3294,14 @@ export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
 export const OTHER_SUBTYPES: ReadonlySet<string> = new Set([
   'attraction', 'blood', 'bobblehead', 'clue', 'contraption', 'equipment', 'food', 'fortification', 'gold', 'incubator', 'junk', 'map',
   'powerstone', 'treasure', 'vehicle',
-  'aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine',
+  ...ENCHANTMENT_SUBTYPES,
   ...LAND_SUBTYPES,
   'siege',
 ]);
+
+/** Of an object that now has these card types only: a subtype that none of them can have is gone (CR 205.1a). Lower case. */
+export const subtypeStays = (s: string, types: readonly string[]): boolean =>
+  (LAND_SUBTYPES.has(s) ? types.includes('land') : ENCHANTMENT_SUBTYPES.has(s) ? types.includes('enchantment') : s === 'siege' ? types.includes('battle') : OTHER_SUBTYPES.has(s) ? types.includes('artifact') : types.includes('creature'));
 
 /** The same instructions with every target slot moved up by n. */
 export const shiftTargets = (steps: readonly StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
