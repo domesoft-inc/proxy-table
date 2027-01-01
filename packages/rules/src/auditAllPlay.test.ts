@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, fight, playTable, readCard, say } from './testing/play.js';
+import { aimAt, both, countNamed, fight, playTable, readCard, say, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { asCommander, basic } from './testing/scenario.js';
 
@@ -248,6 +248,22 @@ describe('"a token that\'s a copy of the exiled card" (CR 607.2a, 609.3)', () =>
       t.cast(0, 'Test Steed', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: yes ? p.body.from.slice(0, 1) : [] } : say(yes)(p, t)));
       t.activate(0, 'Test Steed', 2);
       expect([t.sc.state.zones.exile.length, t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Test Jar').length, byHand(t)], String(yes)).toEqual(yes ? [1, 1, 0] : [0, 0, 0]);
+    }
+  });
+});
+
+describe('"return this card to the battlefield transformed under your control attached to target opponent" (CR 303.4a, 712.14a)', () => {
+  const curse = written('Test Lament', 'Enchantment — Aura Curse', '', "Enchant player\nAt the beginning of enchanted player's upkeep, that player loses 1 life.");
+  it('from an Aura and from a creature', () => {
+    const grace = written('Test Grace', 'Enchantment — Aura', '{W}', 'Enchant creature\nWhen enchanted creature dies, return this card to the battlefield transformed under your control attached to target opponent.', { back: curse });
+    const witch = written('Test Witch', 'Creature — Human', '{B}', 'When this creature dies, return it to the battlefield transformed under your control attached to target opponent.', { back: curse, pt: '2/2' });
+    for (const [card, dies] of [[grace, 'Test Cub'], [witch, 'Test Witch']] as const) {
+      const t = playTable({ libraries: libraries(), hands: [[card, spell('Test Doom', 'Destroy target creature.')], []], battlefield: [[bear('Test Cub')], []] });
+      t.cast(0, card.card.name, aimAt(['Test Cub']));
+      t.cast(0, 'Test Doom', both(aimAt([dies]), aimAt([1])));
+      const now = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]!).find((o) => o.attachedTo !== null);
+      advance(t, (x) => x.turn.active === 1 && x.turn.step === 'draw');
+      expect([now?.attachedTo, now?.controller, t.life(1), byHand(t)], dies).toEqual([{ player: 1 }, 0, 39, 0]);
     }
   });
 });

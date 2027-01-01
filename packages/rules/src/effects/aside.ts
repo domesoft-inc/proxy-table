@@ -55,7 +55,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
 }
 
 /** What an Aura put onto the battlefield could enchant: nothing is targeted, so hexproof does not matter (CR 303.4f, 702.5a). */
-function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []): Target[] | null {
+export function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []): Target[] | null {
   const { state, lib } = run;
   const d = chars(state, lib, id);
   if (!d.subtypes.includes('Aura')) return null;
