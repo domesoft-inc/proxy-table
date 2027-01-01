@@ -2482,8 +2482,11 @@ function changeText(m: StaticIR, many: boolean): string {
         return "can't " + deed + ' unless ' + (r.cond.c === 'controls' ? (n > 1 ? 'at least ' + n + ' other ' + filterText(bare, true) + ' are' : article(filterText(bare)) + ' is') + ' also ' + doing : conditionText(r.cond));
       }
       case 'attackCost': case 'blockCost': {
-        const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');
-        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : r.x !== undefined ? paid + ', where X is ' + quantityText(r.x) : paid);
+        const pays = (who: string): string => who + (r.cost.parts.some((p) => p.k !== 'life') ? " does this: '" + costText(r.cost) + "'" : ' pays ' + costText(r.cost).replace(/^Pay /, ''));
+        const paid = ' unless ' + pays((many ? 'their' : 'its') + ' controller') + (many ? ' for each of those creatures' : '');
+        const at = r.defender === undefined ? '' : r.defender === 'walkers' ? ' planeswalkers you control' : ' you' + (r.defender === 'yours' ? ' or planeswalkers you control' : '');
+        const whom = r.whom === undefined ? '' : ' ' + ('filter' in r.whom ? filterText(r.whom.filter, true) : refText(r.whom));
+        return (r.k === 'blockCost' ? "can't block" + whom : "can't attack" + at) + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : r.x !== undefined ? paid + ', where X is ' + quantityText(r.x) : paid);
       }
       default: return ruleText(r);
     }
@@ -2562,7 +2565,7 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
     case 'lure': return 'all creatures able to block ' + who + when + ' do so';
     default: {
       const one = s.what.t === 'self' || s.what.t === 'enchanted' || s.what.t === 'equipped' || (s.what.t === 'target' && s.what.req.max === 1);
-      return who + (r.k === 'blockCost' ? " can't block" : r.alsoBlock ? " can't attack or block" : " can't attack" + (r.defender ? ' you' : '') + (r.defender === 'yours' ? ' or planeswalkers you control' : '')) + when + ' unless ' + (one ? 'its controller pays ' + costText(r.cost) : 'their controller pays ' + costText(r.cost) + ' for each of those creatures');
+      return who + (r.k === 'blockCost' ? " can't block" : r.alsoBlock ? " can't attack or block" : " can't attack" + (r.defender ? ' you' : '') + (r.defender === 'yours' ? ' or planeswalkers you control' : '')) + when + ' unless ' + (one ? 'its controller pays ' : 'their controller pays ') + costText(r.cost).replace(/^Pay /, '') + (one ? '' : ' for each of those creatures');
     }
   }
 }

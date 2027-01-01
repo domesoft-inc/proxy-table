@@ -2658,11 +2658,14 @@ export type RuleModIR =
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
    * source ("Creatures can't attack you unless their controller pays {1} for each of those creatures").
-   * Only mana is paid by the engine; a cost with other parts is left to the players.
+   * The engine pays mana, life, and permanents sacrificed, returned or tapped (rules.ts payableByEngine);
+   * a cost with other parts is left to the players.
    */
   | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR;
-      /** 'yours': for attacking that player or a planeswalker they control. */
-      defender?: 'you' | 'yours';
+      /** 'yours': for attacking that player or a planeswalker they control; 'walkers': only for a planeswalker of theirs. */
+      defender?: 'you' | 'yours' | 'walkers';
+      /** On blockCost only, "can't block creatures with power 3 or greater unless ...": paid when it blocks one of these. */
+      whom?: { filter: ObjectFilter } | Ref;
       /** "pays {X}, where X is the number of counters on that creature": the {X} of cost is that many for each creature. */
       perCounters?: true | string;
       /** "pays {X} for each of those creatures, where X is the number of enchantments you control": what each {X} of cost is now (rules.ts works it out). */

@@ -344,7 +344,13 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
  * "Creatures with power less than ~'s power can't block creatures you control", "creatures your opponents
  * control without flying or reach can't block creatures with power 2 or less" (CR 509.1b): the blockers named first.
  */
+/** With a cost to block instead ("... unless you pay {1}", CR 509.1d) it is no restriction: combatRules.ts reads that. */
 const cantBlockThem: P<StaticRead> = (t, i, c) => {
+  const read = neverBlockThem(t, i, c);
+  return read && costsToBlock(t, read.i, c) ? null : read;
+};
+const costsToBlock: P<unknown> = alt<P<unknown>[]>(lit('unless you pay'), lit('unless their controller pays'));
+const neverBlockThem: P<StaticRead> = (t, i, c) => {
   // "~ can block only creatures with flying": it is kept from every other creature.
   const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
   if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
