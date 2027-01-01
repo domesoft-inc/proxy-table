@@ -143,7 +143,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (!entered.includes(b.obj)) entered.push(b.obj);
       if (inRange(b.controller) && !b.copied) {
         const made = (turnLog(state).tokensCreated ??= zeros());
-        made[b.controller] = (made[b.controller] ?? 0) + howMany(made0);
+        made[b.controller] = (made[b.controller] ?? 0) + (b.many ?? 1);   // (It may be gone again already.)
       }
       return;
     }

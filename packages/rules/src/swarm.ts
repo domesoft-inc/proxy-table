@@ -33,6 +33,12 @@ export function madeMany(state: GameState, obj: GameObject, n: number): void {
   if (ev && ev.e.k === 'created' && obj.many !== undefined) state.events[at] = { ...ev, e: { ...ev.e, many: obj.many } };
 }
 
+/** The last of some tokens just made stands for so many, or as many as the table still holds. */
+export function standForRest(state: GameState, last: GameObject, n: number): void {
+  const there = tally(state.zones.battlefield.map((id) => state.objects[id] ?? {}));
+  madeMany(state, last, Math.min(n, MAX_SWARM - there + 1));   // (It is one of those there already.)
+}
+
 /** Sets how many an object stands for. 1 is said by saying nothing. */
 export function setMany(obj: { many?: number }, n: number): void {
   if (n > 1) obj.many = Math.min(n, MAX_SWARM); else delete obj.many;
@@ -116,6 +122,15 @@ export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
   }
   // Goaded, "can't block this turn", "doesn't untap" (RuleEffect).
   for (const r of state.ruleEffects) if (r.objs.includes(from)) r.objs.push(to);
+  // "Put a counter on them", on the stack or being carried out: the other is one of them. What names one alone goes on naming one.
+  for (const id of state.zones.stack) {
+    const st = findObject(state, id)?.stack;
+    if (st) takeIn(st.bindings, from, to);
+  }
+  for (const t of state.agenda) {
+    const them = 'memo' in t ? (t.memo as { them?: unknown }).them : undefined;
+    if (Array.isArray(them) && them.length > 1 && them.includes(from) && !them.includes(to)) them.push(to);
+  }
   for (const d of [...state.delayed]) {
     if (!bound(d, from)) continue;
     if (takeIn(d.bindings, from, to)) continue;

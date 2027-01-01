@@ -182,7 +182,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     const id = struck?.[from.id];
     return id === undefined ? [] : [{ src: from, to: { obj: id }, ...ofAll(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, ...(itself ? { n: amountOf(from) } : ofAll(from)), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, ...(itself ? { n: amountOf(from), itself: true as const } : ofAll(from)), ...fixed })),
     // "Each creature deals damage to its controller": of several, each to its own.
     ...(group !== null && step.to.t === 'player' && step.to.p === 'controllerOfIt' ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, ...ofAll(from), ...fixed })),
   ]);

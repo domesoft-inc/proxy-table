@@ -202,7 +202,7 @@ function sum(t: Table): Record<string, unknown> {
 }
 
 /** One table: n tokens for each side, as a stack (the loose ones beside it) or one by one. null: these words cannot be used this way. */
-function lay(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean): Table | null {
+function lay(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean, life: [number, number]): Table | null {
   const h = hostOf(w, way);
   if (!h) return null;
   const libraries = [0, 1].map(() => Array.from({ length: 20 }, (_, i) => (i % 2 ? basic('Forest') : creature('Elk', '{G}', 3, 3))));
@@ -215,7 +215,7 @@ function lay(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean): Tab
     ],
     hands: [[creature('Elf', '{G}', 1, 1), ...(way === 'spell' && h.host ? [h.host] : []), basic('Island'), readCard('Hymn', 'Sorcery', '{G}', 'You gain 1 life.')], [creature('Orc', '{1}', 1, 1), basic('Swamp')]],
     graveyards: [[creature('Newt', '{1}', 1, 1), basic('Forest'), readCard('Ode', 'Instant', '{1}', 'You gain 1 life.')], [creature('Rat', '{1}', 1, 1)]],
-    life: [200, 300], pools: ['WWUUBBRRGGGGCC', ''], turn: { active: deed === 'defend' ? 1 : 0, priority: deed === 'defend' ? 1 : 0, ...(deed === 'charge' ? { step: 'beginCombat' as const } : {}) },
+    life, pools: ['WWUUBBRRGGGGCC', ''], turn: { active: deed === 'defend' ? 1 : 0, priority: deed === 'defend' ? 1 : 0, ...(deed === 'charge' ? { step: 'beginCombat' as const } : {}) },
   });
   everyoneStopsEverywhere(sc.state);
   // Straight to the attack: nobody gets priority in between, or the table would be at rest and the stack made ready (topUp).
@@ -236,8 +236,8 @@ function lay(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean): Tab
 }
 
 /** Plays the words on one table. null: they cannot be used this way, or there is nothing to do with them. */
-export function play(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean): Played | null {
-  const t = lay(w, way, deed, n, stacked);
+export function play(w: Wording, way: Way, deed: Deed, n: number, stacked: boolean, life: [number, number] = [200, 300]): Played | null {
+  const t = lay(w, way, deed, n, stacked, life);
   if (!t) return null;
   const before = offers(t);
   const use = (name: string, kind: 'activate' | 'cast' | 'manaAbility'): boolean => {

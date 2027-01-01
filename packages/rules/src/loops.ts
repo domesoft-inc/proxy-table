@@ -217,7 +217,9 @@ function boardOf(state: GameState, lib: CardLibrary, exact = false): string {
   add('+exile', state.zones.exile.length);
   add('+effects', state.effects.length + state.delayed.length);
   const fixed = [t.number, t.step, t.priority, state.stage, state.players.map((p) => [p.status, p.landsPlayed, p.landDrops]), state.zones.command.length,
-    openPrompts(state).map((p) => questionOf(state, p)), t.combat?.attackers.length ?? null, state.monarch ?? null];
+    openPrompts(state).map((p) => questionOf(state, p)), t.combat?.attackers.length ?? null, state.monarch ?? null,
+    // Turns and phases still to come: a round that adds one is no round that can be counted.
+    ...(t.extraTurns.length > 0 || t.extraPhases?.length || t.skips?.length ? [t.extraTurns, t.extraPhases ?? [], t.skips ?? []] : [])];
   return JSON.stringify({ fixed: JSON.stringify(fixed), stack: stackRoles(state), n } satisfies Board);
 }
 
@@ -933,6 +935,32 @@ function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Clim
   return out;
 }
 
+/** What the turn remembers of each thing that died, entered or was cast, as it then was (turnFacts.ts). */
+const HISTORY = ['asDied', 'asEntered', 'asCast'] as const;
+/** How much longer each of those lists got from b to c, and how long it is. */
+const pastOf = (b: GameState, c: GameState): { from: number; by: number }[] => HISTORY.flatMap((key) => {
+  const [was, is] = [tally(b.turn.log?.[key] ?? []), tally(c.turn.log?.[key] ?? [])];
+  return is > was ? [{ from: is, by: is - was }] : [];
+});
+
+/** Has far remember so many rounds more, each like the one from b to c: what that round added stands for as many. false: which of them to count is not known. */
+function growPast(b: GameState, c: GameState, far: GameState, rounds: number): boolean {
+  for (const key of HISTORY) {
+    const [was, is, on] = [b.turn.log?.[key] ?? [], c.turn.log?.[key] ?? [], far.turn.log?.[key] ?? []];
+    const each = tally(is) - tally(was);
+    // (makeMore has remembered the tokens it made.)
+    const short = tally(is) + each * rounds - tally(on);
+    if (each <= 0 || short <= 0) continue;
+    const added = on.slice(was.length, is.length);
+    const last = added.at(-1);
+    const look = (x: object): string => JSON.stringify({ ...x, id: '', timestamp: 0, many: 0 });
+    if (short === each * rounds) for (const x of added) setMany(x, howMany(x) * (1 + rounds));
+    else if (last && added.every((x) => look(x) === look(last))) setMany(last, howMany(last) + short);
+    else return false;
+  }
+  return true;
+}
+
 /**
  * Takes up to want rounds at once: plays two to see what moves, adds or makes the rest, and plays two more.
  * Those not coming out the same (something on the table asks for 50 life, say) means it went too far,
@@ -961,7 +989,7 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   const goTo = (rounds: number): GameState | null => {
     const far = copyOf(c);
     for (const m of climbsOf(start, b, c, far)) m.on[m.key] = m.from + m.by * rounds;
-    return making && !makeMore(far, lib, made, rounds) ? null : far;
+    return (making && !makeMore(far, lib, made, rounds)) || !growPast(b, c, far, rounds) ? null : far;
   };
   // All that a round changes has to be among what was found, or counting would leave it out.
   const one = goTo(1);
@@ -974,11 +1002,12 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
     // (Counters too: one permanent may lose what another of its name gets, which the counts of the table do not show.)
     if (m.by < 0 && m.from > 0) most = Math.min(most, Math.floor((m.from - 1) / -m.by) - LANDING);
   }
+  for (const { from, by } of pastOf(b, c)) exact = Math.min(exact, Math.floor((Number.MAX_SAFE_INTEGER - from) / by) - LANDING);
   const full = exact < most;
   most = Math.min(most, exact);
   // Something may happen only while a number is between two others: a landing past both would not show it. So the rounds
   // where a number passes one that the table asks for are tried out, and the counting ends before one that is different.
-  const moving = climbsOf(start, b, c, copyOf(c)).map(({ from, by }) => ({ from, by }));
+  const moving = climbsOf(start, b, c, copyOf(c)).map(({ from, by }) => ({ from, by })).concat(pastOf(b, c));
   if (making) {
     for (const seat of new Set(Object.keys(made).filter((k) => k.startsWith('+token|')).map((k) => Number(k.split('|')[1])))) {
       const by = Object.entries(made).reduce((n, [k, d]) => n + (k.startsWith('+token|' + seat + '|') ? d : 0), 0);
@@ -1051,8 +1080,13 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
     if (r?.undone) state = safe;
     else told.push(...(r?.events ?? []));
   };
+  /** Nothing of a loop that is over holds the players up any more; who may respond or can stop it is kept. */
+  const letGo = (): void => {
+    if (going.hold && state.loops) state.loops = { place: place(state), entries: [], ...(state.loops.ask ? { ask: state.loops.ask } : {}), ...(state.loops.stops ? { stops: state.loops.stops } : {}) };
+  };
   if (going.respond !== undefined && going.times === 0) {
     letRespond(going.respond, true);
+    letGo();
     return { state, events: told };
   }
 
@@ -1109,7 +1143,7 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
   const text = why === '' ? 'The loop was repeated ' + times(done) + '.' : 'The loop stopped after ' + digits(done) + ' of ' + digits(going.times) + ' repeats: ' + why + '.';
   told.push(emit(state, 'public', { k: 'note', text }));
   if (going.respond !== undefined) letRespond(going.respond, why === '');
-  if (going.hold && state.loops) state.loops = { place: place(state), entries: [], ...(state.loops.ask ? { ask: state.loops.ask } : {}), ...(state.loops.stops ? { stops: state.loops.stops } : {}) };
+  letGo();
   return { state, events: told };
 }
 

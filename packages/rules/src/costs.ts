@@ -486,7 +486,8 @@ const spreads = (part: CostPart): boolean => part.k === 'removeCounters' && (par
 const counterKey = (id: ObjId, kind: string): string => id + '|' + kind;
 const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice(0, key.indexOf('|')), kind: key.slice(key.indexOf('|') + 1) });
 /** each: of a swarm, what every one of it has (swarm.ts); has: all of them, or that of one where they come off one. */
-interface CounterSource { id: ObjId; kind: string; has: number; each?: number }
+/** size: how many of a swarm are still there, when some are used up. */
+interface CounterSource { id: ObjId; kind: string; has: number; each?: number; size?: number }
 /** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
 function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): CounterSource[] {
   const kinds = (id: ObjId): CounterSource[] => Object.entries(getObject(state, id).counters)
@@ -519,12 +520,14 @@ const enoughTogether = (all: readonly Removal[], sizeOf: (id: ObjId) => number):
 function splitUp(all: readonly Removal[], sizeOf: (id: ObjId) => number): Removal[] {
   const ones = all.filter(offOne).length + 1;
   return all.map((r) => ({ ...r, from: r.from.flatMap((c): CounterSource[] => {
-    const size = sizeOf(c.id);
+    const size = c.size ?? sizeOf(c.id);
     if (size === 1 || (c.each === undefined && !r.one)) return [c];
     const each = c.each ?? c.has;
     const apart = Math.min(size, ones);
-    const singles = Array.from({ length: apart }, (_, i): CounterSource => ({ id: i === 0 ? c.id : c.id + '#' + i, kind: c.kind, has: each }));
-    return offOne(r) || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: each * (size - apart) }];
+    // Counters that are used up already are nobody's any more.
+    const all = c.each === undefined ? each * size : c.has;
+    const singles = Array.from({ length: apart }, (_, i): CounterSource => ({ id: i === 0 ? c.id : c.id + '#' + i, kind: c.kind, has: Math.max(0, Math.min(each, all - i * each)) }));
+    return offOne(r) || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: Math.max(0, all - each * apart) }];
   }) }));
 }
 function enoughApart(all: readonly Removal[]): boolean {
@@ -1039,7 +1042,7 @@ function together(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, 
       if (gone >= many) return [];
       // (Of a stack only one token has less, where the counters come off one of them.)
       const has = many > 1 && c.each === undefined ? c.has : c.has - (used.counters.get(counterKey(c.id, c.kind)) ?? 0) - gone * (c.each ?? 0);
-      return has > 0 ? [{ ...c, has }] : [];
+      return has > 0 ? [{ ...c, has, ...(many > 1 ? { size: many - gone } : {}) }] : [];
     }) }));
     return enoughTogether(left, sizes(state)) ? chosen : null;
   };

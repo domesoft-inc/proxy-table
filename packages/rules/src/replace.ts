@@ -498,11 +498,12 @@ export function tokenPlan(
       groups = other;
     } else if (a.k === 'also') {
       // "those tokens plus that many ...": as many as the tokens this effect applies to.
-      const many = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount' ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
+      const thatMany = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount';
+      const many = thatMany ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
       let more = make(a.token, many);
-      // Each of a swarm has it: one after the other, and where what was added is such a token too the next adds as many for it.
+      // Each of a swarm has it: one after the other, and where "that many" are added and are such tokens too the next adds as many for them.
       const each = howMany(c.src ?? {});
-      if (more && typeof a.n !== 'number' && each > 1) more = { ...more, n: Math.min(Number.MAX_SAFE_INTEGER, fits(c, more) ? more.n * (2 ** each - 1) : more.n * each) };
+      if (more && typeof a.n !== 'number' && each > 1) more = { ...more, n: Math.min(Number.MAX_SAFE_INTEGER, thatMany && fits(c, more) ? more.n * (2 ** each - 1) : more.n * each) };
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');
     }
@@ -717,7 +718,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersUntapped') untapped = true;
     else if (rep.apply.k === 'takesCounters') {
       out.strip = true;
-      const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
+      const n = state.zones.battlefield.reduce((sum, id) => sum + forEach(Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), state.objects[id] ?? {}), 0);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
     else if (rep.apply.k === 'entersWithCounters') {
@@ -883,6 +884,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const cands = all.filter((c) => {
       const m = c.rep.match;
       if (done.includes(c)) return false;   // CR 614.5
+      if (cur.pastLimits && c.rep.limit === 'oncePerTurn') return false;
       if (m.to && !m.to.includes(cur.to)) return false;
       if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);

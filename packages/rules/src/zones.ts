@@ -27,7 +27,7 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
-import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, madeMany, withParts } from './swarm.js';
+import { canSwarm, forEach, loosen, MAX_SWARM_TRIGGERS, standForRest, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
@@ -36,6 +36,7 @@ import {
   ANNOUNCED_X,
   HIDDEN_ZONES, cardOf, findObject, getObject, howMany, isPlaying, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
+  MAX_BATTLEFIELD,
 } from './state.js';
 import type { CardLibrary } from './library.js';
 import { printedName, printedValues } from './library.js';
@@ -308,10 +309,12 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
   const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
   for (const c of plan.applied) markUsed(state, c);
   for (const g of plan.groups) {
-    const made = createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+    // No more objects than the table has room for.
+    const made = createToken(state, lib, g.def, seat, { n: Math.max(0, Math.min(g.n, 100, MAX_BATTLEFIELD - state.zones.battlefield.length)), tapped: false, attacking: null });
+    if (made.length === 0 && g.n > 0) emit(state, 'public', { k: 'note', text: 'The table is full: ' + g.n + ' tokens were not created.' });
     // Of more than that one stands for the rest (swarm.ts).
     const last = findObject(state, made.at(-1) ?? '');
-    if (last && g.n > made.length && canSwarm(last)) madeMany(state, last, Math.min(g.n - made.length + 1, MAX_SWARM));
+    if (last && g.n > made.length && canSwarm(last)) standForRest(state, last, g.n - made.length + 1);
   }
   for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
 }
@@ -510,13 +513,15 @@ export const moveObject: ZonesModule['moveObject'] = (state, lib, request) =>
 
 /**
  * "Once each turn, if a creature you control would die, ... instead" saves one of a swarm, not all of it (swarm.ts): as many
- * as it may still save leave one by one. Returns the moves of those taken out, by the move they belong to.
+ * as it may still save leave one by one, and none of the rest is saved. Returns the moves of those taken out, by the move they belong to.
  */
 function apartForLimits(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[]): { of: number; req: MoveRequest }[] {
   if (!requests.some((r) => r.to !== 'battlefield' && howMany(findObject(state, r.obj)) > 1)) return [];
-  const uses = Math.min(limitedLeaving(state, lib), MAX_SWARM_TRIGGERS);
+  const allowed = limitedLeaving(state, lib);
+  const uses = Math.min(allowed, MAX_SWARM_TRIGGERS);
   if (uses <= 0) return [];
-  return requests.flatMap((req, of) => (howMany(findObject(state, req.obj)) < 2 ? [] : withParts(state, [req.obj], () => { loosen(state, [req.obj], uses); }).slice(1).map((obj) => ({ of, req: { ...req, obj } }))));
+  if (allowed > uses && requests.some((r) => r.to !== 'battlefield' && howMany(findObject(state, r.obj)) > uses)) emit(state, 'public', { k: 'note', text: 'What happens "once each turn" instead was done for ' + uses + ' of a stack of tokens at most. If that is not enough, set the rest with a fix.' });
+  return requests.flatMap((req, of) => (howMany(findObject(state, req.obj)) < 2 ? [] : withParts(state, [req.obj], () => { loosen(state, [req.obj], uses); }).slice(1).map((obj) => ({ of, req: { ...req, obj, ...(howMany(findObject(state, obj)) > 1 ? { pastLimits: true as const } : {}) } }))));
 }
 
 export const moveObjects: ZonesModule['moveObjects'] = (state, lib, asked) => {

@@ -28,6 +28,8 @@ import { addShares, evenly, forEach, MAX_SWARM_TRIGGERS, sumOf } from './swarm.j
 export interface Hit { src: Derived; to: Target; n: number;
   /** src stands for so many (swarm.ts), which deal n between them: what is done to the damage of one source is done for each. */
   sources?: number;
+  /** Each of a swarm deals n to itself: n is what one of them deals. */
+  itself?: true;
   /** Where they divide their damage among several hits: which of them deal this one (the first at place at), and how much each. */
   at?: number; shares?: Share[];
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
@@ -387,7 +389,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     const tally = bySource.get(src.id) ?? { src, shares: [] };
     const each = howMany(src) > 1 ? { shares: addShares([], hit.at ?? 0, shares) } : {};
     // At once to several, each source gains once (CR 702.15e). Each of a swarm that is hit is dealt it (swarm.ts, CR 120.3f).
-    tally.shares = addShares(tally.shares, hit.at ?? 0, shares.map(([x, k]): Share => [forEach(x, target), k]));
+    tally.shares = addShares(tally.shares, hit.at ?? 0, shares.map(([x, k]): Share => (hit.itself ? [x, forEach(k, target)] : [forEach(x, target), k])));
     bySource.set(src.id, tally);
     const infect = src.keywords.includes('infect');
     if ('player' in hit.to) {

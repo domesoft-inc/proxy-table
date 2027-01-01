@@ -63,7 +63,7 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[]; /** The loop a fix broke off: undoing the fix goes on with it. */ loop?: NonNullable<Running['loop']> } | null;
   /** A loop being agreed on or played: the table before it was proposed, which its player's undo goes back to. null: hidden cards were shown since. */
   loop?: { undo: Running['undo'] };
   /** The versions before this one, newest last, for a "pass until" pressed on one of them: at most PAST_KEPT. */
@@ -297,6 +297,7 @@ export class RulesRoom implements RulesHost {
     const r = apply(game.state, game.lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
+    const broken = action.t === 'fix' ? game.loop : undefined;
     if (action.t === 'fix' || action.t === 'concede') delete game.loop;
     // Settings somebody changes meanwhile are not part of the loop: taking it back keeps them.
     if (action.t === 'setStops' && game.loop?.undo) {
@@ -305,6 +306,7 @@ export class RulesRoom implements RulesHost {
       game.loop.undo = { ...undo, state: { ...undo.state, players: undo.state.players.map((p, i) => (i === seat ? { ...p, stops: { ...stops, passUntil: p.stops.passUntil } } : p)) } };
     }
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
+    if (broken && game.undo) game.undo.loop = broken;
     if (action.t === 'loop' && game.undo) game.loop = { undo: game.undo };
     this.automaticInARow = 0;
   }
@@ -326,8 +328,9 @@ export class RulesRoom implements RulesHost {
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
-    game.undo = null;
-    delete game.loop;
+    const loop = game.undo.loop;
+    game.undo = loop?.undo ?? null;
+    if (loop) game.loop = loop; else delete game.loop;
     log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));

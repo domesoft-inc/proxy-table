@@ -1335,6 +1335,8 @@ export interface MoveRequest {
   asked?: ZoneName;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
+  /** The rest of a swarm of which as many as "once each turn" effects may save leave one by one: none of those is for these (zones.ts). */
+  pastLimits?: true;
   /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */

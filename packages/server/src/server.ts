@@ -281,8 +281,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       : notFound;
   const httpServer = http.createServer(webClient);
   // A view of a full table is the same few words over and over: compressed it is fifteen to thirty times
-  // smaller, in under a millisecond. Short messages go as they are. Nothing is kept between messages, so a
-  // connection costs no more memory than before. maxPayload counts what a message unpacks to.
+  // smaller, in under a millisecond. Short messages go as they are. No history is kept between
+  // messages, but a connection that compresses holds its own zlib streams until it closes. maxPayload counts what a message unpacks to.
   const perMessageDeflate = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 1 } };
   const wss = new WebSocketServer({ server: httpServer, perMessageDeflate, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below

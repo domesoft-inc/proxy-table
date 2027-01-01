@@ -1,0 +1,188 @@
+// More of what a swarm (swarm.ts) must come to the same in as its tokens one by one: where a count was read too
+// late, and words that few cards have.
+import { describe, expect, it } from 'vitest';
+import type { Action } from './actions.js';
+import { chars } from './characteristics.js';
+import { clone } from './clone.js';
+import { canPay } from './costs.js';
+import { goOn } from './engine.js';
+import type { Prompt, Answer } from './prompts.js';
+import { howMany, MAX_BATTLEFIELD, stamp, tally, turnLog, type GameObject } from './state.js';
+import { MAX_SWARM, separate, setMany } from './swarm.js';
+import { driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { readCard } from './testing/play.js';
+import { basic, creature, expectInvariants, scenario, token, type CardSpec } from './testing/scenario.js';
+import { viewFor } from './view.js';
+import { tokensAtOnce } from './zones.js';
+
+const device = (text: string, name = 'Device', type = 'Artifact'): CardSpec => readCard(name, type, '{0}', text);
+const C = 'Creatures you control have ';
+
+/** n Frogs as a swarm or one by one, and the cards beside them. */
+function table(cards: CardSpec[], n = 0, many = true, subtypes = ['Frog'], counters = 0, hand: CardSpec[] = []) {
+  const frog = { ...token('Frog', 1, 1, { colors: ['G'], subtypes }) };
+  const sc = scenario({ libraries: [0, 1].map(() => Array.from({ length: 30 }, () => basic('Forest'))), battlefield: [[...(n > 0 ? [counters > 0 ? { spec: frog, counters: { '+1/+1': counters } } : frog] : []), ...cards], []], hands: [hand, []], life: [400, 4000] });
+  everyoneStopsEverywhere(sc.state);
+  const d = driver(sc);
+  const answer = (pick?: (p: Prompt) => Answer | undefined): boolean => {
+    const group = sc.state.pending;
+    const p = group?.prompts.find((_, i) => !group.answers[i]);
+    if (p) d.act(p.seat, { t: 'answer', prompt: p.id, answer: pick?.(p) ?? p.default });
+    return p !== undefined;
+  };
+  const settle = (): void => { for (let i = 0; i < 3000; i++) if (!answer()) { if (sc.state.zones.stack.length === 0) return; d.pass(sc.state.turn.priority!); } };
+  const start = (name: string): void => { const id = sc.id(name); d.act(0, viewFor(sc.state, sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action as Action); };
+  const use = (name = 'Device'): void => { start(name); settle(); };
+  const tokens = (): GameObject[] => sc.state.zones.battlefield.map((id) => sc.state.objects[id]!).filter((o) => o.kind === 'token');
+  if (n > 0) {
+    const first = tokens()[0]!;
+    if (many) setMany(first, n);
+    else for (let i = 1; i < n; i++) { const id = 'frog' + i; sc.state.objects[id] = { ...clone(first), id, timestamp: stamp(sc.state) }; sc.state.zones.battlefield.push(id); }
+  }
+  const sum = () => {
+    const sizes: Record<string, number> = {};
+    for (const o of tokens()) { const c = chars(sc.state, sc.lib, o.id); const key = c.name + ' ' + c.power + '/' + c.toughness; sizes[key] = (sizes[key] ?? 0) + howMany(o); }
+    return { sizes, life: sc.state.players.map((p) => p.life), devices: Object.values(sc.state.objects).filter((o) => o.kind === 'card' && o.zone === 'battlefield').map((o) => o.counters) };
+  };
+  const loop = (times: number): void => {
+    d.act(0, { t: 'loop', id: viewFor(sc.state, sc.lib, 0).loop!.id, times });
+    d.act(1, { t: 'answer', prompt: sc.state.pending!.prompts[0]!.id, answer: { k: 'yesNo', yes: true } });
+    for (let r = goOn(sc.state, sc.lib); r; r = goOn(sc.state, sc.lib)) sc.state = r.state;
+  };
+  return { sc, d, start, settle, use, tokens, sum, loop };
+}
+/** The same done on both tables. */
+const both = (cards: CardSpec[], n: number, go: (t: ReturnType<typeof table>) => void, subtypes = ['Frog']) => {
+  const [swarm, single] = [true, false].map((many) => { const t = table(cards, n, many, subtypes); go(t); expectInvariants(t.sc.state, t.sc.lib); return t.sum(); });
+  expect(swarm).toEqual(single);
+  return swarm!;
+};
+
+describe('a swarm comes to the same as its tokens one by one', () => {
+  it('"other" in one part of what an ability is about leaves out each itself only', () => {
+    const { sizes } = both([device(C + '"Skeletons you control and other Zombies you control get +1/+1."')], 3, () => {}, ['Zombie']);
+    expect(sizes).toEqual({ 'Frog 3/3': 3 });
+    // One that is both has it from its own too.
+    expect(both([device(C + '"Skeletons you control and other Zombies you control get +1/+1."')], 3, () => {}, ['Zombie', 'Skeleton']).sizes).toEqual({ 'Frog 4/4': 3 });
+  });
+
+  it('each adds its bonus for each time a creature attacked', () => {
+    const go = (t: ReturnType<typeof table>): void => { turnLog(t.sc.state).attacked = [t.sc.id('Orc')]; };
+    const orc = (many: boolean): number | null => { const t = table([device(C + '"Each creature you control gets +1/+0 for each time it has attacked this turn."'), creature('Orc', '{1}', 2, 2)], 3, many); go(t); return chars(t.sc.state, t.sc.lib, t.sc.id('Orc')).power; };
+    expect([orc(true), orc(false)]).toEqual([6, 6]);
+  });
+
+  it('the counters of each are taken and counted', () => {
+    const size = (many: boolean): number | null => {
+      const t = table([], 5, many, ['Frog'], 3, [readCard('Taker', 'Creature — Vampire', '{0}', 'As ~ enters, remove all counters from all permanents. ~ enters with a +1/+1 counter on it for each counter removed this way.', '1/1')]);
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'cast')!.action as Action);
+      t.settle();
+      return chars(t.sc.state, t.sc.lib, t.sc.id('Taker')).power;
+    };
+    expect([size(true), size(false)]).toEqual([16, 16]);
+  });
+
+  it('each adds as many tokens as there are lands, however many were made before', () => {
+    const more = device(C + '"If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead."');
+    const counts = device('{0}: You gain 1 life for each land you control.').extra[0]!;
+    const n = counts.kind === 'activated' ? (counts.effect.steps[0] as { n: unknown }).n : null;
+    const set = (v: unknown): void => { if (typeof v === 'object' && v !== null) { if ((v as { k?: string }).k === 'also') (v as { n: unknown }).n = n; for (const x of Object.values(v)) set(x); } };
+    set(more.extra);
+    const { sizes } = both([more, basic('Forest'), basic('Forest'), device('{0}: Create a 1/1 green Frog creature token.', 'Kiln')], 2, (t) => t.use('Kiln'));
+    expect(sizes).toEqual({ 'Frog 1/1': 7 });
+  });
+
+  it('each adds its own fixed number of tokens, and twice as many only of "that many"', () => {
+    const { sizes } = both([device(C + '"If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead."'), device('{0}: Create a 1/1 green Frog creature token.', 'Kiln')], 2, (t) => t.use('Kiln'));
+    expect(sizes).toEqual({ 'Frog 1/1': 5 });
+  });
+
+  it('with lifelink each gains for what it deals to itself', () => {
+    const cards = [device(C + 'lifelink.', 'Font'), device('Creatures you control get +0/+5.', 'Wall'), device('Whenever you gain life, put a charge counter on this artifact.', 'Jar'), device('{0}: Each creature you control deals 1 damage to itself.')];
+    const t = both(cards, 3, (x) => x.use());
+    expect(t.life[0]).toBe(403);
+    expect(t.devices).toContainEqual({ charge: 3 });
+  });
+
+  it('"once each turn" of each of them saves as many as there are, and no more', () => {
+    for (const texts of [1, 2]) {
+      const savers = Array.from({ length: texts }, (_, i) => device('Once each turn, if a creature you control would die, instead return it to the battlefield tapped.', 'Saver ' + i));
+      const t = table([...savers, device('{0}: Destroy all creatures.')], 180);
+      t.use();
+      expect(tally(t.tokens()), String(texts)).toBe(texts);
+    }
+  });
+});
+
+describe('what was made or taken is counted as it was', () => {
+  it('tokens that are gone again before anyone counts them', () => {
+    const t = table([device('{0}: Create 500 1/1 green Frog creature tokens. Destroy all creatures. You gain life equal to the number of tokens you created this turn.')]);
+    t.use();
+    expect(t.sum()).toMatchObject({ sizes: {}, life: [900, 4000] });
+  });
+
+  it('tokens up to the last the table holds', () => {
+    const t = table([device('{0}: Create 1000 1/1 green Frog creature tokens.')], 5);
+    setMany(t.tokens()[0]!, MAX_SWARM - 200);
+    t.use();
+    const total = (): bigint => t.sc.state.zones.battlefield.reduce((n, id) => n + BigInt(howMany(t.sc.state.objects[id])), 0n);
+    expect(total()).toBe(BigInt(MAX_SWARM));
+    t.use();
+    expect(total()).toBe(BigInt(MAX_SWARM));
+  });
+
+  it('tokens made in the middle of a move, as many objects as there is room for', () => {
+    const t = table([device('{0}: You gain 1 life.')]);
+    for (let i = 0; i < 20; i++) tokensAtOnce(t.sc.state, t.sc.lib, 0, { name: 'Imp ' + i, power: 1, toughness: 1, colors: [], supertypes: [], types: ['creature'], subtypes: ['Imp'], keywords: [], abilities: [] } as never, 200);
+    expect(t.sc.state.zones.battlefield.length).toBeLessThanOrEqual(MAX_BATTLEFIELD);
+  });
+
+  it('counters of a token that was sacrificed for mana pay for nothing else', () => {
+    const plans = [true, false].map((many) => {
+      const t = table([device(C + '"{T}, Sacrifice this creature: Add {C}."'), device('{1}, Remove a +1/+1 counter from among creatures you control, Remove a +1/+1 counter from among creatures you control: You gain 1 life.', 'Well')], 2, many, ['Frog'], 1);
+      for (const o of t.tokens()) o.controlSinceTurn = -1;
+      const well = t.sc.id('Well');
+      const ir = chars(t.sc.state, t.sc.lib, well).abilities[0]!.ir;
+      if (ir.kind !== 'activated' || ir.cost.parts.length !== 2) throw new Error('not read');
+      return canPay(t.sc.state, t.sc.lib, 0, ir.cost, well);
+    });
+    expect(plans).toEqual([false, false]);
+  });
+});
+
+describe('a swarm divided while a trigger speaks of all of it', () => {
+  it('the trigger still speaks of every part', () => {
+    for (const many of [true, false]) {
+      const t = table([device('Whenever one or more creatures you control become tapped, put a +1/+1 counter on each of them.', 'Bell'), device('{0}: Tap all creatures you control.')], 6, many);
+      if (many) separate(t.sc.state, t.tokens()[0]!.id, 2);
+      t.start('Device');
+      for (let i = 0; i < 20 && t.sc.state.objects[t.sc.state.zones.stack.at(-1) ?? '']?.stack?.kind !== 'triggered'; i++) t.d.pass(t.sc.state.turn.priority!);
+      const big = t.tokens().find((o) => howMany(o) > 1);
+      if (big) separate(t.sc.state, big.id, 1);
+      t.settle();
+      expect(t.sum().sizes, String(many)).toEqual({ 'Frog 2/2': 6 });
+    }
+  });
+});
+
+describe('a loop that is counted', () => {
+  it('is none where each round adds a turn', () => {
+    const t = table([device('{0}: Take an extra turn after this one. You gain 1 life.')]);
+    for (let i = 0; i < 4; i++) t.use();
+    expect(viewFor(t.sc.state, t.sc.lib, 0).loop).toBeFalsy();
+  });
+
+  it('remembers every creature that died and entered in it', () => {
+    const count = '{0}: You gain 1 life for each creature that died this turn.';
+    const urn = device(count, 'Urn');
+    const ir = urn.extra[0]!;
+    // (Of a kind: read off what the turn remembers of each, not off a number.)
+    if (ir.kind === 'activated') (ir.effect.steps[0] as { n: unknown }).n = { turned: 'died', who: 'anyone', filter: { types: ['creature'], subtypes: ['Frog'] } };
+    const t = table([device('{0}, Sacrifice a creature: Create a 1/1 green Frog creature token. You gain 1 life.', 'Altar'), urn], 1);
+    for (let i = 0; i < 3; i++) t.use('Altar');
+    t.loop(50_000);
+    expect(t.sum().life[0]).toBe(50_403);
+    t.use('Urn');
+    expect(t.sum().life[0]).toBe(100_406);
+  });
+});

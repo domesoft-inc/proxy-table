@@ -69,6 +69,23 @@ describe('a loop repeated in a room', () => {
   });
 });
 
+describe('a fix while a loop is played', () => {
+  it('is taken back by itself, and the loop can still be taken back after it', () => {
+    const t = looping();
+    t.does(t.me, { t: 'loop', id: t.view(t.me).loop!.id, times: 400 });
+    for (const seat of t.others) t.agree(seat);
+    const seat = t.others[0]!;
+    t.does(seat, { t: 'fix', op: { op: 'life', seat, set: 7 } });
+    expect(t.view(seat).players[seat]!.life).toBe(7);
+    act(t.room, t.people[seat]!, { t: 'undo' });
+    expect(t.view(seat).players[seat]!.life).toBe(40);
+    t.clock.advance(60_000);
+    expect(t.life()).toBe(443);
+    act(t.room, t.people[t.me]!, { t: 'undo' });
+    expect(t.life()).toBe(43);
+  });
+});
+
 describe('a player\'s own stops', () => {
   it('are taken on whatever table there is: "pass until" is not lost to somebody faster', () => {
     const t = looping();

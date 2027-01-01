@@ -702,6 +702,15 @@ describe('a loop that never ends', () => {
     expect([t.sc.state.zones.stack.length, t.sc.state.result]).toEqual([0, null]);
   });
 
+  it('holds nobody up when a number is said after all and somebody responds at once', () => {
+    const t = withAltar(true);
+    t.reply(0, false);
+    for (let i = 0; i < 12 && !t.offer(); i++) t.d.pass(0);
+    t.d.act(0, { t: 'loop', id: t.offer()!.id, times: 10 });
+    t.reply(1, false);
+    expect(t.sc.state.loops?.hold).toBeUndefined();
+  });
+
   it('the earliest to stop it decides, and the question names the loop and how often it can run', () => {
     const t = withAltar(true, 3);
     const body = t.sc.state.pending!.prompts[0]!.body;

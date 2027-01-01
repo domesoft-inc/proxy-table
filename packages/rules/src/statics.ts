@@ -494,13 +494,19 @@ function abilityEffects(
     // Each of a swarm has the ability (swarm.ts): what it adds, it adds so many times; to "other creatures" also to its own, from all but itself.
     const many = howMany(obj);
     const filter = 'filter' in affected ? affected.filter : null;
-    const by = (n: number): typeof modify => (modify.k === 'addPT' && typeof modify.power === 'number' && typeof modify.toughness === 'number' ? { ...modify, power: modify.power * n, toughness: modify.toughness * n } : modify);
+    // (A number that layers.ts works out for each permanent is so many times that.)
+    const so = (q: Quantity, n: number): Quantity => (typeof q === 'number' ? q * n : { times: n, of: q });
+    const by = (n: number): typeof modify => (modify.k === 'addPT' ? { ...modify, power: so(modify.power, n), toughness: so(modify.toughness, n) } : modify);
     if (many === 1 || filter === null) put('', affected, modify);
     else {
       put('', affected, by(many));
       if (filter.other) {
         const { other: _o, ...rest } = filter;
         put('own', { ...affected, filter: { ...rest, nameIsSelf: true } }, by(many - 1));
+      } else if (JSON.stringify(filter).includes('"other":true')) {
+        // "Skeletons you control and other Zombies you control": only where the whole of it leaves its own out.
+        const any = JSON.parse(JSON.stringify(filter, (k, v: unknown) => (k === 'other' ? undefined : v))) as typeof filter;
+        put('own', { ...affected, filter: { nameIsSelf: true, anyOf: [any], not: filter } }, by(many - 1));
       }
     }
   }
