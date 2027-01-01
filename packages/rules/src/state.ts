@@ -1021,6 +1021,8 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** The creatures declared as attackers this turn, as they were then (CR 508.1). */
+  asAttacked?: Derived[];
   /** What left the battlefield for anywhere but a graveyard, and where it went, as it last was (CR 608.2h). */
   asGone?: { to: ZoneName; d: Derived }[];
   /** Damage dealt to a permanent whose own abilities ask how much it was (Quantity damageOn), by its id. */
@@ -1233,7 +1235,7 @@ export const LAYERS: readonly Layer[] = ['1', '2', '3', '4', '5', '6', '7a', '7b
  */
 export type Modification =
   | { k: 'copy'; values: CopiableValues }                                            // 1
-  | { k: 'control'; to: Seat }                                                       // 2
+  | { k: 'control'; to: Seat; /** Of a static ability: whoever is the monarch (CR 726.1), and to says nothing. */ who?: 'monarch' }                                                       // 2
   /** "... named Plain Citizen": it loses every name it had and has this one (CR 612.8). */
   | { k: 'setName'; name: string }                                                   // 3
   | { k: 'setTypes'; supertypes: Supertype[] | null; types: CardType[] | null; subtypes: string[] | null;   // 4 (CR 205.1a)
@@ -1253,7 +1255,7 @@ export type Modification =
    * effects gave them (layers.ts reads them last in layer 6, as it depends on all of those, CR 613.8a); 'topCard': of
    * the top card of its controller's library (statics.ts). except: "except mana abilities".
    */
-  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
+  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty'; /** "All loyalty abilities of ...": no others (CR 606). */ only?: 'loyalty' }
   /**
    * "As long as a card exiled with ~ has protection, ~ has protection": every keyword ability of that kind the named
    * cards have, each with its own quality (CR 702.14a, 702.16a); cards off the battlefield only. statics.ts turns it
@@ -1619,6 +1621,8 @@ export interface MoveRequest {
   counters: Record<string, number>;
   /** An effect that is part of putting it onto the battlefield ("return it. It's an enchantment"): in force as it enters (CR 614.12). */
   effect?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>;
+  /** With effect: the rest of what that instruction makes of it ("It's an Aura enchantment with ... and it loses all other abilities"). */
+  alsoEffects?: Omit<ContinuousEffect, 'id' | 'timestamp' | 'affected'>[];
   attachTo: Target | null;
   /** The source of the ability putting it onto the battlefield (GameObject.putBy). */
   putBy?: ObjId;

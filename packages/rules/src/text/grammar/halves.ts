@@ -37,7 +37,7 @@ export const halfOfTheirs: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, what, rounded), ([who, h, up]): StepIR[] | null => {
     if (who === 'targetPlayer' || who === 'targetOpponent' || who === 'you' || who === 'thatPlayer') return [amountOf(h, up, who)];
     // One player said by what they are to the event ("defending player", "its controller") as a group of one: "their" is that player's.
-    return who === 'eachPlayer' || who === 'eachOpponent' || who === 'defendingPlayer' || who === 'controllerOfIt' || who === 'ownerOfIt' ? [{ op: 'eachDoes', who, body: { steps: [amountOf(h, up, 'thatPlayer')] } }] : null;
+    return who === 'eachPlayer' || who === 'eachOpponent' || who === 'opponentsWhoCouldNot' || who === 'defendingPlayer' || who === 'controllerOfIt' || who === 'ownerOfIt' ? [{ op: 'eachDoes', who, body: { steps: [amountOf(h, up, 'thatPlayer')] } }] : null;
   }),
   // "Draw half X cards, rounded down" (CR 107.1a).
   map(seq(opt(word('you')), lit('draw half x cards'), rounded), ([, , up]): StepIR[] => [{ op: 'draw', who: 'you', n: { half: { x: true }, ...(up ? { up: true as const } : {}) } }]),

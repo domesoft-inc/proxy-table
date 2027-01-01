@@ -57,6 +57,8 @@ export const preventChosen: P<Steps> = alt<P<Steps>[]>(
     ([, kind, source, , to]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source }]),
   map(seq(lit('prevent all'), kindOfDamage, lit('that would be dealt'), opt(seq(word('to'), whom)), THIS_TURN, word('by'), chosenSource),
     ([, kind, , to, , , source]): Steps => [{ op: 'prevent', side: 'to', ...kind, ...(to ? to[1] : {}), chosenSource: source }]),
+  // "The next time target creature would deal damage this turn, prevent that damage": all of it, to anything (CR 615.8).
+  map(seq(lit('the next time'), alt(target, map(lit('that creature'), (): Ref => ({ t: 'it' }))), lit('would deal'), kindOfDamage, THIS_TURN, punct(','), lit('prevent that damage')), ([, what, , kind]): Steps => [{ op: 'prevent', side: 'by', ...kind, what, nextTime: true }]),
   // "Prevent all combat damage target creature would deal this turn": all it deals, to anything.
   map(seq(lit('prevent all'), kindOfDamage, target, lit('would deal'), THIS_TURN), ([, kind, what]): Steps => [{ op: 'prevent', side: 'by', ...kind, what }]),
 );

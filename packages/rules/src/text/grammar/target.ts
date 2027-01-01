@@ -325,6 +325,9 @@ const attachments: P<ObjectFilter> = map(filterPhrase, ({ f: { zone, ...f }, plu
 export const withAttached: P<Ref> = alt<P<Ref>[]>(
   map(seq(target, word('and'), word('all', 'each'), attachments, opt(alt(lit('attached to (it|them)'), lit('attached to that (creature|permanent)')))), ([what, , , { attachedTo, ...filter }, said]): Ref | null =>
     (what.t !== 'target' || what.req.what !== 'object' || (said === undefined ? attachedTo !== 'it' && attachedTo !== 'that' : attachedTo !== undefined) ? null : { t: 'several', of: [what, { t: 'each', filter, on: { ...what, i: SAID_BEFORE } }] })),
+  // "Enchanted creature and all Auras attached to it": the one this is on goes with all that is on it, at one moment (CR 303.4).
+  map(seq(enchantedRef('creature', 'permanent'), word('and'), word('all'), attachments, opt(alt(lit('attached to it'), lit('attached to that creature')))), ([what, , , { attachedTo, ...filter }, said]): Ref | null =>
+    ((said === undefined ? attachedTo !== 'it' && attachedTo !== 'that' : attachedTo !== undefined) ? null : { t: 'several', of: [what, { t: 'each', filter, on: what }] })),
   // "All creatures and all permanents attached to creatures", "all blocking creatures and all blocked creatures": each once, at one moment.
   map(seq(word('all'), filterPhrase, word('and'), word('all'), filterPhrase), ([, a, , , b]): Ref | null =>
     (!a.plural || !b.plural || [a, b].some((x) => (x.f.zone ?? 'battlefield') !== 'battlefield' || x.f.controller !== undefined) ? null : { t: 'several', of: [{ t: 'each', filter: a.f }, { t: 'each', filter: b.f }] })),

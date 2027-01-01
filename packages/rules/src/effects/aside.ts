@@ -10,7 +10,7 @@ import { makePrompt } from '../agenda.js';
 import { enterForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
-import type { ObjId, Seat, Target, TokenDef } from '../state.js';
+import type { MoveRequest, ObjId, Seat, Target, TokenDef } from '../state.js';
 import { getDef, hasBack } from '../library.js';
 import { cardOf, findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -80,6 +80,14 @@ export function asTurned(run: Run, id: ObjId, seat: Seat): Run {
   if (!card || !hasBack(getDef(run.lib, card.def))) return run;
   const as = { ...obj, zone: 'battlefield' as const, controller: seat, face: 'back' as const };
   return { ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } };
+}
+
+/** The card as what the instruction that puts it onto the battlefield makes of it ("It's an Aura enchantment with enchant ..."). */
+export function asMade(run: Run, id: ObjId, seat: Seat, effects: readonly MoveRequest['effect'][]): Run {
+  const { state } = run;
+  const as = { ...getObject(state, id), zone: 'battlefield' as const, controller: seat };
+  const of = effects.flatMap((e, i) => (e ? [{ ...e, id: 'entering' + String(i), timestamp: state.nextTimestamp + i, affected: { locked: [id] } }] : []));
+  return { ...run, state: { ...state, objects: { ...state.objects, [id]: as }, effects: [...state.effects, ...of] } };
 }
 
 /** Whether an Aura about to be put onto the battlefield attached to that permanent can enchant it (CR 303.4i); true of anything that is no Aura. */

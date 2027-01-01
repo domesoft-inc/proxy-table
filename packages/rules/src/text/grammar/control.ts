@@ -2,7 +2,7 @@
 // "exchange control of A and B", and the static "You control enchanted creature". The plain "gain
 // control of ..." is in effect.ts and the durations ("until ~ leaves the battlefield") in duration.ts.
 import { enchantedRef } from './referents.js';
-import type { PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
+import type { ObjectFilter, PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
@@ -60,9 +60,9 @@ const lifeBecomes: P<Steps> = map(seq(alt<P<PlayerRef>[]>(lifeOf, map(lit("each 
 /** "Double your life total", "double target player's life total" (CR 701.10d): that much is gained. */
 const lifeDoubled: P<Steps> = map(seq(word('double'), lifeOf), ([, who]): Steps => (who === 'you' ? [{ op: 'gainLife', who, n: { lifeOf: 'you' } }] : [{ op: 'gainLife', who, n: { lifeOf: who } }]));
 
-/** "Each player gains control of all creatures they own." */
-const backToOwners: P<Steps> = map(lit('each player gains control of all creatures they own'),
-  (): Steps => [{ op: 'control', what: { t: 'each', filter: { types: ['creature'] } }, dur: 'permanent', toOwner: true }]);
+/** "Each player gains control of all creatures they own", "... all nontoken permanents they own" (CR 108.3). */
+const backToOwners: P<Steps> = map(seq(lit('each player gains control of all'), alt<P<ObjectFilter>[]>(map(word('creatures'), () => ({ types: ['creature'] })), map(seq(opt(word('nontoken')), word('permanents')), ([nontoken]) => (nontoken ? { token: false, zone: 'battlefield' } : { zone: 'battlefield' }))), lit('they own')),
+  ([, filter]): Steps => [{ op: 'control', what: { t: 'each', filter }, dur: 'permanent', toOwner: true }]);
 
 /** "An opponent gains control of ~": no target, so you choose who (CR 608.2d). */
 const someoneGains: P<Steps> = map(seq(lit('an opponent'), opt(lit('of your choice')), lit('gains control of'), objectRef), ([, , , what]) =>

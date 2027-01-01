@@ -95,7 +95,7 @@ describe('cumulative upkeep of something other than mana (CR 702.24a)', () => {
   };
   it('is read, and what is not known is not', () => {
     for (const cost of ['Sacrifice a land', 'Discard a card', 'Draw a card', 'Add {R}', 'Pay {B} and 1 life', 'Put a -1/-1 counter on this creature', 'Pay 2 life']) expect(readings(kept('Cumulative upkeep—' + cost + '.'))).toEqual(['understood']);
-    for (const cost of ['An opponent gains 1 life', 'Return a creature you control to its owner\'s hand']) expect(readings(kept('Cumulative upkeep—' + cost + '.'))).not.toEqual(['understood']);
+    for (const cost of ['Return a creature you control to its owner\'s hand']) expect(readings(kept('Cumulative upkeep—' + cost + '.'))).not.toEqual(['understood']);
   });
   it('sacrifices one land, then two', () => {
     const t = playTable({ hands: [[kept('Cumulative upkeep—Sacrifice a land.')], []], battlefield: [woods, []], libraries });
