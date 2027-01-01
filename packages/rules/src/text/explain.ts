@@ -1716,6 +1716,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'noteMana': return one('note the type of mana spent to pay this activation cost');
     case 'copyEvery': return one((s.of === 'spells' ? 'copy all spells you control' : 'copy all other activated and triggered abilities you control') + '. You may choose new targets for the copies');
     case 'exileUnlike': return one('exile all creatures except those that share a creature type with a creature that convoked this spell' + s.also.map((f) => ', and all ' + filterText(f, true)).join(''));
+    case 'asideToo': return one('the exiled spell is one of them');
     case 'ownAndLesser': return one('of those cards, take the one you own and each other one with lesser mana value than it');
     case 'counterPerColor': return one('for each color, put a ' + s.kind + ' counter on ' + article(filterText(s.filter)) + ' of that color' + (s.winAt === undefined ? '' : '. If you put ' + s.kind + ' counters on ' + s.winAt + ' of them this way, you win the game'));
     case 'copySummed': return one("create a token that's a copy of one of those creatures, except its power is equal to the total power of those creatures, its toughness is equal to the total toughness of those creatures, and it's a colorless Eldrazi creature");

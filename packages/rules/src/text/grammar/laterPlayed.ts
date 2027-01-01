@@ -69,6 +69,15 @@ const unlike: P<Steps> = map(seq(lit('exile all creatures except those that shar
 const ownAndLesser: P<Steps> = map(seq(lit('each player exiles the top card of their library'), punct('.'), lit('until end of turn'), punct(','), lit('you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs')), (): Steps => [
   { op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachPlayer' }, dur: 'untilEOT', now: true }, { op: 'ownAndLesser' }, { op: 'mayCast', what: IT, dur: 'untilEOT', play: true, free: true },
 ]);
+/** "That player exiles it, then exiles cards from the top of their library until they exile a card that shares a card type with it. That player may cast that card without paying its mana cost. Then they put all cards exiled with ~ on the bottom ..." (CR 608.2g): of the spell just cast. */
+const swapped: P<Steps> = map(seq(lit('that player exiles it'), punct(','), lit('then exiles cards from the top of their library until they exile a card that shares a card type with it'), punct('.'), lit('that player may cast that card without paying its mana cost'), punct('.'),
+  lit('then they put all cards exiled with ~ on the bottom of their library in a random order')), (): Steps => {
+  const spell: Ref = { t: 'bound', name: 'it' };
+  return [
+    { op: 'exile', what: spell }, { op: 'revealUntil', who: 'thatPlayer', until: { sharesTypeWith: spell, cardTypes: true }, exiles: true, to: 'exile', rest: 'aside' }, { op: 'asideToo', what: spell },
+    { op: 'castNow', what: IT, free: true, optional: true, by: 'thatPlayer' }, { op: 'putRest', to: 'bottomRandom' },
+  ];
+});
 /** As sameWords.ts has "as ~ transforms into ..., choose an opponent" say it. */
 const chosenForGood: P<Steps> = map(lit('choose an opponent and keep that choice'), (): Steps => [{ op: 'choosePlayer', from: 'opponent', kept: true }]);
 
@@ -85,4 +94,4 @@ export const becomesNamed = (granted: P<AbilityIR[]>): P<Steps> => map(seq(opt(l
 export const chosenBecome = (granted: P<AbilityIR[]>): P<Steps> => map(seq(lit('for as long as ~ remains on the battlefield'), punct(','), lit('the chosen permanents become'), subtype, word('artifacts'), word('with'), granted, lit('and lose all other abilities')),
   ([, , , kind, , , abilities]) => (!['Treasure', 'Clue', 'Food'].includes(kind.subtype) ? null : [{ op: 'become', what: IT, dur: 'whileSource', mods: [artifactOf(kind.subtype, false), ...layer6(abilities)] }]));
 
-export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, unlike, ownAndLesser, chosenForGood);
+export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, swapped, unlike, ownAndLesser, chosenForGood);

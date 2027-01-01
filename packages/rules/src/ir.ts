@@ -548,6 +548,8 @@ export type StepIR =
   | { op: 'copyEvery'; of: 'spells' | 'abilities' }
   /** "Exile all creatures except those that share a creature type with a creature that convoked this spell, all artifacts, and all enchantments" (CR 205.3m, 702.51c): also, what goes whatever it shares. */
   | { op: 'exileUnlike'; also: ObjectFilter[] }
+  /** The card this became in exile is put away with the others set aside ("then put all cards exiled with ~ on the bottom"). */
+  | { op: 'asideToo'; what: Ref }
   /** "You may play the card you own exiled this way and each other card exiled this way with lesser mana value than it": "them" are only those from here on. */
   | { op: 'ownAndLesser' }
   /** "For each color, put a +1/+1 counter on a Dragon you control of that color. If you put +1/+1 counters on five Dragons this way, you win the game" (CR 105.1, 608.2d). */

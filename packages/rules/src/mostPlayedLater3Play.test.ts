@@ -224,3 +224,14 @@ it('an opponent chosen as it turns over is the one whose loss wins (CR 607.2d)',
     expect(t.sc.state.stage === 'playing').toBe(chosen === 2);
   }
 });
+
+it('a spell cast from hand is traded for the next card of its kind (CR 608.2g)', () => {
+  const text = 'Whenever a player casts a spell from their hand, that player exiles it, then exiles cards from the top of their library until they exile a card that shares a card type with it. That player may cast that card without paying its mana cost. Then they put all cards exiled with ~ on the bottom of their library in a random order.';
+  byHand(false, text.replace('shares a card type with it', 'shares a card type with ~'));
+  for (const yes of [true, false]) {
+    const t = playedWhole({ battlefield: [[], [thing('Storm', text, 'Enchantment')]], hands: [[being('Ox')], []], libraries: [[thing('Rock', ''), spell('You gain 9 life.', 'Balm', '{3}'), being('Elk', '3/3', '', 'Creature — Elk', '{5}'), being('Last')], []] });
+    t.cast(0, 'Ox', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined));
+    expect([countNamed(t, 'Elk'), t.sc.find('Ox').zone, t.sc.state.zones.exile.length, t.sc.state.zones.library[0]?.length]).toEqual(yes ? [1, 'library', 0, 4] : [0, 'library', 0, 5]);
+    expect(t.sc.find('Last').zone).toBe('library');
+  }
+});

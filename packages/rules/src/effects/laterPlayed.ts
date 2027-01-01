@@ -11,7 +11,7 @@ import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, lastSeen, MANUAL, moveAll, objectsOf, players } from './context.js';
+import { askFor, chosenOf, lastSeen, MANUAL, movedTo, moveAll, objectsOf, players } from './context.js';
 import { shareCreatureType } from '../creatureTypes.js';
 import { matchesObjectFilter } from '../layers.js';
 
@@ -103,6 +103,14 @@ export function exileUnlike(run: Run, step: StepOf<'exileUnlike'>): Out {
     return step.also.some((f) => matchesObjectFilter(state, f, d, run.you, run.self)) || (d.types.includes('creature') && !helped.some((h) => shareCreatureType(d, h)));
   });
   run.memo.them = moveAll(run, ids, 'exile', 'effect');
+  return 'next';
+}
+
+export function asideToo(run: Run, step: StepOf<'asideToo'>): Out {
+  const { state, memo } = run;
+  const of = step.what.t === 'bound' ? run.st.bindings[step.what.name] : undefined;
+  const now = of && 'obj' in of ? movedTo(run, of.obj) : undefined;
+  if (now?.zone === 'exile' && findObject(state, now.id)) memo.aside = [...new Set([...(memo.aside ?? []), ...(memo.hits ?? []), now.id])];
   return 'next';
 }
 
