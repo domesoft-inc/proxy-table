@@ -1648,8 +1648,8 @@ export interface MoveRequest {
   enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
-  /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
-  wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
+  /** The replacement effects of permanents that leave in the same event, and of what is attached to one of them (on): they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
+  wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR; on?: ObjId }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
   /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
