@@ -535,6 +535,8 @@ export type StepIR =
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
   | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
+  /** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four" (CR 122.1, 608.2d): how many is chosen now. */
+  | { op: 'windUp'; kind: string; n: Quantity; total: number }
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
    * A payment inside an effect (CR 118.12). The player may pay cost: if they do, then is carried
@@ -601,7 +603,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
@@ -934,6 +936,8 @@ export type StepIR =
   | { op: 'prevent'; combat?: true; what?: Ref; side?: 'to' | 'by' | 'both';
       /** "Prevent the next 3 damage": a shield that is used up as it prevents (CR 615.7); every damage when absent. */
       n?: Quantity;
+      /** "The next 1 damage to each creature you control": a shield of n for every one of them, not one for all (CR 615.7). */
+      apiece?: true;
       /** "... to any number of targets, divided as you choose": as damage.divide (CR 601.2d); what is one target requirement. */
       divide?: true;
       /** Damage that would be dealt to these players ("to you"); what may name player targets too ("any target"). */
@@ -1215,7 +1219,7 @@ export type StepIR =
   /** "Untap the chosen permanents you control. Tap the chosen permanents you don't control." */
   | { op: 'tapByControl'; each: Ref[] }
   /** "Change the target of target spell with a single target": you choose a different legal one if there is one (CR 115.7a). */
-  | { op: 'changeTarget'; what: Ref; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
+  | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
@@ -1332,7 +1336,7 @@ export type StepIR =
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
-  | { op: 'attach'; what: Ref; to: Ref; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
+  | { op: 'attach'; what: Ref; to: Ref; pick?: 'what' | 'to'; /** With pick 'to': "to another creature", not what it is attached to now. */ another?: true; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
    * asking: the controller confirms with the card's words in front of the table, and saying no
@@ -1606,6 +1610,8 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "Aura attached to a creature", "... to a land": what it is attached to is one now (CR 303.4). */
+  on?: 'creature' | 'land' | 'permanent';
   /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
   kicked?: true;
   /** "That's both red and white": every one of these colours (CR 105.2). */

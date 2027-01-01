@@ -93,4 +93,10 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/\bput ((?:a|an|one|two|three|\w+) [^.\n]*?) on that creature instead if ([^.\n]*?)\./gi, (_all: string, what: string, cond: string) => 'If ' + cond + ', put ' + what + ' on that creature instead.'],
   [/\bCreatures that were blocked by that creature this (turn|combat) gain\b/g, 'Each creature that was blocked by that creature this $1 gains'],
   [/\b(For each \w+ destroyed this way, )([^.\n]*? damage to) that (?:land|creature|artifact|permanent|enchantment)'s controller unless they pay ([^.\n]*?)\./g, "$1its controller may pay $3. If they don't, $2 its controller."],
+  [/\b([Cc]reate an? (?:\d+|X)\/(?:\d+|X)) ((?:[A-Z][a-z]+ )+creature token) that's ((?:white|blue|black|red|green)(?:, (?:white|blue|black|red|green))*,? and (?:white|blue|black|red|green))\./g, '$1 $3 $2.'],
+  [/\b([Tt]arget (?:player|opponent) loses (?:\d+|X) life) and reveals their hand\./g, '$1. That player reveals their hand.'],
+  [/(^|[:.] )(?:~|[Tt]his creature|[Tt]his permanent|[Tt]his enchantment|[Tt]his artifact)'s owner shuffles it into their library\./gm, "$1Shuffle ~ into its owner's library."],
+  [/\b([Ee]ach creature) with the same mana value as the sacrificed creature\b/g, "$1 with mana value equal to the sacrificed creature's mana value"],
+  [/\b((?:[Tt]arget|[Tt]hat) land becomes an? [^.\n"]*? creature) that's still a land\./g, "$1. It's still a land."],
+  [/(^|: )Put an? (\w+) counter on (~|this \w+) or remove an? \2 counter from it\./gm, '$1Choose one —\n• Put a $2 counter on $3.\n• Remove a $2 counter from $3.'],
 ];

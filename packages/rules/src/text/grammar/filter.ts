@@ -559,10 +559,10 @@ const lastIsCreature = (n: Noun): ObjectFilter[] | null => {
 };
 
 /** What a spell is aimed at: "a creature", "a permanent you control" (CR 115.1). Of the battlefield only. */
-const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
+const aimedAt: P<ObjectFilter> = alt(map(lit('~'), (): ObjectFilter => ({ nameIsSelf: true })), map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
   const { zone, ...rest } = f;
   return plural || (zone !== undefined && zone !== 'battlefield') || rest.commander ? null : sortFilter(rest);
-});
+}));
 
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {

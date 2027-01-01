@@ -217,6 +217,10 @@ const gainsChoice: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 
+/** "Target creature loses your choice of flying, first strike, or trample until end of turn" (CR 608.2d, 613.1f). */
+const losesChoice: P<Steps> = map(seq(objectRef, word('lose', 'loses'), lit('your choice of'), many(keywordName, listSep, 2), duration), ([what, , , kws, dur]): Steps | null =>
+  (what.t !== 'target' || what.req.max !== 1 ? null : [{ op: 'aim', what }, { op: 'modal', who: 'you', min: 1, max: 1, modes: kws.map((kw) => ({ steps: [{ op: 'become', what: { t: 'it' }, mods: [{ layer: '6', modify: { k: 'removeAbilities', which: [kw] } }], dur }] })) }]));
+
 const COLORS_OF: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
 /** "Creatures you control gain protection from the color of your choice": one of the five, chosen as the instruction runs (CR 608.2d, 702.16a). */
 const anyProtection = (): AbilityIR[] => COLORS_OF.map((color) => kwAbility({ kw: 'protection', filter: { colors: [color] } }));
@@ -343,4 +347,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, losesChoice, gainsProtection, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, dividedShield, spreadAmongTheirs, getsCommaGains];

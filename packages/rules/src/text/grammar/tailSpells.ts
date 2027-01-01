@@ -3,8 +3,9 @@
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, mapAt, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, mapAt, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { counterKind } from './counterWords.js';
 import { amount } from './quantity.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
@@ -40,6 +41,10 @@ export const oneOfSeveral: P<StepIR[]> = map(seq(word('choose'), lazy(() => targ
   return [{ op: 'aim', what: all }, { op: 'chooses', who: 'you', filter: {}, n: 1, among: true, ...(random ? { random: true as const } : {}) }, { op: verb as 'destroy' | 'exile', what: { t: 'it' } },
     ...(more === undefined ? [] : [{ op: 'counters' as const, kind: '+1/+1', n: more, on: { ...all, i: SAME_AIM } }])];
 });
+
+/** The Clockwork creatures (StepIR windUp). */
+export const windsUp: P<StepIR[]> = map(seq(lit('put up to'), amount, counterKind, lit('counters on ~'), punct('.'), lit("this ability can't cause the total number of"), counterKind, lit('counters on ~ to be greater than'), number), ([, n, kind, , , , same, , total]) =>
+  (kind !== same ? null : [{ op: 'windUp', kind, n, total }]));
 
 /** "Target player skips all combat phases of their next turn" (CR 500.11, 614.10). */
 const noCombats: P<StepIR[]> = mapAt(seq(lit('target'), word('player', 'opponent'), lit('skips all combat phases of their next turn')), ([, who]) =>
@@ -86,8 +91,15 @@ const drained: P<StepIR[]> = map(seq(alt<P<{ who: PlayerRef; whoRef?: Ref }>[]>(
   map(target, (r) => (r.t === 'target' && r.req.what === 'player' && r.req.max === 1 ? { who: r.req.players === 'opponent' ? 'targetOpponent' as const : 'targetPlayer' as const, whoRef: r } : null)),
   map(lit('each player'), () => ({ who: 'eachPlayer' as const })), map(lit('that player'), () => ({ who: 'thatPlayer' as const }))), lit('loses all unspent mana')), ([who]) => [{ op: 'losesMana', ...who }]);
 
+/** "This turn, each creature you control enters with an additional +1/+1 counter on it" (CR 611.2c, 614.1c). */
+const moreThisTurn: P<StepIR[]> = map(seq(lit('this turn'), punct(','), lit('each creature you control enters with an additional'), counterKind, lit('counter on it')), ([, , , kind]) =>
+  [{ op: 'replace', rep: { event: 'enter', match: { what: { types: ['creature'], controller: 'you' } }, apply: { k: 'entersWithCounters', kind, n: 1 } }, dur: 'untilEOT' }]);
+/** "Attach target Aura attached to a creature to another creature" (CR 701.3, 303.4): where it goes is chosen as it is done, among those it may enchant. */
+const reattaches: P<StepIR[]> = map(seq(lit('attach target aura attached to a'), word('creature', 'land', 'permanent'), lit('to another'), word('creature', 'land', 'permanent')), ([, was, , to]) => (was !== to ? null : [
+  { op: 'attach', what: { t: 'target', i: 0, req: { what: 'object', filter: { subtypes: ['Aura'], trait: { on: was as 'creature' | 'land' | 'permanent' } }, min: 1, max: 1, text: 'target Aura attached to a ' + was } }, to: { t: 'each', filter: was === 'permanent' ? {} : { types: [was as 'creature' | 'land'] } }, pick: 'to', another: true }]));
+
 /** "Shuffle a card from your hand into your library" (CR 701.24). */
 const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
 const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
+export const tailSpells: P<StepIR[]>[] = [withAttached, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];

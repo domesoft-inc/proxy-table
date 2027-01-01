@@ -55,6 +55,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.owner === 'you') out.push('you own');
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
+  if (trait?.on) out.push('attached to a ' + trait.on);
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');

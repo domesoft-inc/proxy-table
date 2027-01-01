@@ -16,6 +16,11 @@ import { matchesFilter } from './triggers.js';
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[]): boolean {
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
   if (t.monarchs && monarchOf(state) !== d.controller) return false;
+  if (t.on) {
+    const at = state.objects[d.id]?.attachedTo;
+    const host = at && 'obj' in at ? (all?.find((x) => x.id === at.obj) ?? (lib && state.objects[at.obj]?.zone === 'battlefield' ? chars(state, lib, at.obj) : undefined)) : undefined;
+    if (!host || (t.on !== 'permanent' && !host.types.includes(t.on))) return false;
+  }
   if (t.nameless && d.name !== '') return false;
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {

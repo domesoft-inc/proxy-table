@@ -339,7 +339,9 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
   const open = step.pick === undefined ? null : step[step.pick];
   if (open) {
     const other = open === step.what ? to : what;
-    const from = objectsOf(run, open).filter((id) => id !== other && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
+    const at = other === undefined ? null : findObject(state, other)?.attachedTo;
+    const host = step.another && at && 'obj' in at ? at.obj : undefined;
+    const from = objectsOf(run, open).filter((id) => id !== other && id !== host && (other === undefined || (open === step.what ? mayAttach(state, lib, id, other) : mayAttach(state, lib, other, id))));
     if (other !== undefined && !answers && from.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',

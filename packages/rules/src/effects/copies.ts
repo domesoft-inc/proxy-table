@@ -15,7 +15,7 @@ import type { GameObject, GameState, Json, ObjId, Seat, Target } from '../state.
 import { apnapOrder, cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, bindingObj, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, bindingObj, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { randomizeBottom } from './looks.js';
 
 const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
@@ -39,7 +39,7 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   const i = offer.now.findIndex((list) => list.length === 1);
   const now = offer.now[i]?.[0];
   if (now === undefined) return 'next';
-  const legal = offer.legal.map((list, j) => (j === i ? list.filter((t) => JSON.stringify(t) !== JSON.stringify(now)) : []));
+  const legal = offer.legal.map((list, j) => (j === i ? list.filter((t) => JSON.stringify(t) !== JSON.stringify(now) && (step.must === undefined || (step.must === 'player' ? 'player' in t : 'obj' in t && matchesObjectFilter(state, step.must, chars(state, lib, t.obj), run.you, run.self, filterEnv(run))))) : []));
   const others = legal[i] ?? [];
   if (others.length === 0) return 'next';
   const a = answers?.[0];

@@ -847,7 +847,7 @@ export function enteringChanges(
   }
   // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
   for (const e of state.replacements) {
-    if (e.event === 'enter' && e.apply.k === 'entersTapped' && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
+    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || (e.apply.k === 'entersWithCounters' && typeof e.apply.n === 'number')) && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
   }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;

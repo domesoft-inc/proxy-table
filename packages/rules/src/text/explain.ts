@@ -1137,6 +1137,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
       return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
+    case 'windUp': return one('put up to ' + countText(s.n) + ' ' + s.kind + ' counters on ~, to no more than ' + s.total + ' in all');
     case 'exchangeZones': return one('exchange your ' + s.zones.join(' and '));
     case 'exchangeLife': {
       const total = (w: PlayerRef): string => (w === 'you' ? 'your' : PLAYER_WORDS[w] + "'s") + ' life total';
@@ -1564,7 +1565,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // "Until end of turn, you may cast noncreature spells from among those cards without paying their mana costs."
       if (s.only || s.uses !== undefined) {
         const whose = !s.of ? 'your' : s.of.t === 'target' ? s.of.req.text + "'s" : s.of.t === 'player' ? PLAYER_WORDS[s.of.p] + "'s" : "that player's";
-        const until = s.dur === 'untilEOT' ? 'until end of turn' : s.dur === 'untilYourNextTurn' ? 'until your next turn' : s.dur === 'untilYourNextEndStep' ? 'until your next end step' : s.dur === 'permanent' ? 'for as long as they remain exiled' : tiedWords(s.dur)?.trim() ?? 'until the end of your next turn';
+        const until = s.dur === 'untilEOT' ? 'until end of turn' : s.dur === 'untilYourNextTurn' ? 'until your next turn' : s.dur === 'untilYourNextUpkeep' ? 'until your next upkeep' : s.dur === 'untilYourNextEndStep' ? 'until your next end step' : s.dur === 'permanent' ? 'for as long as they remain exiled' : tiedWords(s.dur)?.trim() ?? 'until the end of your next turn';
         const one1 = s.uses === 1;
         return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n || 'bound' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + whose + ' library. ' + until[0]!.toUpperCase() + until.slice(1) + ', you may ' + narrowText(s, s.castOnly ? 'cast' : 'play', 'those cards')
           + (s.free ? ' without paying ' + (one1 ? 'its mana cost' : 'their mana costs') : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' ' + (one1 ? 'that spell' : 'those spells') : ''));
@@ -1585,7 +1586,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (s.now) return one(top);
         if (!s.faceDown && s.dur === 'untilEndOfYourNextTurn' && s.anyMana === true && !s.castOnly && s.n !== 1) return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + (those === 'that card' ? ' that card for as long as it remains exiled' : ' those cards for as long as they remain exiled') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + (those === 'that card' ? ' it' : ' them') : '')
-          : top + (s.dur === 'untilEOT' ? '. Until end of turn' : s.dur === 'untilYourNextTurn' ? '. Until your next turn' : s.dur === 'untilYourNextEndStep' ? '. Until your next end step' : tiedWords(s.dur) !== undefined ? '. For' + (tiedWords(s.dur) as string).slice(4) : '. Until the end of your next turn') + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' ' + (those === 'that card' ? 'that spell' : 'those spells') : ''));
+          : top + (s.dur === 'untilEOT' ? '. Until end of turn' : s.dur === 'untilYourNextTurn' ? '. Until your next turn' : s.dur === 'untilYourNextUpkeep' ? '. Until your next upkeep' : s.dur === 'untilYourNextEndStep' ? '. Until your next end step' : tiedWords(s.dur) !== undefined ? '. For' + (tiedWords(s.dur) as string).slice(4) : '. Until the end of your next turn') + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' ' + (those === 'that card' ? 'that spell' : 'those spells') : ''));
       }
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');

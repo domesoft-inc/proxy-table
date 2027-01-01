@@ -233,6 +233,7 @@ const setColor = (verb: P<string>): P<BecomeMod[]> =>
   alt<P<BecomeMod[]>[]>(
     // "~ is all colors", "all Slivers are colorless" (CR 105.2).
     map(seq(verb, alt(map(lit('all colors'), (): Color[] => ['W', 'U', 'B', 'R', 'G']), map(word('colorless'), (): Color[] => []))), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]),
+    map(seq(verb, colorList, lit('in addition to (its|their) other colors')), ([, colors]) => [{ layer: '5' as const, modify: { k: 'addColors' as const, colors } }]),
     map(seq(verb, colorList, not(inAddition)), ([, colors]) => [{ layer: '5' as const, modify: { k: 'setColors' as const, colors } }]));
 const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb, spec), ([, s]) => specMods(s, still));
 

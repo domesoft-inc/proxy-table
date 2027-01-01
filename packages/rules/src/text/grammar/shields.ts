@@ -7,7 +7,7 @@ import type { KeywordId, ObjectFilter, PlayerRef, Ref, StepIR, TriggerIR } from 
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord, keywordName } from './vocab.js';
 import { amount } from './quantity.js';
 import { damageRecipient, itRef, objectRef, target } from './target.js';
@@ -77,6 +77,12 @@ const head = seq(lit('prevent the'), word('next', 'first'), amount, opt(word('co
 
 /** "Prevent the next 3 damage that would be dealt to any target this turn", "... that a source of your choice would deal to you this turn" (CR 615.7, 609.7a). */
 export const preventNext: P<Steps> = alt<P<Steps>[]>(
+  // "... to each creature you control this turn", "... to each creature and each player this turn": that much for every one of them.
+  map(seq(lit('prevent the next'), amount, kindOfDamage, lit('that would be dealt to'), word('each'), filterPhrase, opt(lit('and each player')), THIS_TURN), ([, n, kind, , , f, all]): Steps | null =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ op: 'prevent', n, side: 'to', ...kind, what: { t: 'each', filter: sortFilter(f.f) }, apiece: true }, ...(all ? [{ op: 'prevent' as const, n, side: 'to' as const, ...kind, player: 'eachPlayer' as const, apiece: true as const }] : [])])),
+  // "The next time a red creature would deal damage to you this turn, prevent that damage": any such source, and nobody chooses one (CR 615.8).
+  map(seq(lit('the next time'), alt(map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || Object.keys(f.f).length === 0 ? null : f.f)), map(lit('~'), (): ObjectFilter => ({ nameIsSelf: true }))), lit('would deal'), kindOfDamage, word('to'), whom, THIS_TURN, punct(','), lit('prevent that damage')),
+    ([, sources, , kind, , to]): Steps | null => (sources === null ? null : [{ op: 'prevent', side: 'to', ...kind, ...to, sources, nextTime: true }])),
   map(seq(lit('prevent the next'), amount, kindOfDamage, word('that'), chosenSource, lit('would deal to'), whom, THIS_TURN), ([, n, kind, , source, , w]): Steps => [{ op: 'prevent', n, side: 'to', ...kind, ...w, chosenSource: source }]),
   map(seq(head, word('to'), whom, THIS_TURN), ([[, , n, combat], , w]): Steps => [{ op: 'prevent', n, side: 'to', ...(combat ? { combat: true as const } : {}), ...w }]),
   map(seq(head, THIS_TURN, word('to'), whom), ([[, , n, combat], , , w]): Steps => [{ op: 'prevent', n, side: 'to', ...(combat ? { combat: true as const } : {}), ...w }]),
