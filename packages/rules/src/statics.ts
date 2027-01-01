@@ -262,7 +262,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('kindsAmong' in q) {
     const zone = q.kindsAmong.zone;
     const found = zone === 'graveyard' || zone === 'hand' || zone === 'exile' ? (lib ? cardsIn(state, lib, q.kindsAmong, you, source, that) : null) : all.filter((p) => matchesPrinted(q.kindsAmong, p, you, source, that, all));
-    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, abilities: p.v.abilities, colors: p.v.colors, manaCost: p.v.manaCost, manaValue: manaValueOf(p.v.manaCost) })));
+    return found && kindsAmong(q.kind, found.map((p) => ({ subtypes: p.v.subtypes, types: p.v.types, abilities: p.v.abilities, colors: p.v.colors, manaCost: p.v.manaCost, ...(p.v.zeroCost ? { zeroCost: true as const } : {}), manaValue: manaValueOf(p.v.manaCost) })));
   }
   if ('party' in q) return partySize(all.filter((p) => p.controller === you && p.v.types.includes('creature')).map((p) => p.v));
   if ('playerCounters' in q && q.of === 'all') return countersOnPlayers(state, q.playerCounters);

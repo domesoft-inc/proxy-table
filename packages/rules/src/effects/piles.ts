@@ -4,12 +4,12 @@ import { chars } from '../characteristics.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { PICK_TITLE, PILE_TITLE, SEPARATE_TITLE } from '../promptTitles.js';
-import type { ObjId } from '../state.js';
+import type { ObjId, ZoneName } from '../state.js';
 import { findObject, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import type { PileFate } from '../ir.js';
 import { ableToEnter } from './aside.js';
-import { askFor, chosenOf, moveAll, objectsOf, players, showTo } from './context.js';
+import { askFor, chosenOf, moveEach, objectsOf, players, showTo } from './context.js';
 
 interface Scratch { from: ObjId[]; first?: ObjId[] }
 
@@ -88,14 +88,13 @@ const FATE: Readonly<Record<PileFate, (one: boolean) => string>> = {
 /** Both piles meet their fate at once as the instruction says; "it" afterwards is the chosen one. */
 function fates(run: Run, step: StepOf<'piles'>, mine: ObjId[], other: ObjId[]): Out {
   const { state, memo } = run;
-  const go = (ids: ObjId[], to: PileFate): ObjId[] => {
-    if (to === 'stays' || to === 'bottom' || to === 'sacrifice' || to === 'destroy' || to === 'destroyForGood') return ids;
-    // A card found in a library and shuffled into it is there already.
-    if (to === 'library') return [...ids.filter((id) => getObject(state, id).zone === 'library'), ...moveAll(run, ids.filter((id) => getObject(state, id).zone !== 'library'), 'library', 'effect')];
-    return moveAll(run, to === 'battlefield' ? ableToEnter(run, ids, run.you) : ids, to, 'effect', to === 'battlefield' ? { controller: run.you } : {});
-  };
-  const got = go(mine, step.one);
-  const left = go(other, step.other);
+  const stays = (to: PileFate): to is Exclude<PileFate, ZoneName> => to === 'stays' || to === 'bottom' || to === 'sacrifice' || to === 'destroy' || to === 'destroyForGood';
+  // (A card found in a library and shuffled into it is there already.)
+  const goes = (ids: ObjId[], to: PileFate): ObjId[] => (stays(to) ? [] : to === 'battlefield' ? ableToEnter(run, ids, run.you) : ids.filter((id) => to !== 'library' || getObject(state, id).zone !== 'library'));
+  const piled = [{ ids: mine, to: step.one }, { ids: other, to: step.other }].map(({ ids, to }) => ({ ids, to, going: goes(ids, to) }));
+  // Everything that moves does so in one event, wherever it goes (CR 608.2c).
+  const moved = moveEach(run, piled.flatMap(({ going, to }) => (stays(to) ? [] : going.map((id) => ({ id, to, over: to === 'battlefield' ? { controller: run.you } : {} })))), 'effect');
+  const [got, left] = piled.map(({ ids, to, going }) => (stays(to) ? ids : [...ids.filter((id) => to === 'library' && !going.includes(id)), ...going.flatMap((id) => moved.get(id) ?? [])])) as [ObjId[], ObjId[]];
   memo.them = step.others === 'it' ? left : got;
   if (step.others === 'aside') memo.aside = left;
   // (They are still on top: what was looked at and not taken.)

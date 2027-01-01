@@ -161,7 +161,7 @@ function costPaid(d: Derived, info: ManaAbilityInfo): Derived {
  * The reading of ability index of d, or null when it is not an activated mana ability. seat is
  * the controller (commander identity depends on it).
  */
-export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, index: number, field?: readonly Derived[]): ManaAbilityInfo | null {
+export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, index: number, fieldNow?: readonly Derived[]): ManaAbilityInfo | null {
   const entry = d.abilities[index];
   if (!entry || entry.ir.kind !== 'activated' || !entry.ir.mana) return null;
   const ir: AbilityOf<'activated'> = entry.ir;
@@ -261,6 +261,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  const field = boardPaid(state, lib, d, info, fieldNow);
   if (info.tap && libraryFacts(lib).tapMade) {
     // An effect may ask how much it is ("two or more mana"): applied once X is known (runTask), where it leaves no choice.
     if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field).length > 1) bad('what it produces is something else, or more');
@@ -273,6 +274,10 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
+
+/** The battlefield once the cost is paid, which is when the mana is made (CR 106.12b, 605.3b): without a source that is sacrificed for it. field as the caller has it, undefined for the battlefield as it is. */
+const boardPaid = (state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): readonly Derived[] | undefined =>
+  (info.sacrificeSelf && (libraryFacts(lib).tapMade || hasTapBonus(lib)) ? (field ?? allChars(state, lib, 'battlefield')).filter((o) => o.id !== d.id) : field);
 
 /**
  * Whether any card of the game has such an ability at all: the battlefield is only searched when
@@ -316,7 +321,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
       const from = info.bonusFrom?.[k] ?? [];
       // A way that makes none of that mana has nothing added to it.
       if (only !== undefined && !o.slice(0, o.length - from.length).includes(only)) { next.set(o.join(',') + '/' + given.join(',') + '/' + from.length, { made: o, given, from }); return; }
-      const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - from.length))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
+      const extras = rule.add === 'produced' && color !== undefined ? [[color]] : rule.add === 'produced' ? [...new Set(o.slice(0, o.length - from.length))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : rule.add === 'anyTwo' ? COLORS.flatMap((a, i) => COLORS.slice(i).map((b) => [a, b]))
         : [Array.from({ length: often }, () => (color === undefined ? rule.add as ManaType[] : [color])).flat()];
       for (const x of extras) next.set([...o, ...x].join(',') + '/' + given.join(',') + '/' + (from.length + x.length), { made: [...o, ...x], given, from: [...from, ...x.map(() => producer)] });
     });
@@ -719,7 +724,7 @@ const sym = (o: readonly ManaType[]): string => o.map((t) => '{' + t + '}').join
 export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   if (t.k === 'custom' && t.name === TO_TASK) { runTo(state, t); return; }
   if (t.k !== 'custom' || t.name !== X_TASK) throw new Error('mana: no such task');
-  const memo = { ...t.memo } as { seat: Seat; obj: ObjId; ability: number; x: number | null; picked: number[] };
+  const memo = { ...t.memo } as { seat: Seat; obj: ObjId; ability: number; x: number | null; picked: number[]; added?: boolean };
   const answer = t.stage % 2 === 1 ? takeAnswers(state).answers[0] : undefined;
   const checked = checkActivation(state, lib, memo.seat, memo.obj, memo.ability);
   // The source left or changed while X was being chosen (a fix): nothing is paid, nothing is added.
@@ -729,6 +734,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   const made = info.x?.made ?? null;
   const picked = [...(memo.picked ?? [])];
   let x = memo.x;
+  let way: number | null = null;
   const left = (): number => (x ?? 0) - picked.reduce((a, b) => a + b, 0);
   // Fewer counters than when X was chosen (a fix): X is what can still be paid, and what was allotted of the
   // larger X is asked again (CR 107.3a, 118.3), so that no more mana is added than counters are removed.
@@ -737,13 +743,15 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   if (answer !== undefined) {
     const n = answer.k === 'chooseNumber' ? Math.floor(answer.n) : answer.k === 'modes' ? answer.modes[0] ?? 0 : 0;
     if (x === null) x = Math.max(0, Math.min(max, n));
+    // What other permanents add to it, chosen last (and again where X is less than it was).
+    else if (memo.added) { if (!less) way = n; }
     // (An amount answered of the larger X is not kept: the question comes again.)
     else if (made?.combination) { if (!less) picked.push(Math.max(0, Math.min(left(), n))); }
     // "X mana of any one color": the choice named is all of it.
     else if (made) { for (let i = 0; i < made.choices.length; i++) picked[i] = i === Math.max(0, Math.min(made.choices.length - 1, n)) ? x : 0; }
   }
   const stage = t.stage % 2 === 1 ? t.stage + 1 : t.stage;
-  const again = (): Task => ({ ...t, stage: stage + 1, memo: { ...memo, x, picked } });
+  const again = (added = false): Task => ({ ...t, stage: stage + 1, memo: { ...memo, x, picked, added } });
   if (x === null) {
     ask(state, makePrompt(state, {
       seat: memo.seat, for: obj.id, title: 'choosing a value for X',
@@ -782,16 +790,26 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
       return;
     }
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
-    if (info.tap) produce = tappedFor(state, lib, d, produce)[0]?.made ?? produce;
+    if (info.tap) produce = tappedFor(state, lib, d, produce, [], boardPaid(state, lib, d, info))[0]?.made ?? produce;
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
     produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
   const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonusFrom: [] };
-  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
-  const units = unitsOf(d, full, 0);
-  carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, full.given[0] ?? [], x);
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full, boardPaid(state, lib, d, info));
+  // "An additional two mana in any combination of colors": whoever adds it says which (CR 106.1a), as where the amount is known from the start.
+  if (full.options.length > 1 && way === null) {
+    ask(state, makePrompt(state, {
+      seat: memo.seat, for: obj.id, title: 'choosing which mana to add',
+      body: { k: 'modes', min: 1, max: 1, texts: full.options.map((o) => 'Add ' + sym(o)) },
+      default: { k: 'modes', modes: [0] },
+    }), again(true));
+    return;
+  }
+  const at = Math.max(0, Math.min(full.options.length - 1, way ?? 0));
+  const units = unitsOf(d, full, at);
+  carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, full.given[at] ?? [], x);
 }
 
 /** The creatures that the attack being paid for taps (CR 508.1f, 702.154a): they make no mana for its cost. */

@@ -540,9 +540,9 @@ export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: De
 /** Whether the condition of a permanent's static ability is true now (CR 611.3a). */
 export const conditionHolds = (state: GameState, lib: CardLibrary) => (cond: ConditionIR, d: Derived): boolean => condition(state, lib, cond, { controller: d.controller, source: d.id }) === true;
 
-/** Whether a rule stops the seat from gaining control of this permanent ("opponents can't gain control of permanents you own"). */
+/** Whether a rule stops the seat from gaining control of this permanent ("opponents can't gain control of permanents you own"). A spell is no permanent (CR 110.1). */
 export function controlForbidden(state: GameState, lib: CardLibrary, obj: GameObject, to: Seat): boolean {
-  return cants(state, lib, to, 'gainControl').some(({ f, rule }) => !rule.owned || obj.owner === f.controller);
+  return obj.zone !== 'stack' && cants(state, lib, to, 'gainControl').some(({ f, rule }) => !rule.owned || obj.owner === f.controller);
 }
 
 // ---------------------------------------------------------------------------------------------

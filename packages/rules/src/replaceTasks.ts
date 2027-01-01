@@ -38,18 +38,18 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
  * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them. entering: it enters with them,
- * and was asked something first: what entered with it does not change how many.
+ * and was asked something first: what entered with it does not change how many. total: the ability that puts them can't bring it to more than this many.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false, entering = false): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false, entering = false, total?: number): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
   const plan = amountPlan(inForce(state, counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), on, entering), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind)), by, source);
+    changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind, total)), by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), ...(entering ? { entering } : {}), picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), ...(entering ? { entering } : {}), ...(total === undefined ? {} : { total }), picks: [] } }, () => undefined);
 }
 
 /** Of the effects on counters put on a permanent, for those it enters with: the ones in force before it entered, without what entered at the same moment, and its own where it speaks of itself alone (CR 614.12). */
@@ -59,7 +59,10 @@ function inForce(state: GameState, effects: Applicable[], on: ObjId, entering: b
   return effects.filter((c) => c.source === null || (c.source === on ? c.rep.match.what === 'self' : !beside.includes(c.source)));
 }
 
-const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): number => counterRoom(chars(state, lib, on), kind, findObject(state, on)?.counters[kind] ?? 0);
+const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string, total = Infinity): number => {
+  const has = findObject(state, on)?.counters[kind] ?? 0;
+  return Math.min(counterRoom(chars(state, lib, on), kind, has), Math.max(0, total - has));
+};
 
 /** Whether more counters of this kind are plainly better for the controller of this permanent (ruling 9b). */
 const countersWanted = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): boolean => moreIsBetter(state, lib, chars(state, lib, on).controller, { k: 'counters', kind, on: 'permanent' });
@@ -247,7 +250,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = amountPlan(inForce(state, counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), id, t.memo.entering === true), n, p, () => countersWanted(state, lib, id, kind));
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
+    changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind, typeof t.memo.total === 'number' ? t.memo.total : undefined)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;

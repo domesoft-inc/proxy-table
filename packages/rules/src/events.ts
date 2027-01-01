@@ -202,7 +202,7 @@ export type EventBody =
    * the mode in the card's words) or which cards a player discards (n of them, CR 701.9b; the
    * cards themselves are the zone events that follow).
    */
-  | { k: 'random'; seat: Seat; what: 'mode' | 'discard' | 'reveal'; obj: ObjId | null; text?: string; n?: number }
+  | { k: 'random'; seat: Seat; what: 'mode' | 'discard' | 'reveal' | /** A choice made as a permanent enters (CR 614.12). */ 'enters'; obj: ObjId | null; text?: string; n?: number }
   /** A player chose a value for a resolving spell or ability ("choose a number", "your choice of ...", CR 608.2d): text is the choice in words. */
   | { k: 'choice'; seat: Seat; text: string }
   /** How a spell or ability on the stack divides its amount among its targets (CR 601.2d): amounts[i] goes to among[i]. */
