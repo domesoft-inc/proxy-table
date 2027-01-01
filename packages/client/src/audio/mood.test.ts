@@ -77,6 +77,8 @@ describe('how heated the game is', () => {
     const playing = { status: 'playing' }, gone = { status: 'lost' };
     // Conceding leaves the life total as it was.
     expect(stakesOf(game([5, 40, 40], 1), { players: [gone, playing, playing], turn: {} })).toBe(0);
+    // A player a card keeps alive at 0 life or less is still in it.
+    expect(stakesOf(game([0, 40, 40], 1), { players: [playing, playing, playing], turn: {} })).toBe(stakesOf(game([1, 40, 40], 1)));
     // Turn 13 with 6 passed over is table turn 7, as the turn bar shows it.
     expect(stakesOf(game([40, 40, 40], 13), { players: [playing, playing, gone], turn: { offset: 6 } })).toBeGreaterThan(0);
   });

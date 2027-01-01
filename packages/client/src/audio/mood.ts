@@ -61,7 +61,10 @@ export function stakesOf(
 ): number {
   if (!view.started || !view.players) return 0;
   const start = view.settings?.startingLife ?? 0;
-  const lowest = Math.min(...view.players.filter((p) => p.life > 0 && (rules?.players[p.seat]?.status ?? 'playing') === 'playing').map((p) => p.life));
+  const lowest = Math.min(...view.players
+    // A rules game says who is still in it; at the free table it is whoever has life left.
+    .filter((p) => (rules ? rules.players[p.seat]?.status === 'playing' : p.life > 0))
+    .map((p) => p.life));
   if (lowest <= start / 4) return ENTER[2];
   const late = view.turn ? tableTurn(view.turn.number, view.players.length, rules?.turn.offset) >= LATE : false;
   return lowest <= start / 2 || late ? ENTER[1] : 0;
