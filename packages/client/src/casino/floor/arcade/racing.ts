@@ -6,7 +6,7 @@ import { gainFor } from '../../../audio/volumes.js';
 import { blip, count as beep, explosion, rail, whirl } from '../../sound.js';
 import { CHROME, DARK, GOLD, glow, make3d, paint, type Kit } from '../kit.js';
 import { painted } from '../paint.js';
-import { live, straightOn, type Offer } from '../play.js';
+import { isNumbers, live, straightOn, type Offer } from '../play.js';
 import { arcadeStand } from './cabin.js';
 import { BOX_AT, COUNTDOWN_S, ITEMS, LAPS, PADS, RACERS, ROWS, RULES, drive, ordinal, placeOn, startRace, type Course, type Kind, type Race } from './raceSim.js';
 import { TAU, attract, bulbs, caption, clamp, flatten, glassOn, marquee } from './shell.js';
@@ -619,6 +619,8 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
   let t = 0;
   let since = 9;
   let painting = false;
+  /** It could not be drawn: no more of it until whoever plays there has left. */
+  let broken = false;
   // Painted just before the hall is, and only when this screen is in the picture.
   screen.onBeforeRender = (renderer) => {
     if (!shown || passed <= 0 || painting) return;
@@ -634,6 +636,7 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
       // The hall goes on without this picture.
       console.warn('A race could not be drawn.', error);
       shown = null;
+      broken = true;
     } finally {
       passed = 0;
       renderer.setRenderTarget(was);
@@ -697,7 +700,7 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
   offer(arcadeStand<Race>(kind, { cars: 'Redline Harbor', bikes: 'Canyon Howl', karts: 'Crust Cup' }[kind], {
     how: `Three laps against seven rivals. A and D steer, S brakes, the throttle stays open. ${kind === 'karts' ? 'Drive through a pizza box for something useful, and press Space to use it.' : 'Hold Space for nitro. Following close behind a rival fills the tank.'} Fourth place wins Bronze. First wins Gold, and a point more for every metre you win by.`,
     fresh: startRace,
-    whole: (s) => s.cars.length === RACERS && s.things.every((it) => it.length >= 4),
+    whole: (s) => s.cars.length === RACERS && s.things.every((it) => isNumbers(it, 4)),
     place: { x: 0, z: 0.75, yaw: 0 },
     view: (host) => straightOn(screen, W, H, host.aspect(), host.below(), 1.03),
     play(on) {
@@ -719,7 +722,8 @@ export function racing(kind: Kind, kit: Kit, group: THREE.Group, offer: Offer): 
       t += dt;
       // From across the room, a still picture will do.
       if (s && (away < 16 || t % 1 < dt)) passed += dt;
-      shown = s;
+      if (!s) broken = false;
+      shown = broken ? null : s;
       screen.visible = !!s;
       wheel.rotation.z = s ? -s.cars[0]![3]! * (kind === 'bikes' ? 0.35 : 1.1) : Math.sin(t * 0.9) * 0.25;
       since += dt;

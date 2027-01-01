@@ -154,7 +154,8 @@ function fill(s: RailsState, random: Random): void {
       if (c === null) break;
       s.open.push(c);
     }
-    if (s.open.filter((c) => c === ENGINE).length < 3 || [...s.open, ...s.deck, ...s.thrown].filter((c) => c !== ENGINE).length < 3) return;
+    // After the last try the row stays as it is, rather than empty.
+    if (again === 5 || s.open.filter((c) => c === ENGINE).length < 3 || [...s.open, ...s.deck, ...s.thrown].filter((c) => c !== ENGINE).length < 3) return;
     s.thrown.push(...s.open);
     s.open = [];
   }

@@ -119,11 +119,14 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
   const tell = (seed: number, race: Race, backers: readonly Backer[], banner = '', idle = false): void => machine?.show({
     ...(seats ? { table: seats.id } : {}), seed, count: race.count, seconds: race.seconds, time: race.time, backers: [...backers], banner, idle,
   } satisfies RaceLook);
+  /** Tells the last picture of a race again, with the table there is now. */
+  let retell: (() => void) | null = null;
   let preview = true;
   // A few seconds in, so that there is something to see.
   for (let i = 0; i < 4 / STEP; i++) step(showcase);
   const show = (): void => {
-    if (!preview || !canvas.isConnected) return;
+    if (!canvas.isConnected) return;
+    if (!preview) return retell?.();
     painter.paint(showcase, [], '', true);
     tell(showSeed, showcase, [], '', true);
   };
@@ -276,7 +279,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
       said = call;
       painter.paint(race, backers, banner);
       // The others are not YOU.
-      tell(seed, race, machine ? backers.map((b) => (b.label === 'YOU' ? { ...b, label: knownName() } : b)) : backers, banner.startsWith('YOU') ? `${knownName().toUpperCase()} WINS!` : banner);
+      retell = () => tell(seed, race, machine ? backers.map((b) => (b.label === 'YOU' ? { ...b, label: knownName() } : b)) : backers, banner === 'YOU WIN!' ? `${knownName().toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${knownName().toUpperCase()}’S `));
+      retell();
       next();
     };
     next();

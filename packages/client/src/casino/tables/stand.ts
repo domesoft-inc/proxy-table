@@ -17,6 +17,13 @@ import './tables.css';
 const n = (x: number): string => x.toLocaleString('en-US');
 /** How long a table may take to answer your last move after you got up. */
 const ANSWER_MS = 1500;
+/** One money move at a time, whatever table it is for: all of them hold the same chips. */
+let paying: Promise<unknown> = Promise.resolve();
+function inTurn<T>(move: () => Promise<T>): Promise<T> {
+  const now = paying.then(move);
+  paying = now.catch(() => {});
+  return now;
+}
 const TELL_MS = 3200;
 /** What lies on a table, and the names over it, are lower than this; its sign is higher. */
 const CLEAR = 1.75;
@@ -129,9 +136,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
 
     // ---- the chips of a table played for Pizza Rolls
     let buy = 500;
-    /** One money move at a time. */
-    let paying: Promise<unknown> = Promise.resolve();
-    const pay = (action: Parameters<typeof act>[0]): Promise<{ ok: boolean; reason?: string }> => (paying = paying.then(() => act(action))) as Promise<{ ok: boolean; reason?: string }>;
+    const pay = (action: Parameters<typeof act>[0]): ReturnType<typeof act> => inTurn(() => act(action));
     function purchase(): HTMLElement[] {
       const can = BUYS.filter((b) => b <= profile().rolls);
       if (!can.length) return [make('span', '', 'You need at least 100 Pizza Rolls to sit down here.')];
@@ -153,18 +158,18 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       const amount = buy;
       const came = await pay({ k: 'pokerBuy', table: set.kind as 'holdem', amount });
       host.purse();
-      if (closed) return void pay({ k: 'pokerCash' });
+      // You got up meanwhile: closing has paid them back.
+      if (closed) return;
       if (!came.ok) return s.tell(came.reason ?? 'That did not go through.');
       if (table) s.play({ do: 'more', chips: amount });
       else open();
     }
-    /** Waits for the move before it, and looks only then at what the profile holds. */
-    const after = (next: () => Promise<unknown> | undefined): void => void (paying = paying.then(next));
+    /** Looks at what the profile holds only when it is its turn. */
     function keepChips(): void {
       const mine = seat() as PokerSeat | null;
-      if (mine) after(() => {
+      if (mine) void inTurn(async () => {
         const kept = profile().pokerChips;
-        return kept && kept.chips !== mine.chips ? act({ k: 'pokerStack', chips: mine.chips }) : undefined;
+        if (kept && kept.chips !== mine.chips) await act({ k: 'pokerStack', chips: mine.chips });
       });
     }
     const seat = (): PokerSeat | null => (game.cash && state?.seat !== null && state ? ((state.view as { p: (PokerSeat | null)[] } | null)?.p[state.seat!] ?? null) : null);
@@ -180,10 +185,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         heard(msg) {
           asked = false;
           if (closed) {
-            if (msg.t !== 'tableError') {
-              state = msg;
-              keepChips();
-            }
+            if (msg.t !== 'tableError') state = msg;
             return leaving?.();
           }
           if (msg.t === 'tableError') {
@@ -423,16 +425,24 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         clearTimeout(quiet);
         hand.style.cursor = '';
         const off = (): void => {
-          clearTimeout(late);
-          leaving = null;
           table?.say({ t: 'table', a: 'leave' });
           table?.close();
-          if (game.cash) after(() => (profile().pokerChips ? act({ k: 'pokerCash' }) : undefined));
         };
-        // Chips just bet are still counted as yours until the table has said so.
-        const late = game.cash && asked ? setTimeout(() => leaving?.(), ANSWER_MS) : undefined;
-        if (late === undefined) off();
-        else leaving = off;
+        if (!game.cash || !asked) off();
+        // All of it in one turn, so that nobody sits down at the next table before these chips are back.
+        if (game.cash) void inTurn(async () => {
+          // Chips just bet are still counted as yours until the table has said so.
+          if (asked) {
+            await new Promise<void>((done) => {
+              leaving = done;
+              setTimeout(done, ANSWER_MS);
+            });
+          }
+          off();
+          const [mine, kept] = [asked ? null : seat(), profile().pokerChips];
+          if (mine && kept && mine.chips !== kept.chips) await act({ k: 'pokerStack', chips: mine.chips });
+          if (profile().pokerChips) await act({ k: 'pokerCash' });
+        });
         playing = false;
         seen = bare();
         draw();

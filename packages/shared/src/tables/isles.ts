@@ -558,7 +558,7 @@ function act(s: IslesState, seat: number, m: any, random: Random): string | void
     }
     case 'fish': {
       if (!hasFish(s)) return 'There are no fish here.';
-      const price = CATCH[m.what as keyof typeof CATCH];
+      const price = typeof m.what === 'string' && Object.hasOwn(CATCH, m.what) ? CATCH[m.what as keyof typeof CATCH] : undefined;
       if (!price || s.fish[seat]! < price) return 'You have too few fish.';
       if (m.what === 'chase') {
         // Off to the desert, or nowhere at all.

@@ -178,7 +178,7 @@ interface Box {
 
 const boxOf = (s: Station | Plot): Box => (s.turn % 2 ? { x: s.x, z: s.z, hx: s.d / 2, hz: s.w / 2 } : { x: s.x, z: s.z, hx: s.w / 2, hz: s.d / 2 });
 const BOXES = STATIONS.map(boxOf);
-const SOLID: readonly Box[] = [...BOXES, ...PLOTS.map(boxOf), ...COLUMNS.map(([x, z]) => ({ x, z, hx: 0.6, hz: 0.6 })), { x: STATUE.x, z: STATUE.z, hx: STATUE.size / 2, hz: STATUE.size / 2 }];
+export const SOLID: readonly Box[] = [...BOXES, ...PLOTS.map(boxOf), ...COLUMNS.map(([x, z]) => ({ x, z, hx: 0.6, hz: 0.6 })), { x: STATUE.x, z: STATUE.z, hx: STATUE.size / 2, hz: STATUE.size / 2 }];
 
 export interface Spot {
   x: number;
@@ -197,19 +197,16 @@ export function walk(from: { x: number; z: number }, dx: number, dz: number): { 
   for (let i = 0; i < steps; i++) {
     x += dx / steps;
     z += dz / steps;
-    for (const b of SOLID) {
-      const ox = b.hx + GIRTH - Math.abs(x - b.x);
-      const oz = b.hz + GIRTH - Math.abs(z - b.z);
-      if (ox <= 0 || oz <= 0) continue;
-      const aside = b.x + Math.sign(x - b.x || 1) * (b.hx + GIRTH);
-      const along = b.z + Math.sign(z - b.z || 1) * (b.hz + GIRTH);
-      // The short way out, unless that is through the wall behind.
-      const [okX, okZ] = [Math.abs(aside) <= HALL.width / 2 - GIRTH, Math.abs(along) <= HALL.depth / 2 - GIRTH];
-      if (okX === okZ ? ox < oz : okX) x = aside;
-      else z = along;
-    }
     x = Math.min(HALL.width / 2 - GIRTH, Math.max(-HALL.width / 2 + GIRTH, x));
     z = Math.min(HALL.depth / 2 - GIRTH, Math.max(-HALL.depth / 2 + GIRTH, z));
+    for (const b of SOLID) {
+      if (b.hx + GIRTH - Math.abs(x - b.x) <= 0 || b.hz + GIRTH - Math.abs(z - b.z) <= 0) continue;
+      // The shortest way out that does not lead through a wall of the hall.
+      const ways = [-1, 1].flatMap((way) => [{ x: b.x + way * (b.hx + GIRTH), z }, { x, z: b.z + way * (b.hz + GIRTH) }]);
+      const far = (w: { x: number; z: number }): number => Math.abs(w.x - x) + Math.abs(w.z - z);
+      const out = ways.filter((w) => Math.abs(w.x) <= HALL.width / 2 - GIRTH && Math.abs(w.z) <= HALL.depth / 2 - GIRTH).sort((p, q) => far(p) - far(q))[0];
+      if (out) ({ x, z } = out);
+    }
   }
   return { x, z };
 }

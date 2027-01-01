@@ -99,4 +99,18 @@ describe('corrections', () => {
       expect(s.done).toEqual(home ? [0] : []);
     }
   });
+  it('the open row is never left empty, however few cards there are', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = dealt('rails', 2);
+      Object.assign(s, { phase: 'turn', turn: 0, offer: [null, null], open: [8, 8, 0, 1, 2], deck: [...Array(11).fill(8), 3, 8], thrown: [] });
+      expect(TABLE_GAMES.rails.play(s, 0, { do: 'draw', open: 2 }, seeded(seed))).toBeUndefined();
+      expect(s.open).toHaveLength(5);
+    }
+  });
+  it('only what is for sale can be bought with fish', () => {
+    const s = dealt('isles', 3, { add: 'harbour' });
+    Object.assign(s, { phase: 'main', turn: 0 });
+    for (const what of ['toString', ['chase'], 'nothing', 'card']) expect(play('isles', s, 0, { do: 'fish', what })).toBe('You have too few fish.');
+    expect(s.fish[0]).toBe(0);
+  });
 });

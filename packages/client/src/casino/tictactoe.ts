@@ -32,6 +32,8 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
     socket?.close();
     socket = null;
     delete machine?.press;
+    // The table that was left is no longer there to join.
+    machine?.show({ seat: 0, board: '.........', line: [] });
   }
 
   const close = (): void => {

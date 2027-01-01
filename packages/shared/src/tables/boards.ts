@@ -421,8 +421,6 @@ export const GO: TableGame<GoState & Level> = {
     const key = got.cells.join('');
     if (s.past.includes(key)) return 'That would bring back an earlier position (ko).';
     s.past.push(key);
-    // Far enough back for any real repetition.
-    s.past = s.past.slice(-60);
     s.cells = got.cells;
     s.took[seat]! += got.taken;
     Object.assign(s, { turn: 1 - seat, last: m.at, passes: 0 });

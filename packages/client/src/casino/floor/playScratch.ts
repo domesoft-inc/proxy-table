@@ -405,7 +405,11 @@ function play(host: Host, it: Held): { played: Played; rubbed: (place: number) =
         it.silver.up();
       },
       hidden: () => game.hidden,
-      close: off,
+      close() {
+        off();
+        // What is still on its way is not for the next card held here.
+        game.put(null);
+      },
     },
   };
 }
