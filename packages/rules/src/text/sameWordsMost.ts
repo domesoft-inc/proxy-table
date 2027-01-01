@@ -33,6 +33,9 @@ export const SAME_MOST: readonly Pair[] = [
   // "Enchant Forest": what it is on is called by the same word, a land.
   [/\b([Ee])nchanted (?:Plains|Island|Swamp|Mountain|Forest) (?=has|is|gets|becomes)/g, '$1nchanted land '],
   [/(It's an Aura enchantment with enchant [^"\n]*"[^"\n]*?)\.(['’]?)" (?:~|[A-Z][^.\n"]*) loses all other abilities\./g, '$1$2," and it loses all other abilities.'],
+  // What is done as it enters, with what it enters with (enterDeed.ts).
+  [/^You may have (~|this land) enter tapped\. If you do, (you get [a-z]+ [a-z]+ counters\.)/gm, 'As $1 enters, you may tap $1. If you do, $2'],
+  [/^As (~|this creature) enters, (you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do) or if (you control an? \3), (\1 enters with [^.\n]*\.)/gm, "As $1 enters, if you don't control a $3, $2, $5\n$1 enters with a +1/+1 counter on it if $4."],
   // An Aura token described in two sentences.
   [/\b((?:a|an) [^.\n]*?Aura (?:Curse )?enchantment token named [^.\n"]*?) attached to ((?:up to one )?(?:another )?target [^.\n"]*?)\. (?:It|The token|That token) has (enchant [a-z ]+ and "[^"\n]*(?:"|$))/g, (_all: string, token: string, to: string, has: string) => token + ' with ' + has.replace(/\.(['’]?")$/, '$1') + ' attached to ' + to + '.'],
   // The player an Aura is on, and the one who controls its host (CR 303.4).

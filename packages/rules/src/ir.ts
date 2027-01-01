@@ -268,7 +268,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'replacement'; rep: ReplacementIR }
   /** A deck-building rule the card carries (CR 903.3, 702.124, 100.2a). */
   // (chooseBackground: CR 702.124k, about which cards may be commanders together; nothing during play.)
-  | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground' | 'doctorsCompanion'; arg?: string }
+  | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground' | 'doctorsCompanion' | /** "A deck with this commander can have any land cards": arg says which cards, whatever their color identity (CR 903.5c). */ 'otherColors'; arg?: string }
   /** Text the engine could not read; conf is always 'none'. */
   | { kind: 'unread'; text: string }
 );

@@ -2152,6 +2152,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
   const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
   if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
+  // "A deck with this commander can have Angel cards of any color identity and any basic land cards": of deck construction only (commander.ts).
+  const beside = /^a deck with this commander can have (any land cards|(?:[a-z]+(?: creature)?(?: and [a-z]+)? cards|creature cards with mana value \d+ or greater) of any color identity and any basic land cards)\.?$/i.exec(piece.text);
+  if (beside) return [{ kind: 'deckRule', rule: 'otherColors', arg: beside[1] as string, conf: 'understood', span }];
   // CR 702.124m: a rule of deck construction, like "Choose a Background".
   if (/^doctor's companion\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'doctorsCompanion', conf: 'understood', span }];
   // How many of it a deck may hold (CR 903.5b, 100.2a): commander.ts reads the rule.

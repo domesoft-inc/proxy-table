@@ -99,6 +99,9 @@ function cumulativeUpkeep(cost: string): string | null {
     : both ? both[1] + ', pay ' + both[2] + ' life' : null;
   if (paid) return 'At the beginning of your upkeep, pay the cumulative upkeep ' + paid + '.';
   const done = /^(draw a card|add (?:\{[WUBRGC]\})|put an? [+-]\d+\/[+-]\d+ counter on (?:~|this \w+))$/i.exec(cost);
+  // What is done for an opponent, one of them said anew for each age counter.
+  const theirs = /^(?:an opponent gains \d+ life|have an opponent create an? [^\n"]* token|put a \+1\/\+1 counter on a creature an opponent controls)$/i.test(cost);
+  if (theirs) return 'At the beginning of your upkeep, pay the cumulative upkeep by this: ' + cost.charAt(0).toLowerCase() + cost.slice(1) + '.';
   return done ? 'At the beginning of your upkeep, put an age counter on ~. Then you may ' + cost.charAt(0).toLowerCase() + cost.slice(1) + " for each age counter on ~. If you don't, sacrifice ~." : null;
 }
 

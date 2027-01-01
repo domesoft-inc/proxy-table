@@ -1140,6 +1140,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
     case 'process': if (typeof s.times === 'object' && 'said' in s.times) return one('for each ' + (s.times.option ?? '') + ' vote ' + (s.times.said === 'you' ? 'you' : 'that player') + ' cast, ' + chainText(s.body.steps));
+      if (typeof s.times === 'object' && 'countersOn' in s.times) return one('for each ' + quantityText(s.times).replace(/^the number of /, '').replace(/ counters on /, ' counter on ') + ', ' + chainText(s.body.steps));
       if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'result' in s.times ? 'as many times as there were ' + quantityText(s.times).replace(/^the number of /, '') + ':' : 'X plus one') + (typeof s.times === 'object' && 'result' in s.times ? ' ' : ' times: ') + chainText(s.body.steps));
       return one(chainText(s.body.steps));
     case 'again': return one('repeat this process' + (s.once ? ' once' : ''));
@@ -1910,7 +1911,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
       if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':
-      if (p.opponents) return "put a card an opponent owns from exile into that player's graveyard";
+      if (p.opponents) return p.n === 1 ? "put a card an opponent owns from exile into that player's graveyard" : 'put ' + amountText(p.n) + " cards your opponents own from exile into their owners' graveyards";
       return 'put ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " into its owner's graveyard";
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
     case 'reveal': return p.all ? 'reveal your hand' : p.what.t === 'self' ? 'reveal ~' + (p.from ? ' from your hand' : '') : p.orYours ? 'behold ' + aFilter(p.what.filter) : 'reveal ' + choose({ ...p.what.filter, zone: 'hand', controller: 'you' }, p.n);
@@ -3089,7 +3090,7 @@ function abilityText(a: AbilityIR): string {
       return body + whileText(a) + '.';
     }
     case 'replacement': return replacementText(a.rep) + '.';
-    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'canBeCommander' ? '~ can be your commander' : a.rule;
+    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'otherColors' ? 'A deck with this commander can have ' + (a.arg ?? '') + '.' : a.rule === 'canBeCommander' ? '~ can be your commander' : a.rule;
     case 'unread': return a.text;
   }
 }

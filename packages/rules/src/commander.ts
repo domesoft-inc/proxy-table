@@ -185,6 +185,21 @@ function partnersOk(a: CardDef, b: CardDef): boolean {
   return false;
 }
 
+/** Whether a commander's own rule lets a card be in the deck whatever its color identity (CR 903.5c). */
+function letIn(commanders: readonly CardDef[], def: CardDef): boolean {
+  const f = front(def);
+  const has = (w: string): boolean => [...f.types, ...f.subtypes].some((t) => t.toLowerCase() === w);
+  return commanders.some((c) => allAbilities(c).some((a) => {
+    if (a.kind !== 'deckRule' || a.rule !== 'otherColors' || a.arg === undefined) return false;
+    const said = a.arg.toLowerCase();
+    if (said === 'any land cards') return has('land');
+    if (f.supertypes.includes('basic') && has('land')) return true;
+    const big = /^creature cards with mana value (\d+) or greater/.exec(said);
+    if (big) return has('creature') && f.manaValue >= Number(big[1]);
+    return (said.split(' cards of any')[0] as string).split(' and ').some((kind) => kind.split(' ').every(has));
+  }));
+}
+
 /** CR 903.5a-d, 903.3, 702.124; see CommanderModule in contracts.ts. One warning per problem. */
 export const checkDeck: CommanderModule['checkDeck'] = (lib, deck: DeckSetup) => {
   const warnings: string[] = [];
@@ -234,7 +249,7 @@ export const checkDeck: CommanderModule['checkDeck'] = (lib, deck: DeckSetup) =>
         const c = BASIC_LAND_MANA[s];
         return c ? [c] : [];
       }));
-      if ([...cardIdentity(def), ...landColors].some((c) => !allowed.has(c))) outside.add(def.name);
+      if ([...cardIdentity(def), ...landColors].some((c) => !allowed.has(c)) && !letIn(commanders, def)) outside.add(def.name);
     }
     for (const name of outside) warnings.push(name + ' is outside the color identity of the commander' + (commanders.length > 1 ? 's.' : '.'));
   }
